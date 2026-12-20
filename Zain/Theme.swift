@@ -59,7 +59,35 @@ enum AppTheme: String, CaseIterable, Identifiable {
         }
     }
 
-    var gold: Color { Color(red: 0.85, green: 0.68, blue: 0.35) }
+    /// لون التمييز الرئيسي للواجهة، يختلف بكل ثيم.
+    var gold: Color {
+        switch self {
+        case .emerald, .sand, .blackGold, .coffee:
+            return Color(red: 0.85, green: 0.68, blue: 0.35)
+        default:
+            return accent
+        }
+    }
+
+    var style: ThemeStyle {
+        switch self {
+        case .emerald: return ThemeStyle(cornerScale: 1.0, borderWidth: 1, ornament: .stars, cardTint: 0.18)
+        case .midnight: return ThemeStyle(cornerScale: 0.7, borderWidth: 1, ornament: .stars, cardTint: 0.25)
+        case .sand: return ThemeStyle(cornerScale: 1.3, borderWidth: 1.5, ornament: .pattern, cardTint: 0.15)
+        case .burgundy: return ThemeStyle(cornerScale: 0.5, borderWidth: 2, ornament: .pattern, cardTint: 0.20)
+        case .blackGold: return ThemeStyle(cornerScale: 0.6, borderWidth: 2, ornament: .minimal, cardTint: 0.10)
+        case .royalPurple: return ThemeStyle(cornerScale: 1.4, borderWidth: 1.5, ornament: .glow, cardTint: 0.30)
+        case .ocean: return ThemeStyle(cornerScale: 1.6, borderWidth: 1, ornament: .waves, cardTint: 0.22)
+        case .rose: return ThemeStyle(cornerScale: 1.8, borderWidth: 1, ornament: .glow, cardTint: 0.25)
+        case .sunset: return ThemeStyle(cornerScale: 1.2, borderWidth: 1.5, ornament: .waves, cardTint: 0.28)
+        case .forest: return ThemeStyle(cornerScale: 0.9, borderWidth: 1, ornament: .pattern, cardTint: 0.18)
+        case .graphite: return ThemeStyle(cornerScale: 0.4, borderWidth: 1, ornament: .minimal, cardTint: 0.12)
+        case .crimson: return ThemeStyle(cornerScale: 0.5, borderWidth: 2.5, ornament: .glow, cardTint: 0.30)
+        case .lavender: return ThemeStyle(cornerScale: 1.9, borderWidth: 1, ornament: .stars, cardTint: 0.25)
+        case .coffee: return ThemeStyle(cornerScale: 1.1, borderWidth: 1.5, ornament: .pattern, cardTint: 0.16)
+        case .turquoise: return ThemeStyle(cornerScale: 1.5, borderWidth: 1, ornament: .waves, cardTint: 0.24)
+        }
+    }
 
     var gradientColors: [Color] {
         switch self {
@@ -127,6 +155,15 @@ enum AppTheme: String, CaseIterable, Identifiable {
     }
 }
 
+enum ThemeOrnament { case stars, pattern, waves, glow, minimal }
+
+struct ThemeStyle {
+    let cornerScale: CGFloat
+    let borderWidth: CGFloat
+    let ornament: ThemeOrnament
+    let cardTint: Double
+}
+
 /// خلفية التطبيق: تدرّج لوني مع هلال ونجوم خفيفة.
 struct AppBackground: View {
     let theme: AppTheme
@@ -153,6 +190,8 @@ struct AppBackground: View {
             }
             .ignoresSafeArea()
 
+            ornamentView
+
             VStack {
                 HStack {
                     Spacer()
@@ -162,6 +201,47 @@ struct AppBackground: View {
                         .padding(.trailing, 8)
                 }
                 Spacer()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var ornamentView: some View {
+        switch theme.style.ornament {
+        case .stars, .minimal:
+            EmptyView()
+        case .pattern:
+            GeometryReader { geo in
+                ForEach(0..<24, id: \.self) { index in
+                    Image(systemName: "diamond")
+                        .font(.system(size: 26))
+                        .foregroundStyle(theme.accent.opacity(0.10))
+                        .position(
+                            x: pseudoRandom(index * 41 + 3) * geo.size.width,
+                            y: pseudoRandom(index * 67 + 5) * geo.size.height
+                        )
+                }
+            }
+            .ignoresSafeArea()
+        case .waves:
+            VStack {
+                Spacer()
+                ForEach(0..<4, id: \.self) { index in
+                    Ellipse()
+                        .stroke(theme.accent.opacity(0.16), lineWidth: 1.5)
+                        .frame(height: 90)
+                        .offset(y: CGFloat(index) * -26)
+                }
+            }
+            .ignoresSafeArea()
+        case .glow:
+            ZStack {
+                Circle().fill(theme.accent.opacity(0.35))
+                    .frame(width: 320, height: 320).blur(radius: 90)
+                    .offset(x: -130, y: -260)
+                Circle().fill(theme.gold.opacity(0.28))
+                    .frame(width: 260, height: 260).blur(radius: 90)
+                    .offset(x: 140, y: 300)
             }
         }
     }
@@ -178,27 +258,33 @@ struct GlassCardModifier: ViewModifier {
     var cornerRadius: CGFloat = 24
     var interactive = false
 
+    private var radius: CGFloat {
+        cornerRadius >= 999 ? 999 : cornerRadius * theme.style.cornerScale
+    }
+
     func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
-            if interactive {
-                content.glassEffect(
-                    .regular.tint(theme.accent.opacity(0.25)).interactive(),
-                    in: .rect(cornerRadius: cornerRadius)
-                )
+        Group {
+            if #available(iOS 26, *) {
+                if interactive {
+                    content.glassEffect(
+                        .regular.tint(theme.accent.opacity(theme.style.cardTint + 0.07)).interactive(),
+                        in: .rect(cornerRadius: radius)
+                    )
+                } else {
+                    content.glassEffect(
+                        .regular.tint(theme.accent.opacity(theme.style.cardTint)),
+                        in: .rect(cornerRadius: radius)
+                    )
+                }
             } else {
-                content.glassEffect(
-                    .regular.tint(theme.accent.opacity(0.18)),
-                    in: .rect(cornerRadius: cornerRadius)
-                )
+                content
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             }
-        } else {
-            content
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .stroke(Color.white.opacity(0.18), lineWidth: 1)
-                )
         }
+        .overlay(
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .stroke(theme.accent.opacity(0.45), lineWidth: theme.style.borderWidth)
+        )
     }
 }
 
