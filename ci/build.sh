@@ -57,7 +57,7 @@ rm -rf Payload
 ls -lh Laabti-unsigned.ipa
 
 # ---------- 9Rime ----------
-python3 -c "import base64,pathlib; pathlib.Path('9rime-ios/NineRime/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png').write_bytes(base64.b64decode(pathlib.Path('9rime-ios/ci/AppIcon-1024.png.b64').read_text()))"
+python3 -c "import base64,pathlib; pathlib.Path('9rime-ios/NineRime/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png').write_bytes(base64.b64decode(pathlib.Path('9rime-ios/ci/AppIcon-1024.png.b64').read_text())); pathlib.Path('9rime-ios/NineRime/Assets.xcassets/AppIcon.appiconset/AppIcon-Dark.png').write_bytes(base64.b64decode(pathlib.Path('9rime-ios/ci/AppIcon-Dark.png.b64').read_text()))"
 set +e
 (cd 9rime-ios && xcodegen generate && xcodebuild -project NineRime.xcodeproj -scheme NineRime -configuration Release \
   -destination 'generic/platform=iOS' \
