@@ -149,7 +149,7 @@ struct SettingsView: View {
             Text("لون التطبيق")
                 .foregroundStyle(.white.opacity(0.75))
 
-            HStack(spacing: 14) {
+            HStack(spacing: 10) {
                 ForEach(AppTheme.allCases) { theme in
                     Button {
                         withAnimation(.snappy) { settings.theme = theme }
@@ -164,7 +164,7 @@ struct SettingsView: View {
                                             endPoint: .bottomTrailing
                                         )
                                     )
-                                    .frame(width: 52, height: 52)
+                                    .frame(width: 46, height: 46)
                                 if settings.theme == theme {
                                     Image(systemName: "checkmark")
                                         .font(.headline.bold())
@@ -225,6 +225,40 @@ struct SettingsView: View {
             Text("الأذكار مختارات من «حصن المسلم». يُرجى التحقق من مواقيت مسجدك المحلي عند الاختلاف.")
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.6))
+
+            Divider()
+                .overlay(settings.theme.gold.opacity(0.35))
+
+            VStack(spacing: 6) {
+                Image(systemName: "moon.stars.fill")
+                    .font(.title3)
+                    .foregroundStyle(settings.theme.gold)
+
+                Text("الحقوق محفوظة للمبرمج")
+                    .font(.system(size: 15, weight: .medium, design: .serif))
+                    .foregroundStyle(.white.opacity(0.85))
+
+                Text("علاء عبد السلام")
+                    .font(.system(size: 27, weight: .bold, design: .serif))
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.98, green: 0.85, blue: 0.52),
+                                Color(red: 0.85, green: 0.64, blue: 0.28),
+                                Color(red: 0.98, green: 0.88, blue: 0.60)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .shadow(color: settings.theme.gold.opacity(0.45), radius: 8, x: 0, y: 2)
+
+                Text("© 2026")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.55))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
         }
     }
 

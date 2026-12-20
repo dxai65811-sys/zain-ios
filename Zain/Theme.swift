@@ -5,6 +5,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
     case midnight   // ليلي
     case sand       // رملي
     case burgundy   // عنابي
+    case blackGold  // أسود وذهبي
 
     var id: String { rawValue }
 
@@ -14,6 +15,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .midnight: return "ليلي"
         case .sand: return "رملي"
         case .burgundy: return "عنابي"
+        case .blackGold: return "أسود وذهبي"
         }
     }
 
@@ -23,6 +25,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .midnight: return Color(red: 0.45, green: 0.55, blue: 1.0)
         case .sand: return Color(red: 0.85, green: 0.64, blue: 0.35)
         case .burgundy: return Color(red: 0.85, green: 0.40, blue: 0.50)
+        case .blackGold: return Color(red: 0.92, green: 0.74, blue: 0.36)
         }
     }
 
@@ -46,6 +49,10 @@ enum AppTheme: String, CaseIterable, Identifiable {
             return [Color(red: 0.16, green: 0.03, blue: 0.08),
                     Color(red: 0.34, green: 0.07, blue: 0.16),
                     Color(red: 0.07, green: 0.01, blue: 0.05)]
+        case .blackGold:
+            return [Color(red: 0.02, green: 0.02, blue: 0.02),
+                    Color(red: 0.10, green: 0.08, blue: 0.04),
+                    Color(red: 0.00, green: 0.00, blue: 0.00)]
         }
     }
 }
