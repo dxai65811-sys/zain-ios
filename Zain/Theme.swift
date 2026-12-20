@@ -1,0 +1,187 @@
+import SwiftUI
+
+enum AppTheme: String, CaseIterable, Identifiable {
+    case emerald    // زمردي
+    case midnight   // ليلي
+    case sand       // رملي
+    case burgundy   // عنابي
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .emerald: return "زمردي"
+        case .midnight: return "ليلي"
+        case .sand: return "رملي"
+        case .burgundy: return "عنابي"
+        }
+    }
+
+    var accent: Color {
+        switch self {
+        case .emerald: return Color(red: 0.16, green: 0.72, blue: 0.55)
+        case .midnight: return Color(red: 0.45, green: 0.55, blue: 1.0)
+        case .sand: return Color(red: 0.85, green: 0.64, blue: 0.35)
+        case .burgundy: return Color(red: 0.85, green: 0.40, blue: 0.50)
+        }
+    }
+
+    var gold: Color { Color(red: 0.85, green: 0.68, blue: 0.35) }
+
+    var gradientColors: [Color] {
+        switch self {
+        case .emerald:
+            return [Color(red: 0.02, green: 0.14, blue: 0.12),
+                    Color(red: 0.03, green: 0.25, blue: 0.20),
+                    Color(red: 0.01, green: 0.08, blue: 0.10)]
+        case .midnight:
+            return [Color(red: 0.03, green: 0.05, blue: 0.16),
+                    Color(red: 0.10, green: 0.10, blue: 0.32),
+                    Color(red: 0.02, green: 0.02, blue: 0.08)]
+        case .sand:
+            return [Color(red: 0.16, green: 0.10, blue: 0.05),
+                    Color(red: 0.32, green: 0.20, blue: 0.09),
+                    Color(red: 0.08, green: 0.05, blue: 0.03)]
+        case .burgundy:
+            return [Color(red: 0.16, green: 0.03, blue: 0.08),
+                    Color(red: 0.34, green: 0.07, blue: 0.16),
+                    Color(red: 0.07, green: 0.01, blue: 0.05)]
+        }
+    }
+}
+
+/// خلفية التطبيق: تدرّج لوني مع هلال ونجوم خفيفة.
+struct AppBackground: View {
+    let theme: AppTheme
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: theme.gradientColors,
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
+
+            // نجوم ثابتة المواضع
+            GeometryReader { geo in
+                ForEach(0..<40, id: \.self) { index in
+                    let x = pseudoRandom(index * 37 + 11) * geo.size.width
+                    let y = pseudoRandom(index * 53 + 7) * geo.size.height * 0.7
+                    Circle()
+                        .fill(Color.white.opacity(0.25 + pseudoRandom(index * 91) * 0.5))
+                        .frame(width: index % 5 == 0 ? 3 : 1.6)
+                        .position(x: x, y: y)
+                }
+            }
+            .ignoresSafeArea()
+
+            VStack {
+                HStack {
+                    Spacer()
+                    Image(systemName: "moon.stars.fill")
+                        .font(.system(size: 90))
+                        .foregroundStyle(theme.gold.opacity(0.14))
+                        .padding(.trailing, 8)
+                }
+                Spacer()
+            }
+        }
+    }
+
+    private func pseudoRandom(_ seed: Int) -> CGFloat {
+        let value = sin(Double(seed) * 12.9898) * 43758.5453
+        return CGFloat(value - floor(value))
+    }
+}
+
+/// بطاقة زجاجية: Liquid Glass على iOS 26+، وخامة زجاجية بديلة على الإصدارات الأقدم.
+struct GlassCardModifier: ViewModifier {
+    let theme: AppTheme
+    var cornerRadius: CGFloat = 24
+    var interactive = false
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            if interactive {
+                content.glassEffect(
+                    .regular.tint(theme.accent.opacity(0.25)).interactive(),
+                    in: .rect(cornerRadius: cornerRadius)
+                )
+            } else {
+                content.glassEffect(
+                    .regular.tint(theme.accent.opacity(0.18)),
+                    in: .rect(cornerRadius: cornerRadius)
+                )
+            }
+        } else {
+            content
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                )
+        }
+    }
+}
+
+extension View {
+    func glassCard(theme: AppTheme, cornerRadius: CGFloat = 24, interactive: Bool = false) -> some View {
+        modifier(GlassCardModifier(theme: theme, cornerRadius: cornerRadius, interactive: interactive))
+    }
+}
+
+/// زر زجاجي دائري/كبسولة يعمل على كل الإصدارات.
+struct GlassChip: View {
+    let theme: AppTheme
+    let title: String
+    let systemImage: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+        }
+        .buttonStyle(.plain)
+        .glassCard(theme: theme, cornerRadius: 999, interactive: true)
+    }
+}
+
+extension Date {
+    var timeText: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ar_EG")
+        formatter.dateFormat = "h:mm a"
+        return formatter.string(from: self)
+    }
+
+    var hijriText: String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .islamicUmmAlQura)
+        formatter.locale = Locale(identifier: "ar_SA")
+        formatter.dateFormat = "EEEE، d MMMM yyyy"
+        return formatter.string(from: self) + " هـ"
+    }
+
+    var gregorianText: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ar_EG")
+        formatter.dateFormat = "d MMMM yyyy"
+        return formatter.string(from: self)
+    }
+}
+
+func countdownText(until date: Date, from now: Date) -> String {
+    let remaining = max(0, Int(date.timeIntervalSince(now)))
+    let hours = remaining / 3600
+    let minutes = (remaining % 3600) / 60
+    let seconds = remaining % 60
+    if hours > 0 {
+        return String(format: "%d:%02d:%02d", hours, minutes, seconds)
+    }
+    return String(format: "%02d:%02d", minutes, seconds)
+}

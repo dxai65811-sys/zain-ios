@@ -1,0 +1,234 @@
+import SwiftUI
+import UIKit
+
+struct TasbeehView: View {
+    @EnvironmentObject private var settings: AppSettings
+
+    private let phrases = [
+        "سُبْحَانَ اللَّهِ",
+        "الْحَمْدُ لِلَّهِ",
+        "اللَّهُ أَكْبَرُ",
+        "لَا إِلَهَ إِلَّا اللَّهُ",
+        "أَسْتَغْفِرُ اللَّهَ",
+        "اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ",
+        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
+        "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ"
+    ]
+
+    @State private var phraseIndex = 0
+    @State private var count = 0
+    @State private var rounds = 0
+    @State private var target = 33
+    @State private var sequenceMode = true
+    @State private var showResetConfirmation = false
+    @AppStorage("zain.tasbeeh.totalToday") private var totalToday = 0
+    @AppStorage("zain.tasbeeh.totalDay") private var totalDayStamp = 0
+
+    private var phrase: String { phrases[phraseIndex % phrases.count] }
+    private var progress: Double {
+        target > 0 ? min(1, Double(count) / Double(target)) : 0
+    }
+
+    var body: some View {
+        ZStack {
+            AppBackground(theme: settings.theme)
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 20) {
+                    header
+                    phrasePicker
+                    counterButton
+                    statsRow
+                    controls
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 28)
+            }
+        }
+        .onAppear { rolloverDailyTotalIfNeeded() }
+        .confirmationDialog("تصفير العدّاد؟", isPresented: $showResetConfirmation, titleVisibility: .visible) {
+            Button("تصفير", role: .destructive) { resetCounter() }
+            Button("إلغاء", role: .cancel) {}
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: 4) {
+            Text("السبحة")
+                .font(.system(size: 32, weight: .bold, design: .serif))
+                .foregroundStyle(.white)
+            Text("«فَاذْكُرُونِي أَذْكُرْكُمْ»")
+                .font(.subheadline)
+                .foregroundStyle(settings.theme.gold)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 10)
+    }
+
+    private var phrasePicker: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(Array(phrases.enumerated()), id: \.offset) { index, text in
+                    Button {
+                        withAnimation(.snappy) {
+                            phraseIndex = index
+                            count = 0
+                        }
+                    } label: {
+                        Text(text)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(phraseIndex == index ? .black.opacity(0.8) : .white)
+                            .padding(.horizontal, 15)
+                            .padding(.vertical, 10)
+                            .background(
+                                phraseIndex == index ? settings.theme.gold : Color.clear,
+                                in: Capsule()
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
+                }
+            }
+            .padding(2)
+        }
+    }
+
+    private var counterButton: some View {
+        Button {
+            increment()
+        } label: {
+            ZStack {
+                Circle()
+                    .stroke(Color.white.opacity(0.15), lineWidth: 10)
+                Circle()
+                    .trim(from: 0, to: progress)
+                    .stroke(
+                        LinearGradient(
+                            colors: [settings.theme.accent, settings.theme.gold],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                    .animation(.snappy, value: progress)
+
+                VStack(spacing: 10) {
+                    Text(phrase)
+                        .font(.system(size: 30, weight: .semibold, design: .serif))
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 30)
+
+                    Text("\(count)")
+                        .font(.system(size: 72, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .contentTransition(.numericText())
+
+                    Text(target > 0 ? "من \(target)" : "عدّ مفتوح")
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.65))
+
+                    Text("اضغط للتسبيح")
+                        .font(.caption)
+                        .foregroundStyle(settings.theme.gold)
+                }
+            }
+            .frame(width: 300, height: 300)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
+        .accessibilityLabel("\(phrase)، العدد \(count)")
+    }
+
+    private var statsRow: some View {
+        HStack(spacing: 12) {
+            statCard(title: "الدورات", value: "\(rounds)", systemImage: "arrow.triangle.2.circlepath")
+            statCard(title: "مجموع اليوم", value: "\(totalToday)", systemImage: "sum")
+        }
+    }
+
+    private func statCard(title: String, value: String, systemImage: String) -> some View {
+        VStack(spacing: 6) {
+            Label(title, systemImage: systemImage)
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.7))
+            Text(value)
+                .font(.title2.bold())
+                .monospacedDigit()
+                .foregroundStyle(.white)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .glassCard(theme: settings.theme, cornerRadius: 20)
+    }
+
+    private var controls: some View {
+        VStack(spacing: 14) {
+            HStack {
+                Text("الهدف")
+                    .foregroundStyle(.white.opacity(0.85))
+                Spacer()
+                Picker("الهدف", selection: $target) {
+                    Text("33").tag(33)
+                    Text("99").tag(99)
+                    Text("100").tag(100)
+                    Text("500").tag(500)
+                    Text("مفتوح").tag(0)
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 280)
+            }
+
+            Toggle("التنقل التلقائي بين الأذكار عند إتمام الهدف", isOn: $sequenceMode)
+                .foregroundStyle(.white.opacity(0.9))
+                .tint(settings.theme.gold)
+
+            Button(role: .destructive) {
+                showResetConfirmation = true
+            } label: {
+                Label("تصفير العدّاد", systemImage: "arrow.counterclockwise")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(.red.opacity(0.9))
+        }
+        .padding(18)
+        .glassCard(theme: settings.theme, cornerRadius: 24)
+    }
+
+    private func increment() {
+        rolloverDailyTotalIfNeeded()
+        count += 1
+        totalToday += 1
+
+        if target > 0, count >= target {
+            rounds += 1
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            withAnimation(.snappy) {
+                count = 0
+                if sequenceMode {
+                    phraseIndex = (phraseIndex + 1) % phrases.count
+                }
+            }
+        } else {
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        }
+    }
+
+    private func resetCounter() {
+        withAnimation(.snappy) {
+            count = 0
+            rounds = 0
+        }
+    }
+
+    private func rolloverDailyTotalIfNeeded() {
+        let today = Int(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970)
+        if totalDayStamp != today {
+            totalDayStamp = today
+            totalToday = 0
+        }
+    }
+}
