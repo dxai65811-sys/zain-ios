@@ -18,6 +18,16 @@ struct ContentView: View {
             WebView(model: model)
                 .ignoresSafeArea(edges: .bottom)
 
+            if model.hasNav && !locked {
+                VStack {
+                    Spacer()
+                    glassTabBar
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 6)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
             if model.isLoading && !model.hasLoadedOnce {
                 ZStack {
                     LinearGradient(
@@ -78,12 +88,84 @@ struct ContentView: View {
         .preferredColorScheme(model.isDarkSite ? .dark : .light)
         .onReceive(Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()) { _ in
             model.checkTheme()
+            model.checkNav()
         }
         .animation(.easeInOut(duration: 0.35), value: model.hasLoadedOnce)
     }
 }
 
 extension ContentView {
+    private var glassTabBar: some View {
+        HStack(spacing: 0) {
+            tabItem("التسويات", icon: "banknote")
+            tabItem("روابط الدفع", icon: "link")
+            centerButton
+            tabItem("المعاملات", icon: "arrow.left.arrow.right")
+            tabItem("الرئيسية", icon: "square.grid.2x2")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .modifier(GlassBarModifier())
+    }
+
+    private func tabItem(_ label: String, icon: String) -> some View {
+        let selected = model.selectedTab == label
+        return Button {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                model.tapNav(label)
+            }
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 19, weight: .medium))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
+                    .background(
+                        selected ? Color(red: 0.49, green: 0.23, blue: 0.93).opacity(0.16) : .clear,
+                        in: Capsule()
+                    )
+                Text(label)
+                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+            }
+            .foregroundStyle(selected
+                ? Color(red: 0.49, green: 0.23, blue: 0.93)
+                : Color.secondary)
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var centerButton: some View {
+        Button {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                model.tapNav("إنشاء رابط")
+            }
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: "plus")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 58, height: 58)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(red: 0.62, green: 0.48, blue: 1.0),
+                                     Color(red: 0.49, green: 0.23, blue: 0.93)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        ),
+                        in: Circle()
+                    )
+                    .shadow(color: Color(red: 0.49, green: 0.23, blue: 0.93).opacity(0.45), radius: 14, y: 6)
+                    .offset(y: -16)
+                Text("إنشاء رابط")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.49, green: 0.23, blue: 0.93))
+                    .offset(y: -12)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.plain)
+    }
+
     private var lockScreen: some View {
         ZStack {
             LinearGradient(
@@ -147,6 +229,44 @@ final class WebModel: ObservableObject {
     @Published var canGoForward = false
     @Published var topColor = Color(red: 0.965, green: 0.965, blue: 0.98)
     @Published var isDarkSite = false
+    @Published var hasNav = false
+    @Published var selectedTab = "الرئيسية"
+
+    func checkNav() {
+        let js = """
+        (function() {
+          var all = document.querySelectorAll('body *');
+          for (var i = 0; i < all.length; i++) {
+            var t = all[i].textContent || '';
+            if (t.indexOf('الرئيسية') === -1 || t.indexOf('التسويات') === -1) continue;
+            var r = all[i].getBoundingClientRect();
+            if (r.height >= 45 && r.height <= 140 && r.width > window.innerWidth * 0.65 &&
+                r.bottom > window.innerHeight - 130) return true;
+          }
+          return false;
+        })()
+        """
+        webView?.evaluateJavaScript(js) { [weak self] result, _ in
+            guard let self else { return }
+            DispatchQueue.main.async {
+                self.hasNav = (result as? Bool) ?? false
+            }
+        }
+    }
+
+    func tapNav(_ label: String) {
+        selectedTab = label
+        let js = """
+        (function() {
+          var els = document.querySelectorAll('a, button, [role=button]');
+          for (var i = 0; i < els.length; i++) {
+            if ((els[i].textContent || '').indexOf('\\(label)') !== -1) { els[i].click(); return true; }
+          }
+          return false;
+        })()
+        """
+        webView?.evaluateJavaScript(js, completionHandler: nil)
+    }
 
     func checkTheme() {
         let js = """
@@ -278,11 +398,7 @@ struct WebView: UIViewRepresentable {
                 var nav = findNav();
                 if (!nav) return;
                 var dark = isDark();
-                nav.style.setProperty('background', dark ? 'rgba(22,19,34,0.38)' : 'rgba(255,255,255,0.38)', 'important');
-                nav.style.setProperty('backdrop-filter', 'blur(26px) saturate(200%)', 'important');
-                nav.style.setProperty('-webkit-backdrop-filter', 'blur(26px) saturate(200%)', 'important');
-                nav.style.setProperty('border', dark ? '1px solid rgba(255,255,255,0.18)' : '1px solid rgba(255,255,255,0.65)', 'important');
-                nav.style.setProperty('box-shadow', '0 12px 36px rgba(80,40,180,0.20), inset 0 1px 0 rgba(255,255,255,0.45)', 'important');
+                nav.style.setProperty('visibility', 'hidden', 'important');
               }
               apply();
               setInterval(apply, 800);
@@ -386,6 +502,19 @@ struct WebView: UIViewRepresentable {
                 webView.load(URLRequest(url: url))
             }
             return nil
+        }
+    }
+}
+
+
+struct GlassBarModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            content.background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.35), lineWidth: 1))
+                .shadow(color: .black.opacity(0.12), radius: 18, y: 8)
         }
     }
 }
