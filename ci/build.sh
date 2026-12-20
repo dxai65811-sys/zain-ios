@@ -18,10 +18,18 @@ ls -lh Zain-unsigned.ipa
 
 # ---------- Hasm | حسم ----------
 python3 -c "import base64,pathlib; pathlib.Path('hasm-ios/Hasm/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png').write_bytes(base64.b64decode(pathlib.Path('hasm-ios/ci/AppIcon-1024.png.b64').read_text()))"
+set +e
 (cd hasm-ios && xcodegen generate && xcodebuild -project Hasm.xcodeproj -scheme Hasm -configuration Release \
   -destination 'generic/platform=iOS' \
   -archivePath build/Hasm.xcarchive archive \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO) > hasm-build.log 2>&1
+HASM_STATUS=$?
+set -e
+tail -n 60 hasm-build.log
+if [ "$HASM_STATUS" -ne 0 ]; then
+  gh release create "log-$(date +%Y%m%d%H%M%S)" hasm-build.log --title "Hasm build log" --notes "Build log for debugging" || true
+  exit "$HASM_STATUS"
+fi
 mkdir -p Payload
 cp -R hasm-ios/build/Hasm.xcarchive/Products/Applications/Hasm.app Payload/
 zip -r Hasm-unsigned.ipa Payload
