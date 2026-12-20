@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum AppTheme: String, CaseIterable, Identifiable {
     case emerald    // زمردي
@@ -309,7 +310,7 @@ struct GlassChip: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressAnimationStyle())
         .glassCard(theme: theme, cornerRadius: 999, interactive: true)
     }
 }
@@ -347,4 +348,20 @@ func countdownText(until date: Date, from now: Date) -> String {
         return String(format: "%d:%02d:%02d", hours, minutes, seconds)
     }
     return String(format: "%02d:%02d", minutes, seconds)
+}
+
+/// أنيميشن ضغط عصري: تصغير ناعم مع ارتداد ولمعة.
+struct PressAnimationStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.93 : 1.0)
+            .opacity(configuration.isPressed ? 0.85 : 1.0)
+            .brightness(configuration.isPressed ? 0.08 : 0)
+            .animation(.spring(response: 0.32, dampingFraction: 0.55), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, pressed in
+                if pressed {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+            }
+    }
 }

@@ -74,7 +74,7 @@ struct SettingsView: View {
             .padding(18)
             .glassCard(theme: settings.theme, cornerRadius: 24)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressAnimationStyle())
     }
 
     @State private var dayMode = false
@@ -244,7 +244,7 @@ struct SettingsView: View {
                     .padding(.vertical, 6)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressAnimationStyle())
             }
         }
     }
@@ -273,7 +273,7 @@ struct SettingsView: View {
                     .padding(.vertical, 6)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressAnimationStyle())
             }
         }
     }
@@ -434,7 +434,7 @@ struct SettingsView: View {
                                 .foregroundStyle(.white)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressAnimationStyle())
                 }
                 Spacer(minLength: 0)
             }
@@ -600,6 +600,6 @@ struct ThemePreview: View {
                     .foregroundStyle(.white)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressAnimationStyle())
     }
 }

@@ -69,7 +69,7 @@ struct HomeView: View {
                         .padding(.horizontal, 13)
                         .padding(.vertical, 8)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressAnimationStyle())
                 .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
             }
 

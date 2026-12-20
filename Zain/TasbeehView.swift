@@ -85,7 +85,7 @@ struct TasbeehView: View {
                                 in: Capsule()
                             )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressAnimationStyle())
                     .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
                 }
             }
@@ -138,7 +138,7 @@ struct TasbeehView: View {
             .frame(width: 300, height: 300)
             .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressAnimationStyle())
         .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
         .accessibilityLabel("\(phrase)، العدد \(count)")
     }

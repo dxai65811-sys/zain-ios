@@ -70,7 +70,7 @@ struct AdhkarView: View {
                     .foregroundStyle(.white)
                     .padding(12)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressAnimationStyle())
             .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
             .accessibilityLabel("إعادة الأذكار من البداية")
         }
@@ -93,7 +93,7 @@ struct AdhkarView: View {
                             in: Capsule()
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressAnimationStyle())
                 .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
             }
             Spacer(minLength: 0)
@@ -192,7 +192,7 @@ struct AdhkarView: View {
                     }
                     .frame(width: 56, height: 56)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressAnimationStyle())
                 .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
                 .accessibilityLabel(finished ? "اكتمل الذكر" : "المتبقي \(left)")
             }

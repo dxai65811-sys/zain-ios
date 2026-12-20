@@ -35,5 +35,6 @@ struct ContentView: View {
         .environment(\.locale, Locale(identifier: settings.language.rawValue))
         .environment(\.layoutDirection, settings.language.isRTL ? .rightToLeft : .leftToRight)
         .fontDesign(settings.fontChoice.design)
+        .buttonStyle(PressAnimationStyle())
     }
 }
