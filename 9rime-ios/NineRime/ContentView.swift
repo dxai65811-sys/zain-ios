@@ -7,6 +7,7 @@ struct ContentView: View {
     @State private var locked = true
     @State private var authenticating = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ZStack {
@@ -85,10 +86,10 @@ struct ContentView: View {
                 authenticate()
             }
         }
-        .preferredColorScheme(model.isDarkSite ? .dark : .light)
         .onReceive(Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()) { _ in
             model.checkTheme()
             model.checkNav()
+            model.syncSiteTheme(deviceDark: colorScheme == .dark)
         }
         .animation(.easeInOut(duration: 0.35), value: model.hasLoadedOnce)
     }
@@ -252,6 +253,32 @@ final class WebModel: ObservableObject {
                 self.hasNav = (result as? Bool) ?? false
             }
         }
+    }
+
+    func syncSiteTheme(deviceDark: Bool) {
+        let js = """
+        (function() {
+          var c = getComputedStyle(document.body).backgroundColor;
+          var m = c.match(/\\d+/g);
+          if (!m) return 'unknown';
+          var dark = (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) < 90;
+          var wantDark = \\(deviceDark ? "true" : "false");
+          if (dark === wantDark) return 'ok';
+          var btns = document.querySelectorAll('header button, button');
+          for (var i = 0; i < btns.length; i++) {
+            var b = btns[i];
+            var label = (b.getAttribute('aria-label') || '') + ' ' + (b.title || '');
+            var r = b.getBoundingClientRect();
+            if (r.top < 120 && (label.indexOf('theme') !== -1 || label.indexOf('dark') !== -1 ||
+                label.indexOf('light') !== -1 || label.indexOf('ثيم') !== -1 || b.querySelector('svg'))) {
+              b.click();
+              return 'toggled';
+            }
+          }
+          return 'notfound';
+        })()
+        """
+        webView?.evaluateJavaScript(js, completionHandler: nil)
     }
 
     func tapNav(_ label: String) {
