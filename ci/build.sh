@@ -36,7 +36,27 @@ zip -r Hasm-unsigned.ipa Payload
 rm -rf Payload
 ls -lh Hasm-unsigned.ipa
 
-# Publish both as a GitHub Release so they can be downloaded
-gh release create "ipa-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa Hasm-unsigned.ipa \
-  --title "Zain + Hasm IPA" \
-  --notes "Unsigned IPAs for Zain and Hasm. Sign with AltStore, SideStore, or Xcode before installing."
+# ---------- Laabti | لعبتي ----------
+python3 -c "import base64,pathlib; pathlib.Path('laabti-ios/Laabti/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png').write_bytes(base64.b64decode(pathlib.Path('laabti-ios/ci/AppIcon-1024.png.b64').read_text()))"
+set +e
+(cd laabti-ios && xcodegen generate && xcodebuild -project Laabti.xcodeproj -scheme Laabti -configuration Release \
+  -destination 'generic/platform=iOS' \
+  -archivePath build/Laabti.xcarchive archive \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO) > laabti-build.log 2>&1
+LAABTI_STATUS=$?
+set -e
+tail -n 60 laabti-build.log
+if [ "$LAABTI_STATUS" -ne 0 ]; then
+  gh release create "log-$(date +%Y%m%d%H%M%S)" laabti-build.log --title "Laabti build log" --notes "Build log for debugging" || true
+  exit "$LAABTI_STATUS"
+fi
+mkdir -p Payload
+cp -R laabti-ios/build/Laabti.xcarchive/Products/Applications/Laabti.app Payload/
+zip -r Laabti-unsigned.ipa Payload
+rm -rf Payload
+ls -lh Laabti-unsigned.ipa
+
+# Publish all as a GitHub Release so they can be downloaded
+gh release create "ipa-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa Hasm-unsigned.ipa Laabti-unsigned.ipa \
+  --title "Zain + Hasm + Laabti IPA" \
+  --notes "Unsigned IPAs for Zain, Hasm and Laabti. Sign with AltStore, SideStore, or Xcode before installing."
