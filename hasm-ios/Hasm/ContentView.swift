@@ -218,7 +218,7 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
                     .background(
-                        mode == item ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.ultraThinMaterial),
+                        mode == item ? AnyShapeStyle(theme.accent) : AnyShapeStyle(ink.opacity(0.10)),
                         in: RoundedRectangle(cornerRadius: 18, style: .continuous)
                     )
                 }
@@ -261,7 +261,7 @@ struct ContentView: View {
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
                                 .background(
-                                    parse(percentText) == value ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.ultraThinMaterial),
+                                    parse(percentText) == value ? AnyShapeStyle(theme.accent) : AnyShapeStyle(ink.opacity(0.10)),
                                     in: Capsule()
                                 )
                         }
