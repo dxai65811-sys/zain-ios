@@ -53,55 +53,7 @@ struct ContentView: View {
                 .padding(.horizontal, 32)
             }
         }
-        .overlay(alignment: .bottom) {
-            if model.hasLoadedOnce {
-                glassToolbar
-                    .padding(.bottom, 18)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
         .animation(.easeInOut(duration: 0.35), value: model.hasLoadedOnce)
-    }
-}
-
-extension ContentView {
-    private var glassToolbar: some View {
-        HStack(spacing: 26) {
-            toolbarButton(icon: "chevron.backward", enabled: model.canGoBack) { model.goBack() }
-            toolbarButton(icon: "chevron.forward", enabled: model.canGoForward) { model.goForward() }
-            toolbarButton(icon: "house.fill", enabled: true) { model.goHome() }
-            toolbarButton(icon: "arrow.clockwise", enabled: true) { model.reload() }
-            ShareLink(item: model.currentURL) {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(Color(red: 0.49, green: 0.23, blue: 0.93))
-            }
-        }
-        .padding(.horizontal, 26)
-        .padding(.vertical, 15)
-        .liquidGlassCapsule()
-        .shadow(color: .black.opacity(0.18), radius: 14, x: 0, y: 6)
-    }
-
-    private func toolbarButton(icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(enabled ? Color(red: 0.49, green: 0.23, blue: 0.93) : Color.gray.opacity(0.4))
-        }
-        .disabled(!enabled)
-    }
-}
-
-extension View {
-    @ViewBuilder
-    func liquidGlassCapsule() -> some View {
-        if #available(iOS 26.0, *) {
-            self.glassEffect(.regular.interactive(), in: Capsule())
-        } else {
-            self.background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.35), lineWidth: 1))
-        }
     }
 }
 
