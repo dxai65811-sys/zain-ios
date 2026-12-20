@@ -6,10 +6,14 @@ brew install xcodegen
 # ---------- Zain | زيـن ----------
 python3 -c "import base64,pathlib; pathlib.Path('Zain/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png').write_bytes(base64.b64decode(pathlib.Path('ci/AppIcon-1024.png.b64').read_text()))"
 xcodegen generate
-xcodebuild -project Zain.xcodeproj -scheme Zain -configuration Release \
+if ! xcodebuild -project Zain.xcodeproj -scheme Zain -configuration Release \
   -destination 'generic/platform=iOS' \
   -archivePath build/Zain.xcarchive archive \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO > zain-build.log 2>&1; then
+  tail -100 zain-build.log
+  gh release create "log-$(date +%Y%m%d%H%M%S)" zain-build.log --title "Zain build log" --notes "Build log for debugging" || true
+  exit 1
+fi
 mkdir -p Payload
 cp -R build/Zain.xcarchive/Products/Applications/Zain.app Payload/
 zip -r Zain-unsigned.ipa Payload
