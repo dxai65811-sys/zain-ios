@@ -46,15 +46,15 @@ struct TasbeehView: View {
             }
         }
         .onAppear { rolloverDailyTotalIfNeeded() }
-        .confirmationDialog("تصفير العدّاد؟", isPresented: $showResetConfirmation, titleVisibility: .visible) {
-            Button("تصفير", role: .destructive) { resetCounter() }
-            Button("إلغاء", role: .cancel) {}
+        .confirmationDialog(settings.language.tr("تصفير العدّاد؟"), isPresented: $showResetConfirmation, titleVisibility: .visible) {
+            Button(settings.language.tr("تصفير"), role: .destructive) { resetCounter() }
+            Button(settings.language.tr("إلغاء"), role: .cancel) {}
         }
     }
 
     private var header: some View {
         VStack(spacing: 4) {
-            Text("السبحة")
+            Text(settings.language.tr("السبحة"))
                 .font(.system(size: 32, weight: .bold, design: .serif))
                 .foregroundStyle(.white)
             Text("«فَاذْكُرُونِي أَذْكُرْكُمْ»")
@@ -126,11 +126,11 @@ struct TasbeehView: View {
                         .foregroundStyle(.white)
                         .contentTransition(.numericText())
 
-                    Text(target > 0 ? "من \(target)" : "عدّ مفتوح")
+                    Text(target > 0 ? settings.language.tr("من") + " \(target)" : settings.language.tr("عدّ مفتوح"))
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.65))
 
-                    Text("اضغط للتسبيح")
+                    Text(settings.language.tr("اضغط للتسبيح"))
                         .font(.caption)
                         .foregroundStyle(settings.theme.gold)
                 }
@@ -140,13 +140,13 @@ struct TasbeehView: View {
         }
         .buttonStyle(PressAnimationStyle())
         .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
-        .accessibilityLabel("\(phrase)، العدد \(count)")
+        .accessibilityLabel(phrase + "، " + settings.language.tr("العدد") + " \(count)")
     }
 
     private var statsRow: some View {
         HStack(spacing: 12) {
-            statCard(title: "الدورات", value: "\(rounds)", systemImage: "arrow.triangle.2.circlepath")
-            statCard(title: "مجموع اليوم", value: "\(totalToday)", systemImage: "sum")
+            statCard(title: settings.language.tr("الدورات"), value: "\(rounds)", systemImage: "arrow.triangle.2.circlepath")
+            statCard(title: settings.language.tr("مجموع اليوم"), value: "\(totalToday)", systemImage: "sum")
         }
     }
 
@@ -168,28 +168,28 @@ struct TasbeehView: View {
     private var controls: some View {
         VStack(spacing: 14) {
             HStack {
-                Text("الهدف")
+                Text(settings.language.tr("الهدف"))
                     .foregroundStyle(.white.opacity(0.85))
                 Spacer()
-                Picker("الهدف", selection: $target) {
+                Picker(settings.language.tr("الهدف"), selection: $target) {
                     Text("33").tag(33)
                     Text("99").tag(99)
                     Text("100").tag(100)
                     Text("500").tag(500)
-                    Text("مفتوح").tag(0)
+                    Text(settings.language.tr("مفتوح")).tag(0)
                 }
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 280)
             }
 
-            Toggle("التنقل التلقائي بين الأذكار عند إتمام الهدف", isOn: $sequenceMode)
+            Toggle(settings.language.tr("التنقل التلقائي بين الأذكار عند إتمام الهدف"), isOn: $sequenceMode)
                 .foregroundStyle(.white.opacity(0.9))
                 .tint(settings.theme.gold)
 
             Button(role: .destructive) {
                 showResetConfirmation = true
             } label: {
-                Label("تصفير العدّاد", systemImage: "arrow.counterclockwise")
+                Label(settings.language.tr("تصفير العدّاد"), systemImage: "arrow.counterclockwise")
                     .font(.subheadline.weight(.semibold))
             }
             .foregroundStyle(.red.opacity(0.9))

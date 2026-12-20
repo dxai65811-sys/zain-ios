@@ -53,10 +53,10 @@ struct QiblaView: View {
 
     private var header: some View {
         VStack(spacing: 4) {
-            Text("اتجاه القبلة")
+            Text(settings.language.tr("اتجاه القبلة"))
                 .font(.system(size: 32, weight: .bold, design: .serif))
                 .foregroundStyle(.white)
-            Text("من \(settings.effectiveCityName) إلى الكعبة المشرفة")
+            Text(settings.language.t("من", "From", "Konum:", "De") + " " + settings.language.tr(settings.effectiveCityName) + " " + settings.language.tr("إلى الكعبة المشرفة"))
                 .font(.subheadline)
                 .foregroundStyle(.white.opacity(0.7))
         }
@@ -81,7 +81,7 @@ struct QiblaView: View {
 
             // الجهات
             ForEach(
-                Array([("ش", 0.0), ("ق", 90.0), ("ج", 180.0), ("غ", 270.0)].enumerated()),
+                Array([(settings.language.tr("ش"), 0.0), (settings.language.tr("ق"), 90.0), (settings.language.tr("ج"), 180.0), (settings.language.tr("غ"), 270.0)].enumerated()),
                 id: \.offset
             ) { _, item in
                 let label = item.0
@@ -112,11 +112,11 @@ struct QiblaView: View {
                     .font(.system(size: 36, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white)
-                Text("من الشمال")
+                Text(settings.language.tr("من الشمال"))
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.65))
                 if isAligned {
-                    Label("أنت باتجاه القبلة", systemImage: "checkmark.circle.fill")
+                    Label(settings.language.tr("أنت باتجاه القبلة"), systemImage: "checkmark.circle.fill")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.green)
                 }
@@ -130,10 +130,10 @@ struct QiblaView: View {
     private var infoCard: some View {
         HStack(spacing: 12) {
             VStack(spacing: 6) {
-                Label("المسافة إلى الكعبة", systemImage: "ruler")
+                Label(settings.language.tr("المسافة إلى الكعبة"), systemImage: "ruler")
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.7))
-                Text("\(Int(settings.calculator.distanceToKaabaKm.rounded())) كم")
+                Text("\(Int(settings.calculator.distanceToKaabaKm.rounded())) " + settings.language.tr("كم"))
                     .font(.title3.bold())
                     .monospacedDigit()
                     .foregroundStyle(.white)
@@ -143,7 +143,7 @@ struct QiblaView: View {
             Divider().frame(height: 44).overlay(Color.white.opacity(0.2))
 
             VStack(spacing: 6) {
-                Label("اتجاه جهازك", systemImage: "iphone")
+                Label(settings.language.tr("اتجاه جهازك"), systemImage: "iphone")
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.7))
                 Text(locationManager.heading.map { "\(Int($0.rounded()))°" } ?? "—")
@@ -159,10 +159,10 @@ struct QiblaView: View {
 
     private var guidance: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("لدقة أفضل", systemImage: "info.circle.fill")
+            Label(settings.language.tr("لدقة أفضل"), systemImage: "info.circle.fill")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(settings.theme.gold)
-            Text("حرّك الهاتف على شكل رقم 8 لمعايرة البوصلة، وابتعد عن المعادن والأجهزة الكهربائية. الاتجاه محسوب من الشمال الحقيقي.")
+            Text(settings.language.tr("حرّك الهاتف على شكل رقم 8 لمعايرة البوصلة، وابتعد عن المعادن والأجهزة الكهربائية. الاتجاه محسوب من الشمال الحقيقي."))
                 .font(.footnote)
                 .foregroundStyle(.white.opacity(0.75))
                 .lineSpacing(5)
@@ -171,7 +171,7 @@ struct QiblaView: View {
                 Button {
                     locationManager.requestLocation()
                 } label: {
-                    Label("تفعيل الموقع لدقة أعلى", systemImage: "location.fill")
+                    Label(settings.language.tr("تفعيل الموقع لدقة أعلى"), systemImage: "location.fill")
                         .font(.subheadline.weight(.semibold))
                 }
                 .foregroundStyle(settings.theme.gold)

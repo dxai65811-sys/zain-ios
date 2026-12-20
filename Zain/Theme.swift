@@ -316,6 +316,28 @@ struct GlassChip: View {
 }
 
 extension Date {
+    func timeText(language: AppLanguage) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: language.rawValue)
+        formatter.dateFormat = "h:mm a"
+        return formatter.string(from: self)
+    }
+
+    func hijriText(language: AppLanguage) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .islamicUmmAlQura)
+        formatter.locale = Locale(identifier: language.rawValue)
+        formatter.dateFormat = "EEEE, d MMMM yyyy"
+        return formatter.string(from: self) + (language == .arabic ? " هـ" : " AH")
+    }
+
+    func gregorianText(language: AppLanguage) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: language.rawValue)
+        formatter.dateFormat = "d MMMM yyyy"
+        return formatter.string(from: self)
+    }
+
     var timeText: String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "ar_EG")

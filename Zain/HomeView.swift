@@ -63,7 +63,7 @@ struct HomeView: View {
                         locationManager.requestLocation()
                     }
                 } label: {
-                    Label(settings.effectiveCityName, systemImage: "location.fill")
+                    Label(settings.language.tr(settings.effectiveCityName), systemImage: "location.fill")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 13)
@@ -74,9 +74,9 @@ struct HomeView: View {
             }
 
             HStack {
-                Text(now.hijriText)
+                Text(now.hijriText(language: settings.language))
                 Text("•")
-                Text(now.gregorianText)
+                Text(now.gregorianText(language: settings.language))
                 Spacer()
             }
             .font(.subheadline)
@@ -101,21 +101,21 @@ struct HomeView: View {
 
         return VStack(spacing: 14) {
             HStack {
-                Label("الصلاة القادمة", systemImage: next.0.systemImage)
+                Label(settings.language.tr("الصلاة القادمة"), systemImage: next.0.systemImage)
                     .font(.headline)
                     .foregroundStyle(settings.theme.gold)
                 Spacer()
-                Text(next.1.timeText)
+                Text(next.1.timeText(language: settings.language))
                     .font(.headline)
                     .foregroundStyle(.white.opacity(0.85))
             }
 
-            Text(next.0.name)
+            Text(settings.language.tr(next.0.name))
                 .font(.system(size: 52, weight: .bold, design: .serif))
                 .foregroundStyle(.white)
 
             VStack(spacing: 2) {
-                Text("متبقّي على الأذان")
+                Text(settings.language.tr("متبقّي على الأذان"))
                     .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.7))
                 Text(countdownText(until: next.1, from: now))
@@ -131,9 +131,9 @@ struct HomeView: View {
 
             if let previous {
                 HStack {
-                    Text("السابقة: \(previous.0.name) \(previous.1.timeText)")
+                    Text(settings.language.tr("السابقة") + ": " + settings.language.tr(previous.0.name) + " " + previous.1.timeText(language: settings.language))
                     Spacer()
-                    Text("\(Int(progress * 100))٪ من الوقت انقضى")
+                    Text("\(Int(progress * 100))% " + settings.language.tr("من الوقت انقضى"))
                 }
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.65))
@@ -153,19 +153,19 @@ struct HomeView: View {
             HStack(spacing: 12) {
                 GlassChip(
                     theme: settings.theme,
-                    title: isMorning ? "أذكار الصباح" : "أذكار المساء",
+                    title: isMorning ? settings.language.tr("أذكار الصباح") : settings.language.tr("أذكار المساء"),
                     systemImage: isMorning ? "sunrise.fill" : "moon.stars.fill"
                 ) {
                     adhkarCategory = isMorning ? .morning : .evening
                     selectedTab = .adhkar
                 }
-                GlassChip(theme: settings.theme, title: "السبحة", systemImage: "circle.circle.fill") {
+                GlassChip(theme: settings.theme, title: settings.language.tr("السبحة"), systemImage: "circle.circle.fill") {
                     selectedTab = .tasbeeh
                 }
-                GlassChip(theme: settings.theme, title: "اتجاه القبلة", systemImage: "location.north.circle.fill") {
+                GlassChip(theme: settings.theme, title: settings.language.tr("اتجاه القبلة"), systemImage: "location.north.circle.fill") {
                     selectedTab = .qibla
                 }
-                GlassChip(theme: settings.theme, title: "أذكار بعد الصلاة", systemImage: "hands.and.sparkles.fill") {
+                GlassChip(theme: settings.theme, title: settings.language.tr("أذكار بعد الصلاة"), systemImage: "hands.and.sparkles.fill") {
                     adhkarCategory = .afterPrayer
                     selectedTab = .adhkar
                 }
@@ -179,7 +179,7 @@ struct HomeView: View {
 
     private func prayerList(today: DayPrayerTimes, next: (Prayer, Date), now: Date) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label("مواقيت اليوم — \(settings.effectiveCityName)", systemImage: "clock.fill")
+            Label(settings.language.tr("مواقيت اليوم") + " — " + settings.language.tr(settings.effectiveCityName), systemImage: "clock.fill")
                 .font(.headline)
                 .foregroundStyle(.white)
                 .padding(.bottom, 8)
@@ -194,12 +194,12 @@ struct HomeView: View {
                         .foregroundStyle(isNext ? settings.theme.gold : .white.opacity(isPast ? 0.4 : 0.8))
                         .frame(width: 32)
 
-                    Text(entry.prayer.name)
+                    Text(settings.language.tr(entry.prayer.name))
                         .font(.body.weight(isNext ? .bold : .regular))
                         .foregroundStyle(.white.opacity(isPast && !isNext ? 0.5 : 1))
 
                     if isNext {
-                        Text("القادمة")
+                        Text(settings.language.tr("القادمة"))
                             .font(.caption.weight(.bold))
                             .foregroundStyle(.black.opacity(0.75))
                             .padding(.horizontal, 9)
@@ -209,7 +209,7 @@ struct HomeView: View {
 
                     Spacer()
 
-                    Text(entry.time.timeText)
+                    Text(entry.time.timeText(language: settings.language))
                         .font(.body.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(isNext ? settings.theme.gold : .white.opacity(isPast ? 0.5 : 0.95))
@@ -254,7 +254,7 @@ struct HomeView: View {
     }
 
     private var footer: some View {
-        Text("المواقيت محسوبة فلكيًا على جهازك بطريقة \(settings.method.name)، وقد تختلف دقيقة عن مسجدك المحلي.")
+        Text(settings.language.tr("المواقيت محسوبة فلكيًا على جهازك بطريقة") + " " + settings.language.tr(settings.method.name) + " " + settings.language.tr("وقد تختلف دقيقة عن مسجدك المحلي."))
             .font(.caption)
             .foregroundStyle(.white.opacity(0.55))
             .multilineTextAlignment(.center)

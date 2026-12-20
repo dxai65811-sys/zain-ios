@@ -13,10 +13,10 @@ struct SettingsView: View {
                     VStack(spacing: 14) {
                         header
                         menuRow(title: settings.language.t("المظهر", "Appearance", "Görünüm", "Apparence"),
-                                subtitle: settings.theme.name,
+                                subtitle: settings.language.tr(settings.theme.name),
                                 systemImage: "paintpalette.fill") { appearancePage }
                         menuRow(title: settings.language.t("الموقع والمواقيت والتنبيهات", "Location, Times & Alerts", "Konum, Vakitler ve Bildirimler", "Lieu, horaires et alertes"),
-                                subtitle: settings.effectiveCityName,
+                                subtitle: settings.language.tr(settings.effectiveCityName),
                                 systemImage: "location.fill") { locationPage }
                         menuRow(title: settings.language.t("اللغة", "Language", "Dil", "Langue"),
                                 subtitle: settings.language.name,
@@ -25,7 +25,7 @@ struct SettingsView: View {
                                 subtitle: settings.language.t("مواقيت، أذكار، تاريخ هجري", "Prayer, adhkar, Hijri date", "Vakit, zikir, Hicri tarih", "Prière, invocations, date hégirienne"),
                                 systemImage: "rectangle.3.group.fill") { widgetsPage }
                         menuRow(title: settings.language.t("الخطوط", "Fonts", "Yazı Tipleri", "Polices"),
-                                subtitle: settings.fontChoice.name,
+                                subtitle: settings.language.tr(settings.fontChoice.name),
                                 systemImage: "textformat") { fontsPage }
                         aboutCard
                     }
@@ -81,11 +81,11 @@ struct SettingsView: View {
 
     private var appearancePage: some View {
         VStack(spacing: 18) {
-            card(title: "المظهر", systemImage: "paintpalette.fill") {
+            card(title: settings.language.tr("المظهر"), systemImage: "paintpalette.fill") {
                 Toggle(isOn: $settings.autoTheme) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("تلقائي نفس شكل الجهاز").fontWeight(.semibold)
-                        Text("إذا رغبت بالتغيير التلقائي للوضع الليلي حسب إعدادات الجهاز فعّل هذا الخيار.")
+                        Text(settings.language.tr("تلقائي نفس شكل الجهاز")).fontWeight(.semibold)
+                        Text(settings.language.tr("إذا رغبت بالتغيير التلقائي للوضع الليلي حسب إعدادات الجهاز فعّل هذا الخيار."))
                             .font(.caption).foregroundStyle(.white.opacity(0.65))
                     }
                 }
@@ -93,8 +93,8 @@ struct SettingsView: View {
 
                 Toggle(isOn: $settings.singleSectionColor) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("لون واحد للأقسام").fontWeight(.semibold)
-                        Text("استخدم لونًا واحدًا لأسماء الأقسام في الصفحة الرئيسية، أبيض أو أسود حسب لون الخلفية.")
+                        Text(settings.language.tr("لون واحد للأقسام")).fontWeight(.semibold)
+                        Text(settings.language.tr("استخدم لونًا واحدًا لأسماء الأقسام في الصفحة الرئيسية، أبيض أو أسود حسب لون الخلفية."))
                             .font(.caption).foregroundStyle(.white.opacity(0.65))
                     }
                 }
@@ -102,14 +102,14 @@ struct SettingsView: View {
             }
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("اختر خلفية التطبيق")
+                Text(settings.language.tr("اختر خلفية التطبيق"))
                     .font(.title3.bold()).foregroundStyle(.white)
-                Text("اختر مظهرًا للنهار وآخر لليل، وسيتحوّل التطبيق بينهما تلقائيًا حسب إعدادات جهازك.")
+                Text(settings.language.tr("اختر مظهرًا للنهار وآخر لليل، وسيتحوّل التطبيق بينهما تلقائيًا حسب إعدادات جهازك."))
                     .font(.subheadline).foregroundStyle(.white.opacity(0.7))
 
                 Picker("", selection: $dayMode) {
-                    Text("مظهر النهار").tag(true)
-                    Text("مظهر الليل").tag(false)
+                    Text(settings.language.tr("مظهر النهار")).tag(true)
+                    Text(settings.language.tr("مظهر الليل")).tag(false)
                 }
                 .pickerStyle(.segmented)
             }
@@ -128,15 +128,15 @@ struct SettingsView: View {
     }
 
     private var appearanceFontCard: some View {
-        card(title: "حجم خط الأذكار", systemImage: "textformat.size") {
+        card(title: settings.language.tr("حجم خط الأذكار"), systemImage: "textformat.size") {
             HStack {
-                Text("الحجم").foregroundStyle(.white.opacity(0.75))
+                Text(settings.language.tr("الحجم")).foregroundStyle(.white.opacity(0.75))
                 Spacer()
                 Text("\(Int(settings.adhkarFontSize))").monospacedDigit().foregroundStyle(.white.opacity(0.75))
             }
             Slider(value: $settings.adhkarFontSize, in: 17...30, step: 1)
                 .tint(settings.theme.gold)
-            Text("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ")
+            Text(settings.language.tr("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ"))
                 .font(.system(size: settings.adhkarFontSize, design: .serif))
                 .foregroundStyle(.white)
         }
@@ -152,30 +152,30 @@ struct SettingsView: View {
 
     private var widgetsPage: some View {
         VStack(spacing: 18) {
-            card(title: "ويدجت زيـن", systemImage: "rectangle.3.group.fill") {
-                Text("ثلاثة ويدجت مميزة لشاشتك الرئيسية وشاشة القفل، بتتحدث لوحدها من غير ما تفتح التطبيق.")
+            card(title: settings.language.tr("ويدجت زيـن"), systemImage: "rectangle.3.group.fill") {
+                Text(settings.language.tr("ثلاثة ويدجت مميزة لشاشتك الرئيسية وشاشة القفل، بتتحدث لوحدها من غير ما تفتح التطبيق."))
                     .font(.subheadline).foregroundStyle(.white.opacity(0.8)).lineSpacing(5)
             }
 
-            widgetPreview(title: "مواقيت الصلاة", subtitle: "الصلاة القادمة والعدّاد + مواقيت اليوم كاملة",
+            widgetPreview(title: settings.language.tr("مواقيت الصلاة"), subtitle: settings.language.tr("الصلاة القادمة والعدّاد + مواقيت اليوم كاملة"),
                           systemImage: "moon.stars.fill",
                           colors: [Color(red: 0.02, green: 0.14, blue: 0.12), Color(red: 0.03, green: 0.25, blue: 0.20)],
-                          lines: ["الصلاة القادمة", "المغرب", "متبقي ٠١:٢٣:٤٥"])
-            widgetPreview(title: "ذكر اليوم", subtitle: "ذكر متجدد كل ساعة من أذكار الصباح والمساء",
+                          lines: [settings.language.tr("الصلاة القادمة"), settings.language.tr("المغرب"), settings.language.tr("متبقي ٠١:٢٣:٤٥")])
+            widgetPreview(title: settings.language.tr("ذكر اليوم"), subtitle: settings.language.tr("ذكر متجدد كل ساعة من أذكار الصباح والمساء"),
                           systemImage: "book.fill",
                           colors: [Color(red: 0.10, green: 0.04, blue: 0.22), Color(red: 0.28, green: 0.12, blue: 0.48)],
-                          lines: ["أذكار المساء", "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ"])
-            widgetPreview(title: "التاريخ الهجري", subtitle: "التاريخ الهجري والميلادي بتصميم أسود وذهبي",
+                          lines: [settings.language.tr("أذكار المساء"), settings.language.tr("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ")])
+            widgetPreview(title: settings.language.tr("التاريخ الهجري"), subtitle: settings.language.tr("التاريخ الهجري والميلادي بتصميم أسود وذهبي"),
                           systemImage: "calendar",
                           colors: [Color.black, Color(red: 0.10, green: 0.08, blue: 0.04)],
-                          lines: ["التاريخ الهجري", "١ رجب ١٤٤٨ هـ"])
+                          lines: [settings.language.tr("التاريخ الهجري"), settings.language.tr("١ رجب ١٤٤٨ هـ")])
 
-            card(title: "إزاي تضيف الويدجت؟", systemImage: "plus.circle.fill") {
+            card(title: settings.language.tr("إزاي تضيف الويدجت؟"), systemImage: "plus.circle.fill") {
                 ForEach(Array([
-                    "اضغط مطولًا على مكان فاضي في الشاشة الرئيسية.",
-                    "اضغط علامة + فوق الشاشة.",
-                    "ابحث عن «زيـن» واختر الويدجت والحجم اللي يعجبك.",
-                    "اضغط «إضافة الويدجت» وحركه للمكان المناسب."
+                    settings.language.tr("اضغط مطولًا على مكان فاضي في الشاشة الرئيسية."),
+                    settings.language.tr("اضغط علامة + فوق الشاشة."),
+                    settings.language.tr("ابحث عن «زيـن» واختر الويدجت والحجم اللي يعجبك."),
+                    settings.language.tr("اضغط «إضافة الويدجت» وحركه للمكان المناسب.")
                 ].enumerated()), id: \.offset) { index, step in
                     HStack(alignment: .top, spacing: 12) {
                         Text("\(index + 1)")
@@ -186,7 +186,7 @@ struct SettingsView: View {
                         Spacer()
                     }
                 }
-                Text("لشاشة القفل: اضغط مطولًا على شاشة القفل ← تخصيص ← إضافة ويدجت ← زيـن.")
+                Text(settings.language.tr("لشاشة القفل: اضغط مطولًا على شاشة القفل ← تخصيص ← إضافة ويدجت ← زيـن."))
                     .font(.caption).foregroundStyle(.white.opacity(0.65))
             }
         }
@@ -257,10 +257,10 @@ struct SettingsView: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(font.name)
+                            Text(settings.language.tr(font.name))
                                 .font(.system(size: 17, weight: .semibold, design: font.design))
                                 .foregroundStyle(.white)
-                            Text("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ · Zain 123")
+                            Text(settings.language.tr("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ · Zain 123"))
                                 .font(.system(size: 15, design: font.design))
                                 .foregroundStyle(.white.opacity(0.7))
                         }
@@ -289,8 +289,8 @@ struct SettingsView: View {
     // MARK: - الموقع
 
     private var locationCard: some View {
-        card(title: "الموقع", systemImage: "location.fill") {
-            Toggle("استخدام موقعي الحالي", isOn: $settings.useDeviceLocation)
+        card(title: settings.language.tr("الموقع"), systemImage: "location.fill") {
+            Toggle(settings.language.tr("استخدام موقعي الحالي"), isOn: $settings.useDeviceLocation)
                 .tint(settings.theme.gold)
                 .onChange(of: settings.useDeviceLocation) { _, enabled in
                     if enabled { locationManager.requestLocation() }
@@ -298,15 +298,15 @@ struct SettingsView: View {
 
             if settings.useDeviceLocation {
                 HStack {
-                    Text("المدينة الحالية")
+                    Text(settings.language.tr("المدينة الحالية"))
                         .foregroundStyle(.white.opacity(0.75))
                     Spacer()
-                    Text(settings.effectiveCityName)
+                    Text(settings.language.tr(settings.effectiveCityName))
                         .fontWeight(.semibold)
                         .foregroundStyle(.white)
                 }
                 if !locationManager.isAuthorized {
-                    Button("السماح بالوصول للموقع") {
+                    Button(settings.language.tr("السماح بالوصول للموقع")) {
                         locationManager.requestLocation()
                     }
                     .foregroundStyle(settings.theme.gold)
@@ -314,12 +314,12 @@ struct SettingsView: View {
                 }
             } else {
                 HStack {
-                    Text("المدينة")
+                    Text(settings.language.tr("المدينة"))
                         .foregroundStyle(.white.opacity(0.75))
                     Spacer()
-                    Picker("المدينة", selection: $settings.manualCity) {
+                    Picker(settings.language.tr("المدينة"), selection: $settings.manualCity) {
                         ForEach(CityPreset.all) { city in
-                            Text(city.name).tag(city)
+                            Text(settings.language.tr(city.name)).tag(city)
                         }
                     }
                     .pickerStyle(.menu)
@@ -332,13 +332,13 @@ struct SettingsView: View {
     // MARK: - طريقة الحساب
 
     private var calculationCard: some View {
-        card(title: "حساب المواقيت", systemImage: "function") {
+        card(title: settings.language.tr("حساب المواقيت"), systemImage: "function") {
             VStack(alignment: .leading, spacing: 8) {
-                Text("طريقة الحساب")
+                Text(settings.language.tr("طريقة الحساب"))
                     .foregroundStyle(.white.opacity(0.75))
-                Picker("طريقة الحساب", selection: $settings.method) {
+                Picker(settings.language.tr("طريقة الحساب"), selection: $settings.method) {
                     ForEach(CalculationMethod.allCases) { method in
-                        Text(method.name).tag(method)
+                        Text(settings.language.tr(method.name)).tag(method)
                     }
                 }
                 .pickerStyle(.menu)
@@ -346,11 +346,11 @@ struct SettingsView: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("مذهب العصر")
+                Text(settings.language.tr("مذهب العصر"))
                     .foregroundStyle(.white.opacity(0.75))
-                Picker("مذهب العصر", selection: $settings.madhab) {
+                Picker(settings.language.tr("مذهب العصر"), selection: $settings.madhab) {
                     ForEach(AsrMadhab.allCases) { madhab in
-                        Text(madhab.name).tag(madhab)
+                        Text(settings.language.tr(madhab.name)).tag(madhab)
                     }
                 }
                 .pickerStyle(.menu)
@@ -362,26 +362,26 @@ struct SettingsView: View {
     // MARK: - التنبيهات
 
     private var notificationsCard: some View {
-        card(title: "التنبيهات", systemImage: "bell.fill") {
-            Toggle("تنبيهات الصلوات", isOn: $settings.notificationsEnabled)
+        card(title: settings.language.tr("التنبيهات"), systemImage: "bell.fill") {
+            Toggle(settings.language.tr("تنبيهات الصلوات"), isOn: $settings.notificationsEnabled)
                 .tint(settings.theme.gold)
 
             if settings.notificationsEnabled {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("التنبيه قبل الأذان")
+                    Text(settings.language.tr("التنبيه قبل الأذان"))
                         .foregroundStyle(.white.opacity(0.75))
-                    Picker("قبل الأذان", selection: $settings.notifyMinutesBefore) {
-                        Text("عند الأذان").tag(0)
-                        Text("قبل 5 دقائق").tag(5)
-                        Text("قبل 10 دقائق").tag(10)
-                        Text("قبل 15 دقيقة").tag(15)
+                    Picker(settings.language.tr("قبل الأذان"), selection: $settings.notifyMinutesBefore) {
+                        Text(settings.language.tr("عند الأذان")).tag(0)
+                        Text(settings.language.tr("قبل 5 دقائق")).tag(5)
+                        Text(settings.language.tr("قبل 10 دقائق")).tag(10)
+                        Text(settings.language.tr("قبل 15 دقيقة")).tag(15)
                     }
                     .pickerStyle(.menu)
                     .tint(settings.theme.gold)
                 }
 
                 ForEach(Prayer.allCases.filter(\.isPrayer)) { prayer in
-                    Toggle("تنبيه \(prayer.name)", isOn: Binding(
+                    Toggle(settings.language.tr("تنبيه") + " " + settings.language.tr(prayer.name), isOn: Binding(
                         get: { settings.alertEnabled(for: prayer) },
                         set: { settings.setAlert($0, for: prayer) }
                     ))
@@ -389,7 +389,7 @@ struct SettingsView: View {
                 }
             }
 
-            Toggle("تذكير أذكار الصباح والمساء", isOn: $settings.adhkarRemindersEnabled)
+            Toggle(settings.language.tr("تذكير أذكار الصباح والمساء"), isOn: $settings.adhkarRemindersEnabled)
                 .tint(settings.theme.gold)
         }
     }
@@ -397,8 +397,8 @@ struct SettingsView: View {
     // MARK: - المظهر
 
     private var appearanceCard: some View {
-        card(title: "المظهر", systemImage: "paintpalette.fill") {
-            Text("لون التطبيق")
+        card(title: settings.language.tr("المظهر"), systemImage: "paintpalette.fill") {
+            Text(settings.language.tr("لون التطبيق"))
                 .foregroundStyle(.white.opacity(0.75))
 
             HStack(spacing: 10) {
@@ -429,7 +429,7 @@ struct SettingsView: View {
                                     lineWidth: settings.theme == theme ? 3 : 1
                                 )
                             )
-                            Text(theme.name)
+                            Text(settings.language.tr(theme.name))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.white)
                         }
@@ -441,7 +441,7 @@ struct SettingsView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("حجم خط الأذكار")
+                    Text(settings.language.tr("حجم خط الأذكار"))
                         .foregroundStyle(.white.opacity(0.75))
                     Spacer()
                     Text("\(Int(settings.adhkarFontSize))")
@@ -450,7 +450,7 @@ struct SettingsView: View {
                 }
                 Slider(value: $settings.adhkarFontSize, in: 17...30, step: 1)
                     .tint(settings.theme.gold)
-                Text("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ")
+                Text(settings.language.tr("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ"))
                     .font(.system(size: settings.adhkarFontSize, design: .serif))
                     .foregroundStyle(.white)
             }
@@ -460,21 +460,21 @@ struct SettingsView: View {
     // MARK: - عن التطبيق
 
     private var aboutCard: some View {
-        card(title: "عن زيـن", systemImage: "moon.stars.fill") {
-            Text("زيـن | Zain — رفيقك اليومي للصلاة والذكر. المواقيت تُحسب فلكيًا على جهازك دون الحاجة للإنترنت، ولا يجمع التطبيق أي بيانات عنك.")
+        card(title: settings.language.tr("عن زيـن"), systemImage: "moon.stars.fill") {
+            Text(settings.language.tr("زيـن | Zain — رفيقك اليومي للصلاة والذكر. المواقيت تُحسب فلكيًا على جهازك دون الحاجة للإنترنت، ولا يجمع التطبيق أي بيانات عنك."))
                 .font(.footnote)
                 .foregroundStyle(.white.opacity(0.8))
                 .lineSpacing(6)
 
             HStack {
-                Text("الإصدار")
+                Text(settings.language.tr("الإصدار"))
                     .foregroundStyle(.white.opacity(0.75))
                 Spacer()
                 Text("1.0")
                     .foregroundStyle(.white)
             }
 
-            Text("الأذكار مختارات من «حصن المسلم». يُرجى التحقق من مواقيت مسجدك المحلي عند الاختلاف.")
+            Text(settings.language.tr("الأذكار مختارات من «حصن المسلم». يُرجى التحقق من مواقيت مسجدك المحلي عند الاختلاف."))
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.6))
 
@@ -486,11 +486,11 @@ struct SettingsView: View {
                     .font(.title3)
                     .foregroundStyle(settings.theme.gold)
 
-                Text("الحقوق محفوظة للمبرمج")
+                Text(settings.language.tr("الحقوق محفوظة للمبرمج"))
                     .font(.system(size: 15, weight: .medium, design: .serif))
                     .foregroundStyle(.white.opacity(0.85))
 
-                Text("علاء عبد السلام")
+                Text(settings.language.tr("علاء عبد السلام"))
                     .font(.system(size: 27, weight: .bold, design: .serif))
                     .foregroundStyle(
                         LinearGradient(
@@ -534,6 +534,7 @@ struct SettingsView: View {
 
 
 struct ThemePreview: View {
+    @EnvironmentObject private var settings: AppSettings
     let theme: AppTheme
     let selected: Bool
     let dayMode: Bool
@@ -595,7 +596,7 @@ struct ThemePreview: View {
                                 lineWidth: selected ? 3 : 1)
                 )
 
-                Text(theme.name)
+                Text(settings.language.tr(theme.name))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
             }

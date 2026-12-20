@@ -37,7 +37,7 @@ struct AdhkarView: View {
                         dhikrCard(dhikr)
                     }
 
-                    Text("مختارات من «حصن المسلم». اضغط على عدّاد الذكر مع كل مرة تقوله.")
+                    Text(settings.language.tr("مختارات من «حصن المسلم». اضغط على عدّاد الذكر مع كل مرة تقوله."))
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.55))
                         .multilineTextAlignment(.center)
@@ -54,10 +54,10 @@ struct AdhkarView: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text(category.title)
+                Text(settings.language.tr(category.title))
                     .font(.system(size: 32, weight: .bold, design: .serif))
                     .foregroundStyle(.white)
-                Text("تقبّل الله منّا ومنكم صالح الأعمال")
+                Text(settings.language.tr("تقبّل الله منّا ومنكم صالح الأعمال"))
                     .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.7))
             }
@@ -72,7 +72,7 @@ struct AdhkarView: View {
             }
             .buttonStyle(PressAnimationStyle())
             .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
-            .accessibilityLabel("إعادة الأذكار من البداية")
+            .accessibilityLabel(settings.language.tr("إعادة الأذكار من البداية"))
         }
         .padding(.top, 10)
     }
@@ -83,7 +83,7 @@ struct AdhkarView: View {
                 Button {
                     withAnimation(.snappy) { category = item }
                 } label: {
-                    Label(item.title, systemImage: item.systemImage)
+                    Label(settings.language.tr(item.title), systemImage: item.systemImage)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(category == item ? .black.opacity(0.8) : .white)
                         .padding(.horizontal, 14)
@@ -103,7 +103,7 @@ struct AdhkarView: View {
     private var progressCard: some View {
         VStack(spacing: 10) {
             HStack {
-                Text("أنجزت \(doneCount) من \(totalCount)")
+                Text(settings.language.tr("أنجزت") + " \(doneCount) " + settings.language.tr("من") + " \(totalCount)")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                 Spacer()
@@ -125,10 +125,10 @@ struct AdhkarView: View {
             Image(systemName: "checkmark.seal.fill")
                 .font(.largeTitle)
                 .foregroundStyle(settings.theme.gold)
-            Text("أتممت \(category.title) 🌿")
+            Text(settings.language.tr("أتممت") + " " + settings.language.tr(category.title) + " 🌿")
                 .font(.headline)
                 .foregroundStyle(.white)
-            Text("بارك الله فيك، وجعلها في ميزان حسناتك.")
+            Text(settings.language.tr("بارك الله فيك، وجعلها في ميزان حسناتك."))
                 .font(.subheadline)
                 .foregroundStyle(.white.opacity(0.75))
         }
@@ -156,7 +156,7 @@ struct AdhkarView: View {
 
             HStack {
                 ShareLink(item: dhikr.text) {
-                    Label("مشاركة", systemImage: "square.and.arrow.up")
+                    Label(settings.language.tr("مشاركة"), systemImage: "square.and.arrow.up")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.8))
                 }
@@ -164,7 +164,7 @@ struct AdhkarView: View {
                 Spacer()
 
                 if dhikr.count > 1 {
-                    Text("يُقال \(dhikr.count) مرات")
+                    Text(settings.language.tr("يُقال") + " \(dhikr.count) " + settings.language.tr("مرات"))
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.6))
                 }
@@ -194,7 +194,7 @@ struct AdhkarView: View {
                 }
                 .buttonStyle(PressAnimationStyle())
                 .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
-                .accessibilityLabel(finished ? "اكتمل الذكر" : "المتبقي \(left)")
+                .accessibilityLabel(finished ? settings.language.tr("اكتمل الذكر") : settings.language.tr("المتبقي") + " \(left)")
             }
         }
         .padding(18)
