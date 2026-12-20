@@ -151,6 +151,23 @@ final class WebModel: ObservableObject {
     func checkTheme() {
         let js = """
         (function() {
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta && meta.content) return meta.content;
+          var root = document.documentElement;
+          var cls = (root.className || '') + ' ' + (document.body ? document.body.className : '');
+          var attr = (root.getAttribute('data-theme') || '') + ' ' + (document.body ? (document.body.getAttribute('data-theme') || '') : '');
+          if (/dark/i.test(cls + ' ' + attr)) return 'dark';
+          if (/light/i.test(cls + ' ' + attr)) return 'light';
+          try {
+            for (var i = 0; i < localStorage.length; i++) {
+              var k = localStorage.key(i);
+              if (/theme|mode|dark/i.test(k)) {
+                var v = localStorage.getItem(k) || '';
+                if (/dark/i.test(v)) return 'dark';
+                if (/light/i.test(v)) return 'light';
+              }
+            }
+          } catch (e) {}
           function bgOf(el) {
             while (el) {
               var c = getComputedStyle(el).backgroundColor;
@@ -161,17 +178,35 @@ final class WebModel: ObservableObject {
           }
           var header = document.querySelector('header');
           if (header) { var hc = bgOf(header); if (hc) return hc; }
-          var points = [[0.15, 30], [0.5, 30], [0.85, 30], [0.5, 55]];
-          for (var i = 0; i < points.length; i++) {
-            var el = document.elementFromPoint(window.innerWidth * points[i][0], points[i][1]);
-            var c = bgOf(el);
-            if (c) return c;
-          }
           return getComputedStyle(document.body).backgroundColor;
         })()
         """
         webView?.evaluateJavaScript(js) { [weak self] result, _ in
             guard let self, let text = result as? String else { return }
+            let lowered = text.lowercased()
+            if lowered == "dark" || lowered == "light" {
+                DispatchQueue.main.async {
+                    if lowered == "dark" {
+                        self.topColor = Color(red: 0.05, green: 0.04, blue: 0.08)
+                        self.isDarkSite = true
+                    } else {
+                        self.topColor = Color(red: 0.965, green: 0.965, blue: 0.98)
+                        self.isDarkSite = false
+                    }
+                }
+                return
+            }
+            if lowered.hasPrefix("#"), lowered.count == 7,
+               let value = Int(lowered.dropFirst(), radix: 16) {
+                let r = Double((value >> 16) & 0xFF) / 255
+                let g = Double((value >> 8) & 0xFF) / 255
+                let b = Double(value & 0xFF) / 255
+                DispatchQueue.main.async {
+                    self.topColor = Color(red: r, green: g, blue: b)
+                    self.isDarkSite = (0.299 * r + 0.587 * g + 0.114 * b) < 0.5
+                }
+                return
+            }
             let numbers = text.components(separatedBy: CharacterSet(charactersIn: "0123456789.").inverted)
                 .filter { !$0.isEmpty }
                 .compactMap { Double($0) }
