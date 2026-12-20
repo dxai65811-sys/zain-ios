@@ -253,23 +253,20 @@ struct WebView: UIViewRepresentable {
             source: """
             (function() {
               function findNav() {
-                var els = document.querySelectorAll('nav, [class*=bottom], [class*=tab], [class*=nav]');
-                for (var i = 0; i < els.length; i++) {
-                  var el = els[i];
+                var all = document.querySelectorAll('body *');
+                var best = null, bestArea = Infinity;
+                for (var i = 0; i < all.length; i++) {
+                  var el = all[i];
+                  var t = el.textContent || '';
+                  if (t.indexOf('الرئيسية') === -1 || t.indexOf('التسويات') === -1) continue;
                   var r = el.getBoundingClientRect();
-                  if (r.bottom > window.innerHeight - 90 && r.height > 40 && r.height < 140 &&
-                      el.textContent.indexOf('الرئيسية') !== -1) return el;
+                  if (r.height < 45 || r.height > 140) continue;
+                  if (r.width < window.innerWidth * 0.65) continue;
+                  if (r.bottom < window.innerHeight - 130) continue;
+                  var area = r.width * r.height;
+                  if (area < bestArea) { bestArea = area; best = el; }
                 }
-                var all = document.querySelectorAll('div, footer');
-                for (var j = 0; j < all.length; j++) {
-                  var e2 = all[j];
-                  var r2 = e2.getBoundingClientRect();
-                  if (r2.bottom > window.innerHeight - 90 && r2.height > 40 && r2.height < 140 &&
-                      r2.width > window.innerWidth * 0.7 &&
-                      e2.textContent.indexOf('الرئيسية') !== -1 &&
-                      e2.textContent.indexOf('التسويات') !== -1) return e2;
-                }
-                return null;
+                return best;
               }
               function isDark() {
                 var c = getComputedStyle(document.body).backgroundColor;
@@ -281,9 +278,9 @@ struct WebView: UIViewRepresentable {
                 var nav = findNav();
                 if (!nav) return;
                 var dark = isDark();
-                nav.style.setProperty('background', dark ? 'rgba(22,19,34,0.55)' : 'rgba(255,255,255,0.55)', 'important');
-                nav.style.setProperty('backdrop-filter', 'blur(22px) saturate(190%)', 'important');
-                nav.style.setProperty('-webkit-backdrop-filter', 'blur(22px) saturate(190%)', 'important');
+                nav.style.setProperty('background', dark ? 'rgba(22,19,34,0.38)' : 'rgba(255,255,255,0.38)', 'important');
+                nav.style.setProperty('backdrop-filter', 'blur(26px) saturate(200%)', 'important');
+                nav.style.setProperty('-webkit-backdrop-filter', 'blur(26px) saturate(200%)', 'important');
                 nav.style.setProperty('border', dark ? '1px solid rgba(255,255,255,0.18)' : '1px solid rgba(255,255,255,0.65)', 'important');
                 nav.style.setProperty('box-shadow', '0 12px 36px rgba(80,40,180,0.20), inset 0 1px 0 rgba(255,255,255,0.45)', 'important');
               }
