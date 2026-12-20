@@ -19,16 +19,6 @@ struct ContentView: View {
             WebView(model: model)
                 .ignoresSafeArea(edges: .bottom)
 
-            if model.hasNav && !locked {
-                VStack {
-                    Spacer()
-                    glassTabBar
-                }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 6)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-
             if model.isLoading && !model.hasLoadedOnce {
                 ZStack {
                     LinearGradient(
@@ -88,7 +78,6 @@ struct ContentView: View {
         }
         .onReceive(Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()) { _ in
             model.checkTheme()
-            model.checkNav()
             model.syncSiteTheme(deviceDark: colorScheme == .dark)
         }
         .animation(.easeInOut(duration: 0.35), value: model.hasLoadedOnce)
@@ -394,47 +383,6 @@ struct WebView: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
-
-        // شريط التنقل السفلي بتاع الموقع يبقى Liquid Glass بنفس تصميمه
-        let navScript = WKUserScript(
-            source: """
-            (function() {
-              function findNav() {
-                var all = document.querySelectorAll('body *');
-                var best = null, bestArea = Infinity;
-                for (var i = 0; i < all.length; i++) {
-                  var el = all[i];
-                  var t = el.textContent || '';
-                  if (t.indexOf('الرئيسية') === -1 || t.indexOf('التسويات') === -1) continue;
-                  var r = el.getBoundingClientRect();
-                  if (r.height < 45 || r.height > 140) continue;
-                  if (r.width < window.innerWidth * 0.65) continue;
-                  if (r.bottom < window.innerHeight - 130) continue;
-                  var area = r.width * r.height;
-                  if (area < bestArea) { bestArea = area; best = el; }
-                }
-                return best;
-              }
-              function isDark() {
-                var c = getComputedStyle(document.body).backgroundColor;
-                var m = c.match(/\\d+/g);
-                if (!m) return false;
-                return (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) < 90;
-              }
-              function apply() {
-                var nav = findNav();
-                if (!nav) return;
-                var dark = isDark();
-                nav.style.setProperty('visibility', 'hidden', 'important');
-              }
-              apply();
-              setInterval(apply, 800);
-            })();
-            """,
-            injectionTime: .atDocumentEnd,
-            forMainFrameOnly: true
-        )
-        config.userContentController.addUserScript(navScript)
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
