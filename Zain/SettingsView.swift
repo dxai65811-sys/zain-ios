@@ -21,6 +21,9 @@ struct SettingsView: View {
                         menuRow(title: settings.language.t("اللغة", "Language", "Dil", "Langue"),
                                 subtitle: settings.language.name,
                                 systemImage: "globe") { languagePage }
+                        menuRow(title: settings.language.t("الويدجت", "Widgets", "Widget'lar", "Widgets"),
+                                subtitle: settings.language.t("مواقيت، أذكار، تاريخ هجري", "Prayer, adhkar, Hijri date", "Vakit, zikir, Hicri tarih", "Prière, invocations, date hégirienne"),
+                                systemImage: "rectangle.3.group.fill") { widgetsPage }
                         menuRow(title: settings.language.t("الخطوط", "Fonts", "Yazı Tipleri", "Polices"),
                                 subtitle: settings.fontChoice.name,
                                 systemImage: "textformat") { fontsPage }
@@ -145,6 +148,83 @@ struct SettingsView: View {
             calculationCard
             notificationsCard
         }
+    }
+
+    private var widgetsPage: some View {
+        VStack(spacing: 18) {
+            card(title: "ويدجت زيـن", systemImage: "rectangle.3.group.fill") {
+                Text("ثلاثة ويدجت مميزة لشاشتك الرئيسية وشاشة القفل، بتتحدث لوحدها من غير ما تفتح التطبيق.")
+                    .font(.subheadline).foregroundStyle(.white.opacity(0.8)).lineSpacing(5)
+            }
+
+            widgetPreview(title: "مواقيت الصلاة", subtitle: "الصلاة القادمة والعدّاد + مواقيت اليوم كاملة",
+                          systemImage: "moon.stars.fill",
+                          colors: [Color(red: 0.02, green: 0.14, blue: 0.12), Color(red: 0.03, green: 0.25, blue: 0.20)],
+                          lines: ["الصلاة القادمة", "المغرب", "متبقي ٠١:٢٣:٤٥"])
+            widgetPreview(title: "ذكر اليوم", subtitle: "ذكر متجدد كل ساعة من أذكار الصباح والمساء",
+                          systemImage: "book.fill",
+                          colors: [Color(red: 0.10, green: 0.04, blue: 0.22), Color(red: 0.28, green: 0.12, blue: 0.48)],
+                          lines: ["أذكار المساء", "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ"])
+            widgetPreview(title: "التاريخ الهجري", subtitle: "التاريخ الهجري والميلادي بتصميم أسود وذهبي",
+                          systemImage: "calendar",
+                          colors: [Color.black, Color(red: 0.10, green: 0.08, blue: 0.04)],
+                          lines: ["التاريخ الهجري", "١ رجب ١٤٤٨ هـ"])
+
+            card(title: "إزاي تضيف الويدجت؟", systemImage: "plus.circle.fill") {
+                ForEach(Array([
+                    "اضغط مطولًا على مكان فاضي في الشاشة الرئيسية.",
+                    "اضغط علامة + فوق الشاشة.",
+                    "ابحث عن «زيـن» واختر الويدجت والحجم اللي يعجبك.",
+                    "اضغط «إضافة الويدجت» وحركه للمكان المناسب."
+                ].enumerated()), id: \.offset) { index, step in
+                    HStack(alignment: .top, spacing: 12) {
+                        Text("\(index + 1)")
+                            .font(.caption.bold()).foregroundStyle(.black)
+                            .frame(width: 24, height: 24)
+                            .background(settings.theme.gold, in: Circle())
+                        Text(step).foregroundStyle(.white.opacity(0.9))
+                        Spacer()
+                    }
+                }
+                Text("لشاشة القفل: اضغط مطولًا على شاشة القفل ← تخصيص ← إضافة ويدجت ← زيـن.")
+                    .font(.caption).foregroundStyle(.white.opacity(0.65))
+            }
+        }
+    }
+
+    private func widgetPreview(title: String, subtitle: String, systemImage: String,
+                               colors: [Color], lines: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .font(.title3).foregroundStyle(settings.theme.gold)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.headline).foregroundStyle(.white)
+                    Text(subtitle).font(.caption).foregroundStyle(.white.opacity(0.65))
+                }
+                Spacer()
+            }
+            VStack(alignment: .leading, spacing: 7) {
+                ForEach(lines, id: \.self) { line in
+                    Text(line)
+                        .font(.system(size: line == lines.last ? 22 : 15,
+                                      weight: .bold, design: .serif))
+                        .foregroundStyle(.white)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(18)
+            .background(
+                LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: RoundedRectangle(cornerRadius: 26, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .stroke(settings.theme.gold.opacity(0.4), lineWidth: 1)
+            )
+        }
+        .padding(18)
+        .glassCard(theme: settings.theme, cornerRadius: 24)
     }
 
     private var languagePage: some View {
