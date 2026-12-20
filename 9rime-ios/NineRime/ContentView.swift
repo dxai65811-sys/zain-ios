@@ -11,7 +11,7 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             WebView(model: model)
-                .ignoresSafeArea(edges: .bottom)
+                .ignoresSafeArea()
 
             if model.isLoading && !model.hasLoadedOnce {
                 ZStack {
@@ -163,11 +163,31 @@ struct WebView: UIViewRepresentable {
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
 
+        // شاشة كاملة: الموقع يمتد تحت شريط الحالة مع حشوة أمان من الأعلى
+        let script = WKUserScript(
+            source: """
+            (function() {
+              var meta = document.querySelector('meta[name=viewport]');
+              if (!meta) { meta = document.createElement('meta'); meta.name = 'viewport'; document.head.appendChild(meta); }
+              if (meta.content.indexOf('viewport-fit') === -1) { meta.content += ', viewport-fit=cover'; }
+              var style = document.createElement('style');
+              style.textContent = 'body { padding-top: env(safe-area-inset-top) !important; }';
+              document.head.appendChild(style);
+            })();
+            """,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        )
+        config.userContentController.addUserScript(script)
+
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
         webView.scrollView.bounces = true
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.backgroundColor = .white
+        webView.scrollView.backgroundColor = .white
 
         let refresh = UIRefreshControl()
         refresh.addTarget(context.coordinator, action: #selector(Coordinator.refresh(_:)), for: .valueChanged)
