@@ -11,8 +11,9 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             // خلفية بلون هيدر الموقع تمتد تحت شريط الحالة بشكل متناسق
-            Color(red: 0.965, green: 0.965, blue: 0.98)
+            model.topColor
                 .ignoresSafeArea()
+                .animation(.easeInOut(duration: 0.3), value: model.topColor)
 
             WebView(model: model)
                 .ignoresSafeArea(edges: .bottom)
@@ -73,6 +74,10 @@ struct ContentView: View {
             } else if phase == .active && locked {
                 authenticate()
             }
+        }
+        .preferredColorScheme(model.isDarkSite ? .dark : .light)
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+            model.checkTheme()
         }
         .animation(.easeInOut(duration: 0.35), value: model.hasLoadedOnce)
     }
@@ -140,6 +145,34 @@ final class WebModel: ObservableObject {
     @Published var loadFailed = false
     @Published var canGoBack = false
     @Published var canGoForward = false
+    @Published var topColor = Color(red: 0.965, green: 0.965, blue: 0.98)
+    @Published var isDarkSite = false
+
+    func checkTheme() {
+        let js = """
+        (function() {
+          var el = document.elementFromPoint(window.innerWidth / 2, 5);
+          while (el) {
+            var c = getComputedStyle(el).backgroundColor;
+            if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c;
+            el = el.parentElement;
+          }
+          return getComputedStyle(document.body).backgroundColor;
+        })()
+        """
+        webView?.evaluateJavaScript(js) { [weak self] result, _ in
+            guard let self, let text = result as? String else { return }
+            let numbers = text.components(separatedBy: CharacterSet(charactersIn: "0123456789.").inverted)
+                .filter { !$0.isEmpty }
+                .compactMap { Double($0) }
+            guard numbers.count >= 3 else { return }
+            let r = numbers[0] / 255, g = numbers[1] / 255, b = numbers[2] / 255
+            DispatchQueue.main.async {
+                self.topColor = Color(red: r, green: g, blue: b)
+                self.isDarkSite = (0.299 * r + 0.587 * g + 0.114 * b) < 0.5
+            }
+        }
+    }
     weak var webView: WKWebView?
 
     func goBack() { webView?.goBack() }
