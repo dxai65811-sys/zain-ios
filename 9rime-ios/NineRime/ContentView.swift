@@ -1,8 +1,12 @@
 import SwiftUI
 import WebKit
+import LocalAuthentication
 
 struct ContentView: View {
     @StateObject private var model = WebModel()
+    @State private var locked = true
+    @State private var authenticating = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -53,7 +57,76 @@ struct ContentView: View {
                 .padding(.horizontal, 32)
             }
         }
+        .overlay {
+            if locked {
+                lockScreen
+            }
+        }
+        .onAppear { authenticate() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                locked = true
+            } else if phase == .active && locked {
+                authenticate()
+            }
+        }
         .animation(.easeInOut(duration: 0.35), value: model.hasLoadedOnce)
+    }
+}
+
+extension ContentView {
+    private var lockScreen: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(red: 0.62, green: 0.48, blue: 1.0),
+                         Color(red: 0.49, green: 0.23, blue: 0.93),
+                         Color(red: 0.36, green: 0.13, blue: 0.71)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
+
+            VStack(spacing: 18) {
+                Image(systemName: "faceid")
+                    .font(.system(size: 72, weight: .light))
+                    .foregroundStyle(.white)
+                Text("9Rime مقفل")
+                    .font(.title2.bold())
+                    .foregroundStyle(.white)
+                Text("افتح بـ Face ID عشان تكمل")
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.85))
+                Button {
+                    authenticate()
+                } label: {
+                    Label("فتح بـ Face ID", systemImage: "lock.open.fill")
+                        .font(.headline)
+                        .foregroundStyle(Color(red: 0.36, green: 0.13, blue: 0.71))
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 14)
+                        .background(.white, in: Capsule())
+                }
+                .disabled(authenticating)
+            }
+            .padding(32)
+        }
+    }
+
+    private func authenticate() {
+        guard locked, !authenticating else { return }
+        authenticating = true
+        let context = LAContext()
+        var error: NSError?
+        let policy: LAPolicy = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+            ? .deviceOwnerAuthenticationWithBiometrics
+            : .deviceOwnerAuthentication
+        context.evaluatePolicy(policy, localizedReason: "افتح 9Rime بـ Face ID") { success, _ in
+            DispatchQueue.main.async {
+                authenticating = false
+                if success {
+                    locked = false
+                }
+            }
+        }
     }
 }
 
