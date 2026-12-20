@@ -151,11 +151,21 @@ final class WebModel: ObservableObject {
     func checkTheme() {
         let js = """
         (function() {
-          var el = document.elementFromPoint(window.innerWidth / 2, 5);
-          while (el) {
-            var c = getComputedStyle(el).backgroundColor;
-            if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c;
-            el = el.parentElement;
+          function bgOf(el) {
+            while (el) {
+              var c = getComputedStyle(el).backgroundColor;
+              if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c;
+              el = el.parentElement;
+            }
+            return null;
+          }
+          var header = document.querySelector('header');
+          if (header) { var hc = bgOf(header); if (hc) return hc; }
+          var points = [[0.15, 30], [0.5, 30], [0.85, 30], [0.5, 55]];
+          for (var i = 0; i < points.length; i++) {
+            var el = document.elementFromPoint(window.innerWidth * points[i][0], points[i][1]);
+            var c = bgOf(el);
+            if (c) return c;
           }
           return getComputedStyle(document.body).backgroundColor;
         })()
