@@ -76,7 +76,7 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(model.isDarkSite ? .dark : .light)
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+        .onReceive(Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()) { _ in
             model.checkTheme()
         }
         .animation(.easeInOut(duration: 0.35), value: model.hasLoadedOnce)
@@ -151,34 +151,34 @@ final class WebModel: ObservableObject {
     func checkTheme() {
         let js = """
         (function() {
-          var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta && meta.content) return meta.content;
+          // اللون الحقيقي المرسوم أعلى الصفحة (الهيدر نفسه)، مش meta theme-color
+          // ولا لون body الثابت، لأن دول ممكن يفضلوا أسود في ثيمَي الموقع.
+          function solidBg(el) {
+            while (el && el !== document.documentElement) {
+              var c = getComputedStyle(el).backgroundColor;
+              var m = c && c.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([0-9.]+))?\\)/);
+              if (m && (m[4] === undefined || parseFloat(m[4]) > 0.05)) return c;
+              el = el.parentElement;
+            }
+            return null;
+          }
+          var fractions = [0.5, 0.38, 0.62, 0.28, 0.72];
+          for (var i = 0; i < fractions.length; i++) {
+            var x = Math.floor(window.innerWidth * fractions[i]);
+            var stack = document.elementsFromPoint ? document.elementsFromPoint(x, 10) : [];
+            for (var j = 0; j < stack.length; j++) {
+              var found = solidBg(stack[j]);
+              if (found) return found;
+            }
+          }
+          var header = document.querySelector('header');
+          if (header) { var hc = solidBg(header); if (hc) return hc; }
           var root = document.documentElement;
           var cls = (root.className || '') + ' ' + (document.body ? document.body.className : '');
           var attr = (root.getAttribute('data-theme') || '') + ' ' + (document.body ? (document.body.getAttribute('data-theme') || '') : '');
           if (/dark/i.test(cls + ' ' + attr)) return 'dark';
           if (/light/i.test(cls + ' ' + attr)) return 'light';
-          try {
-            for (var i = 0; i < localStorage.length; i++) {
-              var k = localStorage.key(i);
-              if (/theme|mode|dark/i.test(k)) {
-                var v = localStorage.getItem(k) || '';
-                if (/dark/i.test(v)) return 'dark';
-                if (/light/i.test(v)) return 'light';
-              }
-            }
-          } catch (e) {}
-          function bgOf(el) {
-            while (el) {
-              var c = getComputedStyle(el).backgroundColor;
-              if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c;
-              el = el.parentElement;
-            }
-            return null;
-          }
-          var header = document.querySelector('header');
-          if (header) { var hc = bgOf(header); if (hc) return hc; }
-          return getComputedStyle(document.body).backgroundColor;
+          return null;
         })()
         """
         webView?.evaluateJavaScript(js) { [weak self] result, _ in
@@ -187,10 +187,10 @@ final class WebModel: ObservableObject {
             if lowered == "dark" || lowered == "light" {
                 DispatchQueue.main.async {
                     if lowered == "dark" {
-                        self.topColor = Color(red: 0.05, green: 0.04, blue: 0.08)
+                        self.topColor = Color(red: 0.051, green: 0.043, blue: 0.078)
                         self.isDarkSite = true
                     } else {
-                        self.topColor = Color(red: 0.965, green: 0.965, blue: 0.98)
+                        self.topColor = Color(red: 0.957, green: 0.957, blue: 0.973)
                         self.isDarkSite = false
                     }
                 }
@@ -215,6 +215,9 @@ final class WebModel: ObservableObject {
             DispatchQueue.main.async {
                 self.topColor = Color(red: r, green: g, blue: b)
                 self.isDarkSite = (0.299 * r + 0.587 * g + 0.114 * b) < 0.5
+                let ui = UIColor(red: r, green: g, blue: b, alpha: 1)
+                self.webView?.backgroundColor = ui
+                self.webView?.scrollView.backgroundColor = ui
             }
         }
     }
@@ -290,6 +293,7 @@ struct WebView: UIViewRepresentable {
                 self.model.canGoBack = webView.canGoBack
                 self.model.canGoForward = webView.canGoForward
                 self.refreshControl?.endRefreshing()
+                self.model.checkTheme()
             }
         }
 
