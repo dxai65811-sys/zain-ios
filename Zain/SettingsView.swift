@@ -333,10 +333,9 @@ struct SettingsView: View {
 
     private var calculationCard: some View {
         card(title: "حساب المواقيت", systemImage: "function") {
-            HStack {
+            VStack(alignment: .leading, spacing: 8) {
                 Text("طريقة الحساب")
                     .foregroundStyle(.white.opacity(0.75))
-                Spacer()
                 Picker("طريقة الحساب", selection: $settings.method) {
                     ForEach(CalculationMethod.allCases) { method in
                         Text(method.name).tag(method)
@@ -346,10 +345,9 @@ struct SettingsView: View {
                 .tint(settings.theme.gold)
             }
 
-            HStack {
+            VStack(alignment: .leading, spacing: 8) {
                 Text("مذهب العصر")
                     .foregroundStyle(.white.opacity(0.75))
-                Spacer()
                 Picker("مذهب العصر", selection: $settings.madhab) {
                     ForEach(AsrMadhab.allCases) { madhab in
                         Text(madhab.name).tag(madhab)
@@ -369,10 +367,9 @@ struct SettingsView: View {
                 .tint(settings.theme.gold)
 
             if settings.notificationsEnabled {
-                HStack {
+                VStack(alignment: .leading, spacing: 8) {
                     Text("التنبيه قبل الأذان")
                         .foregroundStyle(.white.opacity(0.75))
-                    Spacer()
                     Picker("قبل الأذان", selection: $settings.notifyMinutesBefore) {
                         Text("عند الأذان").tag(0)
                         Text("قبل 5 دقائق").tag(5)

@@ -196,7 +196,7 @@ enum AppFont: String, CaseIterable, Identifiable {
         case .serif: return "الأميري الكلاسيكي"
         case .rounded: return "المستدير العصري"
         case .classic: return "النظام الأنيق"
-        case .mono: return "المونو المميز"
+        case .mono: return "الكلاسيكي الفاخر"
         }
     }
     var design: Font.Design {
@@ -204,7 +204,7 @@ enum AppFont: String, CaseIterable, Identifiable {
         case .serif: return .serif
         case .rounded: return .rounded
         case .classic: return .default
-        case .mono: return .monospaced
+        case .mono: return .serif
         }
     }
 }
