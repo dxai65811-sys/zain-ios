@@ -56,7 +56,27 @@ zip -r Laabti-unsigned.ipa Payload
 rm -rf Payload
 ls -lh Laabti-unsigned.ipa
 
+# ---------- 9Rime ----------
+python3 -c "import base64,pathlib; pathlib.Path('9rime-ios/NineRime/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png').write_bytes(base64.b64decode(pathlib.Path('9rime-ios/ci/AppIcon-1024.png.b64').read_text()))"
+set +e
+(cd 9rime-ios && xcodegen generate && xcodebuild -project NineRime.xcodeproj -scheme NineRime -configuration Release \
+  -destination 'generic/platform=iOS' \
+  -archivePath build/NineRime.xcarchive archive \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO) > 9rime-build.log 2>&1
+RIME_STATUS=$?
+set -e
+tail -n 60 9rime-build.log
+if [ "$RIME_STATUS" -ne 0 ]; then
+  gh release create "log-$(date +%Y%m%d%H%M%S)" 9rime-build.log --title "9Rime build log" --notes "Build log for debugging" || true
+  exit "$RIME_STATUS"
+fi
+mkdir -p Payload
+cp -R 9rime-ios/build/NineRime.xcarchive/Products/Applications/NineRime.app Payload/
+zip -r 9Rime-unsigned.ipa Payload
+rm -rf Payload
+ls -lh 9Rime-unsigned.ipa
+
 # Publish all as a GitHub Release so they can be downloaded
-gh release create "ipa-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa Hasm-unsigned.ipa Laabti-unsigned.ipa \
-  --title "Zain + Hasm + Laabti IPA" \
-  --notes "Unsigned IPAs for Zain, Hasm and Laabti. Sign with AltStore, SideStore, or Xcode before installing."
+gh release create "ipa-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa Hasm-unsigned.ipa Laabti-unsigned.ipa 9Rime-unsigned.ipa \
+  --title "Zain + Hasm + Laabti + 9Rime IPA" \
+  --notes "Unsigned IPAs. Sign with AltStore, SideStore, or Xcode before installing."
