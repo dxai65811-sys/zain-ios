@@ -36,6 +36,12 @@ final class AppSettings: ObservableObject {
             onScheduleAffectingChange?()
         }
     }
+    @Published var autoTheme: Bool {
+        didSet { defaults.set(autoTheme, forKey: "zain.autoTheme") }
+    }
+    @Published var singleSectionColor: Bool {
+        didSet { defaults.set(singleSectionColor, forKey: "zain.singleSectionColor") }
+    }
     @Published var language: AppLanguage {
         didSet { defaults.set(language.rawValue, forKey: "zain.language") }
     }
@@ -82,6 +88,8 @@ final class AppSettings: ObservableObject {
 
     init() {
         theme = AppTheme(rawValue: defaults.string(forKey: "zain.theme") ?? "") ?? .emerald
+        autoTheme = defaults.object(forKey: "zain.autoTheme") as? Bool ?? false
+        singleSectionColor = defaults.object(forKey: "zain.singleSectionColor") as? Bool ?? false
         language = AppLanguage(rawValue: defaults.string(forKey: "zain.language") ?? "") ?? .arabic
         fontChoice = AppFont(rawValue: defaults.string(forKey: "zain.font") ?? "") ?? .serif
         method = CalculationMethod(rawValue: defaults.string(forKey: "zain.method") ?? "") ?? .egyptian

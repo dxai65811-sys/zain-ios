@@ -74,7 +74,70 @@ struct SettingsView: View {
         .buttonStyle(.plain)
     }
 
-    private var appearancePage: some View { appearanceCard }
+    @State private var dayMode = false
+
+    private var appearancePage: some View {
+        VStack(spacing: 18) {
+            card(title: "المظهر", systemImage: "paintpalette.fill") {
+                Toggle(isOn: $settings.autoTheme) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("تلقائي نفس شكل الجهاز").fontWeight(.semibold)
+                        Text("إذا رغبت بالتغيير التلقائي للوضع الليلي حسب إعدادات الجهاز فعّل هذا الخيار.")
+                            .font(.caption).foregroundStyle(.white.opacity(0.65))
+                    }
+                }
+                .tint(settings.theme.gold)
+
+                Toggle(isOn: $settings.singleSectionColor) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("لون واحد للأقسام").fontWeight(.semibold)
+                        Text("استخدم لونًا واحدًا لأسماء الأقسام في الصفحة الرئيسية، أبيض أو أسود حسب لون الخلفية.")
+                            .font(.caption).foregroundStyle(.white.opacity(0.65))
+                    }
+                }
+                .tint(settings.theme.gold)
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("اختر خلفية التطبيق")
+                    .font(.title3.bold()).foregroundStyle(.white)
+                Text("اختر مظهرًا للنهار وآخر لليل، وسيتحوّل التطبيق بينهما تلقائيًا حسب إعدادات جهازك.")
+                    .font(.subheadline).foregroundStyle(.white.opacity(0.7))
+
+                Picker("", selection: $dayMode) {
+                    Text("مظهر النهار").tag(true)
+                    Text("مظهر الليل").tag(false)
+                }
+                .pickerStyle(.segmented)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
+                ForEach(AppTheme.allCases) { theme in
+                    ThemePreview(theme: theme, selected: settings.theme == theme, dayMode: dayMode) {
+                        withAnimation(.snappy) { settings.theme = theme }
+                    }
+                }
+            }
+
+            appearanceFontCard
+        }
+    }
+
+    private var appearanceFontCard: some View {
+        card(title: "حجم خط الأذكار", systemImage: "textformat.size") {
+            HStack {
+                Text("الحجم").foregroundStyle(.white.opacity(0.75))
+                Spacer()
+                Text("\(Int(settings.adhkarFontSize))").monospacedDigit().foregroundStyle(.white.opacity(0.75))
+            }
+            Slider(value: $settings.adhkarFontSize, in: 17...30, step: 1)
+                .tint(settings.theme.gold)
+            Text("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ")
+                .font(.system(size: settings.adhkarFontSize, design: .serif))
+                .foregroundStyle(.white)
+        }
+    }
 
     private var locationPage: some View {
         VStack(spacing: 18) {
@@ -389,5 +452,77 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
         .glassCard(theme: settings.theme, cornerRadius: 24)
+    }
+}
+
+
+struct ThemePreview: View {
+    let theme: AppTheme
+    let selected: Bool
+    let dayMode: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                ZStack(alignment: .topLeading) {
+                    RoundedRectangle(cornerRadius: 26, style: .continuous)
+                        .fill(LinearGradient(
+                            colors: dayMode
+                                ? theme.gradientColors.map { $0.opacity(0.55) } + [Color.white.opacity(0.85)]
+                                : theme.gradientColors,
+                            startPoint: .topLeading, endPoint: .bottomTrailing))
+
+                    VStack(spacing: 10) {
+                        Capsule().fill(.white.opacity(0.85)).frame(width: 34, height: 5)
+                        VStack(spacing: 6) {
+                            Capsule().fill(.white.opacity(0.9)).frame(height: 7)
+                            Capsule().fill(.white.opacity(0.55)).frame(height: 7).padding(.horizontal, 18)
+                            Capsule().fill(theme.accent).frame(width: 44, height: 6)
+                        }
+                        ForEach(0..<2, id: \.self) { _ in
+                            HStack(spacing: 8) {
+                                VStack(spacing: 5) {
+                                    Capsule().fill(.white.opacity(0.8)).frame(height: 6)
+                                    Capsule().fill(.white.opacity(0.45)).frame(height: 6)
+                                }
+                                RoundedRectangle(cornerRadius: 7)
+                                    .fill(theme.accent)
+                                    .frame(width: 24, height: 24)
+                            }
+                            .padding(10)
+                            .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+                        }
+                        Spacer(minLength: 0)
+                        HStack(spacing: 16) {
+                            ForEach(0..<4, id: \.self) { _ in
+                                Circle().fill(.white.opacity(0.7)).frame(width: 6, height: 6)
+                            }
+                        }
+                    }
+                    .padding(16)
+
+                    if selected {
+                        Image(systemName: "checkmark")
+                            .font(.caption.bold())
+                            .foregroundStyle(.black)
+                            .frame(width: 26, height: 26)
+                            .background(theme.gold, in: Circle())
+                            .padding(10)
+                    }
+                }
+                .frame(height: 240)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 26, style: .continuous)
+                        .stroke(selected ? Color.green : Color.white.opacity(0.18),
+                                lineWidth: selected ? 3 : 1)
+                )
+
+                Text(theme.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
