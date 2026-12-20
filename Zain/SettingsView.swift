@@ -72,6 +72,8 @@ struct SettingsView: View {
                     .foregroundStyle(.white.opacity(0.5))
             }
             .padding(18)
+            .frame(maxWidth: .infinity)
+            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .glassCard(theme: settings.theme, cornerRadius: 24)
         }
         .buttonStyle(PressAnimationStyle())
