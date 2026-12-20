@@ -5,26 +5,138 @@ struct SettingsView: View {
     @EnvironmentObject private var locationManager: LocationManager
 
     var body: some View {
-        ZStack {
-            AppBackground(theme: settings.theme)
+        NavigationStack {
+            ZStack {
+                AppBackground(theme: settings.theme)
 
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 18) {
-                    header
-                    locationCard
-                    calculationCard
-                    notificationsCard
-                    appearanceCard
-                    aboutCard
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 14) {
+                        header
+                        menuRow(title: settings.language.t("المظهر", "Appearance", "Görünüm", "Apparence"),
+                                subtitle: settings.theme.name,
+                                systemImage: "paintpalette.fill") { appearancePage }
+                        menuRow(title: settings.language.t("الموقع والمواقيت والتنبيهات", "Location, Times & Alerts", "Konum, Vakitler ve Bildirimler", "Lieu, horaires et alertes"),
+                                subtitle: settings.effectiveCityName,
+                                systemImage: "location.fill") { locationPage }
+                        menuRow(title: settings.language.t("اللغة", "Language", "Dil", "Langue"),
+                                subtitle: settings.language.name,
+                                systemImage: "globe") { languagePage }
+                        menuRow(title: settings.language.t("الخطوط", "Fonts", "Yazı Tipleri", "Polices"),
+                                subtitle: settings.fontChoice.name,
+                                systemImage: "textformat") { fontsPage }
+                        aboutCard
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 28)
                 }
-                .padding(.horizontal, 18)
-                .padding(.bottom, 28)
+            }
+            .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+
+    private func menuRow<Destination: View>(
+        title: String, subtitle: String, systemImage: String,
+        @ViewBuilder destination: () -> Destination
+    ) -> some View {
+        NavigationLink {
+            ZStack {
+                AppBackground(theme: settings.theme)
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 18) { destination() }
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 18)
+                }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: systemImage)
+                    .font(.title3)
+                    .foregroundStyle(settings.theme.gold)
+                    .frame(width: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.65))
+                }
+                Spacer()
+                Image(systemName: "chevron.forward")
+                    .font(.caption.bold())
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+            .padding(18)
+            .glassCard(theme: settings.theme, cornerRadius: 24)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var appearancePage: some View { appearanceCard }
+
+    private var locationPage: some View {
+        VStack(spacing: 18) {
+            locationCard
+            calculationCard
+            notificationsCard
+        }
+    }
+
+    private var languagePage: some View {
+        card(title: settings.language.t("اللغة", "Language", "Dil", "Langue"), systemImage: "globe") {
+            ForEach(AppLanguage.allCases) { lang in
+                Button {
+                    withAnimation(.snappy) { settings.language = lang }
+                } label: {
+                    HStack {
+                        Text(lang.name).foregroundStyle(.white)
+                        Spacer()
+                        if settings.language == lang {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(settings.theme.gold)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var fontsPage: some View {
+        card(title: settings.language.t("الخطوط", "Fonts", "Yazı Tipleri", "Polices"), systemImage: "textformat") {
+            ForEach(AppFont.allCases) { font in
+                Button {
+                    withAnimation(.snappy) { settings.fontChoice = font }
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(font.name)
+                                .font(.system(size: 17, weight: .semibold, design: font.design))
+                                .foregroundStyle(.white)
+                            Text("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ · Zain 123")
+                                .font(.system(size: 15, design: font.design))
+                                .foregroundStyle(.white.opacity(0.7))
+                        }
+                        Spacer()
+                        if settings.fontChoice == font {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(settings.theme.gold)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
     }
 
     private var header: some View {
-        Text("الإعدادات")
+        Text(settings.language.t("الإعدادات", "Settings", "Ayarlar", "Réglages"))
             .font(.system(size: 32, weight: .bold, design: .serif))
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, alignment: .leading)

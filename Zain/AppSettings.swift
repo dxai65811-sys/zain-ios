@@ -36,6 +36,12 @@ final class AppSettings: ObservableObject {
             onScheduleAffectingChange?()
         }
     }
+    @Published var language: AppLanguage {
+        didSet { defaults.set(language.rawValue, forKey: "zain.language") }
+    }
+    @Published var fontChoice: AppFont {
+        didSet { defaults.set(fontChoice.rawValue, forKey: "zain.font") }
+    }
     @Published var adhkarFontSize: Double {
         didSet { defaults.set(adhkarFontSize, forKey: "zain.adhkarFontSize") }
     }
@@ -76,6 +82,8 @@ final class AppSettings: ObservableObject {
 
     init() {
         theme = AppTheme(rawValue: defaults.string(forKey: "zain.theme") ?? "") ?? .emerald
+        language = AppLanguage(rawValue: defaults.string(forKey: "zain.language") ?? "") ?? .arabic
+        fontChoice = AppFont(rawValue: defaults.string(forKey: "zain.font") ?? "") ?? .serif
         method = CalculationMethod(rawValue: defaults.string(forKey: "zain.method") ?? "") ?? .egyptian
         madhab = AsrMadhab(rawValue: defaults.string(forKey: "zain.madhab") ?? "") ?? .standard
         if let data = defaults.data(forKey: "zain.manualCity"),
@@ -146,5 +154,49 @@ final class AppSettings: ObservableObject {
             longitude: manualCity.longitude,
             cityName: manualCity.name
         )
+    }
+}
+
+
+enum AppLanguage: String, CaseIterable, Identifiable {
+    case arabic = "ar", english = "en", turkish = "tr", french = "fr"
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .arabic: return "العربية"
+        case .english: return "English"
+        case .turkish: return "Türkçe"
+        case .french: return "Français"
+        }
+    }
+    var isRTL: Bool { self == .arabic }
+    func t(_ ar: String, _ en: String, _ tr: String, _ fr: String) -> String {
+        switch self {
+        case .arabic: return ar
+        case .english: return en
+        case .turkish: return tr
+        case .french: return fr
+        }
+    }
+}
+
+enum AppFont: String, CaseIterable, Identifiable {
+    case serif, rounded, classic, mono
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .serif: return "الأميري الكلاسيكي"
+        case .rounded: return "المستدير العصري"
+        case .classic: return "النظام الأنيق"
+        case .mono: return "المونو المميز"
+        }
+    }
+    var design: Font.Design {
+        switch self {
+        case .serif: return .serif
+        case .rounded: return .rounded
+        case .classic: return .default
+        case .mono: return .monospaced
+        }
     }
 }

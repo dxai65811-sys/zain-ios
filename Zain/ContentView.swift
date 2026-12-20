@@ -12,25 +12,28 @@ struct ContentView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             HomeView(selectedTab: $selectedTab, adhkarCategory: $adhkarCategory)
-                .tabItem { Label("الرئيسية", systemImage: "house.fill") }
+                .tabItem { Label(settings.language.t("الرئيسية", "Home", "Ana Sayfa", "Accueil"), systemImage: "house.fill") }
                 .tag(AppTab.home)
 
             AdhkarView(category: $adhkarCategory)
-                .tabItem { Label("الأذكار", systemImage: "book.fill") }
+                .tabItem { Label(settings.language.t("الأذكار", "Adhkar", "Zikirler", "Invocations"), systemImage: "book.fill") }
                 .tag(AppTab.adhkar)
 
             TasbeehView()
-                .tabItem { Label("السبحة", systemImage: "circle.circle.fill") }
+                .tabItem { Label(settings.language.t("السبحة", "Tasbeeh", "Tesbih", "Chapelet"), systemImage: "circle.circle.fill") }
                 .tag(AppTab.tasbeeh)
 
             QiblaView()
-                .tabItem { Label("القبلة", systemImage: "location.north.circle.fill") }
+                .tabItem { Label(settings.language.t("القبلة", "Qibla", "Kıble", "Qibla"), systemImage: "location.north.circle.fill") }
                 .tag(AppTab.qibla)
 
             SettingsView()
-                .tabItem { Label("الإعدادات", systemImage: "gearshape.fill") }
+                .tabItem { Label(settings.language.t("الإعدادات", "Settings", "Ayarlar", "Réglages"), systemImage: "gearshape.fill") }
                 .tag(AppTab.settings)
         }
         .tint(settings.theme.gold)
+        .environment(\.locale, Locale(identifier: settings.language.rawValue))
+        .environment(\.layoutDirection, settings.language.isRTL ? .rightToLeft : .leftToRight)
+        .fontDesign(settings.fontChoice.design)
     }
 }
