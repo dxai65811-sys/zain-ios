@@ -1,12 +1,34 @@
 import SwiftUI
 
+enum MainSection: String, CaseIterable {
+    case episodes, settings, sound, language
+    var icon: String {
+        switch self {
+        case .episodes: return "play.rectangle.fill"
+        case .settings: return "gearshape.fill"
+        case .sound: return "speaker.wave.2.fill"
+        case .language: return "globe"
+        }
+    }
+    var titleKey: String {
+        switch self {
+        case .episodes: return "الحلقات"
+        case .settings: return "الإعدادات"
+        case .sound: return "الصوت"
+        case .language: return "اللغة"
+        }
+    }
+}
+
 struct ContentView: View {
     @StateObject private var store = EpisodeStore()
+    @StateObject private var prefs = AppPrefs()
     @State private var showIntro = true
+    @State private var section: MainSection = .episodes
     @State private var selectedTab = "current"
     @State private var searchText = ""
-    @State private var showAbout = false
-    @State private var sortAscending = false
+    @State private var clearedNote = false
+    @State private var heartPulse = false
 
     private var displayedEpisodes: [Episode] {
         var list: [Episode]
@@ -25,149 +47,246 @@ struct ContentView: View {
                 list = list.filter { String($0.n).contains(String(n)) }
             }
         }
-        return list.sorted { sortAscending ? $0.n < $1.n : $0.n > $1.n }
+        return list.sorted { prefs.sortAscending ? $0.n < $1.n : $0.n > $1.n }
+    }
+
+    private var latestEpisode: Episode? {
+        let current = store.seasons.first(where: { $0.key == "current" })?.episodes ?? []
+        return (store.newEpisodes + current).max { $0.n < $1.n }
     }
 
     var body: some View {
         ZStack {
             NavigationStack {
-                ZStack {
+                ZStack(alignment: .bottom) {
                     background
-                    ScrollView {
-                        VStack(spacing: 16) {
-                            header
-                            if let key = store.lastWatchedKey, let ep = store.episode(forKey: key) {
-                                continueWatching(ep)
-                            }
-                            tabPicker
-                            searchBar
-                            episodesGrid
-                            footerNote
+                    Group {
+                        switch section {
+                        case .episodes: episodesHome
+                        case .settings: settingsSection
+                        case .sound: soundSection
+                        case .language: languageSection
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 30)
                     }
-                    .refreshable { await store.refreshFromRSS() }
+                    glassBottomBar
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, 10)
                 }
                 .navigationBarHidden(true)
                 .navigationDestination(for: Episode.self) { ep in
-                    PlayerScreen(episode: ep, store: store)
+                    PlayerScreen(episode: ep, store: store, prefs: prefs)
                 }
             }
             if showIntro { intro }
         }
-        .sheet(isPresented: $showAbout) { aboutSheet }
+        .environment(\.layoutDirection, prefs.language.isRTL ? .rightToLeft : .leftToRight)
         .task { await store.refreshFromRSS() }
         .onAppear {
+            heartPulse = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
                 withAnimation(.easeOut(duration: 0.6)) { showIntro = false }
             }
         }
     }
 
+    // MARK: - Background
+
     private var background: some View {
         ZStack {
             Theme.bg
-            RadialGradient(colors: [Theme.burgundy.opacity(0.85), .clear],
-                           center: .top, startRadius: 40, endRadius: 520)
-            VStack {
-                Spacer()
-                RadialGradient(colors: [Theme.rose.opacity(0.18), .clear],
-                               center: .bottom, startRadius: 20, endRadius: 420)
-                    .frame(height: 320)
+            RadialGradient(colors: [Theme.wine.opacity(0.75), .clear],
+                           center: .top, startRadius: 30, endRadius: 560)
+            RadialGradient(colors: [Theme.rose.opacity(0.16), .clear],
+                           center: .bottomTrailing, startRadius: 20, endRadius: 460)
+            // Subtle heart motifs
+            GeometryReader { geo in
+                ForEach(0..<7, id: \.self) { i in
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: CGFloat(14 + (i * 7) % 26)))
+                        .foregroundColor(Theme.rose.opacity(0.05))
+                        .position(x: geo.size.width * CGFloat(0.12 + 0.13 * Double(i)),
+                                  y: geo.size.height * CGFloat(0.15 + 0.11 * Double(i % 4)))
+                }
             }
         }
         .ignoresSafeArea()
     }
 
-    private var header: some View {
+    // MARK: - Episodes home
+
+    private var episodesHome: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 20) {
+                topBar
+                if let latest = latestEpisode { hero(latest) }
+                if let key = store.lastWatchedKey, let ep = store.episode(forKey: key) {
+                    continueWatching(ep)
+                }
+                seasonChips
+                searchBar
+                episodesLayout
+                footerNote
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 120)
+        }
+        .refreshable { await store.refreshFromRSS() }
+    }
+
+    private var topBar: some View {
         HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 8) {
                     Image(systemName: "heart.fill")
-                        .foregroundColor(Theme.rose)
-                        .font(.title2)
-                    Text("قوة الحب")
-                        .font(.system(size: 34, weight: .bold, design: .serif))
-                        .foregroundColor(Theme.gold)
+                        .foregroundStyle(Theme.accentGradient)
+                        .font(.title3)
+                        .scaleEffect(prefs.motionOn && heartPulse ? 1.12 : 1.0)
+                        .animation(prefs.motionOn ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true) : .default,
+                                   value: heartPulse)
+                    Text(prefs.tr("قوة الحب"))
+                        .font(.system(size: 30, weight: .heavy, design: .serif))
+                        .foregroundStyle(Theme.accentGradient)
                 }
-                Text("كل الحلقات من القناة الرسمية")
-                    .font(.subheadline)
+                Text(prefs.tr("لكل قلب قصة"))
+                    .font(.subheadline.weight(.medium))
                     .foregroundColor(.white.opacity(0.65))
             }
             Spacer()
-            Button { showAbout = true } label: {
-                Image(systemName: "info.circle")
-                    .font(.title3)
-                    .foregroundColor(Theme.gold)
-                    .padding(10)
-                    .glassCard(corner: 12)
-            }
-            .buttonStyle(PressAnimationStyle())
-        }
-        .padding(.top, 10)
-    }
-
-    private func continueWatching(_ ep: Episode) -> some View {
-        NavigationLink(value: ep) {
-            HStack(spacing: 14) {
-                AsyncImage(url: ep.thumbURL) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    Theme.burgundy
-                }
-                .frame(width: 110, height: 62)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Label("أكمل المشاهدة", systemImage: "play.circle.fill")
-                        .font(.caption.bold())
-                        .foregroundColor(Theme.roseGold)
-                    Text("الحلقة \(ep.n)")
-                        .font(.headline)
-                        .foregroundColor(.white)
-                    Text(ep.seasonKey == "dubbed" ? "النسخة المدبلجة" : "الموسم الحالي")
-                        .font(.caption)
+            if let latest = latestEpisode {
+                VStack(spacing: 0) {
+                    Text("\(latest.n)")
+                        .font(.title3.bold())
+                        .foregroundColor(Theme.gold)
+                    Text(prefs.tr("أحدث حلقة"))
+                        .font(.caption2)
                         .foregroundColor(.white.opacity(0.6))
                 }
-                Spacer()
-                Image(systemName: "chevron.left")
-                    .foregroundColor(Theme.gold.opacity(0.8))
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .liquidGlass(corner: 16)
             }
-            .padding(12)
-            .glassCard()
+        }
+        .padding(.top, 8)
+    }
+
+    private func hero(_ ep: Episode) -> some View {
+        NavigationLink(value: ep) {
+            ZStack(alignment: .bottomLeading) {
+                AsyncImage(url: URL(string: "https://i.ytimg.com/vi/" + ep.id + "/maxresdefault.jpg")) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: {
+                    AsyncImage(url: ep.thumbURL) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        Theme.burgundy
+                    }
+                }
+                .frame(height: 300)
+                .clipped()
+
+                LinearGradient(colors: [.clear, Theme.bg.opacity(0.55), Theme.bg],
+                               startPoint: .top, endPoint: .bottom)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Text(prefs.tr("أحدث حلقة"))
+                            .font(.caption.bold())
+                            .foregroundColor(.black)
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(Capsule().fill(Theme.gold))
+                        if ep.dur > 0 {
+                            Text(ep.durationText)
+                                .font(.caption.bold())
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(Capsule().fill(.black.opacity(0.45)))
+                        }
+                    }
+                    Text("\(prefs.tr("الحلقة")) \(ep.n)")
+                        .font(.system(size: 40, weight: .heavy, design: .serif))
+                        .foregroundColor(.white)
+                        .shadow(radius: 6)
+                    HStack(spacing: 8) {
+                        Image(systemName: "play.fill")
+                        Text(prefs.tr("شاهد الآن")).bold()
+                    }
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 20).padding(.vertical, 11)
+                    .background(Capsule().fill(Theme.accentGradient))
+                }
+                .padding(18)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .stroke(Theme.gold.opacity(0.45), lineWidth: 1)
+            )
+            .shadow(color: Theme.rose.opacity(0.35), radius: 24, y: 10)
         }
         .buttonStyle(PressAnimationStyle())
     }
 
-    private var tabPicker: some View {
-        HStack(spacing: 8) {
-            tabButton(key: "current", title: "الموسم الحالي", icon: "flame.fill")
-            tabButton(key: "dubbed", title: "المدبلج", icon: "globe")
-            tabButton(key: "favorites", title: "المفضلة", icon: "heart.fill")
+    private func continueWatching(_ ep: Episode) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(prefs.tr("أكمل المشاهدة"), systemImage: "play.circle.fill")
+                .font(.headline)
+                .foregroundColor(Theme.roseGold)
+            NavigationLink(value: ep) {
+                HStack(spacing: 14) {
+                    ZStack {
+                        AsyncImage(url: ep.thumbURL) { image in
+                            image.resizable().scaledToFill()
+                        } placeholder: { Theme.burgundy }
+                        .frame(width: 128, height: 72)
+                        .clipped()
+                        Image(systemName: "play.circle.fill")
+                            .font(.title)
+                            .foregroundColor(.white)
+                            .shadow(radius: 4)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(prefs.tr("الحلقة")) \(ep.n)")
+                            .font(.title3.bold())
+                            .foregroundColor(.white)
+                        Text(prefs.tr(ep.seasonKey == "dubbed" ? "النسخة المدبلجة" : "الموسم الحالي"))
+                            .font(.subheadline)
+                            .foregroundColor(.white.opacity(0.6))
+                    }
+                    Spacer()
+                    Image(systemName: prefs.language.isRTL ? "chevron.left" : "chevron.right")
+                        .foregroundColor(Theme.gold.opacity(0.85))
+                }
+                .padding(12)
+                .liquidGlass(corner: 20)
+            }
+            .buttonStyle(PressAnimationStyle())
         }
     }
 
-    private func tabButton(key: String, title: String, icon: String) -> some View {
+    private var seasonChips: some View {
+        HStack(spacing: 8) {
+            chip(key: "current", title: prefs.tr("الموسم الحالي"), icon: "flame.fill")
+            chip(key: "dubbed", title: prefs.tr("المدبلج"), icon: "globe")
+            chip(key: "favorites", title: prefs.tr("المفضلة"), icon: "heart.fill")
+        }
+    }
+
+    private func chip(key: String, title: String, icon: String) -> some View {
         Button {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { selectedTab = key }
         } label: {
             Label(title, systemImage: icon)
                 .font(.subheadline.bold())
-                .foregroundColor(selectedTab == key ? .black : .white.opacity(0.85))
+                .foregroundColor(selectedTab == key ? .black : .white.opacity(0.88))
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 11)
+                .padding(.vertical, 12)
                 .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(selectedTab == key
-                              ? AnyShapeStyle(LinearGradient(colors: [Theme.gold, Theme.roseGold],
-                                                             startPoint: .leading, endPoint: .trailing))
-                              : AnyShapeStyle(Theme.card))
+                    Capsule().fill(selectedTab == key
+                                   ? AnyShapeStyle(Theme.accentGradient)
+                                   : AnyShapeStyle(Color.white.opacity(0.08)))
                 )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Theme.gold.opacity(0.35), lineWidth: 1)
-                )
+                .overlay(Capsule().stroke(Theme.gold.opacity(0.35), lineWidth: 1))
         }
         .buttonStyle(PressAnimationStyle())
     }
@@ -176,191 +295,426 @@ struct ContentView: View {
         HStack(spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundColor(Theme.gold.opacity(0.8))
-                TextField("ابحث برقم الحلقة…", text: $searchText)
+                    .foregroundColor(Theme.gold.opacity(0.85))
+                TextField(prefs.tr("ابحث برقم الحلقة…"), text: $searchText)
                     .keyboardType(.numberPad)
                     .foregroundColor(.white)
             }
-            .padding(.horizontal, 14).padding(.vertical, 11)
-            .glassCard(corner: 14)
+            .padding(.horizontal, 16).padding(.vertical, 13)
+            .liquidGlass(corner: 18)
 
-            Button { sortAscending.toggle() } label: {
-                Image(systemName: sortAscending ? "arrow.up" : "arrow.down")
+            Button { prefs.sortAscending.toggle() } label: {
+                Image(systemName: prefs.sortAscending ? "arrow.up" : "arrow.down")
                     .font(.subheadline.bold())
                     .foregroundColor(Theme.gold)
-                    .padding(12)
-                    .glassCard(corner: 14)
+                    .padding(14)
+                    .liquidGlass(corner: 18)
             }
             .buttonStyle(PressAnimationStyle())
         }
     }
 
-    private var episodesGrid: some View {
-        Group {
-            if displayedEpisodes.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "heart.slash")
-                        .font(.largeTitle)
-                        .foregroundColor(Theme.rose.opacity(0.7))
-                    Text(selectedTab == "favorites" ? "لسه ما ضفتش حلقات للمفضلة" : "لا توجد حلقات مطابقة")
-                        .foregroundColor(.white.opacity(0.65))
-                }
-                .padding(.vertical, 50)
-            } else {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
-                    ForEach(displayedEpisodes) { ep in
-                        episodeCard(ep)
-                    }
-                }
+    @ViewBuilder
+    private var episodesLayout: some View {
+        if displayedEpisodes.isEmpty {
+            VStack(spacing: 10) {
+                Image(systemName: "heart.slash")
+                    .font(.largeTitle)
+                    .foregroundColor(Theme.rose.opacity(0.7))
+                Text(prefs.tr(selectedTab == "favorites" ? "لسه ما ضفتش حلقات للمفضلة" : "لا توجد حلقات مطابقة"))
+                    .foregroundColor(.white.opacity(0.65))
+            }
+            .padding(.vertical, 50)
+        } else if prefs.gridLayout {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 16) {
+                ForEach(displayedEpisodes) { ep in episodeCard(ep) }
+            }
+        } else {
+            LazyVStack(spacing: 14) {
+                ForEach(displayedEpisodes) { ep in episodeRow(ep) }
             }
         }
     }
 
     private func episodeCard(_ ep: Episode) -> some View {
         NavigationLink(value: ep) {
-            VStack(alignment: .leading, spacing: 0) {
-                ZStack(alignment: .topLeading) {
-                    AsyncImage(url: ep.thumbURL) { image in
-                        image.resizable().scaledToFill()
-                    } placeholder: {
-                        ZStack {
-                            Theme.burgundy
-                            Image(systemName: "heart.fill")
-                                .foregroundColor(Theme.rose.opacity(0.6))
-                        }
-                    }
-                    .frame(height: 104)
-                    .clipped()
-
-                    if store.newEpisodes.contains(where: { $0.key == ep.key }) {
-                        Text("جديد")
-                            .font(.caption2.bold())
-                            .foregroundColor(.black)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(Capsule().fill(Theme.gold))
-                            .padding(8)
-                    }
-
-                    VStack {
-                        Spacer()
-                        HStack {
-                            Spacer()
-                            Image(systemName: "play.circle.fill")
-                                .font(.title2)
-                                .foregroundColor(.white)
-                                .shadow(radius: 4)
-                                .padding(8)
-                        }
+            ZStack(alignment: .bottomLeading) {
+                AsyncImage(url: ep.thumbURL) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: {
+                    ZStack {
+                        Theme.burgundy
+                        Image(systemName: "heart.fill").foregroundColor(Theme.rose.opacity(0.6))
                     }
                 }
+                .frame(height: 190)
+                .clipped()
 
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("الحلقة \(ep.n)")
-                            .font(.headline)
+                LinearGradient(colors: [.clear, .black.opacity(0.88)],
+                               startPoint: .center, endPoint: .bottom)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text("\(ep.n)")
+                            .font(.system(size: 26, weight: .heavy, design: .serif))
+                            .foregroundColor(Theme.gold)
+                        if store.newEpisodes.contains(where: { $0.key == ep.key }) {
+                            Text(prefs.tr("جديد"))
+                                .font(.caption2.bold())
+                                .foregroundColor(.black)
+                                .padding(.horizontal, 7).padding(.vertical, 2)
+                                .background(Capsule().fill(Theme.gold))
+                        }
+                        Spacer()
+                        if store.watched.contains(ep.key) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundColor(Theme.gold)
+                        }
+                    }
+                    HStack {
+                        Text("\(prefs.tr("الحلقة")) \(ep.n)")
+                            .font(.subheadline.bold())
                             .foregroundColor(.white)
+                        Spacer()
                         if ep.dur > 0 {
                             Text(ep.durationText)
                                 .font(.caption)
-                                .foregroundColor(.white.opacity(0.55))
+                                .foregroundColor(.white.opacity(0.7))
                         }
                     }
-                    Spacer()
-                    Button {
-                        store.toggleFavorite(ep)
-                    } label: {
-                        Image(systemName: store.favorites.contains(ep.key) ? "heart.fill" : "heart")
-                            .foregroundColor(store.favorites.contains(ep.key) ? Theme.rose : .white.opacity(0.5))
-                            .padding(6)
+                }
+                .padding(12)
+
+                VStack {
+                    HStack {
+                        Spacer()
+                        Button { store.toggleFavorite(ep) } label: {
+                            Image(systemName: store.favorites.contains(ep.key) ? "heart.fill" : "heart")
+                                .foregroundColor(store.favorites.contains(ep.key) ? Theme.rose : .white)
+                                .padding(8)
+                                .background(Circle().fill(.black.opacity(0.4)))
+                        }
+                        .buttonStyle(PressAnimationStyle())
                     }
-                    .buttonStyle(PressAnimationStyle())
+                    Spacer()
+                }
+                .padding(8)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(Theme.gold.opacity(0.3), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.4), radius: 12, y: 6)
+        }
+        .buttonStyle(PressAnimationStyle())
+    }
+
+    private func episodeRow(_ ep: Episode) -> some View {
+        NavigationLink(value: ep) {
+            HStack(spacing: 14) {
+                ZStack(alignment: .bottomLeading) {
+                    AsyncImage(url: ep.thumbURL) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: { Theme.burgundy }
+                    .frame(width: 132, height: 80)
+                    .clipped()
+                    Text("\(ep.n)")
+                        .font(.headline.bold())
+                        .foregroundColor(Theme.gold)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Capsule().fill(.black.opacity(0.55)))
+                        .padding(6)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(prefs.tr("الحلقة")) \(ep.n)")
+                        .font(.headline)
+                        .foregroundColor(.white)
+                    if ep.dur > 0 {
+                        Text(ep.durationText)
+                            .font(.caption)
+                            .foregroundColor(.white.opacity(0.6))
+                    }
                     if store.watched.contains(ep.key) {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundColor(Theme.gold)
                             .font(.caption)
                     }
                 }
-                .padding(12)
+                Spacer()
+                Button { store.toggleFavorite(ep) } label: {
+                    Image(systemName: store.favorites.contains(ep.key) ? "heart.fill" : "heart")
+                        .foregroundColor(store.favorites.contains(ep.key) ? Theme.rose : .white.opacity(0.55))
+                        .padding(8)
+                }
+                .buttonStyle(PressAnimationStyle())
             }
-            .glassCard()
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(10)
+            .liquidGlass(corner: 20)
         }
         .buttonStyle(PressAnimationStyle())
     }
 
     private var footerNote: some View {
         VStack(spacing: 6) {
-            Text("اسحب لتحت لتحديث الحلقات الجديدة من القناة الرسمية")
+            Text(prefs.tr("اسحب لتحت لتحديث الحلقات الجديدة من القناة الرسمية"))
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.45))
-            Text("الحلقات ملك لأصحابها وتُشغَّل من القناة الرسمية للبرنامج على يوتيوب")
+            Text(prefs.tr("الحلقات ملك لأصحابها وتُشغَّل من القناة الرسمية للبرنامج على يوتيوب"))
                 .font(.caption2)
                 .foregroundColor(.white.opacity(0.35))
                 .multilineTextAlignment(.center)
         }
+        .padding(.top, 4)
+    }
+
+    // MARK: - Liquid Glass bottom bar
+
+    private var glassBottomBar: some View {
+        HStack(spacing: 4) {
+            ForEach(MainSection.allCases, id: \.self) { item in
+                Button {
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.78)) { section = item }
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: item.icon)
+                            .font(.system(size: 20, weight: .semibold))
+                        Text(prefs.tr(item.titleKey))
+                            .font(.caption2.bold())
+                    }
+                    .foregroundColor(section == item ? .black : .white.opacity(0.85))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(
+                        Capsule().fill(section == item
+                                       ? AnyShapeStyle(Theme.accentGradient)
+                                       : AnyShapeStyle(Color.clear))
+                    )
+                }
+                .buttonStyle(PressAnimationStyle())
+            }
+        }
+        .padding(6)
+        .liquidGlass(corner: 34)
+    }
+
+    // MARK: - Settings / Sound / Language sections
+
+    private func sectionHeader(_ key: String, icon: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.title2)
+                .foregroundStyle(Theme.accentGradient)
+            Text(prefs.tr(key))
+                .font(.system(size: 30, weight: .heavy, design: .serif))
+                .foregroundColor(.white)
+            Spacer()
+        }
         .padding(.top, 8)
     }
+
+    private func settingCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 14) { content() }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(18)
+            .liquidGlass(corner: 24)
+    }
+
+    private var settingsSection: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 18) {
+                sectionHeader("الإعدادات", icon: "gearshape.fill")
+
+                settingCard {
+                    Text(prefs.tr("المظهر")).font(.headline).foregroundColor(Theme.gold)
+                    HStack(spacing: 8) {
+                        chipToggle(title: prefs.tr("شبكة"), icon: "square.grid.2x2.fill", active: prefs.gridLayout) { prefs.gridLayout = true }
+                        chipToggle(title: prefs.tr("قائمة"), icon: "list.bullet", active: !prefs.gridLayout) { prefs.gridLayout = false }
+                    }
+                    Text(prefs.tr("ترتيب الحلقات")).font(.headline).foregroundColor(Theme.gold)
+                    HStack(spacing: 8) {
+                        chipToggle(title: prefs.tr("الأحدث أولًا"), icon: "arrow.down", active: !prefs.sortAscending) { prefs.sortAscending = false }
+                        chipToggle(title: prefs.tr("الأقدم أولًا"), icon: "arrow.up", active: prefs.sortAscending) { prefs.sortAscending = true }
+                    }
+                }
+
+                settingCard {
+                    Text(prefs.tr("إعادة تعيين")).font(.headline).foregroundColor(Theme.gold)
+                    Button {
+                        store.resetFavoritesAndWatched()
+                        clearedNote = true
+                    } label: {
+                        Label(clearedNote ? prefs.tr("تم المسح") : prefs.tr("مسح المفضلة والمشاهَدة"),
+                              systemImage: clearedNote ? "checkmark.circle.fill" : "trash.fill")
+                            .font(.subheadline.bold())
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(Capsule().fill(Theme.wine))
+                    }
+                    .buttonStyle(PressAnimationStyle())
+                }
+
+                settingCard {
+                    Text(prefs.tr("عن التطبيق")).font(.headline).foregroundColor(Theme.gold)
+                    Text(prefs.tr("الحلقات ملك لأصحابها وتُشغَّل من القناة الرسمية للبرنامج على يوتيوب"))
+                        .font(.subheadline)
+                        .foregroundColor(.white.opacity(0.75))
+                    VStack(spacing: 4) {
+                        Text("الحقوق محفوظة للمبرمج")
+                            .font(.subheadline)
+                            .foregroundColor(Theme.roseGold)
+                        Text("علاء عبد السلام")
+                            .font(.system(size: 26, weight: .bold, design: .serif))
+                            .foregroundStyle(Theme.accentGradient)
+                        Text("© 2026 · 1.1")
+                            .font(.caption)
+                            .foregroundColor(.white.opacity(0.5))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 6)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 120)
+        }
+    }
+
+    private var soundSection: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 18) {
+                sectionHeader("الصوت", icon: "speaker.wave.2.fill")
+
+                settingCard {
+                    HStack {
+                        Label(prefs.tr("مستوى صوت المشغّل"), systemImage: "speaker.wave.2.fill")
+                            .font(.headline).foregroundColor(.white)
+                        Spacer()
+                        Text("\(Int(prefs.volume * 100))%")
+                            .font(.subheadline.bold()).foregroundColor(Theme.gold)
+                    }
+                    Slider(value: $prefs.volume, in: 0...1)
+                        .tint(Theme.rose)
+                        .disabled(prefs.muted)
+                        .opacity(prefs.muted ? 0.4 : 1)
+                    Toggle(isOn: $prefs.muted) {
+                        Label(prefs.tr("كتم الصوت"), systemImage: "speaker.slash.fill")
+                            .foregroundColor(.white)
+                    }
+                    .tint(Theme.rose)
+                    Text(prefs.tr("يُطبَّق مستوى الصوت على مشغّل الحلقات داخل التطبيق ويُحفظ لجلستك الجاية."))
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.6))
+                }
+
+                settingCard {
+                    Toggle(isOn: $prefs.hapticsOn) {
+                        Label(prefs.tr("الاهتزاز عند اللمس"), systemImage: "hand.tap.fill")
+                            .foregroundColor(.white)
+                    }
+                    .tint(Theme.rose)
+                    Toggle(isOn: $prefs.motionOn) {
+                        Label(prefs.tr("مؤثرات الحركة"), systemImage: "heart.fill")
+                            .foregroundColor(.white)
+                    }
+                    .tint(Theme.rose)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 120)
+        }
+    }
+
+    private var languageSection: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 18) {
+                sectionHeader("اللغة", icon: "globe")
+                settingCard {
+                    Text(prefs.tr("اختر لغة الواجهة")).font(.headline).foregroundColor(Theme.gold)
+                    ForEach(AppLanguage.allCases) { lang in
+                        Button {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                                prefs.language = lang
+                            }
+                        } label: {
+                            HStack {
+                                Text(lang.title)
+                                    .font(.body.bold())
+                                    .foregroundColor(prefs.language == lang ? .black : .white)
+                                Spacer()
+                                if prefs.language == lang {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundColor(.black)
+                                }
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 14)
+                            .background(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .fill(prefs.language == lang
+                                          ? AnyShapeStyle(Theme.accentGradient)
+                                          : AnyShapeStyle(Color.white.opacity(0.08)))
+                            )
+                        }
+                        .buttonStyle(PressAnimationStyle())
+                    }
+                    Text(prefs.tr("عناوين الحلقات تبقى كما نُشرت على القناة الرسمية."))
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.6))
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 120)
+        }
+    }
+
+    private func chipToggle(title: String, icon: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.subheadline.bold())
+                .foregroundColor(active ? .black : .white.opacity(0.88))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(
+                    Capsule().fill(active
+                                   ? AnyShapeStyle(Theme.accentGradient)
+                                   : AnyShapeStyle(Color.white.opacity(0.08)))
+                )
+                .overlay(Capsule().stroke(Theme.gold.opacity(0.35), lineWidth: 1))
+        }
+        .buttonStyle(PressAnimationStyle())
+    }
+
+    // MARK: - Intro
 
     private var intro: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
-            RadialGradient(colors: [Theme.burgundy.opacity(0.9), .clear],
-                           center: .center, startRadius: 30, endRadius: 460)
+            RadialGradient(colors: [Theme.wine.opacity(0.9), .clear],
+                           center: .center, startRadius: 30, endRadius: 480)
                 .ignoresSafeArea()
-            VStack(spacing: 16) {
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 84))
-                    .foregroundStyle(LinearGradient(colors: [Theme.gold, Theme.rose],
-                                                    startPoint: .top, endPoint: .bottom))
-                    .shadow(color: Theme.rose.opacity(0.6), radius: 24)
-                Text("قوة الحب")
-                    .font(.system(size: 44, weight: .bold, design: .serif))
-                    .foregroundColor(Theme.gold)
-                Text("لكل قلب قصة")
+            VStack(spacing: 18) {
+                ZStack {
+                    Circle()
+                        .stroke(Theme.accentGradient, lineWidth: 2)
+                        .frame(width: 150, height: 150)
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 78))
+                        .foregroundStyle(Theme.accentGradient)
+                        .shadow(color: Theme.rose.opacity(0.7), radius: 26)
+                        .scaleEffect(prefs.motionOn && heartPulse ? 1.14 : 1.0)
+                        .animation(prefs.motionOn ? .easeInOut(duration: 0.7).repeatForever(autoreverses: true) : .default,
+                                   value: heartPulse)
+                }
+                Text(prefs.tr("قوة الحب"))
+                    .font(.system(size: 46, weight: .heavy, design: .serif))
+                    .foregroundStyle(Theme.accentGradient)
+                Text(prefs.tr("لكل قلب قصة"))
                     .font(.headline)
-                    .foregroundColor(.white.opacity(0.75))
+                    .foregroundColor(.white.opacity(0.78))
             }
         }
         .transition(.opacity)
-    }
-
-    private var aboutSheet: some View {
-        ZStack {
-            Theme.bg.ignoresSafeArea()
-            VStack(spacing: 18) {
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 54))
-                    .foregroundStyle(LinearGradient(colors: [Theme.gold, Theme.rose],
-                                                    startPoint: .top, endPoint: .bottom))
-                Text("قوة الحب")
-                    .font(.system(size: 32, weight: .bold, design: .serif))
-                    .foregroundColor(Theme.gold)
-                Text("تطبيق بسيط يجمع كل حلقات برنامج «قوة الحب» مرتبة، ويشغّلها من القناة الرسمية للبرنامج على يوتيوب بأعلى جودة متاحة. لو عندك يوتيوب بريميوم أو اشتراك Prime Video هتكون المشاهدة بدون إعلانات.")
-                    .font(.subheadline)
-                    .foregroundColor(.white.opacity(0.8))
-                    .multilineTextAlignment(.center)
-                Text("الحلقات وحقوقها ملك لأصحابها، وهذا التطبيق لا يستضيف أي محتوى.")
-                    .font(.caption)
-                    .foregroundColor(.white.opacity(0.55))
-                    .multilineTextAlignment(.center)
-
-                VStack(spacing: 4) {
-                    Text("الحقوق محفوظة للمبرمج")
-                        .font(.subheadline)
-                        .foregroundColor(Theme.roseGold)
-                    Text("علاء عبد السلام")
-                        .font(.system(size: 24, weight: .bold, design: .serif))
-                        .foregroundColor(Theme.gold)
-                    Text("© 2026")
-                        .font(.caption)
-                        .foregroundColor(.white.opacity(0.5))
-                }
-                .padding(.top, 10)
-                Spacer()
-            }
-            .padding(28)
-        }
-        .presentationDetents([.medium, .large])
-        .environment(\.layoutDirection, .rightToLeft)
     }
 }

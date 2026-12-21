@@ -93,6 +93,22 @@ struct YouTubePlayerView: UIViewRepresentable {
             return nil
         }
 
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            applyVolume(in: webView)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self, weak webView] in
+                guard let self, let webView else { return }
+                self.applyVolume(in: webView)
+            }
+        }
+
+        private func applyVolume(in webView: WKWebView) {
+            let d = UserDefaults.standard
+            let volume = d.object(forKey: "playerVolume") as? Double ?? 1.0
+            let muted = d.object(forKey: "playerMuted") as? Bool ?? false
+            let js = "var v=document.querySelector('video'); if(v){ v.volume=\(volume); v.muted=\(muted ? "true" : "false"); }"
+            webView.evaluateJavaScript(js, completionHandler: nil)
+        }
+
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             if !usedFallback { loadWatchFallback(in: webView) }
         }
@@ -106,6 +122,7 @@ struct YouTubePlayerView: UIViewRepresentable {
 struct PlayerScreen: View {
     let episode: Episode
     @ObservedObject var store: EpisodeStore
+    @ObservedObject var prefs: AppPrefs
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
@@ -123,14 +140,14 @@ struct PlayerScreen: View {
                         )
 
                     VStack(spacing: 6) {
-                        Text("الحلقة \(episode.n)")
+                        Text("\(prefs.tr("الحلقة")) \(episode.n)")
                             .font(.system(size: 28, weight: .bold, design: .serif))
                             .foregroundColor(Theme.gold)
-                        Text(episode.seasonKey == "dubbed" ? "النسخة المدبلجة" : "الموسم الحالي")
+                        Text(prefs.tr(episode.seasonKey == "dubbed" ? "النسخة المدبلجة" : "الموسم الحالي"))
                             .font(.subheadline)
                             .foregroundColor(.white.opacity(0.7))
                         if episode.dur > 0 {
-                            Text("المدة: \(episode.durationText)")
+                            Text("\(prefs.tr("المدة")): \(episode.durationText)")
                                 .font(.caption)
                                 .foregroundColor(.white.opacity(0.55))
                         }
@@ -140,7 +157,7 @@ struct PlayerScreen: View {
                         Button {
                             store.toggleFavorite(episode)
                         } label: {
-                            Label(store.favorites.contains(episode.key) ? "في المفضلة" : "أضف للمفضلة",
+                            Label(prefs.tr(store.favorites.contains(episode.key) ? "في المفضلة" : "أضف للمفضلة"),
                                   systemImage: store.favorites.contains(episode.key) ? "heart.fill" : "heart")
                                 .font(.subheadline.bold())
                                 .foregroundColor(Theme.roseGold)
@@ -154,7 +171,7 @@ struct PlayerScreen: View {
                                 openURL(url)
                             }
                         } label: {
-                            Label("فتح في يوتيوب", systemImage: "play.rectangle.fill")
+                            Label(prefs.tr("فتح في يوتيوب"), systemImage: "play.rectangle.fill")
                                 .font(.subheadline.bold())
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 16).padding(.vertical, 12)
@@ -168,7 +185,7 @@ struct PlayerScreen: View {
                             openURL(url)
                         }
                     } label: {
-                        Label("المشاهدة على Prime Video", systemImage: "tv.fill")
+                        Label(prefs.tr("المشاهدة على Prime Video"), systemImage: "tv.fill")
                             .font(.subheadline.bold())
                             .foregroundColor(.black)
                             .frame(maxWidth: .infinity)
@@ -181,7 +198,7 @@ struct PlayerScreen: View {
                     }
                     .buttonStyle(PressAnimationStyle())
 
-                    Text("الحلقة تُشغَّل من القناة الرسمية للبرنامج على يوتيوب. لو عندك يوتيوب بريميوم هتشتغل بدون إعلانات وبأعلى جودة تلقائيًا.")
+                    Text(prefs.tr("الحلقة تُشغَّل من القناة الرسمية للبرنامج على يوتيوب. لو عندك يوتيوب بريميوم هتشتغل بدون إعلانات وبأعلى جودة تلقائيًا."))
                         .font(.caption)
                         .foregroundColor(.white.opacity(0.55))
                         .multilineTextAlignment(.center)
@@ -190,7 +207,7 @@ struct PlayerScreen: View {
                 .padding(18)
             }
         }
-        .navigationTitle("قوة الحب")
+        .navigationTitle(prefs.tr("قوة الحب"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.bg, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)

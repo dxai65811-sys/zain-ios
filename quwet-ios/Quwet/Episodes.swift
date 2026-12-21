@@ -69,6 +69,15 @@ final class EpisodeStore: ObservableObject {
         defaults.set(Array(favorites), forKey: "favorites")
     }
 
+    func resetFavoritesAndWatched() {
+        favorites = []
+        watched = []
+        lastWatchedKey = nil
+        defaults.removeObject(forKey: "favorites")
+        defaults.removeObject(forKey: "watched")
+        defaults.removeObject(forKey: "lastWatched")
+    }
+
     func markWatched(_ ep: Episode) {
         watched.insert(ep.key)
         lastWatchedKey = ep.key
