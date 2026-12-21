@@ -4,25 +4,103 @@ import WebKit
 struct YouTubePlayerView: UIViewRepresentable {
     let videoId: String
 
+    func makeCoordinator() -> Coordinator { Coordinator(videoId: videoId) }
+
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
+        config.allowsPictureInPictureMediaPlayback = true
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.isOpaque = false
         webView.backgroundColor = .black
         webView.scrollView.isScrollEnabled = false
-        let html = """
-        <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
-        <style>body{margin:0;background:#000}iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}</style></head>
-        <body><iframe src="https://www.youtube.com/embed/\(videoId)?autoplay=1&playsinline=1&rel=0&modestbranding=1&vq=hd1080"
-        allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></body></html>
-        """
-        webView.loadHTMLString(html, baseURL: URL(string: "https://www.youtube.com"))
+        webView.navigationDelegate = context.coordinator
+        // Safari-like UA so the official player serves inline playback.
+        webView.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+        context.coordinator.loadEmbed(in: webView)
         return webView
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        if context.coordinator.videoId != videoId {
+            context.coordinator.videoId = videoId
+            context.coordinator.usedFallback = false
+            context.coordinator.loadEmbed(in: uiView)
+        }
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        var videoId: String
+        var usedFallback = false
+
+        init(videoId: String) { self.videoId = videoId }
+
+        func loadEmbed(in webView: WKWebView) {
+            // Load the official embed as the top-level page (not via an
+            // HTML string): YouTube rejects/redirects embeds whose
+            // referer/origin does not match, which bounced playback
+            // out to the YouTube app.
+            let urlString = "https://www.youtube-nocookie.com/embed/\(videoId)?autoplay=1&playsinline=1&rel=0&modestbranding=1&vq=hd1080"
+            if let url = URL(string: urlString) {
+                webView.load(URLRequest(url: url))
+            }
+        }
+
+        private func loadWatchFallback(in webView: WKWebView) {
+            usedFallback = true
+            if let url = URL(string: "https://m.youtube.com/watch?v=\(videoId)&playsinline=1") {
+                webView.load(URLRequest(url: url))
+            }
+        }
+
+        func webView(_ webView: WKWebView,
+                     decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let url = navigationAction.request.url else {
+                decisionHandler(.cancel)
+                return
+            }
+            let scheme = (url.scheme ?? "").lowercased()
+            // Never hand off to the YouTube app or any other app.
+            if scheme != "http" && scheme != "https" && scheme != "about" && scheme != "data" && scheme != "blob" {
+                decisionHandler(.cancel)
+                return
+            }
+            let host = (url.host ?? "").lowercased()
+            let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? false
+            if isMainFrame {
+                // Main frame may only show the embed itself (or, in
+                // fallback mode, the official mobile watch page).
+                // Taps on the title/logo that would open the watch
+                // page — and from there the YouTube app via universal
+                // links — are swallowed so playback stays in-app.
+                let isEmbed = host.hasSuffix("youtube-nocookie.com") && url.path.hasPrefix("/embed/")
+                let isWatchFallback = usedFallback && host == "m.youtube.com"
+                if !isEmbed && !isWatchFallback {
+                    decisionHandler(.cancel)
+                    return
+                }
+            }
+            decisionHandler(.allow)
+        }
+
+        func webView(_ webView: WKWebView,
+                     createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction,
+                     windowFeatures: WKWindowFeatures) -> WKWebView? {
+            // Popups / target=_blank (e.g. "Watch on YouTube") stay out.
+            return nil
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            if !usedFallback { loadWatchFallback(in: webView) }
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            if !usedFallback { loadWatchFallback(in: webView) }
+        }
+    }
 }
 
 struct PlayerScreen: View {
