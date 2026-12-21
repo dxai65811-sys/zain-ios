@@ -80,7 +80,27 @@ zip -r 9Rime-unsigned.ipa Payload
 rm -rf Payload
 ls -lh 9Rime-unsigned.ipa
 
+# ---------- Noor | نور ----------
+python3 -c "import base64,pathlib; pathlib.Path('noor-ios/Noor/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png').write_bytes(base64.b64decode(pathlib.Path('noor-ios/ci/AppIcon-1024.png.b64').read_text())); pathlib.Path('noor-ios/Noor/quran.json').write_bytes(base64.b64decode(pathlib.Path('noor-ios/ci/quran.json.b64').read_text()))"
+set +e
+(cd noor-ios && xcodegen generate && xcodebuild -project Noor.xcodeproj -scheme Noor -configuration Release \
+  -destination 'generic/platform=iOS' \
+  -archivePath build/Noor.xcarchive archive \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO) > noor-build.log 2>&1
+NOOR_STATUS=$?
+set -e
+tail -n 60 noor-build.log
+if [ "$NOOR_STATUS" -ne 0 ]; then
+  gh release create "log-$(date +%Y%m%d%H%M%S)" noor-build.log --title "Noor build log" --notes "Build log for debugging" || true
+  exit "$NOOR_STATUS"
+fi
+mkdir -p Payload
+cp -R noor-ios/build/Noor.xcarchive/Products/Applications/Noor.app Payload/
+zip -r Noor-unsigned.ipa Payload
+rm -rf Payload
+ls -lh Noor-unsigned.ipa
+
 # Publish all as a GitHub Release so they can be downloaded
-gh release create "ipa-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa Hasm-unsigned.ipa Laabti-unsigned.ipa 9Rime-unsigned.ipa \
+gh release create "ipa-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa Hasm-unsigned.ipa Laabti-unsigned.ipa 9Rime-unsigned.ipa Noor-unsigned.ipa \
   --title "Zain + Hasm + Laabti + 9Rime IPA" \
   --notes "Unsigned IPAs. Sign with AltStore, SideStore, or Xcode before installing."
