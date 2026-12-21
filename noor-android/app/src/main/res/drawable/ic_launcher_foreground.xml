@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Gold crescent: outer circle minus offset circle (even-odd) -->
+    <path
+        android:fillColor="#E8C45C"
+        android:pathData="M54,22 a32,32 0 1,0 0.001,0 Z M66,28 a26,26 0 1,0 0.001,0 Z"
+        android:fillType="evenOdd" />
+    <!-- Star -->
+    <path
+        android:fillColor="#F5DC96"
+        android:pathData="M74,26 L76.5,33 L84,33 L78,37.5 L80.2,45 L74,40.5 L67.8,45 L70,37.5 L64,33 L71.5,33 Z" />
+    <!-- Open book -->
+    <path
+        android:fillColor="#F5F0E1"
+        android:pathData="M54,72 L32,66 L32,84 L54,90 Z" />
+    <path
+        android:fillColor="#EBE4CD"
+        android:pathData="M54,72 L76,66 L76,84 L54,90 Z" />
+</vector>

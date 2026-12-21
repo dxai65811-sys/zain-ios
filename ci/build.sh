@@ -100,7 +100,20 @@ zip -r Noor-unsigned.ipa Payload
 rm -rf Payload
 ls -lh Noor-unsigned.ipa
 
+# ---------- Noor Android ----------
+set +e
+(cd noor-android && (command -v gradle || brew install gradle) && gradle :app:assembleDebug --no-daemon) > noor-android-build.log 2>&1
+ANDROID_STATUS=$?
+set -e
+tail -n 60 noor-android-build.log
+if [ "$ANDROID_STATUS" -ne 0 ]; then
+  gh release create "log-$(date +%Y%m%d%H%M%S)" noor-android-build.log --title "Noor Android build log" --notes "Build log for debugging" || true
+  exit "$ANDROID_STATUS"
+fi
+cp noor-android/app/build/outputs/apk/debug/app-debug.apk Noor.apk
+ls -lh Noor.apk
+
 # Publish all as a GitHub Release so they can be downloaded
-gh release create "ipa-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa Hasm-unsigned.ipa Laabti-unsigned.ipa 9Rime-unsigned.ipa Noor-unsigned.ipa \
+gh release create "ipa-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa Hasm-unsigned.ipa Laabti-unsigned.ipa 9Rime-unsigned.ipa Noor-unsigned.ipa Noor.apk \
   --title "Zain + Hasm + Laabti + 9Rime IPA" \
   --notes "Unsigned IPAs. Sign with AltStore, SideStore, or Xcode before installing."
