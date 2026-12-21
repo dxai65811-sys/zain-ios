@@ -1,0 +1,10 @@
+name: Build Noor Intel
+on: [push, workflow_dispatch]
+permissions: {contents: write}
+jobs:
+  build:
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/build.sh
+        env: {GH_TOKEN: "${{ github.token }}"}
