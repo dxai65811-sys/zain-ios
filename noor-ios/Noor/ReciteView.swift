@@ -2,11 +2,15 @@ import SwiftUI
 
 struct ReciteView: View {
     @EnvironmentObject private var store: NoorStore
+    @StateObject private var speech = SpeechManager()
     @State private var surahNumber = 1
     @State private var ayahIndex = 0
     @State private var revealed = false
     @State private var correctCount = 0
     @State private var answeredCount = 0
+    @State private var voiceMode = true
+    @State private var result: ReciteResult?
+    @State private var pulsing = false
 
     private var surah: Surah {
         QuranData.surah(surahNumber) ?? QuranData.surahs[0]
@@ -28,16 +32,47 @@ struct ReciteView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 18) {
                     ScreenHeader(title: "التسميع",
-                                 subtitle: "سمّع الآية من حفظك، ثم اكشفها وتحقق")
+                                 subtitle: "سمّع الآية بصوتك، وسيتحقق نور من حفظك")
 
+                    modeToggle
                     pickerCard
                     ayahCard
+
+                    if voiceMode {
+                        voiceCard
+                    }
+
+                    if let result {
+                        resultCard(result)
+                    }
+
                     answerButtons
                     scoreCard
                 }
                 .padding(.horizontal, 18)
                 .padding(.bottom, 28)
             }
+        }
+        .onAppear {
+            if speech.authState == .unknown {
+                speech.requestAuthorization()
+            }
+        }
+        .onDisappear {
+            speech.stop()
+        }
+    }
+
+    // MARK: - وضع التسميع
+
+    private var modeToggle: some View {
+        Picker("وضع التسميع", selection: $voiceMode) {
+            Label("صوتي", systemImage: "mic.fill").tag(true)
+            Label("يدوي", systemImage: "eye.fill").tag(false)
+        }
+        .pickerStyle(.segmented)
+        .onChange(of: voiceMode) { _, isVoice in
+            if !isVoice { speech.stop() }
         }
     }
 
@@ -57,6 +92,8 @@ struct ReciteView: View {
             .onChange(of: surahNumber) { _, _ in
                 ayahIndex = 0
                 revealed = false
+                result = nil
+                speech.stop()
             }
 
             Text("الآية \(ayahIndex + 1) من \(surah.ayahCount)")
@@ -73,7 +110,7 @@ struct ReciteView: View {
             withAnimation(.snappy) { revealed = true }
         } label: {
             VStack(spacing: 14) {
-                if revealed {
+                if revealed || result != nil {
                     Text(currentText)
                         .font(.system(size: store.fontSize + 2, design: .serif))
                         .foregroundStyle(.white)
@@ -102,6 +139,197 @@ struct ReciteView: View {
         }
         .buttonStyle(PressAnimationStyle())
     }
+
+    // MARK: - التسميع الصوتي
+
+    private var voiceCard: some View {
+        VStack(spacing: 16) {
+            if speech.authState == .denied {
+                VStack(spacing: 10) {
+                    Image(systemName: "mic.slash.fill")
+                        .font(.largeTitle)
+                        .foregroundStyle(NoorTheme.gold)
+                    Text("التسميع الصوتي يحتاج إذن الميكروفون والتعرف على الصوت.")
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .multilineTextAlignment(.center)
+                    Text("فعّله من: الإعدادات ← نور ← الميكروفون والتعرف على الصوت.")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.6))
+                        .multilineTextAlignment(.center)
+                    Button("طلب الإذن مرة أخرى") {
+                        speech.requestAuthorization()
+                    }
+                    .font(.subheadline.bold())
+                    .foregroundStyle(NoorTheme.gold)
+                    .buttonStyle(PressAnimationStyle())
+                }
+            } else {
+                Button {
+                    toggleRecording()
+                } label: {
+                    ZStack {
+                        if speech.isRecording {
+                            Circle()
+                                .stroke(NoorTheme.gold.opacity(0.55), lineWidth: 3)
+                                .frame(width: 118, height: 118)
+                                .scaleEffect(pulsing ? 1.18 : 1.0)
+                                .opacity(pulsing ? 0.25 : 0.9)
+                                .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true),
+                                           value: pulsing)
+                        }
+                        Circle()
+                            .fill(speech.isRecording
+                                  ? AnyShapeStyle(Color.red.opacity(0.85))
+                                  : AnyShapeStyle(NoorTheme.goldGradient))
+                            .frame(width: 96, height: 96)
+                            .shadow(color: NoorTheme.gold.opacity(0.45), radius: 18, y: 8)
+                        Image(systemName: speech.isRecording ? "stop.fill" : "mic.fill")
+                            .font(.system(size: 40, weight: .semibold))
+                            .foregroundStyle(speech.isRecording ? .white : .black)
+                    }
+                }
+                .buttonStyle(PressAnimationStyle())
+
+                Text(speech.isRecording ? "جاري الاستماع… سمّع الآية ثم اضغط إنهاء" : "اضغط الميكروفون وسمّع الآية بصوتك")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.white.opacity(0.85))
+                    .multilineTextAlignment(.center)
+
+                if !speech.transcript.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("ما سمعه نور", systemImage: "waveform")
+                            .font(.caption.bold())
+                            .foregroundStyle(NoorTheme.gold)
+                        Text(speech.transcript)
+                            .font(.system(size: store.fontSize, design: .serif))
+                            .foregroundStyle(.white)
+                            .lineSpacing(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(14)
+                    .background(Color.white.opacity(0.07),
+                                in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+
+                if let error = speech.errorMessage {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red.opacity(0.9))
+                        .multilineTextAlignment(.center)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(20)
+        .glassCard(cornerRadius: 26)
+    }
+
+    private func toggleRecording() {
+        if speech.isRecording {
+            speech.stop()
+            pulsing = false
+            evaluate()
+        } else {
+            result = nil
+            revealed = false
+            if speech.authState == .unknown {
+                speech.requestAuthorization()
+            }
+            speech.start()
+            pulsing = true
+        }
+    }
+
+    // MARK: - النتيجة
+
+    private func resultCard(_ result: ReciteResult) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label(result.verdict, systemImage: result.accuracy >= 90 ? "star.fill" : "checkmark.seal.fill")
+                    .font(.headline)
+                    .foregroundStyle(result.accuracy >= 70 ? NoorTheme.emerald : NoorTheme.gold)
+                Spacer()
+                Text("\(result.accuracy)٪")
+                    .font(.title2.bold())
+                    .foregroundStyle(NoorTheme.gold)
+            }
+
+            Text(result.coloredAyah)
+                .font(.system(size: store.fontSize, design: .serif))
+                .lineSpacing(12)
+
+            Text("الكلمات الصحيحة بالذهبي، وما فاتك أو أخطأت فيه بالأحمر.")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.6))
+
+            Button {
+                withAnimation(.snappy) {
+                    self.result = nil
+                    revealed = false
+                }
+            } label: {
+                Label("إعادة المحاولة", systemImage: "arrow.counterclockwise")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(NoorTheme.gold)
+            }
+            .buttonStyle(PressAnimationStyle())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .glassCard(cornerRadius: 24)
+    }
+
+    private func evaluate() {
+        let spoken = ArabicNormalizer.words(speech.transcript)
+        guard !spoken.isEmpty else { return }
+        let ayahWords = currentText.split(separator: " ").map(String.init)
+        let normalizedAyah = ayahWords.map { ArabicNormalizer.normalize($0) }
+
+        // مطابقة كلمة بكلمة مع السماح بتجاوز كلمات زائدة في الكلام
+        var matched = [Bool](repeating: false, count: ayahWords.count)
+        var spokenIndex = 0
+        for index in normalizedAyah.indices {
+            var lookahead = spokenIndex
+            while lookahead < spoken.count && lookahead < spokenIndex + 3 {
+                if spoken[lookahead] == normalizedAyah[index] {
+                    matched[index] = true
+                    spokenIndex = lookahead + 1
+                    break
+                }
+                lookahead += 1
+            }
+        }
+
+        let correct = matched.filter { $0 }.count
+        let accuracy = ayahWords.isEmpty ? 0 : Int(Double(correct) / Double(ayahWords.count) * 100)
+
+        var colored = AttributedString()
+        for (index, word) in ayahWords.enumerated() {
+            var piece = AttributedString(word)
+            piece.foregroundColor = matched[index] ? NoorTheme.brightGold : Color.red.opacity(0.9)
+            colored += piece
+            if index < ayahWords.count - 1 {
+                colored += AttributedString(" ")
+            }
+        }
+
+        let verdict: String
+        if accuracy >= 90 {
+            verdict = "ممتاز، بارك الله فيك"
+        } else if accuracy >= 70 {
+            verdict = "جيد، واصل التثبيت"
+        } else {
+            verdict = "حاول مرة أخرى"
+        }
+
+        withAnimation(.snappy) {
+            result = ReciteResult(accuracy: accuracy, verdict: verdict, coloredAyah: colored)
+            revealed = true
+        }
+    }
+
+    // MARK: - أزرار الإجابة
 
     private var answerButtons: some View {
         HStack(spacing: 14) {
@@ -162,6 +390,8 @@ struct ReciteView: View {
     }
 
     private func answer(correct: Bool) {
+        speech.stop()
+        pulsing = false
         answeredCount += 1
         if correct {
             correctCount += 1
@@ -171,6 +401,7 @@ struct ReciteView: View {
         }
         withAnimation(.snappy) {
             revealed = false
+            result = nil
             if ayahIndex + 1 < surah.ayahCount {
                 ayahIndex += 1
             } else if surahNumber < 114 {
@@ -180,5 +411,49 @@ struct ReciteView: View {
                 ayahIndex = 0
             }
         }
+    }
+}
+
+struct ReciteResult {
+    let accuracy: Int
+    let verdict: String
+    let coloredAyah: AttributedString
+}
+
+/// تطبيع النص العربي للمقارنة: إزالة التشكيل وتوحيد الحروف المتشابهة.
+enum ArabicNormalizer {
+    static func normalize(_ text: String) -> String {
+        var result = ""
+        for scalar in text.unicodeScalars {
+            let value = scalar.value
+            // التشكيل وعلامات الضبط القرآنية
+            if (0x064B...0x065F).contains(value) || value == 0x0670
+                || (0x06D6...0x06ED).contains(value) || value == 0x0640 {
+                continue
+            }
+            switch scalar {
+            case "إ", "أ", "آ", "ٱ":
+                result.append("ا")
+            case "ة":
+                result.append("ه")
+            case "ى":
+                result.append("ي")
+            case "ؤ":
+                result.append("و")
+            case "ئ":
+                result.append("ي")
+            default:
+                if CharacterSet.alphanumerics.contains(scalar) {
+                    result.unicodeScalars.append(scalar)
+                }
+            }
+        }
+        return result
+    }
+
+    static func words(_ text: String) -> [String] {
+        text.split(separator: " ")
+            .map { normalize(String($0)) }
+            .filter { !$0.isEmpty }
     }
 }

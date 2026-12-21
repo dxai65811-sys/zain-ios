@@ -30,6 +30,8 @@ targets:
           - UIInterfaceOrientationPortrait
         UIRequiresFullScreen: false
         ITSAppUsesNonExemptEncryption: false
+        NSSpeechRecognitionUsageDescription: يستخدم نور التعرف على الصوت للاستماع إلى تسميعك للقرآن والتحقق من حفظك.
+        NSMicrophoneUsageDescription: يستخدم نور الميكروفون للاستماع إلى تسميعك للقرآن الكريم.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dx.noor
