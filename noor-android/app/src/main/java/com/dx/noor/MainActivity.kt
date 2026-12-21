@@ -190,11 +190,11 @@ fun NoorApp(store: NoorStore) {
                 // refresh read so state changes recompose screens
                 val unused = refresh
                 when (tab) {
-                    0 -> MushafScreen(store, bump)
-                    1 -> MemorizeScreen(store, bump)
-                    2 -> ReciteScreen(store, bump)
+                    0 -> MushafScreen(store) { bump() }
+                    1 -> MemorizeScreen(store) { bump() }
+                    2 -> ReciteScreen(store) { bump() }
                     3 -> StatsScreen(store)
-                    else -> SettingsScreen(store, bump)
+                    else -> SettingsScreen(store) { bump() }
                 }
             }
         }
