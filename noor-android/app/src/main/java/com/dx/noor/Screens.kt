@@ -1426,22 +1426,6 @@ fun SettingsScreen(store: NoorStore, bump: () -> Unit) {
                         color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        "الحقوق محفوظة للمبرمج",
-                        color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp,
-                        fontFamily = FontFamily.Serif
-                    )
-                    Text(
-                        "علاء عبد السلام",
-                        color = GoldLight, fontSize = 27.sp, fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Serif
-                    )
-                    Text(
-                        "© 2026",
-                        color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
                 }
             }
         }
