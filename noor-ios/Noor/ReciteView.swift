@@ -25,6 +25,92 @@ struct ReciteView: View {
         currentText.split(separator: " ").first.map(String.init) ?? ""
     }
 
+    // MARK: - المتابعة الحية أثناء القراءة
+
+    /// حالة كل كلمة في الآية أثناء التسميع: 0 لم تُقرأ بعد، 1 صحيحة، 2 فائتة/خاطئة.
+    private var liveState: (ayahStates: [Int], spokenStates: [Bool?], currentIndex: Int, hasError: Bool, errorCount: Int) {
+        let ayahWords = currentText.split(separator: " ").map(String.init)
+        let expected = ayahWords.map { ArabicNormalizer.normalize($0) }
+        let spokenRaw = speech.transcript.split(separator: " ").map(String.init)
+        var ayahStates = [Int](repeating: 0, count: ayahWords.count)
+        var spokenStates: [Bool?] = []
+        var pointer = 0
+        var hasError = false
+        var errorCount = 0
+        for (offset, raw) in spokenRaw.enumerated() {
+            let word = ArabicNormalizer.normalize(raw)
+            let isLast = offset == spokenRaw.count - 1
+            if pointer < expected.count && word == expected[pointer] {
+                ayahStates[pointer] = 1
+                spokenStates.append(true)
+                pointer += 1
+                hasError = false
+            } else if pointer + 1 < expected.count && word == expected[pointer + 1] {
+                ayahStates[pointer] = 2
+                ayahStates[pointer + 1] = 1
+                spokenStates.append(true)
+                pointer += 2
+                hasError = true
+                errorCount += 1
+            } else if isLast && speech.isRecording && pointer < expected.count
+                        && (expected[pointer].hasPrefix(word) || word.hasPrefix(expected[pointer])) {
+                spokenStates.append(nil)
+            } else {
+                spokenStates.append(false)
+                hasError = true
+                errorCount += 1
+            }
+        }
+        return (ayahStates, spokenStates, pointer, hasError, errorCount)
+    }
+
+    private var liveAyahText: AttributedString {
+        let ayahWords = currentText.split(separator: " ").map(String.init)
+        let state = liveState
+        var colored = AttributedString()
+        for (index, word) in ayahWords.enumerated() {
+            var piece = AttributedString(word)
+            if state.ayahStates[index] == 1 {
+                piece.foregroundColor = Color.green
+            } else if state.ayahStates[index] == 2 {
+                piece.foregroundColor = Color.red
+            } else if index == state.currentIndex && speech.isRecording {
+                piece.foregroundColor = NoorTheme.brightGold
+                piece.font = .system(size: store.fontSize + 2, design: .serif).bold()
+            } else {
+                piece.foregroundColor = Color.white.opacity(0.35)
+            }
+            colored += piece
+            if index < ayahWords.count - 1 { colored += AttributedString(" ") }
+        }
+        return colored
+    }
+
+    private var liveTranscriptText: AttributedString {
+        let spokenRaw = speech.transcript.split(separator: " ").map(String.init)
+        let state = liveState
+        var colored = AttributedString()
+        for (index, word) in spokenRaw.enumerated() {
+            var piece = AttributedString(word)
+            if index < state.spokenStates.count {
+                switch state.spokenStates[index] {
+                case .some(true): piece.foregroundColor = Color.green
+                case .some(false): piece.foregroundColor = Color.red
+                case .none: piece.foregroundColor = NoorTheme.brightGold
+                }
+            }
+            colored += piece
+            if index < spokenRaw.count - 1 { colored += AttributedString(" ") }
+        }
+        return colored
+    }
+
+    private var nextExpectedWord: String {
+        let ayahWords = currentText.split(separator: " ").map(String.init)
+        let index = liveState.currentIndex
+        return ayahWords.indices.contains(index) ? ayahWords[index] : ""
+    }
+
     var body: some View {
         ZStack {
             NoorBackground()
@@ -196,20 +282,52 @@ struct ReciteView: View {
                     .foregroundStyle(.white.opacity(0.85))
                     .multilineTextAlignment(.center)
 
-                if !speech.transcript.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("ما سمعه نور", systemImage: "waveform")
+                if speech.isRecording || !speech.transcript.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label("النص أمامك — الصحيح بالأخضر والخطأ بالأحمر", systemImage: "text.book.closed.fill")
                             .font(.caption.bold())
                             .foregroundStyle(NoorTheme.gold)
-                        Text(speech.transcript)
-                            .font(.system(size: store.fontSize, design: .serif))
-                            .foregroundStyle(.white)
-                            .lineSpacing(10)
+
+                        Text(liveAyahText)
+                            .font(.system(size: store.fontSize + 2, design: .serif))
+                            .lineSpacing(12)
                             .frame(maxWidth: .infinity, alignment: .leading)
+
+                        if liveState.hasError && speech.isRecording {
+                            HStack(spacing: 8) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                Text(nextExpectedWord.isEmpty
+                                     ? "انتبه، في خطأ في القراءة"
+                                     : "انتبه، في خطأ — الكلمة الصحيحة: «\(nextExpectedWord)»")
+                                    .font(.subheadline.bold())
+                            }
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(12)
+                            .background(Color.red.opacity(0.85),
+                                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+
+                        if !speech.transcript.isEmpty {
+                            Divider().overlay(Color.white.opacity(0.15))
+                            Label("ما سمعه نور منك", systemImage: "waveform")
+                                .font(.caption.bold())
+                                .foregroundStyle(NoorTheme.gold)
+                            Text(liveTranscriptText)
+                                .font(.system(size: store.fontSize, design: .serif))
+                                .lineSpacing(10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                     .padding(14)
                     .background(Color.white.opacity(0.07),
                                 in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(liveState.hasError && speech.isRecording
+                                    ? Color.red.opacity(0.9) : Color.clear, lineWidth: 2)
+                    )
+                    .sensoryFeedback(.error, trigger: liveState.errorCount)
                 }
 
                 if let error = speech.errorMessage {
@@ -259,7 +377,7 @@ struct ReciteView: View {
                 .font(.system(size: store.fontSize, design: .serif))
                 .lineSpacing(12)
 
-            Text("الكلمات الصحيحة بالذهبي، وما فاتك أو أخطأت فيه بالأحمر.")
+            Text("الكلمات الصحيحة بالأخضر، وما فاتك أو أخطأت فيه بالأحمر.")
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.6))
 
@@ -307,7 +425,7 @@ struct ReciteView: View {
         var colored = AttributedString()
         for (index, word) in ayahWords.enumerated() {
             var piece = AttributedString(word)
-            piece.foregroundColor = matched[index] ? NoorTheme.brightGold : Color.red.opacity(0.9)
+            piece.foregroundColor = matched[index] ? Color.green : Color.red.opacity(0.9)
             colored += piece
             if index < ayahWords.count - 1 {
                 colored += AttributedString(" ")
