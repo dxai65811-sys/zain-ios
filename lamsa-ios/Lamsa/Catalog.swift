@@ -23,26 +23,79 @@ struct WidgetItem: Identifiable, Hashable {
     }
 }
 
+/// أحجام الويدجت الحقيقية بأبعادها الفعلية.
+enum WidgetSizeKind: String, CaseIterable {
+    case all, small, medium, large, lock
+    var title: String {
+        switch self {
+        case .all: return "كل الأحجام"
+        case .small: return "صغير"
+        case .medium: return "متوسط"
+        case .large: return "كبير"
+        case .lock: return "شاشة القفل"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .all: return "square.grid.2x2"
+        case .small: return "square"
+        case .medium: return "rectangle"
+        case .large: return "square.fill"
+        case .lock: return "lock.fill"
+        }
+    }
+    /// نسبة العرض للارتفاع الفعلية تقريبًا على آيفون.
+    var aspect: CGFloat {
+        switch self {
+        case .small: return 1.0
+        case .medium: return 2.12
+        case .large: return 0.95
+        case .lock: return 2.12
+        case .all: return 1.0
+        }
+    }
+}
+
+extension WidgetItem {
+    func supports(_ size: WidgetSizeKind) -> Bool {
+        switch size {
+        case .all: return true
+        case .small: return families.contains("صغير")
+        case .medium: return families.contains("متوسط")
+        case .large: return families.contains("كبير")
+        case .lock: return families.contains("قفل")
+        }
+    }
+    /// الحجم المعروض في «كل الأحجام» حتى تظهر الأبعاد المتنوعة فعليًا.
+    var displaySize: WidgetSizeKind {
+        switch id {
+        case "prayer-next", "digital-glass", "prayer-list", "progress-year": return .medium
+        case "quote-verse", "calendar-month", "hijri-calligraphy": return .large
+        default: return .small
+        }
+    }
+}
+
 enum Catalog {
     static let categories = ["الأكثر اختيارًا", "الكل", "جديد", "ساعة", "رقمي", "تاريخ", "تقويم",
                              "صلاة", "اقتباسات", "صور", "مسبحة", "النظام"]
     static let items: [WidgetItem] = [
-        .init(id: "analog-silver", name: "ساعة فضية", widgetName: "ساعة لمسة", category: "ساعة", kind: .analogClock, isNew: false, families: "صغير ومتوسط وقفل", colors: ["23272F", "0B0D10"]),
-        .init(id: "analog-gold", name: "ساعة ذهبية", widgetName: "ساعة ذهبية", category: "ساعة", kind: .analogGold, isNew: true, families: "صغير ومتوسط", colors: ["3A2C12", "120D04"]),
-        .init(id: "digital-glass", name: "رقمية زجاجية", widgetName: "رقمية زجاجية", category: "رقمي", kind: .digitalClock, isNew: true, families: "صغير ومتوسط وقفل", colors: ["1D4ED8", "7C3AED"]),
-        .init(id: "digital-silver", name: "رقمية فضية", widgetName: "رقمية فضية", category: "رقمي", kind: .digitalSilver, isNew: false, families: "صغير ومتوسط", colors: ["2A2E36", "0B0D10"]),
+        .init(id: "analog-silver", name: "ساعة فضية", widgetName: "ساعة لمسة", category: "ساعة", kind: .analogClock, isNew: false, families: "صغير ومتوسط وكبير وقفل", colors: ["23272F", "0B0D10"]),
+        .init(id: "analog-gold", name: "ساعة ذهبية", widgetName: "ساعة ذهبية", category: "ساعة", kind: .analogGold, isNew: true, families: "صغير ومتوسط وكبير", colors: ["3A2C12", "120D04"]),
+        .init(id: "digital-glass", name: "رقمية زجاجية", widgetName: "رقمية زجاجية", category: "رقمي", kind: .digitalClock, isNew: true, families: "صغير ومتوسط وكبير وقفل", colors: ["1D4ED8", "7C3AED"]),
+        .init(id: "digital-silver", name: "رقمية فضية", widgetName: "رقمية فضية", category: "رقمي", kind: .digitalSilver, isNew: false, families: "صغير ومتوسط وكبير", colors: ["2A2E36", "0B0D10"]),
         .init(id: "hijri-calligraphy", name: "هجري بخط عربي", widgetName: "هجري لمسة", category: "تاريخ", kind: .hijri, isNew: false, families: "صغير ومتوسط وكبير وقفل", colors: ["123B2A", "06150E"]),
-        .init(id: "date-big", name: "تاريخ مختصر", widgetName: "تاريخ لمسة", category: "تاريخ", kind: .dateBig, isNew: true, families: "صغير ومتوسط وقفل", colors: ["23272F", "0B0D10"]),
+        .init(id: "date-big", name: "تاريخ مختصر", widgetName: "تاريخ لمسة", category: "تاريخ", kind: .dateBig, isNew: true, families: "صغير ومتوسط وكبير وقفل", colors: ["23272F", "0B0D10"]),
         .init(id: "calendar-month", name: "تقويم الشهر", widgetName: "تقويم لمسة", category: "تقويم", kind: .calendar, isNew: false, families: "متوسط وكبير", colors: ["23272F", "0B0D10"]),
-        .init(id: "moon-phase", name: "أطوار القمر", widgetName: "قمر لمسة", category: "تقويم", kind: .moon, isNew: true, families: "صغير ومتوسط وقفل", colors: ["312E81", "0B0920"]),
+        .init(id: "moon-phase", name: "أطوار القمر", widgetName: "قمر لمسة", category: "تقويم", kind: .moon, isNew: true, families: "صغير ومتوسط وكبير وقفل", colors: ["312E81", "0B0920"]),
         .init(id: "prayer-next", name: "الصلاة القادمة", widgetName: "صلاة لمسة", category: "صلاة", kind: .prayer, isNew: false, families: "صغير ومتوسط وكبير وقفل", colors: ["0F3D2E", "04120C"]),
         .init(id: "prayer-list", name: "مواقيت اليوم", widgetName: "مواقيت لمسة", category: "صلاة", kind: .prayerList, isNew: true, families: "متوسط وكبير", colors: ["23272F", "0B0D10"]),
-        .init(id: "quote-verse", name: "آية اليوم", widgetName: "آية اليوم", category: "اقتباسات", kind: .quote, isNew: false, families: "صغير ومتوسط وقفل", colors: ["3B2F12", "141003"]),
-        .init(id: "quote-dhikr", name: "ذكر اليوم", widgetName: "ذكر لمسة", category: "اقتباسات", kind: .dhikr, isNew: true, families: "صغير ومتوسط وقفل", colors: ["123B2A", "06150E"]),
-        .init(id: "battery-ring", name: "حلقة الشحن", widgetName: "شحن لمسة", category: "النظام", kind: .battery, isNew: false, families: "صغير وقفل", colors: ["23272F", "0B0D10"]),
-        .init(id: "storage-bars", name: "مساحة التخزين", widgetName: "تخزين لمسة", category: "النظام", kind: .storage, isNew: true, families: "صغير ومتوسط", colors: ["23272F", "0B0D10"]),
-        .init(id: "progress-year", name: "تقدم السنة", widgetName: "تقدم لمسة", category: "النظام", kind: .progress, isNew: true, families: "صغير ومتوسط وقفل", colors: ["134E4A", "04211E"]),
-        .init(id: "tasbeeh-beads", name: "مسبحة ذهبية", widgetName: "مسبحة لمسة", category: "مسبحة", kind: .tasbeeh, isNew: false, families: "صغير ومتوسط", colors: ["3A2C12", "120D04"]),
+        .init(id: "quote-verse", name: "آية اليوم", widgetName: "آية اليوم", category: "اقتباسات", kind: .quote, isNew: false, families: "صغير ومتوسط وكبير وقفل", colors: ["3B2F12", "141003"]),
+        .init(id: "quote-dhikr", name: "ذكر اليوم", widgetName: "ذكر لمسة", category: "اقتباسات", kind: .dhikr, isNew: true, families: "صغير ومتوسط وكبير وقفل", colors: ["123B2A", "06150E"]),
+        .init(id: "battery-ring", name: "حلقة الشحن", widgetName: "شحن لمسة", category: "النظام", kind: .battery, isNew: false, families: "صغير ومتوسط وقفل", colors: ["23272F", "0B0D10"]),
+        .init(id: "storage-bars", name: "مساحة التخزين", widgetName: "تخزين لمسة", category: "النظام", kind: .storage, isNew: true, families: "صغير ومتوسط وكبير", colors: ["23272F", "0B0D10"]),
+        .init(id: "progress-year", name: "تقدم السنة", widgetName: "تقدم لمسة", category: "النظام", kind: .progress, isNew: true, families: "صغير ومتوسط وكبير وقفل", colors: ["134E4A", "04211E"]),
+        .init(id: "tasbeeh-beads", name: "مسبحة ذهبية", widgetName: "مسبحة لمسة", category: "مسبحة", kind: .tasbeeh, isNew: false, families: "صغير ومتوسط وكبير", colors: ["3A2C12", "120D04"]),
         .init(id: "countdown-ramadan", name: "عدّاد مناسبة", widgetName: "عدّاد لمسة", category: "تاريخ", kind: .countdown, isNew: false, families: "صغير ومتوسط وكبير وقفل", colors: ["0F766E", "04211E"]),
         .init(id: "photo-memory", name: "صورة ذكرياتي", widgetName: "صورة لمسة", category: "صور", kind: .photo, isNew: true, families: "صغير ومتوسط وكبير", colors: ["F59E0B", "7C2D12"]),
         .init(id: "custom-mine", name: "ويدجتي المخصص", widgetName: "ويدجتي المخصص", category: "اقتباسات", kind: .custom, isNew: false, families: "صغير ومتوسط وكبير", colors: ["1D4ED8", "0B1026"])
@@ -66,7 +119,7 @@ enum Catalog {
 struct WidgetPreview: View {
     let item: WidgetItem
     var now: Date = Date()
-    var square: Bool = true
+    var sizeKind: WidgetSizeKind = .small
     @EnvironmentObject var state: AppState
 
     var body: some View {
@@ -86,7 +139,7 @@ struct WidgetPreview: View {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .stroke(.white.opacity(state.glassOn ? 0.22 : 0.08), lineWidth: 1)
         }
-        .aspectRatio(square ? 1 : nil, contentMode: .fit)
+        .aspectRatio(sizeKind.aspect, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .clipped()
     }
@@ -339,6 +392,75 @@ struct CalendarMiniView: View {
                         .background(Circle().fill(d == today ? Color(hex: "2E7CF6") : .clear))
                 }
             }
+        }
+    }
+}
+
+
+/// معاينة ويدجت شاشة القفل بأشكالها الثلاثة: سطر، مستطيل، دائرة.
+struct LockWidgetPreview: View {
+    let item: WidgetItem
+    var now: Date = Date()
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(LinearGradient(colors: item.colors.map { Color(hex: $0) },
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+            VStack(spacing: 10) {
+                // سطر علوي
+                HStack(spacing: 5) {
+                    Image(systemName: "moon.stars.fill").font(.caption2)
+                    Text(inlineText).font(.caption.bold()).lineLimit(1)
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Capsule().fill(.white.opacity(0.16)))
+                HStack(spacing: 12) {
+                    // دائرة
+                    ZStack {
+                        Circle().stroke(.white.opacity(0.25), lineWidth: 3)
+                        Circle().trim(from: 0, to: 0.72)
+                            .stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                        Image(systemName: "moon.stars.fill").font(.caption).foregroundColor(.white)
+                    }.frame(width: 52, height: 52)
+                    // مستطيل
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.name).font(.caption.bold()).foregroundColor(.white).lineLimit(1)
+                        Text(inlineText).font(.caption2).foregroundColor(.white.opacity(0.8)).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(RoundedRectangle(cornerRadius: 16).fill(.white.opacity(0.14)))
+                }
+            }
+            .padding(14)
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .stroke(.white.opacity(0.2), lineWidth: 1)
+        }
+        .aspectRatio(WidgetSizeKind.lock.aspect, contentMode: .fit)
+        .frame(maxWidth: .infinity)
+        .clipped()
+    }
+    private var inlineText: String {
+        switch item.kind {
+        case .prayer, .prayerList:
+            let n = LamsaContent.nextPrayer(at: now)
+            return "\(n.name) \(LamsaContent.timeString(n.date))"
+        case .hijri, .calendar, .moon:
+            return LamsaContent.hijriString(now)
+        case .battery:
+            let level = SharedStore.defaults.object(forKey: LamsaKeys.batteryLevel) as? Double
+            return level.map { "الشحن \(Int($0 * 100))٪" } ?? "الشحن"
+        case .quote, .dhikr:
+            return LamsaContent.quote(at: SharedStore.defaults.integer(forKey: LamsaKeys.quoteIndex)).0
+        case .countdown:
+            return "عدّاد مناسبتك"
+        case .progress:
+            let day = Calendar.current.ordinality(of: .day, in: .year, for: now) ?? 1
+            return "السنة \(day * 100 / 365)٪"
+        default:
+            return "\(LamsaFmt.clock.string(from: now)) • \(LamsaContent.hijriString(now))"
         }
     }
 }

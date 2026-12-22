@@ -492,6 +492,11 @@ struct BatteryWidgetView: View {
                     .gaugeStyle(.accessoryCircular)
             } else if family == .accessoryInline {
                 Text(level.map { "الشحن \(Int($0 * 100))٪" } ?? "الشحن: افتح لمسة")
+            } else if family == .accessoryRectangular {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(level.map { "الشحن \(Int($0 * 100))٪" } ?? "الشحن").font(.headline)
+                    if let level { ProgressView(value: level) }
+                }
             } else {
                 ZStack {
                     Circle().stroke(.white.opacity(0.14), lineWidth: 11)
@@ -785,7 +790,7 @@ struct ClockWidget: Widget {
         }
         .configurationDisplayName("ساعة لمسة")
         .description("ساعة تناظرية ورقمية مع التاريخ الهجري")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryInline, .accessoryCircular, .accessoryRectangular])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryInline, .accessoryCircular, .accessoryRectangular])
     }
 }
 struct GoldClockWidget: Widget {
@@ -795,7 +800,7 @@ struct GoldClockWidget: Widget {
         }
         .configurationDisplayName("ساعة ذهبية")
         .description("ساعة تناظرية بعقارب ذهبية")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 struct DigitalWidget: Widget {
@@ -805,7 +810,7 @@ struct DigitalWidget: Widget {
         }
         .configurationDisplayName("رقمية زجاجية")
         .description("ساعة رقمية زجاجية مع الهجري")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryInline, .accessoryCircular, .accessoryRectangular])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryInline, .accessoryCircular, .accessoryRectangular])
     }
 }
 struct DigitalSilverWidget: Widget {
@@ -815,7 +820,7 @@ struct DigitalSilverWidget: Widget {
         }
         .configurationDisplayName("رقمية فضية")
         .description("ساعة رقمية فضية على ثيمك")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 struct DateWidget: Widget {
@@ -825,7 +830,7 @@ struct DateWidget: Widget {
         }
         .configurationDisplayName("تاريخ لمسة")
         .description("اليوم والتاريخ بشكل مختصر كبير")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryInline, .accessoryCircular, .accessoryRectangular])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryInline, .accessoryCircular, .accessoryRectangular])
     }
 }
 struct PrayerWidget: Widget {
@@ -855,7 +860,7 @@ struct QuoteWidget: Widget {
         }
         .configurationDisplayName("آية اليوم")
         .description("آيات وأحاديث وأذكار، المس للتبديل")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryInline, .accessoryRectangular])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryInline, .accessoryRectangular])
     }
 }
 struct DhikrWidget: Widget {
@@ -865,7 +870,7 @@ struct DhikrWidget: Widget {
         }
         .configurationDisplayName("ذكر لمسة")
         .description("ذكر يتجدد كل يوم")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryInline, .accessoryCircular, .accessoryRectangular])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryInline, .accessoryCircular, .accessoryRectangular])
     }
 }
 struct BatteryWidget: Widget {
@@ -875,7 +880,7 @@ struct BatteryWidget: Widget {
         }
         .configurationDisplayName("شحن لمسة")
         .description("نسبة الشحن الحقيقية، تتحدث عند فتح لمسة وعند تغير البطارية")
-        .supportedFamilies([.systemSmall, .accessoryInline, .accessoryCircular])
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryInline, .accessoryCircular, .accessoryRectangular])
     }
 }
 struct HijriWidget: Widget {
@@ -905,7 +910,7 @@ struct MoonWidget: Widget {
         }
         .configurationDisplayName("قمر لمسة")
         .description("طور القمر ونسبة إضاءته الحقيقية")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryInline, .accessoryCircular, .accessoryRectangular])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryInline, .accessoryCircular, .accessoryRectangular])
     }
 }
 struct ProgressWidget: Widget {
@@ -915,7 +920,7 @@ struct ProgressWidget: Widget {
         }
         .configurationDisplayName("تقدم لمسة")
         .description("تقدم السنة بالأيام والنسبة")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryInline, .accessoryCircular, .accessoryRectangular])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryInline, .accessoryCircular, .accessoryRectangular])
     }
 }
 struct StorageWidget: Widget {
@@ -925,7 +930,7 @@ struct StorageWidget: Widget {
         }
         .configurationDisplayName("تخزين لمسة")
         .description("مساحة تخزين جهازك الحقيقية")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 struct TasbeehWidget: Widget {
@@ -935,7 +940,7 @@ struct TasbeehWidget: Widget {
         }
         .configurationDisplayName("مسبحة لمسة")
         .description("مسبحة تفاعلية: سبّح، بدّل الذكر، صفّر")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 struct PhotoWidget: Widget {

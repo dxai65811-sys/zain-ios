@@ -394,16 +394,18 @@ struct FloatingBar: View {
             withAnimation(state.anim) { state.section = section }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         } label: {
-            HStack(spacing: 7) {
-                Image(systemName: icon).font(.system(size: 15, weight: .semibold))
-                Text(state.tr(title)).font(.system(size: 15, weight: .bold))
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 19, weight: .semibold))
+                Text(state.tr(title)).font(.system(size: 13, weight: .bold))
             }
-            .foregroundColor(selected ? Color(hex: "4DA3FF") : Color(hex: "C9D1DB"))
-            .padding(.horizontal, 26).padding(.vertical, 11)
+            .foregroundColor(selected ? Color(hex: "4DA3FF") : Color(hex: "E8EDF3"))
+            .frame(width: 118, height: 56)
             .background {
                 if selected {
-                    Capsule().fill(Color.black.opacity(0.62))
-                        .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 1))
+                    Capsule().fill(Color.black.opacity(0.55))
+                        .overlay(Capsule().stroke(LinearGradient(
+                            colors: [.white.opacity(0.35), .white.opacity(0.06)],
+                            startPoint: .top, endPoint: .bottom), lineWidth: 1))
                         .matchedGeometryEffect(id: "lens", in: lens)
                 }
             }

@@ -8,6 +8,7 @@ import UIKit
 struct WidgetsGalleryView: View {
     @EnvironmentObject var state: AppState
     @State private var category = "الأكثر اختيارًا"
+    @State private var sizeFilter: WidgetSizeKind = .all
     @State private var search = ""
     @State private var selected: WidgetItem?
     @State private var now = Date()
@@ -40,34 +41,46 @@ struct WidgetsGalleryView: View {
                 }.padding(.horizontal, 16)
             }
 
+            // محدد أحجام الويدجت: صغير / متوسط / كبير / شاشة القفل
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(WidgetSizeKind.allCases, id: \.rawValue) { size in
+                        Button {
+                            withAnimation(state.anim) { sizeFilter = size }
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: size.icon).font(.caption.bold())
+                                Text(size.title).font(.subheadline.weight(.semibold))
+                            }
+                            .foregroundColor(sizeFilter == size ? Color(hex: "4DA3FF") : .white)
+                            .padding(.horizontal, 14).padding(.vertical, 9)
+                            .background(Capsule().fill(sizeFilter == size
+                                ? Color.black.opacity(0.72) : Color.white.opacity(0.09)))
+                            .overlay(Capsule().stroke(.white.opacity(sizeFilter == size ? 0.25 : 0.08), lineWidth: 1))
+                        }.buttonStyle(PressStyle())
+                    }
+                }.padding(.horizontal, 16)
+            }
+
             ScrollView(showsIndicators: false) {
-                let items = Catalog.filtered(category, search: search)
+                let items = Catalog.filtered(category, search: search).filter { $0.supports(sizeFilter) }
                 if items.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: "magnifyingglass").font(.system(size: 40)).foregroundColor(.gray)
                         Text("ما فيش ويدجت مطابقة").font(.headline).foregroundColor(.white)
                     }.padding(.top, 80)
                 }
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)],
-                          spacing: 18) {
-                    ForEach(items) { item in
-                        VStack(spacing: 8) {
-                            ZStack(alignment: .topTrailing) {
-                                WidgetPreview(item: item, now: now)
-                                if item.isNew {
-                                    Text(state.tr("جديد")).font(.caption2.bold()).foregroundColor(.white)
-                                        .padding(.horizontal, 7).padding(.vertical, 3)
-                                        .background(Capsule().fill(Color(hex: "2E7CF6")))
-                                        .padding(8)
-                                }
+                LazyVStack(spacing: 18) {
+                    ForEach(rows(items), id: \.self) { row in
+                        HStack(alignment: .top, spacing: 14) {
+                            ForEach(row) { item in
+                                widgetCard(item)
                             }
-                            Text(item.name).font(.subheadline.weight(.semibold)).foregroundColor(.white)
-                                .multilineTextAlignment(.center)
-                                .lineLimit(2).minimumScaleFactor(0.8)
-                                .frame(maxWidth: .infinity)
+                            if row.count == 1, effectiveSize(row[0]) == .small {
+                                Color.clear.frame(maxWidth: .infinity)
+                            }
                         }
-                        .contentShape(Rectangle())
-                        .onTapGesture { selected = item }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -77,6 +90,56 @@ struct WidgetsGalleryView: View {
         }
         .onReceive(clock) { now = $0 }
         .sheet(item: $selected) { item in WidgetDetailView(item: item) }
+    }
+
+    private func effectiveSize(_ item: WidgetItem) -> WidgetSizeKind {
+        sizeFilter == .all ? item.displaySize : sizeFilter
+    }
+    /// صفوف بأبعاد حقيقية: الصغير مثنى، والمتوسط/الكبير/القفل بعرض كامل.
+    private func rows(_ items: [WidgetItem]) -> [[WidgetItem]] {
+        var result: [[WidgetItem]] = []
+        var pending: [WidgetItem] = []
+        for item in items {
+            if effectiveSize(item) == .small {
+                pending.append(item)
+                if pending.count == 2 { result.append(pending); pending = [] }
+            } else {
+                if !pending.isEmpty { result.append(pending); pending = [] }
+                result.append([item])
+            }
+        }
+        if !pending.isEmpty { result.append(pending) }
+        return result
+    }
+    private func widgetCard(_ item: WidgetItem) -> some View {
+        let size = effectiveSize(item)
+        return VStack(spacing: 8) {
+            ZStack(alignment: .topTrailing) {
+                if size == .lock {
+                    LockWidgetPreview(item: item, now: now)
+                } else {
+                    WidgetPreview(item: item, now: now, sizeKind: size)
+                }
+                if item.isNew {
+                    Text(state.tr("جديد")).font(.caption2.bold()).foregroundColor(.white)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Capsule().fill(Color(hex: "2E7CF6")))
+                        .padding(8)
+                }
+            }
+            VStack(spacing: 1) {
+                Text(item.name).font(.subheadline.weight(.semibold)).foregroundColor(.white)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2).minimumScaleFactor(0.8)
+                Text(sizeFilter == .all ? item.families : size.title)
+                    .font(.caption2).foregroundColor(.gray)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture { selected = item }
     }
 }
 
@@ -90,6 +153,22 @@ struct WidgetDetailView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 18) {
                     WidgetPreview(item: item).frame(maxWidth: 320)
+                    // معاينات الأحجام الحقيقية
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("الأحجام المتاحة").font(.headline).foregroundColor(.white)
+                        if item.supports(.medium) {
+                            sizePreviewLabel("متوسط")
+                            WidgetPreview(item: item, sizeKind: .medium)
+                        }
+                        if item.supports(.large) {
+                            sizePreviewLabel("كبير")
+                            WidgetPreview(item: item, sizeKind: .large).frame(maxWidth: 320)
+                        }
+                        if item.supports(.lock) {
+                            sizePreviewLabel("شاشة القفل")
+                            LockWidgetPreview(item: item)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(item.name).font(.title2.bold()).foregroundColor(.white)
@@ -115,6 +194,12 @@ struct WidgetDetailView: View {
         }
         .environmentObject(state)
         .presentationDetents([.large])
+    }
+}
+
+extension WidgetDetailView {
+    func sizePreviewLabel(_ title: String) -> some View {
+        Text(title).font(.caption.bold()).foregroundColor(.gray)
     }
 }
 
