@@ -38,11 +38,11 @@ struct SettingsView: View {
             // لوحة التفاصيل
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(detailTitle).font(.title3.bold()).foregroundColor(.white)
+                    Text(state.tr(detailTitle)).font(.title3.bold()).foregroundColor(.white)
                     detail
                 }
                 .padding(16)
-                .padding(.bottom, 110)
+                .padding(.bottom, 132)
             }
             .frame(maxWidth: .infinity)
 
@@ -54,7 +54,8 @@ struct SettingsView: View {
                     } label: {
                         VStack(spacing: 4) {
                             Image(systemName: t.icon).font(.system(size: 17, weight: .semibold))
-                            Text(t.title).font(.caption2.weight(.semibold))
+                            Text(state.tr(t.title)).font(.caption2.weight(.semibold))
+                                .lineLimit(1).minimumScaleFactor(0.7)
                         }
                         .foregroundColor(tab == t ? .white : .gray)
                         .frame(width: 64, height: 58)
@@ -71,7 +72,7 @@ struct SettingsView: View {
                     }.buttonStyle(PressStyle())
                 }
                 Spacer()
-                Text("LAMSA\n1.0").font(.caption2.bold()).foregroundColor(.gray)
+                Text("LAMSA\n1.2").font(.caption2.bold()).foregroundColor(.gray)
                     .multilineTextAlignment(.center)
             }
             .padding(.vertical, 12).padding(.horizontal, 6)
@@ -113,7 +114,7 @@ struct SettingsView: View {
             // معاينة حية
             ZStack {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(hex: "23272F"), .black],
+                    .fill(LinearGradient(colors: [Color(hex: state.themeBG1), Color(hex: state.themeBG2)],
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
                 VStack(spacing: 4) {
                     Text(Date(), style: .time)
@@ -129,13 +130,16 @@ struct SettingsView: View {
                     .stroke(.white.opacity(0.16), lineWidth: 1)
             }.frame(height: 150)
 
-            Text("الثيمات").font(.subheadline.bold()).foregroundColor(.white)
+            Text(state.tr("الثيمات")).font(.subheadline.bold()).foregroundColor(.white)
+            Text("الثيم يغيّر خلفية التطبيق وألوان الويدجت معًا.")
+                .font(.caption).foregroundColor(.gray)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                 ForEach(ThemePacks.all) { pack in
-                    Button { state.applyTheme(name: pack.name, accent: pack.accent) } label: {
+                    Button { state.applyTheme(name: pack.name, accent: pack.accent, colors: pack.colors) } label: {
                         HStack(spacing: 8) {
                             Circle().fill(Color(hex: pack.accent)).frame(width: 20, height: 20)
-                            Text(pack.name).font(.caption.bold()).foregroundColor(.white).lineLimit(1)
+                            Text(pack.name).font(.caption.bold()).foregroundColor(.white)
+                                .lineLimit(2).minimumScaleFactor(0.75)
                             Spacer()
                             if state.themeName == pack.name {
                                 Image(systemName: "checkmark.circle.fill").foregroundColor(Color(hex: "F5484D"))
@@ -147,10 +151,10 @@ struct SettingsView: View {
                 }
             }
             Toggle(isOn: $state.glassOn) {
-                Text("الزجاج الشفاف").foregroundColor(.white)
+                Text(state.tr("الزجاج الشفاف")).foregroundColor(.white)
             }.tint(state.accent).padding(13).glassCard(radius: 15)
             Toggle(isOn: $state.reduceMotion) {
-                Text("تقليل الحركة").foregroundColor(.white)
+                Text(state.tr("تقليل الحركة")).foregroundColor(.white)
             }.tint(state.accent).padding(13).glassCard(radius: 15)
         }
     }
@@ -160,7 +164,7 @@ struct SettingsView: View {
             fontRow("نسخي", "naskh", .serif)
             fontRow("عصري", "rounded", .rounded)
             fontRow("كلاسيك", "default", .default)
-            Text("الخط المختار يظهر في صانع الويدجت ومعاينات الاقتباسات.")
+            Text("الخط المختار يظهر في معاينات الاقتباسات وويدجت آية اليوم والويدجت المخصص.")
                 .font(.caption).foregroundColor(.gray)
         }
     }
@@ -182,7 +186,7 @@ struct SettingsView: View {
         VStack(spacing: 11) {
             langRow("العربية", "ar"); langRow("English", "en")
             langRow("Türkçe", "tr"); langRow("Français", "fr")
-            Text("الواجهة الرئيسية تترجم، ونصوص الويدجت والآيات تبقى عربية.")
+            Text("أقسام الواجهة الرئيسية تترجم، ونصوص الويدجت والآيات والأذكار تبقى عربية كما هي.")
                 .font(.caption).foregroundColor(.gray)
         }
     }
@@ -250,7 +254,7 @@ struct SettingsView: View {
                 Circle().fill(Color(hex: "F5484D")).frame(width: 9, height: 9).offset(x: -30, y: -30)
             }.frame(width: 104, height: 104)
             Text("لمسة | Lamsa").font(.title3.bold()).foregroundColor(.white)
-            Text("ويدجت وخلفيات وثيمات بليكود جلاس\nالإصدار 1.0")
+            Text("ويدجت وخلفيات وثيمات بليكود جلاس\nالإصدار 1.2")
                 .font(.subheadline).foregroundColor(.gray).multilineTextAlignment(.center)
             Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
                 .font(.subheadline.bold()).foregroundColor(Color(hex: "D8B25C"))

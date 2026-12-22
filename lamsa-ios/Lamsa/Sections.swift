@@ -2,6 +2,7 @@ import SwiftUI
 import Photos
 import PhotosUI
 import WidgetKit
+import UIKit
 
 // MARK: - معرض الويدجت
 struct WidgetsGalleryView: View {
@@ -9,6 +10,8 @@ struct WidgetsGalleryView: View {
     @State private var category = "الأكثر اختيارًا"
     @State private var search = ""
     @State private var selected: WidgetItem?
+    @State private var now = Date()
+    private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         VStack(spacing: 12) {
@@ -16,6 +19,8 @@ struct WidgetsGalleryView: View {
                 Image(systemName: "magnifyingglass").foregroundColor(.gray)
                 TextField(state.tr("بحث"), text: $search)
                     .foregroundColor(.white).autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .onSubmit { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
             }
             .padding(.horizontal, 14).padding(.vertical, 11).glassCard(radius: 16)
             .padding(.horizontal, 16)
@@ -26,7 +31,7 @@ struct WidgetsGalleryView: View {
                         Button {
                             withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { category = c }
                         } label: {
-                            Text(c).font(.subheadline.weight(.semibold))
+                            Text(state.tr(c)).font(.subheadline.weight(.semibold))
                                 .foregroundColor(category == c ? .black : .white)
                                 .padding(.horizontal, 14).padding(.vertical, 8)
                                 .background(Capsule().fill(category == c ? Color.white : Color.white.opacity(0.09)))
@@ -36,42 +41,41 @@ struct WidgetsGalleryView: View {
             }
 
             ScrollView(showsIndicators: false) {
+                let items = Catalog.filtered(category, search: search)
+                if items.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 40)).foregroundColor(.gray)
+                        Text("ما فيش ويدجت مطابقة").font(.headline).foregroundColor(.white)
+                    }.padding(.top, 80)
+                }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)],
                           spacing: 18) {
-                    ForEach(Catalog.filtered(category, search: search)) { item in
+                    ForEach(items) { item in
                         VStack(spacing: 8) {
                             ZStack(alignment: .topTrailing) {
-                                WidgetPreview(item: item)
-                                HStack(spacing: 5) {
-                                    if item.isPro {
-                                        Image(systemName: "crown.fill").font(.caption2)
-                                            .foregroundColor(Color(hex: "F3D27A"))
-                                            .padding(6).background(Circle().fill(.black.opacity(0.45)))
-                                    }
-                                    if item.isNew {
-                                        Text("جديد").font(.caption2.bold()).foregroundColor(.white)
-                                            .padding(.horizontal, 7).padding(.vertical, 3)
-                                            .background(Capsule().fill(Color(hex: "2E7CF6")))
-                                    }
-                                }.padding(8)
+                                WidgetPreview(item: item, now: now)
+                                if item.isNew {
+                                    Text(state.tr("جديد")).font(.caption2.bold()).foregroundColor(.white)
+                                        .padding(.horizontal, 7).padding(.vertical, 3)
+                                        .background(Capsule().fill(Color(hex: "2E7CF6")))
+                                        .padding(8)
+                                }
                             }
-                            HStack(spacing: 6) {
-                                Text(item.name).font(.subheadline.weight(.semibold)).foregroundColor(.white)
-                                    .lineLimit(1)
-                                Spacer()
-                                Button { state.toggleFavorite(item.id) } label: {
-                                    Image(systemName: state.favorites.contains(item.id) ? "heart.fill" : "heart")
-                                        .foregroundColor(state.favorites.contains(item.id) ? Color(hex: "F5484D") : .gray)
-                                }.buttonStyle(PressStyle())
-                            }.padding(.horizontal, 4)
+                            Text(item.name).font(.subheadline.weight(.semibold)).foregroundColor(.white)
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2).minimumScaleFactor(0.8)
+                                .frame(maxWidth: .infinity)
                         }
+                        .contentShape(Rectangle())
                         .onTapGesture { selected = item }
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 110)
+                .padding(.bottom, 132)
             }
+            .scrollDismissesKeyboard(.interactively)
         }
+        .onReceive(clock) { now = $0 }
         .sheet(item: $selected) { item in WidgetDetailView(item: item) }
     }
 }
@@ -85,11 +89,12 @@ struct WidgetDetailView: View {
             Color.black.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 18) {
-                    WidgetPreview(item: item, height: 230)
+                    WidgetPreview(item: item).frame(maxWidth: 320)
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(item.name).font(.title2.bold()).foregroundColor(.white)
-                            Text("قسم \(item.category) • شاشة رئيسية وقفل").font(.caption).foregroundColor(.gray)
+                            Text("قسم \(item.category) • \(item.families)").font(.caption).foregroundColor(.gray)
+                            Text("ابحث عن «\(item.widgetName)» عند الإضافة").font(.caption).foregroundColor(Color(hex: "7EE2B8"))
                         }
                         Spacer()
                         Button { state.toggleFavorite(item.id) } label: {
@@ -101,7 +106,7 @@ struct WidgetDetailView: View {
                     }
                     AddStepsView()
                     Button { dismiss() } label: {
-                        Text("تمام").font(.headline).foregroundColor(.white)
+                        Text(state.tr("تمام")).font(.headline).foregroundColor(.white)
                             .frame(maxWidth: .infinity).padding(.vertical, 15)
                             .background(RoundedRectangle(cornerRadius: 17).fill(state.accent))
                     }.buttonStyle(PressStyle())
@@ -117,6 +122,8 @@ struct AddStepsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("خطوات إضافة الويدجت").font(.headline).foregroundColor(.white)
+            Text("كل ويدجت في المعرض موجود فعليًا بنفس الاسم المكتوب في صفحته.")
+                .font(.caption).foregroundColor(.gray)
             step(1, "اضغط مطولًا على الشاشة الرئيسية أو شاشة القفل")
             step(2, "اختر «تخصيص» أو علامة + ثم ابحث عن «لمسة»")
             step(3, "اختر الويدجت والحجم: صغير، متوسط، كبير، أو دوائر القفل")
@@ -170,8 +177,11 @@ struct ThemesView: View {
                                 .fill(LinearGradient(colors: pack.colors.map { Color(hex: $0) },
                                                      startPoint: .topLeading, endPoint: .bottomTrailing))
                             HStack(spacing: 12) {
-                                miniWidget(icon: "moon.stars.fill", title: "المغرب", value: "٥:٢٤")
-                                miniWidget(icon: "bolt.fill", title: "الشحن", value: "٨٢٪")
+                                miniWidget(icon: "moon.stars.fill", title: LamsaContent.nextPrayer(at: Date()).name,
+                                           value: LamsaContent.timeString(LamsaContent.nextPrayer(at: Date()).date))
+                                miniWidget(icon: "bolt.fill", title: "الشحن",
+                                           value: UIDevice.current.batteryLevel >= 0
+                                               ? "\(Int(UIDevice.current.batteryLevel * 100))٪" : "—")
                                 miniWidget(icon: "heart.fill", title: "ذكر اليوم", value: "سبحان الله")
                             }.padding(14)
                         }.frame(height: 128)
@@ -182,7 +192,7 @@ struct ThemesView: View {
                                     .font(.caption).foregroundColor(.gray)
                             }
                             Spacer()
-                            Button { state.applyTheme(name: pack.name, accent: pack.accent) } label: {
+                            Button { state.applyTheme(name: pack.name, accent: pack.accent, colors: pack.colors) } label: {
                                 Text(state.themeName == pack.name ? "مفعّل" : "تطبيق")
                                     .font(.subheadline.bold()).foregroundColor(.white)
                                     .padding(.horizontal, 20).padding(.vertical, 10)
@@ -193,7 +203,7 @@ struct ThemesView: View {
                     .padding(14).glassCard()
                 }
             }
-            .padding(.horizontal, 16).padding(.bottom, 110)
+            .padding(.horizontal, 16).padding(.bottom, 132)
         }
     }
     private func miniWidget(icon: String, title: String, value: String) -> some View {
@@ -229,7 +239,19 @@ enum Wallpapers {
         .init(id: "crimson", name: "قرمزي", category: "ألوان", colors: ["DC2626", "450A0A", "0F0202"], symbol: "flame.fill"),
         .init(id: "lavender", name: "لافندر", category: "ألوان", colors: ["C4B5FD", "581C87", "12051F"], symbol: "leaf.fill"),
         .init(id: "coffee", name: "قهوة", category: "مجرد", colors: ["92400E", "451A03", "120602"], symbol: "cup.and.saucer.fill"),
-        .init(id: "midnight-blue", name: "أزرق منتصف الليل", category: "ليلي", colors: ["2563EB", "0B1026", "02040D"], symbol: "star.fill")
+        .init(id: "midnight-blue", name: "أزرق منتصف الليل", category: "ليلي", colors: ["2563EB", "0B1026", "02040D"], symbol: "star.fill"),
+        .init(id: "desert-dunes", name: "كثبان رملية", category: "طبيعة", colors: ["F59E0B", "92400E", "1C0A02"], symbol: "sun.max.fill"),
+        .init(id: "forest-mist", name: "ضباب الغابة", category: "طبيعة", colors: ["22C55E", "14532D", "02120A"], symbol: "tree.fill"),
+        .init(id: "crescent-dome", name: "هلال وقبة", category: "إسلامي", colors: ["0F766E", "04211E", "010806"], symbol: "moon.stars.fill"),
+        .init(id: "calligraphy-gold", name: "خط ذهبي", category: "إسلامي", colors: ["78350F", "1C0A02", "050301"], symbol: "textformat"),
+        .init(id: "galaxy-core", name: "قلب المجرة", category: "ليلي", colors: ["7C3AED", "1E1B4B", "030014"], symbol: "sparkles"),
+        .init(id: "neon-grid", name: "شبكة نيون", category: "مجرد", colors: ["06B6D4", "164E63", "020617"], symbol: "grid"),
+        .init(id: "glass-prism", name: "منشور زجاجي", category: "مجرد", colors: ["E2E8F0", "475569", "030712"], symbol: "triangle.fill"),
+        .init(id: "sunset-pink", name: "غروب وردي", category: "ألوان", colors: ["FB7185", "9F1239", "1A0410"], symbol: "sun.horizon.fill"),
+        .init(id: "mint-fresh", name: "نعناعي", category: "ألوان", colors: ["6EE7B7", "065F46", "02120A"], symbol: "leaf.fill"),
+        .init(id: "volcano", name: "بركان", category: "طبيعة", colors: ["EF4444", "7F1D1D", "0F0202"], symbol: "flame.fill"),
+        .init(id: "deep-sea", name: "أعماق البحر", category: "طبيعة", colors: ["0284C7", "0C4A6E", "010409"], symbol: "drop.fill"),
+        .init(id: "royal-purple", name: "بنفسجي ملكي", category: "ألوان", colors: ["A855F7", "581C87", "12051F"], symbol: "crown.fill")
     ]
     static let categories = ["الكل", "طبيعة", "إسلامي", "ليلي", "مجرد", "ألوان"]
 }
@@ -247,6 +269,33 @@ struct WallpaperArt: View {
             }
             Circle().fill(.white.opacity(0.10)).frame(width: 240, height: 240)
                 .offset(x: 70, y: -120).blur(radius: 30)
+            // طبقات جبال/موج مرسومة تعطي عمقًا بدل تدرج مسطح
+            GeometryReader { geo in
+                let w = geo.size.width, h = geo.size.height
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: h * 0.78))
+                    path.addLine(to: CGPoint(x: w * 0.28, y: h * 0.58))
+                    path.addLine(to: CGPoint(x: w * 0.52, y: h * 0.74))
+                    path.addLine(to: CGPoint(x: w * 0.78, y: h * 0.55))
+                    path.addLine(to: CGPoint(x: w, y: h * 0.72))
+                    path.addLine(to: CGPoint(x: w, y: h))
+                    path.addLine(to: CGPoint(x: 0, y: h))
+                    path.closeSubpath()
+                }.fill(Color.black.opacity(0.28))
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: h * 0.88))
+                    path.addCurve(to: CGPoint(x: w, y: h * 0.84),
+                                  control1: CGPoint(x: w * 0.3, y: h * 0.78),
+                                  control2: CGPoint(x: w * 0.7, y: h * 0.96))
+                    path.addLine(to: CGPoint(x: w, y: h))
+                    path.addLine(to: CGPoint(x: 0, y: h))
+                    path.closeSubpath()
+                }.fill(Color.black.opacity(0.42))
+                Circle().fill(.white.opacity(0.85))
+                    .frame(width: w * 0.16, height: w * 0.16)
+                    .position(x: w * 0.72, y: h * 0.20)
+                    .blur(radius: 1)
+            }
             Image(systemName: wallpaper.symbol)
                 .font(.system(size: 64)).foregroundColor(.white.opacity(0.85))
                 .shadow(color: .black.opacity(0.4), radius: 12)
@@ -286,7 +335,9 @@ struct WallpapersView: View {
             HStack(spacing: 10) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundColor(.gray)
-                    TextField("ابحث عن خلفية", text: $search).foregroundColor(.white).autocorrectionDisabled()
+                    TextField(state.tr("ابحث عن خلفية"), text: $search).foregroundColor(.white).autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .onSubmit { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
                 }.padding(.horizontal, 14).padding(.vertical, 11).glassCard(radius: 16)
                 modeSelector
             }.padding(.horizontal, 16)
@@ -341,8 +392,15 @@ struct WallpapersView: View {
     }
 
     // ١) شبكة عمودين
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "photo.on.rectangle.angled").font(.system(size: 40)).foregroundColor(.gray)
+            Text("ما فيش خلفيات مطابقة").font(.headline).foregroundColor(.white)
+        }.frame(maxWidth: .infinity).padding(.top, 80)
+    }
     private var gridView: some View {
         ScrollView(showsIndicators: false) {
+            if filtered.isEmpty { emptyState }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 16) {
                 ForEach(filtered) { w in
                     VStack(spacing: 8) {
@@ -361,13 +419,14 @@ struct WallpapersView: View {
                         }.padding(.horizontal, 4)
                     }.onTapGesture { selected = w }
                 }
-            }.padding(.horizontal, 16).padding(.bottom, 110)
+            }.padding(.horizontal, 16).padding(.bottom, 132)
         }
     }
 
     // ٢) قائمة كروت عريضة
     private var listView: some View {
         ScrollView(showsIndicators: false) {
+            if filtered.isEmpty { emptyState }
             LazyVStack(spacing: 16) {
                 ForEach(filtered) { w in
                     ZStack(alignment: .bottom) {
@@ -395,7 +454,7 @@ struct WallpapersView: View {
                         .stroke(.white.opacity(0.16), lineWidth: 1))
                     .onTapGesture { selected = w }
                 }
-            }.padding(.horizontal, 16).padding(.bottom, 110)
+            }.padding(.horizontal, 16).padding(.bottom, 132)
         }
     }
 
@@ -460,8 +519,15 @@ struct WallpapersView: View {
                     .font(.caption).foregroundColor(.gray)
             }
         }
-        .padding(.bottom, 104)
+        .padding(.bottom, 118)
         .onChange(of: search) { _, _ in carouselIndex = 0 }
+        .onChange(of: category) { _, _ in carouselIndex = 0 }
+        .onChange(of: modeRaw) { _, _ in
+            carouselIndex = min(carouselIndex, max(0, filtered.count - 1))
+        }
+        .onChange(of: filtered.count) { _, count in
+            carouselIndex = min(carouselIndex, max(0, count - 1))
+        }
     }
 
     private var filtered: [Wallpaper] {
@@ -590,8 +656,15 @@ struct MakerView: View {
                             .background(RoundedRectangle(cornerRadius: 17).fill(state.accent))
                     }.buttonStyle(PressStyle())
                 }.padding(16).glassCard()
-            }.padding(.horizontal, 16).padding(.bottom, 110)
+            }.padding(.horizontal, 16).padding(.bottom, 132)
         }
+        .scrollDismissesKeyboard(.interactively)
+        .onChange(of: text) { _, _ in saved = false }
+        .onChange(of: font) { _, _ in saved = false }
+        .onChange(of: colorHex) { _, _ in saved = false }
+        .onChange(of: bgHex) { _, _ in saved = false }
+        .onChange(of: size) { _, _ in saved = false }
+        .onAppear { if font == "serif" { font = state.fontStyle == "naskh" ? "serif" : state.fontStyle } }
     }
     private var makerFont: Font {
         switch font {
@@ -627,7 +700,9 @@ struct MakerView: View {
         SharedStore.defaults.set(text, forKey: LamsaKeys.customText)
         SharedStore.defaults.set(colorHex, forKey: LamsaKeys.customColor)
         SharedStore.defaults.set(bgHex, forKey: LamsaKeys.customBG)
-        WidgetCenter.shared.reloadAllTimelines()
+        SharedStore.defaults.set(font, forKey: LamsaKeys.customFont)
+        SharedStore.defaults.set(size, forKey: LamsaKeys.customSize)
+        WidgetCenter.shared.reloadTimelines(ofKind: "LamsaCustom")
         saved = true
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
@@ -653,7 +728,7 @@ struct PhotoCountdownView: View {
                             .fill(LinearGradient(colors: [Color(hex: "F59E0B"), Color(hex: "7C2D12")],
                                                  startPoint: .topLeading, endPoint: .bottomTrailing))
                         if let image {
-                            Image(uiImage: image).resizable().scaledToFill()
+                            Color.clear.overlay(Image(uiImage: image).resizable().scaledToFill()).clipped()
                         } else {
                             VStack(spacing: 7) {
                                 Image(systemName: "photo.fill").font(.system(size: 40)).foregroundColor(.white)
@@ -690,16 +765,18 @@ struct PhotoCountdownView: View {
                             .background(RoundedRectangle(cornerRadius: 17).fill(state.accent))
                     }.buttonStyle(PressStyle())
                 }.padding(16).glassCard()
-            }.padding(.horizontal, 16).padding(.bottom, 110)
+            }.padding(.horizontal, 16).padding(.bottom, 132)
         }
         .onChange(of: pickerItem) { _, item in
             Task {
                 if let data = try? await item?.loadTransferable(type: Data.self),
                    let ui = UIImage(data: data) {
-                    image = ui
-                    if let small = ui.jpegData(compressionQuality: 0.55) {
+                    let scaled = ui.downscaled(maxDimension: 800)
+                    image = scaled
+                    if let small = scaled.jpegData(compressionQuality: 0.72) {
                         SharedStore.defaults.set(small, forKey: LamsaKeys.photoData)
-                        WidgetCenter.shared.reloadAllTimelines()
+                        WidgetCenter.shared.reloadTimelines(ofKind: "LamsaPhoto")
+                        WidgetCenter.shared.reloadTimelines(ofKind: "LamsaPhotoCountdown")
                     }
                 }
             }
@@ -708,21 +785,36 @@ struct PhotoCountdownView: View {
             if let data = SharedStore.defaults.data(forKey: LamsaKeys.photoData) {
                 image = UIImage(data: data)
             }
-            if let d = SharedStore.defaults.object(forKey: LamsaKeys.countdownDate) as? Date { date = d }
+            if let d = SharedStore.defaults.object(forKey: LamsaKeys.countdownDate) as? Date {
+                date = max(d, Date())
+            }
         }
     }
     private func saveCountdown() {
         SharedStore.defaults.set(title, forKey: LamsaKeys.countdownTitle)
         SharedStore.defaults.set(date, forKey: LamsaKeys.countdownDate)
-        WidgetCenter.shared.reloadAllTimelines()
+        WidgetCenter.shared.reloadTimelines(ofKind: "LamsaPhotoCountdown")
         saved = true
         UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+}
+
+extension UIImage {
+    func downscaled(maxDimension: CGFloat) -> UIImage {
+        let longest = max(size.width, size.height)
+        guard longest > maxDimension else { return self }
+        let scale = maxDimension / longest
+        let newSize = CGSize(width: size.width * scale, height: size.height * scale)
+        let renderer = UIGraphicsImageRenderer(size: newSize)
+        return renderer.image { _ in draw(in: CGRect(origin: .zero, size: newSize)) }
     }
 }
 
 // MARK: - المفضلة
 struct FavoritesView: View {
     @EnvironmentObject var state: AppState
+    @State private var selectedWidget: WidgetItem?
+    @State private var selectedWall: Wallpaper?
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 16) {
@@ -743,14 +835,12 @@ struct FavoritesView: View {
                         ForEach(favWidgets) { item in
                             VStack(spacing: 8) {
                                 WidgetPreview(item: item)
-                                HStack {
-                                    Text(item.name).font(.subheadline.weight(.semibold)).foregroundColor(.white)
-                                    Spacer()
-                                    Button { state.toggleFavorite(item.id) } label: {
-                                        Image(systemName: "heart.fill").foregroundColor(Color(hex: "F5484D"))
-                                    }.buttonStyle(PressStyle())
-                                }.padding(.horizontal, 4)
+                                Text(item.name).font(.subheadline.weight(.semibold)).foregroundColor(.white)
+                                    .multilineTextAlignment(.center).lineLimit(2)
+                                    .frame(maxWidth: .infinity)
                             }
+                            .contentShape(Rectangle())
+                            .onTapGesture { selectedWidget = item }
                         }
                     }
                 }
@@ -762,18 +852,18 @@ struct FavoritesView: View {
                             VStack(spacing: 8) {
                                 WallpaperArt(wallpaper: w).frame(height: 260)
                                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                                HStack {
-                                    Text(w.name).font(.subheadline.weight(.semibold)).foregroundColor(.white)
-                                    Spacer()
-                                    Button { state.toggleFavorite("wall-\(w.id)") } label: {
-                                        Image(systemName: "heart.fill").foregroundColor(Color(hex: "F5484D"))
-                                    }.buttonStyle(PressStyle())
-                                }.padding(.horizontal, 4)
+                                Text(w.name).font(.subheadline.weight(.semibold)).foregroundColor(.white)
+                                    .multilineTextAlignment(.center).lineLimit(2)
+                                    .frame(maxWidth: .infinity)
                             }
+                            .contentShape(Rectangle())
+                            .onTapGesture { selectedWall = w }
                         }
                     }
                 }
-            }.padding(.horizontal, 16).padding(.bottom, 110)
+            }.padding(.horizontal, 16).padding(.bottom, 132)
         }
+        .sheet(item: $selectedWidget) { item in WidgetDetailView(item: item) }
+        .fullScreenCover(item: $selectedWall) { w in WallpaperDetailView(wallpaper: w) }
     }
 }
