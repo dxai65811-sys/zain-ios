@@ -138,13 +138,23 @@ struct ContentView: View {
             .foregroundStyle(selected ? .black.opacity(0.82) : .white.opacity(0.88))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 9)
-            .background(
-                selected
-                    ? AnyShapeStyle(LinearGradient(colors: [settings.theme.gold, settings.theme.accent],
-                                                   startPoint: .topLeading, endPoint: .bottomTrailing))
-                    : AnyShapeStyle(Color.clear),
-                in: Capsule()
-            )
+            .background {
+                if selected {
+                    // كبسولة مختارة زجاجية ذهبية شفافة بلمعة علوية
+                    ZStack {
+                        Capsule().fill(
+                            LinearGradient(colors: [settings.theme.gold.opacity(0.88),
+                                                    settings.theme.accent.opacity(0.62)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                        )
+                        Capsule().fill(
+                            LinearGradient(colors: [.white.opacity(0.45), .clear],
+                                           startPoint: .top, endPoint: .center)
+                        )
+                        Capsule().stroke(.white.opacity(0.65), lineWidth: 1)
+                    }
+                }
+            }
             .contentShape(Capsule())
         }
         .buttonStyle(PressAnimationStyle())
@@ -152,8 +162,9 @@ struct ContentView: View {
     }
 }
 
-/// بار ليكود جلاس حقيقي على iOS 26، وخامة زجاجية معتمة نسبيًا على الأقدم
-/// حتى لا يظهر المحتوى من تحته أثناء التمرير.
+/// بار ليكود جلاس واضح على كل الإصدارات:
+/// iOS 26 زجاج حقيقي شفاف، والأقدم خامة مصنفرة شفافة بلمعة علوية.
+/// (1.2.1: أُزيلت الطبقة السوداء التي كانت تخفي الزجاج فيبدو البار مصمتًا.)
 struct LiquidGlassBarModifier: ViewModifier {
     let theme: AppTheme
 
@@ -161,23 +172,47 @@ struct LiquidGlassBarModifier: ViewModifier {
         Group {
             if #available(iOS 26, *) {
                 content.glassEffect(
-                    .regular.tint(theme.accent.opacity(0.18)).interactive(),
+                    .clear.tint(theme.accent.opacity(0.10)).interactive(),
                     in: .rect(cornerRadius: 999)
                 )
             } else {
-                content
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .background(Color.black.opacity(0.28), in: Capsule())
+                content.background {
+                    ZStack {
+                        Capsule().fill(.ultraThinMaterial)
+                        // لمعة زجاجية: ضوء من الأعلى يخفت للأسفل
+                        Capsule().fill(
+                            LinearGradient(
+                                colors: [.white.opacity(0.28),
+                                         theme.accent.opacity(0.14),
+                                         .white.opacity(0.05)],
+                                startPoint: .top, endPoint: .bottom)
+                        )
+                    }
+                }
             }
         }
+        // حافة مضيئة علوية كحافة الزجاج الحقيقي
         .overlay(
             Capsule().stroke(
-                LinearGradient(colors: [.white.opacity(0.65), theme.accent.opacity(0.4), .white.opacity(0.12)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing),
-                lineWidth: 1.2
+                LinearGradient(colors: [.white.opacity(0.95),
+                                        theme.accent.opacity(0.45),
+                                        .white.opacity(0.18)],
+                               startPoint: .top, endPoint: .bottom),
+                lineWidth: 1.4
             )
         )
-        .shadow(color: .black.opacity(0.42), radius: 18, x: 0, y: 10)
+        // خط لمعة داخلي أعلى البار
+        .overlay(alignment: .top) {
+            Capsule()
+                .fill(LinearGradient(colors: [.white.opacity(0.55), .clear],
+                                     startPoint: .top, endPoint: .bottom))
+                .frame(height: 14)
+                .padding(.horizontal, 26)
+                .padding(.top, 3)
+                .blur(radius: 3)
+                .allowsHitTesting(false)
+        }
+        .shadow(color: .black.opacity(0.35), radius: 16, x: 0, y: 8)
     }
 }
 

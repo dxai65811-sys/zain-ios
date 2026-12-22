@@ -299,12 +299,26 @@ struct AppBackground: View {
             VStack {
                 Spacer()
                 MosqueSilhouette()
-                    .fill(Color.black.opacity(0.42))
+                    .fill(Color.black.opacity(0.30))
                     .frame(height: 150)
                     .offset(y: 26)
             }
 
-            LinearGradient(colors: [.clear, .black.opacity(0.45)],
+            // توهّج ملوّن أسفل الشاشة خلف البار الزجاجي، حتى يظهر
+            // انكسار الزجاج فوق لون لا فوق سواد مصمت (1.2.1)
+            VStack {
+                Spacer()
+                Ellipse()
+                    .fill(RadialGradient(
+                        colors: [theme.accent.opacity(0.50),
+                                 theme.gold.opacity(0.28),
+                                 .clear],
+                        center: .center, startRadius: 10, endRadius: 230))
+                    .frame(height: 190)
+                    .offset(y: 55)
+            }
+
+            LinearGradient(colors: [.clear, .black.opacity(0.16)],
                            startPoint: .center, endPoint: .bottom)
         }
         .ignoresSafeArea()
