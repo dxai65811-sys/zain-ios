@@ -400,18 +400,43 @@ struct FloatingBar: View {
                 Text(state.tr(title)).font(.system(size: 13, weight: .bold))
             }
             .foregroundColor(selected ? Color(hex: "4DA3FF") : Color(hex: "E8EDF3"))
+            .scaleEffect(selected ? 1.06 : 1.0)
             .frame(width: 104, height: 56)
             .background {
                 if selected {
-                    Capsule().fill(Color.black.opacity(0.55))
-                        .overlay(Capsule().stroke(LinearGradient(
-                            colors: [.white.opacity(0.35), .white.opacity(0.06)],
-                            startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                    // عدسة زجاجية شفافة بانكسار وحافة لونية، تنزلق بين الاختيارات
+                    lensView
                         .matchedGeometryEffect(id: "lens", in: lens)
                 }
             }
         }.buttonStyle(PressStyle())
             .accessibilityLabel(state.tr(title))
+    }
+
+    @ViewBuilder private var lensView: some View {
+        let rim = Capsule().stroke(
+            AngularGradient(colors: [
+                Color.cyan.opacity(0.85), .white.opacity(0.95),
+                Color.magenta.opacity(0.55), Color.yellow.opacity(0.45),
+                Color.cyan.opacity(0.85)
+            ], center: .center), lineWidth: 1.6)
+        let highlight = Capsule()
+            .fill(LinearGradient(colors: [.white.opacity(0.38), .white.opacity(0.05), .clear],
+                                 startPoint: .top, endPoint: .center))
+            .padding(2)
+        if #available(iOS 26.0, *), state.glassOn {
+            Color.clear
+                .glassEffect(.clear.interactive(), in: Capsule())
+                .overlay(highlight)
+                .overlay(rim)
+                .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+        } else {
+            Capsule().fill(state.glassOn ? AnyShapeStyle(.ultraThinMaterial)
+                                         : AnyShapeStyle(Color.white.opacity(0.10)))
+                .overlay(highlight)
+                .overlay(rim)
+                .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+        }
     }
 }
 
