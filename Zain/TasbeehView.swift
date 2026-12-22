@@ -15,11 +15,11 @@ struct TasbeehView: View {
         "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ"
     ]
 
-    @State private var phraseIndex = 0
-    @State private var count = 0
-    @State private var rounds = 0
-    @State private var target = 33
-    @State private var sequenceMode = true
+    @AppStorage("zain.tasbeeh.phraseIndex") private var phraseIndex = 0
+    @AppStorage("zain.tasbeeh.count") private var count = 0
+    @AppStorage("zain.tasbeeh.rounds") private var rounds = 0
+    @AppStorage("zain.tasbeeh.target") private var target = 33
+    @AppStorage("zain.tasbeeh.sequence") private var sequenceMode = true
     @State private var showResetConfirmation = false
     @AppStorage("zain.tasbeeh.totalToday") private var totalToday = 0
     @AppStorage("zain.tasbeeh.totalDay") private var totalDayStamp = 0
@@ -30,9 +30,6 @@ struct TasbeehView: View {
     }
 
     var body: some View {
-        ZStack {
-            AppBackground(theme: settings.theme)
-
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 20) {
                     header
@@ -42,9 +39,8 @@ struct TasbeehView: View {
                     controls
                 }
                 .padding(.horizontal, 18)
-                .padding(.bottom, 120)
+                .padding(.bottom, 132)
             }
-        }
         .onAppear { rolloverDailyTotalIfNeeded() }
         .confirmationDialog(settings.language.tr("تصفير العدّاد؟"), isPresented: $showResetConfirmation, titleVisibility: .visible) {
             Button(settings.language.tr("تصفير"), role: .destructive) { resetCounter() }
@@ -86,7 +82,7 @@ struct TasbeehView: View {
                             )
                     }
                     .buttonStyle(PressAnimationStyle())
-                    .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
+                    .lightGlassCard(theme: settings.theme, cornerRadius: 999)
                 }
             }
             .padding(2)
@@ -94,9 +90,11 @@ struct TasbeehView: View {
     }
 
     private var counterButton: some View {
-        Button {
-            increment()
-        } label: {
+        GeometryReader { geo in
+            let size = min(320, geo.size.width)
+            Button {
+                increment()
+            } label: {
             ZStack {
                 Circle()
                     .stroke(Color.white.opacity(0.15), lineWidth: 10)
@@ -120,7 +118,7 @@ struct TasbeehView: View {
                         .fill(beadProgress <= progress && count > 0
                               ? settings.theme.gold : Color.white.opacity(0.28))
                         .frame(width: bead % 11 == 0 ? 11 : 8, height: bead % 11 == 0 ? 11 : 8)
-                        .offset(y: -132)
+                        .offset(y: -(size / 2 - 28))
                         .rotationEffect(.degrees(Double(bead) / 33.0 * 360))
                 }
 
@@ -132,7 +130,9 @@ struct TasbeehView: View {
                         .padding(.horizontal, 30)
 
                     Text("\(count)")
-                        .font(.system(size: 72, weight: .bold, design: .rounded))
+                        .font(.system(size: 64, weight: .bold, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                         .monospacedDigit()
                         .foregroundStyle(.white)
                         .contentTransition(.numericText())
@@ -146,11 +146,13 @@ struct TasbeehView: View {
                         .foregroundStyle(settings.theme.gold)
                 }
             }
-            .frame(width: 320, height: 320)
+            .frame(width: size, height: size)
             .contentShape(Circle())
+            }
+            .buttonStyle(PressAnimationStyle())
+            .frame(maxWidth: .infinity)
         }
-        .buttonStyle(PressAnimationStyle())
-        .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
+.frame(height: 320)
         .accessibilityLabel(phrase + "، " + settings.language.tr("العدد") + " \(count)")
     }
 
@@ -173,7 +175,7 @@ struct TasbeehView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14)
-        .glassCard(theme: settings.theme, cornerRadius: 20)
+        .lightGlassCard(theme: settings.theme, cornerRadius: 20)
     }
 
     private var controls: some View {
@@ -206,7 +208,7 @@ struct TasbeehView: View {
             .foregroundStyle(.red.opacity(0.9))
         }
         .padding(18)
-        .glassCard(theme: settings.theme, cornerRadius: 24)
+        .lightGlassCard(theme: settings.theme, cornerRadius: 24)
     }
 
     private func increment() {

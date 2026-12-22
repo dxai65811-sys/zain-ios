@@ -20,6 +20,10 @@ final class LocationManager: NSObject, ObservableObject {
         manager.distanceFilter = 500
     }
 
+    var isDenied: Bool {
+        authorizationStatus == .denied || authorizationStatus == .restricted
+    }
+
     var isAuthorized: Bool {
         authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways
     }
@@ -37,7 +41,7 @@ final class LocationManager: NSObject, ObservableObject {
 
     func startHeadingUpdates() {
         guard CLLocationManager.headingAvailable() else { return }
-        manager.headingFilter = 1
+        manager.headingFilter = 2
         manager.startUpdatingHeading()
     }
 
@@ -69,6 +73,11 @@ extension LocationManager: CLLocationManagerDelegate {
         let trueHeading = newHeading.trueHeading
         guard trueHeading >= 0 else { return }
         Task { @MainActor in
+            if let current = heading {
+                var diff = abs(trueHeading - current).truncatingRemainder(dividingBy: 360)
+                if diff > 180 { diff = 360 - diff }
+                guard diff >= 1.5 else { return }
+            }
             heading = trueHeading
         }
     }

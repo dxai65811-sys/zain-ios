@@ -166,17 +166,26 @@ struct ThemeStyle {
 }
 
 /// مرحلة اليوم: تغيّر ألوان الخلفية والشمس/الهلال حسب وقت الصلاة.
-enum DayPhase {
+enum DayPhase: Equatable {
     case dawn, day, sunset, night
 
     static func current(date: Date = Date()) -> DayPhase {
         let hour = Calendar.current.component(.hour, from: date)
         switch hour {
-        case 4..<7: return .dawn
+        case 5..<7: return .dawn
         case 7..<16: return .day
         case 16..<19: return .sunset
         default: return .night
         }
+    }
+
+    /// مرحلة اليوم من مواقيت الصلاة نفسها: قبل الفجر ليل، لا فجر وردي.
+    static func forTimes(_ times: DayPrayerTimes, now: Date) -> DayPhase {
+        if now < times.time(for: .fajr) { return .night }
+        if now < times.time(for: .sunrise) { return .dawn }
+        if now < times.time(for: .maghrib) { return .day }
+        if now < times.time(for: .isha) { return .sunset }
+        return .night
     }
 
     var skyColors: [Color] {
@@ -230,86 +239,77 @@ struct ArchShape: Shape {
     }
 }
 
-/// خلفية سينمائية: سماء تتغير مع مرحلة اليوم، شمس/هلال متحرك،
-/// نجوم، وظل مسجد بقباب ومآذن أسفل الشاشة، ممزوجة بألوان الثيم.
+/// خلفية سينمائية ثابتة: سماء حسب مرحلة اليوم، شمس/هلال هادئ بعيد عن النصوص،
+/// نجوم ثابتة مرسومة مرة واحدة، وظل مسجد، ممزوجة بألوان الثيم.
+/// (1.2: لا TimelineView ولا blur متحرك — كانت سبب الثقل الرئيسي.)
 struct AppBackground: View {
     let theme: AppTheme
     var phase: DayPhase = .current()
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            ZStack {
-                LinearGradient(colors: phase.skyColors,
-                               startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea()
+        ZStack {
+            LinearGradient(colors: phase.skyColors,
+                           startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: theme.gradientColors.map { $0.opacity(0.55) },
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
 
-                LinearGradient(colors: theme.gradientColors.map { $0.opacity(0.55) },
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .ignoresSafeArea()
+            // توهّج ثابت بتدرّج شعاعي (بدون blur مكلف)
+            Circle()
+                .fill(RadialGradient(colors: [theme.accent.opacity(0.28), .clear],
+                                     center: .center, startRadius: 10, endRadius: 190))
+                .frame(width: 380, height: 380)
+                .offset(x: -150, y: -300)
 
-                // توهّج متحرك ببطء
-                Circle()
-                    .fill(theme.accent.opacity(0.30))
-                    .frame(width: 340, height: 340)
-                    .blur(radius: 100)
-                    .offset(x: CGFloat(sin(t / 9) * 60) - 120,
-                            y: CGFloat(cos(t / 11) * 40) - 280)
-
-                // الشمس أو الهلال
-                GeometryReader { geo in
-                    let progress = phase == .day ? 0.5 : (phase == .night ? 0.72 : 0.22)
-                    let x = geo.size.width * progress
-                    let y = geo.size.height * (phase == .day ? 0.16 : 0.24)
-                        + CGFloat(sin(t / 6) * 5)
-                    Group {
-                        if phase.isSun {
-                            Circle()
-                                .fill(RadialGradient(colors: [.white, Color(red: 1, green: 0.82, blue: 0.45), .orange.opacity(0.0)],
-                                                     center: .center, startRadius: 4, endRadius: 85))
-                                .frame(width: 170, height: 170)
-                        } else {
-                            Image(systemName: "moon.fill")
-                                .font(.system(size: 74))
-                                .foregroundStyle(LinearGradient(colors: [.white, theme.gold],
-                                                                startPoint: .top, endPoint: .bottom))
-                                .shadow(color: theme.gold.opacity(0.8), radius: 26)
-                        }
-                    }
-                    .position(x: x, y: y)
-                }
-                .ignoresSafeArea()
-
-                // نجوم تلمع
-                GeometryReader { geo in
-                    ForEach(0..<55, id: \.self) { index in
-                        let twinkle = 0.35 + 0.65 * abs(sin(t / 2.2 + Double(index)))
+            // الشمس أو الهلال: صغير، في الأعلى بعيدًا عن بطاقة الترحيب
+            GeometryReader { geo in
+                Group {
+                    if phase.isSun {
                         Circle()
-                            .fill(Color.white.opacity(phase.starOpacity * twinkle))
-                            .frame(width: index % 6 == 0 ? 3 : 1.7)
-                            .position(x: pseudoRandom(index * 37 + 11) * geo.size.width,
-                                      y: pseudoRandom(index * 53 + 7) * geo.size.height * 0.62)
+                            .fill(RadialGradient(
+                                colors: [.white.opacity(0.95),
+                                         Color(red: 1, green: 0.82, blue: 0.45).opacity(0.75),
+                                         .orange.opacity(0.0)],
+                                center: .center, startRadius: 3, endRadius: 52))
+                            .frame(width: 104, height: 104)
+                    } else {
+                        Image(systemName: "moon.fill")
+                            .font(.system(size: 44))
+                            .foregroundStyle(LinearGradient(colors: [.white, theme.gold],
+                                                            startPoint: .top, endPoint: .bottom))
+                            .shadow(color: theme.gold.opacity(0.55), radius: 14)
                     }
                 }
-                .ignoresSafeArea()
-
-                ornamentView
-
-                // ظل المسجد
-                VStack {
-                    Spacer()
-                    MosqueSilhouette()
-                        .fill(Color.black.opacity(0.42))
-                        .frame(height: 150)
-                        .offset(y: 26)
-                }
-                .ignoresSafeArea()
-
-                LinearGradient(colors: [.clear, .black.opacity(0.45)],
-                               startPoint: .center, endPoint: .bottom)
-                    .ignoresSafeArea()
+                .position(x: geo.size.width * 0.86, y: geo.size.height * 0.085)
             }
+
+            // نجوم ثابتة في Canvas واحد
+            Canvas { context, size in
+                for index in 0..<42 {
+                    let x = pseudoRandom(index * 37 + 11) * size.width
+                    let y = pseudoRandom(index * 53 + 7) * size.height * 0.55
+                    let r: CGFloat = index % 6 == 0 ? 1.6 : 1.0
+                    let opacity = phase.starOpacity * (0.35 + 0.65 * Double(pseudoRandom(index * 29 + 3)))
+                    context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r * 2, height: r * 2)),
+                                 with: .color(.white.opacity(opacity)))
+                }
+            }
+
+            ornamentView
+
+            VStack {
+                Spacer()
+                MosqueSilhouette()
+                    .fill(Color.black.opacity(0.42))
+                    .frame(height: 150)
+                    .offset(y: 26)
+            }
+
+            LinearGradient(colors: [.clear, .black.opacity(0.45)],
+                           startPoint: .center, endPoint: .bottom)
         }
+        .ignoresSafeArea()
+        .animation(.easeInOut(duration: 1.0), value: phase)
+        .animation(.easeInOut(duration: 0.6), value: theme)
     }
 
     @ViewBuilder
@@ -318,16 +318,20 @@ struct AppBackground: View {
         case .stars, .minimal:
             EmptyView()
         case .pattern:
-            GeometryReader { geo in
-                ForEach(0..<20, id: \.self) { index in
-                    Image(systemName: "diamond")
-                        .font(.system(size: 24))
-                        .foregroundStyle(theme.accent.opacity(0.10))
-                        .position(x: pseudoRandom(index * 41 + 3) * geo.size.width,
-                                  y: pseudoRandom(index * 67 + 5) * geo.size.height * 0.8)
+            Canvas { context, size in
+                for index in 0..<14 {
+                    let x = pseudoRandom(index * 41 + 3) * size.width
+                    let y = pseudoRandom(index * 67 + 5) * size.height * 0.75
+                    let rect = CGRect(x: x, y: y, width: 13, height: 13)
+                    var diamond = Path()
+                    diamond.move(to: CGPoint(x: rect.midX, y: rect.minY))
+                    diamond.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+                    diamond.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+                    diamond.addLine(to: CGPoint(x: rect.minX, y: rect.midY))
+                    diamond.closeSubpath()
+                    context.stroke(diamond, with: .color(theme.accent.opacity(0.12)), lineWidth: 1)
                 }
             }
-            .ignoresSafeArea()
         case .waves:
             VStack {
                 Spacer()
@@ -338,11 +342,12 @@ struct AppBackground: View {
                         .offset(y: CGFloat(index) * -22 - 90)
                 }
             }
-            .ignoresSafeArea()
         case .glow:
-            Circle().fill(theme.gold.opacity(0.25))
-                .frame(width: 260, height: 260).blur(radius: 90)
-                .offset(x: 140, y: 300)
+            Circle()
+                .fill(RadialGradient(colors: [theme.gold.opacity(0.22), .clear],
+                                     center: .center, startRadius: 8, endRadius: 150))
+                .frame(width: 300, height: 300)
+                .offset(x: 150, y: 320)
         }
     }
 
@@ -431,13 +436,45 @@ struct GlassCardModifier: ViewModifier {
                     lineWidth: max(1, theme.style.borderWidth)
                 )
         )
-        .shadow(color: .black.opacity(0.35), radius: 18, x: 0, y: 10)
+        .shadow(color: .black.opacity(0.28), radius: 10, x: 0, y: 6)
+    }
+}
+
+/// بطاقة خفيفة للقوائم المتمررة: تدرّج شفاف وحدّ مضيء فقط،
+/// من غير material/glassEffect ولا ظل — حتى يبقى التمرير سلسًا.
+struct LightGlassModifier: ViewModifier {
+    let theme: AppTheme
+    var cornerRadius: CGFloat = 24
+
+    private var radius: CGFloat {
+        cornerRadius >= 999 ? 999 : cornerRadius * theme.style.cornerScale
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                LinearGradient(colors: [.white.opacity(0.10),
+                                        theme.accent.opacity(theme.style.cardTint * 0.55),
+                                        .white.opacity(0.04)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: RoundedRectangle(cornerRadius: radius, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .stroke(LinearGradient(colors: [.white.opacity(0.38), .white.opacity(0.08)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            lineWidth: 1)
+            )
     }
 }
 
 extension View {
     func glassCard(theme: AppTheme, cornerRadius: CGFloat = 24, interactive: Bool = false) -> some View {
         modifier(GlassCardModifier(theme: theme, cornerRadius: cornerRadius, interactive: interactive))
+    }
+
+    func lightGlassCard(theme: AppTheme, cornerRadius: CGFloat = 24) -> some View {
+        modifier(LightGlassModifier(theme: theme, cornerRadius: cornerRadius))
     }
 }
 
@@ -461,49 +498,54 @@ struct GlassChip: View {
     }
 }
 
+/// منسّقات تاريخ مخزّنة: إنشاء DateFormatter كل رسم كان يثقل الواجهة.
+enum DateFormatters {
+    private static let lock = NSLock()
+    private static var cache: [String: DateFormatter] = [:]
+
+    static func string(from date: Date, format: String, locale: String,
+                       islamic: Bool = false) -> String {
+        let key = "\(format)|\(locale)|\(islamic)"
+        lock.lock()
+        defer { lock.unlock() }
+        if let formatter = cache[key] {
+            return formatter.string(from: date)
+        }
+        let formatter = DateFormatter()
+        if islamic { formatter.calendar = Calendar(identifier: .islamicUmmAlQura) }
+        formatter.locale = Locale(identifier: locale)
+        formatter.dateFormat = format
+        cache[key] = formatter
+        return formatter.string(from: date)
+    }
+}
+
 extension Date {
     func timeText(language: AppLanguage) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: language.rawValue)
-        formatter.dateFormat = "h:mm a"
-        return formatter.string(from: self)
+        DateFormatters.string(from: self, format: "h:mm a", locale: language.rawValue)
     }
 
     func hijriText(language: AppLanguage) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .islamicUmmAlQura)
-        formatter.locale = Locale(identifier: language.rawValue)
-        formatter.dateFormat = "EEEE, d MMMM yyyy"
-        return formatter.string(from: self) + (language == .arabic ? " هـ" : " AH")
+        DateFormatters.string(from: self, format: "EEEE, d MMMM yyyy",
+                              locale: language.rawValue, islamic: true)
+            + (language == .arabic ? " هـ" : " AH")
     }
 
     func gregorianText(language: AppLanguage) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: language.rawValue)
-        formatter.dateFormat = "d MMMM yyyy"
-        return formatter.string(from: self)
+        DateFormatters.string(from: self, format: "d MMMM yyyy", locale: language.rawValue)
     }
 
     var timeText: String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ar_EG")
-        formatter.dateFormat = "h:mm a"
-        return formatter.string(from: self)
+        DateFormatters.string(from: self, format: "h:mm a", locale: "ar_EG")
     }
 
     var hijriText: String {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .islamicUmmAlQura)
-        formatter.locale = Locale(identifier: "ar_SA")
-        formatter.dateFormat = "EEEE، d MMMM yyyy"
-        return formatter.string(from: self) + " هـ"
+        DateFormatters.string(from: self, format: "EEEE، d MMMM yyyy",
+                              locale: "ar_SA", islamic: true) + " هـ"
     }
 
     var gregorianText: String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ar_EG")
-        formatter.dateFormat = "d MMMM yyyy"
-        return formatter.string(from: self)
+        DateFormatters.string(from: self, format: "d MMMM yyyy", locale: "ar_EG")
     }
 }
 

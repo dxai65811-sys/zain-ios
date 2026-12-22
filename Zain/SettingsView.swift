@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
@@ -6,9 +7,6 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                AppBackground(theme: settings.theme)
-
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 22) {
                         header
@@ -59,9 +57,9 @@ struct SettingsView: View {
                         aboutCard
                     }
                     .padding(.horizontal, 18)
-                    .padding(.bottom, 120)
+                    .padding(.bottom, 132)
                 }
-            }
+                .scrollContentBackground(.hidden)
             .toolbar(.hidden, for: .navigationBar)
         }
     }
@@ -78,7 +76,7 @@ struct SettingsView: View {
         VStack(spacing: 0) { content() }
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity)
-            .glassCard(theme: settings.theme, cornerRadius: 28)
+            .lightGlassCard(theme: settings.theme, cornerRadius: 28)
     }
 
     private var rowDivider: some View {
@@ -94,15 +92,13 @@ struct SettingsView: View {
         @ViewBuilder destination: () -> Destination
     ) -> some View {
         NavigationLink {
-            ZStack {
-                AppBackground(theme: settings.theme)
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) { destination() }
                         .padding(.horizontal, 18)
                         .padding(.top, 18)
-                        .padding(.bottom, 120)
+                        .padding(.bottom, 132)
                 }
-            }
+                .scrollContentBackground(.hidden)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
         } label: {
@@ -216,12 +212,28 @@ struct SettingsView: View {
                     .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 }
                 .buttonStyle(PressAnimationStyle())
-                .glassCard(theme: settings.theme, cornerRadius: 24, interactive: true)
+                .lightGlassCard(theme: settings.theme, cornerRadius: 24)
             }
         }
     }
 
     @State private var dayMode = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// اختيار ثيم يحفظه لمظهر النهار أو الليل، ويطبّقه فورًا إن كان هو الوضع الحالي
+    /// أو إن كان الوضع التلقائي مقفلًا.
+    private func selectTheme(_ theme: AppTheme) {
+        withAnimation(.snappy) {
+            if dayMode {
+                settings.dayTheme = theme
+            } else {
+                settings.nightTheme = theme
+            }
+            if !settings.autoTheme || (colorScheme == .light) == dayMode {
+                settings.theme = theme
+            }
+        }
+    }
 
     private var appearancePage: some View {
         VStack(spacing: 18) {
@@ -261,9 +273,7 @@ struct SettingsView: View {
 
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
                 ForEach(AppTheme.allCases) { theme in
-                    ThemePreview(theme: theme, selected: settings.theme == theme, dayMode: dayMode) {
-                        withAnimation(.snappy) { settings.theme = theme }
-                    }
+                    ThemePreview(theme: theme, selected: (dayMode ? settings.dayTheme : settings.nightTheme) == theme, dayMode: dayMode) { selectTheme(theme) }
                 }
             }
 
@@ -272,18 +282,7 @@ struct SettingsView: View {
     }
 
     private var appearanceFontCard: some View {
-        card(title: settings.language.tr("حجم خط الأذكار"), systemImage: "textformat.size") {
-            HStack {
-                Text(settings.language.tr("الحجم")).foregroundStyle(.white.opacity(0.75))
-                Spacer()
-                Text("\(Int(settings.adhkarFontSize))").monospacedDigit().foregroundStyle(.white.opacity(0.75))
-            }
-            Slider(value: $settings.adhkarFontSize, in: 17...30, step: 1)
-                .tint(settings.theme.gold)
-            Text(settings.language.tr("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ"))
-                .font(.system(size: settings.adhkarFontSize, design: .serif))
-                .foregroundStyle(.white)
-        }
+        AdhkarFontSizeCard()
     }
 
     private var locationPage: some View {
@@ -374,7 +373,7 @@ struct SettingsView: View {
             )
         }
         .padding(18)
-        .glassCard(theme: settings.theme, cornerRadius: 24)
+        .lightGlassCard(theme: settings.theme, cornerRadius: 24)
     }
 
     private var languagePage: some View {
@@ -438,7 +437,7 @@ struct SettingsView: View {
                     .font(.body.weight(.semibold))
                     .foregroundStyle(settings.theme.gold)
                     .frame(width: 44, height: 44)
-                    .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
+                    .lightGlassCard(theme: settings.theme, cornerRadius: 999)
                 Spacer()
                 Color.clear.frame(width: 44, height: 44)
             }
@@ -465,7 +464,24 @@ struct SettingsView: View {
                         .fontWeight(.semibold)
                         .foregroundStyle(.white)
                 }
-                if !locationManager.isAuthorized {
+                if locationManager.isDenied {
+                    Text(settings.language.t(
+                        "إذن الموقع مرفوض. المواقيت الحالية على مدينة \(settings.manualCity.name). فعّل الموقع من إعدادات الجهاز أو أوقف «موقعي الحالي» واختر مدينتك يدويًا.",
+                        "Location permission is denied. Times currently use \(settings.manualCity.name). Enable location in device Settings, or turn off current location and pick your city manually.",
+                        "Konum izni reddedildi. Vakitler şu an \(settings.manualCity.name) için. Cihaz ayarlarından konumu açın veya şehrinizi elle seçin.",
+                        "La localisation est refusée. Les horaires utilisent \(settings.manualCity.name). Activez-la dans les réglages ou choisissez votre ville manuellement."))
+                        .font(.footnote)
+                        .foregroundStyle(.orange.opacity(0.95))
+                        .lineSpacing(5)
+                    Button(settings.language.t("فتح إعدادات الجهاز", "Open Device Settings",
+                                               "Cihaz Ayarlarını Aç", "Ouvrir les réglages")) {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    .foregroundStyle(settings.theme.gold)
+                    .font(.subheadline.weight(.semibold))
+                } else if !locationManager.isAuthorized {
                     Button(settings.language.tr("السماح بالوصول للموقع")) {
                         locationManager.requestLocation()
                     }
@@ -554,69 +570,6 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - المظهر
-
-    private var appearanceCard: some View {
-        card(title: settings.language.tr("المظهر"), systemImage: "paintpalette.fill") {
-            Text(settings.language.tr("لون التطبيق"))
-                .foregroundStyle(.white.opacity(0.75))
-
-            HStack(spacing: 10) {
-                ForEach(AppTheme.allCases) { theme in
-                    Button {
-                        withAnimation(.snappy) { settings.theme = theme }
-                    } label: {
-                        VStack(spacing: 7) {
-                            ZStack {
-                                Circle()
-                                    .fill(
-                                        LinearGradient(
-                                            colors: theme.gradientColors + [theme.accent],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                                    .frame(width: 46, height: 46)
-                                if settings.theme == theme {
-                                    Image(systemName: "checkmark")
-                                        .font(.headline.bold())
-                                        .foregroundStyle(.white)
-                                }
-                            }
-                            .overlay(
-                                Circle().stroke(
-                                    settings.theme == theme ? settings.theme.gold : Color.white.opacity(0.25),
-                                    lineWidth: settings.theme == theme ? 3 : 1
-                                )
-                            )
-                            Text(settings.language.tr(theme.name))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white)
-                        }
-                    }
-                    .buttonStyle(PressAnimationStyle())
-                }
-                Spacer(minLength: 0)
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(settings.language.tr("حجم خط الأذكار"))
-                        .foregroundStyle(.white.opacity(0.75))
-                    Spacer()
-                    Text("\(Int(settings.adhkarFontSize))")
-                        .monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.75))
-                }
-                Slider(value: $settings.adhkarFontSize, in: 17...30, step: 1)
-                    .tint(settings.theme.gold)
-                Text(settings.language.tr("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ"))
-                    .font(.system(size: settings.adhkarFontSize, design: .serif))
-                    .foregroundStyle(.white)
-            }
-        }
-    }
-
     // MARK: - عن التطبيق
 
     private var aboutCard: some View {
@@ -630,7 +583,7 @@ struct SettingsView: View {
                 Text(settings.language.tr("الإصدار"))
                     .foregroundStyle(.white.opacity(0.75))
                 Spacer()
-                Text("1.1")
+                Text("1.2")
                     .foregroundStyle(.white)
             }
 
@@ -682,16 +635,46 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 14) {
             Label(title, systemImage: systemImage)
                 .font(.headline)
-                .foregroundStyle(settings.theme.gold)
+                .foregroundStyle(settings.sectionAccent)
             content()
                 .foregroundStyle(.white)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .glassCard(theme: settings.theme, cornerRadius: 24)
+        .lightGlassCard(theme: settings.theme, cornerRadius: 24)
     }
 }
 
+
+/// سلايدر حجم خط الأذكار: قيمة محلية أثناء السحب، تُحفظ عند الانتهاء فقط.
+struct AdhkarFontSizeCard: View {
+    @EnvironmentObject private var settings: AppSettings
+    @State private var value: Double = 21
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label(settings.language.tr("حجم خط الأذكار"), systemImage: "textformat.size")
+                .font(.headline)
+                .foregroundStyle(settings.sectionAccent)
+            HStack {
+                Text(settings.language.tr("الحجم")).foregroundStyle(.white.opacity(0.75))
+                Spacer()
+                Text("\(Int(value))").monospacedDigit().foregroundStyle(.white.opacity(0.75))
+            }
+            Slider(value: $value, in: 17...30, step: 1) { editing in
+                if !editing { settings.adhkarFontSize = value }
+            }
+            .tint(settings.theme.gold)
+            Text(settings.language.tr("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ"))
+                .font(.system(size: value, design: .serif))
+                .foregroundStyle(.white)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .lightGlassCard(theme: settings.theme, cornerRadius: 24)
+        .onAppear { value = settings.adhkarFontSize }
+    }
+}
 
 struct ThemePreview: View {
     @EnvironmentObject private var settings: AppSettings

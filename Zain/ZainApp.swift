@@ -11,17 +11,19 @@ struct ZainApp: App {
             ContentView()
                 .environmentObject(settings)
                 .environmentObject(locationManager)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(settings.autoTheme ? nil : .dark)
                 .environment(\.layoutDirection, .rightToLeft)
                 .environment(\.locale, Locale(identifier: "ar_EG"))
                 .task {
                     locationManager.onLocationUpdate = { latitude, longitude, city in
-                        settings.updateDeviceLocation(
+                        let changed = settings.updateDeviceLocation(
                             latitude: latitude,
                             longitude: longitude,
                             cityName: city
                         )
-                        NotificationScheduler.reschedule(settings: settings)
+                        if changed {
+                            NotificationScheduler.reschedule(settings: settings)
+                        }
                     }
                     settings.onScheduleAffectingChange = {
                         NotificationScheduler.reschedule(settings: settings)
@@ -30,7 +32,7 @@ struct ZainApp: App {
                         locationManager.requestLocation()
                     }
                     NotificationScheduler.reschedule(settings: settings)
-                    _ = BatteryStore.currentLevel()
+                    BatteryStore.refreshAndStore()
                     WidgetCenter.shared.reloadTimelines(ofKind: "ZainClockWidget")
                 }
         }

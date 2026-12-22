@@ -20,11 +20,8 @@ struct AdhkarView: View {
     private var isComplete: Bool { doneCount >= totalCount && totalCount > 0 }
 
     var body: some View {
-        ZStack {
-            AppBackground(theme: settings.theme)
-
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
+                LazyVStack(spacing: 16) {
                     header
                     categoryPicker
                     progressCard
@@ -44,9 +41,8 @@ struct AdhkarView: View {
                         .padding(.top, 4)
                 }
                 .padding(.horizontal, 18)
-                .padding(.bottom, 120)
+                .padding(.bottom, 132)
             }
-        }
         .onAppear { loadProgress() }
         .onChange(of: category) { _, _ in loadProgress() }
     }
@@ -81,7 +77,7 @@ struct AdhkarView: View {
                     .padding(12)
             }
             .buttonStyle(PressAnimationStyle())
-            .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
+            .lightGlassCard(theme: settings.theme, cornerRadius: 999)
             .accessibilityLabel(settings.language.tr("إعادة الأذكار من البداية"))
         }
         .padding(.top, 10)
@@ -104,7 +100,7 @@ struct AdhkarView: View {
                         )
                 }
                 .buttonStyle(PressAnimationStyle())
-                .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
+                .lightGlassCard(theme: settings.theme, cornerRadius: 999)
             }
         }
     }
@@ -126,7 +122,7 @@ struct AdhkarView: View {
                 .scaleEffect(x: 1, y: 1.6, anchor: .center)
         }
         .padding(16)
-        .glassCard(theme: settings.theme, cornerRadius: 22)
+        .lightGlassCard(theme: settings.theme, cornerRadius: 22)
     }
 
     private var completionCard: some View {
@@ -143,7 +139,7 @@ struct AdhkarView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(20)
-        .glassCard(theme: settings.theme, cornerRadius: 24)
+        .lightGlassCard(theme: settings.theme, cornerRadius: 24)
     }
 
     private func dhikrCard(_ dhikr: Dhikr) -> some View {
@@ -202,12 +198,12 @@ struct AdhkarView: View {
                     .frame(width: 56, height: 56)
                 }
                 .buttonStyle(PressAnimationStyle())
-                .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
+                .lightGlassCard(theme: settings.theme, cornerRadius: 999)
                 .accessibilityLabel(finished ? settings.language.tr("اكتمل الذكر") : settings.language.tr("المتبقي") + " \(left)")
             }
         }
         .padding(18)
-        .glassCard(theme: settings.theme, cornerRadius: 30)
+        .lightGlassCard(theme: settings.theme, cornerRadius: 30)
         .overlay(alignment: .top) {
             Capsule().fill(settings.theme.gold.opacity(finished ? 0.25 : 0.85))
                 .frame(width: 54, height: 4).offset(y: 8)
@@ -222,12 +218,27 @@ struct AdhkarView: View {
         return "zain.adhkar.\(category.rawValue).\(Int(day))"
     }
 
+    @State private var loadedKey: String?
+
     private func loadProgress() {
+        guard loadedKey != storageKey else { return }
+        loadedKey = storageKey
+        cleanupOldKeys()
         if let data = UserDefaults.standard.data(forKey: storageKey),
            let saved = try? JSONDecoder().decode([String: Int].self, from: data) {
             remaining = saved
         } else {
             remaining = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0.count) })
+        }
+    }
+
+    /// حذف مفاتيح الأيام السابقة حتى لا تتراكم بلا حد.
+    private func cleanupOldKeys() {
+        let defaults = UserDefaults.standard
+        let todaySuffix = ".\(Int(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970))"
+        for key in defaults.dictionaryRepresentation().keys
+        where key.hasPrefix("zain.adhkar.") && !key.hasSuffix(todaySuffix) {
+            defaults.removeObject(forKey: key)
         }
     }
 

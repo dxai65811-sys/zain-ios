@@ -20,14 +20,14 @@ struct PrayerTimelineProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<PrayerEntry>) -> Void) {
         let now = Date()
-        var entries: [PrayerEntry] = [makeEntry(at: now)]
+        let calculator = makeCalculator()
+        var entries: [PrayerEntry] = [makeEntry(at: now, calculator: calculator)]
 
         // تحديث عند كل صلاة قادمة خلال اليومين التاليين.
-        let calculator = makeCalculator()
         for dayOffset in 0...1 {
             guard let day = Calendar.current.date(byAdding: .day, value: dayOffset, to: now) else { continue }
             for (_, time) in calculator.times(on: day).ordered where time > now {
-                entries.append(makeEntry(at: time.addingTimeInterval(60)))
+                entries.append(makeEntry(at: time.addingTimeInterval(60), calculator: calculator))
             }
         }
         entries.sort { $0.date < $1.date }
@@ -46,8 +46,8 @@ struct PrayerTimelineProvider: TimelineProvider {
         )
     }
 
-    private func makeEntry(at date: Date) -> PrayerEntry {
-        let calculator = makeCalculator()
+    private func makeEntry(at date: Date, calculator: PrayerCalculator? = nil) -> PrayerEntry {
+        let calculator = calculator ?? makeCalculator()
         let (next, _) = calculator.nextAndPrevious(at: date)
         return PrayerEntry(
             date: date,
@@ -221,12 +221,29 @@ struct ZainWidgetsBundle: WidgetBundle {
     }
 }
 
+/// منسّقات مخزّنة للويدجت.
+enum WidgetFormatters {
+    private static let lock = NSLock()
+    private static var cache: [String: DateFormatter] = [:]
+
+    static func string(from date: Date, format: String, locale: String,
+                       islamic: Bool = false) -> String {
+        let key = "\(format)|\(locale)|\(islamic)"
+        lock.lock()
+        defer { lock.unlock() }
+        if let formatter = cache[key] { return formatter.string(from: date) }
+        let formatter = DateFormatter()
+        if islamic { formatter.calendar = Calendar(identifier: .islamicUmmAlQura) }
+        formatter.locale = Locale(identifier: locale)
+        formatter.dateFormat = format
+        cache[key] = formatter
+        return formatter.string(from: date)
+    }
+}
+
 extension Date {
     var timeText: String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ar_EG")
-        formatter.dateFormat = "h:mm a"
-        return formatter.string(from: self)
+        WidgetFormatters.string(from: self, format: "h:mm a", locale: "ar_EG")
     }
 }
 
@@ -342,17 +359,12 @@ struct HijriProvider: TimelineProvider {
     }
 
     private func makeEntry(at date: Date) -> HijriEntry {
-        let hijriFormatter = DateFormatter()
-        hijriFormatter.calendar = Calendar(identifier: .islamicUmmAlQura)
-        hijriFormatter.locale = Locale(identifier: "ar_EG")
-        hijriFormatter.dateFormat = "d MMMM yyyy"
-        let gregFormatter = DateFormatter()
-        gregFormatter.locale = Locale(identifier: "ar_EG")
-        gregFormatter.dateFormat = "EEEE، d MMMM yyyy"
-        return HijriEntry(
+        HijriEntry(
             date: date,
-            hijri: hijriFormatter.string(from: date) + " هـ",
-            gregorian: gregFormatter.string(from: date)
+            hijri: WidgetFormatters.string(from: date, format: "d MMMM yyyy",
+                                           locale: "ar_EG", islamic: true) + " هـ",
+            gregorian: WidgetFormatters.string(from: date, format: "EEEE، d MMMM yyyy",
+                                               locale: "ar_EG")
         )
     }
 }
@@ -415,45 +427,49 @@ struct ClockEntry: TimelineEntry {
 }
 
 struct ClockProvider: TimelineProvider {
-    func placeholder(in context: Context) -> ClockEntry { makeEntry(at: Date()) }
+    func placeholder(in context: Context) -> ClockEntry { makeEntries(from: Date(), count: 1)[0] }
     func getSnapshot(in context: Context, completion: @escaping (ClockEntry) -> Void) {
-        completion(makeEntry(at: Date()))
+        completion(makeEntries(from: Date(), count: 1)[0])
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<ClockEntry>) -> Void) {
-        // مدخل كل دقيقة لمدة ساعة، ثم تحديث
+        // مدخل كل دقيقة لمدة ساعة، بحساب المواقيت مرة واحدة لا ستين مرة.
         let now = Date()
-        var entries: [ClockEntry] = []
-        for minute in 0..<60 {
-            if let date = Calendar.current.date(byAdding: .minute, value: minute, to: now) {
-                entries.append(makeEntry(at: date))
-            }
-        }
+        let entries = makeEntries(from: now, count: 60)
         let refresh = Calendar.current.date(byAdding: .hour, value: 1, to: now) ?? now
         completion(Timeline(entries: entries, policy: .after(refresh)))
     }
 
-    private func makeEntry(at date: Date) -> ClockEntry {
+    private func makeEntries(from now: Date, count: Int) -> [ClockEntry] {
         let location = SharedStore.savedLocation
         let calculator = PrayerCalculator(
             latitude: location.latitude, longitude: location.longitude,
             method: SharedStore.savedMethod, madhab: SharedStore.savedMadhab
         )
-        let (next, _) = calculator.nextAndPrevious(at: date)
+        // مواقيت اليوم والغد مرة واحدة، والصلاة القادمة تُشتق منها لكل دقيقة.
+        var upcoming: [(Prayer, Date)] = []
+        for dayOffset in 0...1 {
+            if let day = Calendar.current.date(byAdding: .day, value: dayOffset, to: now) {
+                upcoming += calculator.times(on: day).ordered
+            }
+        }
+        upcoming.sort { $0.1 < $1.1 }
         let defaults = SharedStore.defaults
         let level = defaults.object(forKey: "zain.batteryLevel") as? Double
         let updated = defaults.object(forKey: "zain.batteryUpdatedAt") as? Double
-        let hijriFormatter = DateFormatter()
-        hijriFormatter.calendar = Calendar(identifier: .islamicUmmAlQura)
-        hijriFormatter.locale = Locale(identifier: "ar_EG")
-        hijriFormatter.dateFormat = "d MMMM yyyy"
-        return ClockEntry(
-            date: date,
-            batteryLevel: level,
-            batteryUpdatedAt: updated.map { Date(timeIntervalSince1970: $0) },
-            nextPrayerName: next.0.name,
-            nextPrayerTime: next.1,
-            hijri: hijriFormatter.string(from: date) + " هـ"
-        )
+        let hijri = WidgetFormatters.string(from: now, format: "d MMMM yyyy",
+                                            locale: "ar_EG", islamic: true) + " هـ"
+        return (0..<count).compactMap { minute in
+            guard let date = Calendar.current.date(byAdding: .minute, value: minute, to: now),
+                  let next = upcoming.first(where: { $0.1 > date }) else { return nil }
+            return ClockEntry(
+                date: date,
+                batteryLevel: level,
+                batteryUpdatedAt: updated.map { Date(timeIntervalSince1970: $0) },
+                nextPrayerName: next.0.name,
+                nextPrayerTime: next.1,
+                hijri: hijri
+            )
+        }
     }
 }
 
@@ -464,16 +480,17 @@ struct ClockWidgetView: View {
     private let emerald = Color(red: 0.25, green: 0.85, blue: 0.62)
 
     private var hourMinute: String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "h:mm"
-        return f.string(from: entry.date)
+        WidgetFormatters.string(from: entry.date, format: "h:mm", locale: "en_US_POSIX")
     }
     private var ampm: String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "ar_EG")
-        f.dateFormat = "a"
-        return f.string(from: entry.date)
+        WidgetFormatters.string(from: entry.date, format: "a", locale: "ar_EG")
+    }
+    /// مؤشر قدم نسبة الشحن: تظهر لو آخر تحديث من أكثر من ساعتين.
+    private var batteryStaleText: String? {
+        guard let updated = entry.batteryUpdatedAt else { return nil }
+        let hours = Int(entry.date.timeIntervalSince(updated) / 3600)
+        guard hours >= 2 else { return nil }
+        return "آخر تحديث قبل \(hours) س"
     }
     private var countdown: String {
         let remaining = max(0, Int(entry.nextPrayerTime.timeIntervalSince(entry.date)))
@@ -605,8 +622,14 @@ struct ClockWidgetView: View {
         HStack(spacing: 7) {
             batteryRing(size: 28)
             if let level = entry.batteryLevel {
-                Text("الشحن \(Int(level * 100))٪")
-                    .font(.caption.bold()).foregroundStyle(.white)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("الشحن \(Int(level * 100))٪")
+                        .font(.caption.bold()).foregroundStyle(.white)
+                    if let stale = batteryStaleText {
+                        Text(stale)
+                            .font(.caption2).foregroundStyle(.orange.opacity(0.95))
+                    }
+                }
             } else {
                 Text("افتح زيـن لتحديث الشحن")
                     .font(.caption2).foregroundStyle(.white.opacity(0.8))

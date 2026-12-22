@@ -1,15 +1,27 @@
 import Foundation
 import SwiftUI
+import WidgetKit
 
 @MainActor
 final class AppSettings: ObservableObject {
     @Published var theme: AppTheme {
-        didSet { defaults.set(theme.rawValue, forKey: "zain.theme") }
+        didSet {
+            defaults.set(theme.rawValue, forKey: "zain.theme")
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+    /// مظهر النهار ومظهر الليل لوضع «تلقائي نفس شكل الجهاز».
+    @Published var dayTheme: AppTheme {
+        didSet { defaults.set(dayTheme.rawValue, forKey: "zain.dayTheme") }
+    }
+    @Published var nightTheme: AppTheme {
+        didSet { defaults.set(nightTheme.rawValue, forKey: "zain.nightTheme") }
     }
     @Published var method: CalculationMethod {
         didSet {
             defaults.set(method.rawValue, forKey: "zain.method")
             SharedStore.defaults.set(method.rawValue, forKey: SharedStore.Key.method)
+            WidgetCenter.shared.reloadAllTimelines()
             onScheduleAffectingChange?()
         }
     }
@@ -17,6 +29,7 @@ final class AppSettings: ObservableObject {
         didSet {
             defaults.set(madhab.rawValue, forKey: "zain.madhab")
             SharedStore.defaults.set(madhab.rawValue, forKey: SharedStore.Key.madhab)
+            WidgetCenter.shared.reloadAllTimelines()
             onScheduleAffectingChange?()
         }
     }
@@ -26,6 +39,7 @@ final class AppSettings: ObservableObject {
                 defaults.set(data, forKey: "zain.manualCity")
             }
             if !useDeviceLocation { syncSharedLocation() }
+            WidgetCenter.shared.reloadAllTimelines()
             onScheduleAffectingChange?()
         }
     }
@@ -33,6 +47,7 @@ final class AppSettings: ObservableObject {
         didSet {
             defaults.set(useDeviceLocation, forKey: "zain.useDeviceLocation")
             if !useDeviceLocation { syncSharedLocation() }
+            WidgetCenter.shared.reloadAllTimelines()
             onScheduleAffectingChange?()
         }
     }
@@ -128,10 +143,13 @@ final class AppSettings: ObservableObject {
 
     init() {
         theme = AppTheme(rawValue: defaults.string(forKey: "zain.theme") ?? "") ?? .emerald
+        dayTheme = AppTheme(rawValue: defaults.string(forKey: "zain.dayTheme") ?? "") ?? .sand
+        nightTheme = AppTheme(rawValue: defaults.string(forKey: "zain.nightTheme") ?? "") ?? theme
         autoTheme = defaults.object(forKey: "zain.autoTheme") as? Bool ?? false
         singleSectionColor = defaults.object(forKey: "zain.singleSectionColor") as? Bool ?? false
         language = AppLanguage(rawValue: defaults.string(forKey: "zain.language") ?? "") ?? .arabic
-        fontChoice = AppFont(rawValue: defaults.string(forKey: "zain.font") ?? "") ?? .serif
+        let savedFontChoice = AppFont(rawValue: defaults.string(forKey: "zain.font") ?? "") ?? .serif
+        fontChoice = savedFontChoice == .mono ? .serif : savedFontChoice
         method = CalculationMethod(rawValue: defaults.string(forKey: "zain.method") ?? "") ?? .egyptian
         madhab = AsrMadhab(rawValue: defaults.string(forKey: "zain.madhab") ?? "") ?? .standard
         if let data = defaults.data(forKey: "zain.manualCity"),
@@ -173,6 +191,11 @@ final class AppSettings: ObservableObject {
         return manualCity.name
     }
 
+    /// لون عناوين الأقسام: ذهبي الثيم، أو أبيض واحد عند تفعيل «لون واحد للأقسام».
+    var sectionAccent: Color {
+        singleSectionColor ? .white : theme.gold
+    }
+
     var calculator: PrayerCalculator {
         PrayerCalculator(
             latitude: effectiveCoordinate.latitude,
@@ -190,16 +213,31 @@ final class AppSettings: ObservableObject {
         prayerAlerts[prayer.rawValue] = enabled
     }
 
-    func updateDeviceLocation(latitude: Double, longitude: Double, cityName: String?) {
+    /// يرجع true فقط عند تغيّر مؤثر (أول موقع أو انتقال ملحوظ)،
+    /// حتى لا تُعاد جدولة التنبيهات مع كل تحديث موقع أو اسم مدينة.
+    @discardableResult
+    func updateDeviceLocation(latitude: Double, longitude: Double, cityName: String?) -> Bool {
+        let previous = deviceCoordinate
         deviceCoordinate = (latitude, longitude)
         if let cityName { deviceCityName = cityName }
+        let movedSignificantly: Bool
+        if let previous {
+            movedSignificantly = abs(previous.latitude - latitude) > 0.05
+                || abs(previous.longitude - longitude) > 0.05
+        } else {
+            movedSignificantly = true
+        }
         if useDeviceLocation {
             SharedStore.saveLocation(
                 latitude: latitude,
                 longitude: longitude,
-                cityName: cityName ?? "موقعي الحالي"
+                cityName: cityName ?? deviceCityName ?? "موقعي الحالي"
             )
+            if movedSignificantly {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         }
+        return movedSignificantly
     }
 
     private func syncSharedLocation() {
@@ -326,7 +364,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         "الحجم": ("Size", "Boyut", "Taille"),
         "لون التطبيق": ("App Color", "Uygulama Rengi", "Couleur de l'application"),
         "ويدجت زيـن": ("Zain Widgets", "Zain Widget'ları", "Widgets Zain"),
-        "ثلاثة ويدجت مميزة لشاشتك الرئيسية وشاشة القفل، بتتحدث لوحدها من غير ما تفتح التطبيق.": ("Three distinctive widgets for your home screen and lock screen, updating on their own without opening the app.", "Ana ekranınız ve kilit ekranınız için, uygulamayı açmadan kendi kendine güncellenen üç özel widget.", "Trois widgets distinctifs pour votre écran d'accueil et de verrouillage, mis à jour automatiquement sans ouvrir l'application."),
+        "أربعة ويدجت مميزة لشاشتك الرئيسية وشاشة القفل، بتتحدث لوحدها من غير ما تفتح التطبيق.": ("Four distinctive widgets for your home screen and lock screen, updating on their own without opening the app.", "Ana ekranınız ve kilit ekranınız için, uygulamayı açmadan kendi kendine güncellenen dört özel widget.", "Quatre widgets distinctifs pour votre écran d'accueil et de verrouillage, mis à jour automatiquement sans ouvrir l'application."),
         "مواقيت الصلاة": ("Prayer Times", "Namaz Vakitleri", "Horaires de prière"),
         "الصلاة القادمة والعدّاد + مواقيت اليوم كاملة": ("Next prayer and countdown + all of today's times", "Sonraki namaz ve geri sayım + bugünün tüm vakitleri", "Prochaine prière et compte à rebours + tous les horaires du jour"),
         "متبقي": ("Remaining", "Kalan", "Restant"),
@@ -414,6 +452,8 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 
 enum AppFont: String, CaseIterable, Identifiable {
     case serif, rounded, classic, mono
+    /// mono كان مكررًا للسيريف، أُزيل من القائمة وبقي للتوافق مع الإعدادات المحفوظة.
+    static var allCases: [AppFont] { [.serif, .rounded, .classic] }
     var id: String { rawValue }
     var name: String {
         switch self {
