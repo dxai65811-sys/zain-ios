@@ -216,7 +216,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Color(hex: "0B0B0D").ignoresSafeArea()
 
             VStack(spacing: 0) {
                 header
@@ -264,7 +264,7 @@ struct RootView: View {
                 .accessibilityLabel("القائمة")
             Spacer()
             Text(state.tr("لمسة"))
-                .font(.system(size: 34, weight: .heavy, design: .rounded))
+                .font(.system(size: 31, weight: .heavy, design: .rounded))
                 .foregroundStyle(LinearGradient(colors: [.white, Color(hex: "B9C2CF")],
                                                 startPoint: .top, endPoint: .bottom))
             Spacer()
@@ -391,7 +391,7 @@ struct FloatingBar: View {
             }
             .foregroundColor(selected ? Color(hex: "4DA3FF") : Color(hex: "E8EDF3"))
             .scaleEffect(selected ? 1.06 : 1.0)
-            .frame(width: 92, height: 50)
+            .frame(width: 84, height: 48)
             .background {
                 if selected {
                     // عدسة زجاجية شفافة بانكسار وحافة لونية، تنزلق بين الاختيارات

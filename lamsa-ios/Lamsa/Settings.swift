@@ -72,7 +72,7 @@ struct SettingsView: View {
                     }.buttonStyle(PressStyle())
                 }
                 Spacer()
-                Text("LAMSA\n1.3").font(.caption2.bold()).foregroundColor(.gray)
+                Text("LAMSA\n2.0").font(.caption2.bold()).foregroundColor(.gray)
                     .multilineTextAlignment(.center)
             }
             .padding(.vertical, 12).padding(.horizontal, 6)
@@ -254,7 +254,7 @@ struct SettingsView: View {
                 Circle().fill(Color(hex: "F5484D")).frame(width: 9, height: 9).offset(x: -30, y: -30)
             }.frame(width: 104, height: 104)
             Text("لمسة | Lamsa").font(.title3.bold()).foregroundColor(.white)
-            Text("ويدجت وخلفيات وثيمات بليكود جلاس\nالإصدار 1.3")
+            Text("ويدجت وخلفيات وثيمات بليكود جلاس\nالإصدار 2.0")
                 .font(.subheadline).foregroundColor(.gray).multilineTextAlignment(.center)
             Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
                 .font(.subheadline.bold()).foregroundColor(Color(hex: "D8B25C"))
