@@ -1,0 +1,98 @@
+name: Harf
+options:
+  bundleIdPrefix: com.dx
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Harf:
+    type: application
+    platform: iOS
+    sources:
+      - path: Harf
+      - path: Shared
+    dependencies:
+      - target: HarfKeyboard
+        embed: true
+    entitlements:
+      path: Harf/Harf.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.dx.harf
+    info:
+      path: Harf/Info.plist
+      properties:
+        CFBundleDisplayName: حرف
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIRequiresFullScreen: false
+        ITSAppUsesNonExemptEncryption: false
+        NSMicrophoneUsageDescription: يستخدم حرف الميكروفون للكتابة بالصوت داخل الكيبورد.
+        NSSpeechRecognitionUsageDescription: يستخدم حرف التعرف على الصوت لتحويل كلامك إلى نص.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dx.harf
+        PRODUCT_NAME: Harf
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_PREVIEWS: YES
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_STYLE: Automatic
+  HarfKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: HarfKeyboard
+      - path: Shared
+    entitlements:
+      path: HarfKeyboard/HarfKeyboard.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.dx.harf
+    info:
+      path: HarfKeyboard/Info.plist
+      properties:
+        CFBundleDisplayName: حرف
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSMicrophoneUsageDescription: يستخدم حرف الميكروفون للكتابة بالصوت داخل الكيبورد.
+        NSSpeechRecognitionUsageDescription: يستخدم حرف التعرف على الصوت لتحويل كلامك إلى نص.
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrefersRightToLeft: true
+            PrimaryLanguage: ar
+            RequestsOpenAccess: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dx.harf.keyboard
+        PRODUCT_NAME: HarfKeyboard
+        TARGETED_DEVICE_FAMILY: "1,2"
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
+schemes:
+  Harf:
+    build:
+      targets:
+        Harf: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+    profile:
+      config: Release
+    analyze:
+      config: Debug
