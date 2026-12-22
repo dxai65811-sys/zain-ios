@@ -1,0 +1,92 @@
+name: Lamsa
+options:
+  bundleIdPrefix: com.dx
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Lamsa:
+    type: application
+    platform: iOS
+    sources:
+      - path: Lamsa
+      - path: Shared
+    dependencies:
+      - target: LamsaWidgets
+        embed: true
+    entitlements:
+      path: Lamsa/Lamsa.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.dx.lamsa
+    info:
+      path: Lamsa/Info.plist
+      properties:
+        CFBundleDisplayName: لمسة
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIRequiresFullScreen: false
+        ITSAppUsesNonExemptEncryption: false
+        NSPhotoLibraryAddUsageDescription: تستخدم لمسة حفظ الخلفيات عالية الدقة في مكتبة الصور.
+        NSPhotoLibraryUsageDescription: تستخدم لمسة صورتك المختارة لعرضها في ويدجت الصور.
+        NSLocationWhenInUseUsageDescription: تستخدم لمسة موقعك لحساب مواقيت الصلاة في ويدجت الصلاة.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dx.lamsa
+        PRODUCT_NAME: Lamsa
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_PREVIEWS: YES
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_STYLE: Automatic
+  LamsaWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: LamsaWidgets
+      - path: Shared
+    entitlements:
+      path: LamsaWidgets/LamsaWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.dx.lamsa
+    info:
+      path: LamsaWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: لمسة
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dx.lamsa.widgets
+        PRODUCT_NAME: LamsaWidgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_STYLE: Automatic
+schemes:
+  Lamsa:
+    build:
+      targets:
+        Lamsa: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+    profile:
+      config: Release
+    analyze:
+      config: Debug
