@@ -236,7 +236,13 @@ struct RootView: View {
 
             VStack {
                 Spacer()
-                FloatingBar().padding(.bottom, 14)
+                ZStack {
+                    // ألوان خلف البار حتى يظهر انكسار الزجاج الحقيقي فوق الأسود
+                    HStack(spacing: 0) {
+                        Color(hex: "FF5E8A"); Color(hex: "FFB347"); Color(hex: "4DA3FF"); Color(hex: "9B5CFF")
+                    }.frame(width: 300, height: 54).blur(radius: 26).opacity(0.55)
+                    FloatingBar()
+                }.padding(.bottom, 14)
             }
 
             if state.menuOpen { sideMenu }
@@ -357,24 +363,29 @@ struct FloatingBar: View {
     @Namespace private var lens
 
     var body: some View {
-        let bar = HStack(spacing: 4) {
-            barItem(.widgets, title: "ودجت", icon: "square.grid.2x2.fill")
-            barItem(.wallpapers, title: "خلفيات", icon: "photo.on.rectangle.angled")
-            barItem(.themes, title: "ثيمات", icon: "paintbrush.fill")
-        }
-        .padding(5)
-
         if #available(iOS 26.0, *), state.glassOn {
-            bar.glassEffect(.clear.interactive(), in: Capsule())
-                .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
+            // Liquid Glass حقيقي: حاوية زجاج واحدة، وعدسة شفافة تنزلق
+            // بين الاختيارات بـ glassEffectID — بدون أي طبقات معتمة فوقها.
+            GlassEffectContainer(spacing: 6) {
+                HStack(spacing: 4) {
+                    barItem(.widgets, title: "ودجت", icon: "square.grid.2x2.fill")
+                    barItem(.wallpapers, title: "خلفيات", icon: "photo.on.rectangle.angled")
+                    barItem(.themes, title: "ثيمات", icon: "paintbrush.fill")
+                }
+                .padding(5)
+                .glassEffect(.clear.interactive(), in: Capsule())
+            }
         } else {
-            bar.background(
+            HStack(spacing: 4) {
+                barItem(.widgets, title: "ودجت", icon: "square.grid.2x2.fill")
+                barItem(.wallpapers, title: "خلفيات", icon: "photo.on.rectangle.angled")
+                barItem(.themes, title: "ثيمات", icon: "paintbrush.fill")
+            }
+            .padding(5)
+            .background(
                 Capsule().fill(state.glassOn ? AnyShapeStyle(.ultraThinMaterial)
                                              : AnyShapeStyle(Color(hex: "171B21")))
-                    .overlay(Capsule().stroke(LinearGradient(
-                        colors: [.white.opacity(0.45), .white.opacity(0.08)],
-                        startPoint: .top, endPoint: .bottom), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.55), radius: 18, y: 8)
+                    .overlay(Capsule().stroke(.white.opacity(0.35), lineWidth: 0.8))
             )
         }
     }
@@ -382,7 +393,9 @@ struct FloatingBar: View {
     private func barItem(_ section: AppSection, title: String, icon: String) -> some View {
         let selected = state.section == section
         return Button {
-            withAnimation(state.anim) { state.section = section }
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
+                state.section = section
+            }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         } label: {
             VStack(spacing: 3) {
@@ -390,42 +403,24 @@ struct FloatingBar: View {
                 Text(state.tr(title)).font(.system(size: 12, weight: .bold))
             }
             .foregroundColor(selected ? Color(hex: "4DA3FF") : Color(hex: "E8EDF3"))
-            .scaleEffect(selected ? 1.06 : 1.0)
             .frame(width: 84, height: 48)
             .background {
-                if selected {
-                    // عدسة زجاجية شفافة بانكسار وحافة لونية، تنزلق بين الاختيارات
-                    lensView
-                        .matchedGeometryEffect(id: "lens", in: lens)
-                }
+                if selected { lensView }
             }
-        }.buttonStyle(PressStyle())
+        }.buttonStyle(.plain)
             .accessibilityLabel(state.tr(title))
     }
 
     @ViewBuilder private var lensView: some View {
-        let rim = Capsule().stroke(
-            AngularGradient(colors: [
-                Color.cyan.opacity(0.85), .white.opacity(0.95),
-                Color.pink.opacity(0.55), Color.yellow.opacity(0.45),
-                Color.cyan.opacity(0.85)
-            ], center: .center), lineWidth: 1.6)
-        let highlight = Capsule()
-            .fill(LinearGradient(colors: [.white.opacity(0.38), .white.opacity(0.05), .clear],
-                                 startPoint: .top, endPoint: .center))
-            .padding(2)
         if #available(iOS 26.0, *), state.glassOn {
+            // عدسة زجاج شفاف حقيقية — لا حدود ملونة ولا طبقات فوقها
             Color.clear
                 .glassEffect(.clear.interactive(), in: Capsule())
-                .overlay(highlight)
-                .overlay(rim)
-                .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+                .glassEffectID("lens", in: lens)
         } else {
-            Capsule().fill(state.glassOn ? AnyShapeStyle(.ultraThinMaterial)
-                                         : AnyShapeStyle(Color.white.opacity(0.10)))
-                .overlay(highlight)
-                .overlay(rim)
-                .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+            Capsule().fill(.ultraThinMaterial)
+                .overlay(Capsule().stroke(.white.opacity(0.5), lineWidth: 0.8))
+                .matchedGeometryEffect(id: "lens", in: lens)
         }
     }
 }
