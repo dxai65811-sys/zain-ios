@@ -25,7 +25,7 @@ struct HomeView: View {
         let calculator = settings.calculator
         let today = calculator.times(on: now)
         let (next, previous) = calculator.nextAndPrevious(at: now)
-        _ = refreshToken
+        let _ = refreshToken
 
         ScrollView(showsIndicators: false) {
             VStack(spacing: 18) {
