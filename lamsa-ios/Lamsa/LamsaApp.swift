@@ -369,6 +369,7 @@ struct FloatingBar: View {
     var body: some View {
         let bar = HStack(spacing: 4) {
             barItem(.widgets, title: "ودجت", icon: "square.grid.2x2.fill")
+            barItem(.wallpapers, title: "خلفيات", icon: "photo.on.rectangle.angled")
             barItem(.themes, title: "ثيمات", icon: "paintbrush.fill")
         }
         .padding(5)
@@ -399,7 +400,7 @@ struct FloatingBar: View {
                 Text(state.tr(title)).font(.system(size: 13, weight: .bold))
             }
             .foregroundColor(selected ? Color(hex: "4DA3FF") : Color(hex: "E8EDF3"))
-            .frame(width: 118, height: 56)
+            .frame(width: 104, height: 56)
             .background {
                 if selected {
                     Capsule().fill(Color.black.opacity(0.55))

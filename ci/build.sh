@@ -29,3 +29,4 @@ gh release create "ipa-$(date +%Y%m%d%H%M%S)" Lamsa-unsigned.ipa \
 # retry 4
 # retry 5
 # retry lamsa 1.2 calligraphy
+# retry lamsa 1.3 wallpapers bar
