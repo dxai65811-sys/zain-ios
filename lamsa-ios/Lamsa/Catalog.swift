@@ -157,7 +157,7 @@ enum Catalog {
                     kind: kind,
                     isNew: i >= 12,
                     families: familiesFor(kind, fallback: families),
-                    colors: palettes[(i + category.count) % palettes.count],
+                    colors: ["23272F", "0B0D10"],
                     style: i))
             }
         }
@@ -228,17 +228,6 @@ struct WidgetPreview: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 28, style: .continuous).fill(item.gradient)
-            ForEach(0..<12, id: \.self) { i in
-                Circle().fill(.white.opacity(0.45))
-                    .frame(width: i % 3 == 0 ? 2.4 : 1.4)
-                    .offset(x: CGFloat((i * 53) % 150) - 75, y: CGFloat((i * 37) % 120) - 60)
-            }
-            if state.glassOn {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(LinearGradient(colors: [.white.opacity(0.16), .clear],
-                                         startPoint: .topLeading, endPoint: .center))
-            }
-            variantDecoration
             content.padding(14)
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .stroke(.white.opacity(state.glassOn ? 0.22 : 0.08), lineWidth: 1)
@@ -499,10 +488,10 @@ struct WidgetPreview: View {
         }
     }
 
-    private var monthEn: String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US"); f.dateFormat = "MMMM"
-        return f.string(from: now)
-    }
+    private static let monthEnFmt: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US"); f.dateFormat = "MMMM"; return f
+    }()
+    private var monthEn: String { Self.monthEnFmt.string(from: now) }
     private func arabicDigits(_ n: Int) -> String {
         let digits = ["٠","١","٢","٣","٤","٥","٦","٧","٨","٩"]
         return String(n).map { digits[Int(String($0)) ?? 0] }.joined()

@@ -216,16 +216,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            // خلفية الثيم المختار فعليًا
-            LinearGradient(colors: [Color(hex: state.themeBG2), .black],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-            RadialGradient(colors: [Color(hex: state.themeBG1).opacity(0.55), .clear],
-                           center: .topTrailing, startRadius: 10, endRadius: 460)
-                .ignoresSafeArea()
-            RadialGradient(colors: [state.accent.opacity(0.16), .clear],
-                           center: .bottomLeading, startRadius: 10, endRadius: 400)
-                .ignoresSafeArea()
+            Color.black.ignoresSafeArea()
 
             VStack(spacing: 0) {
                 header
@@ -268,7 +259,7 @@ struct RootView: View {
             } label: {
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
-                    .frame(width: 42, height: 42).glassCard(radius: 14)
+                    .frame(width: 46, height: 46).background(Circle().fill(Color.white.opacity(0.08))).overlay(Circle().stroke(.white.opacity(0.14), lineWidth: 1))
             }.buttonStyle(PressStyle())
                 .accessibilityLabel("القائمة")
             Spacer()
@@ -281,15 +272,14 @@ struct RootView: View {
                 withAnimation(state.anim) { state.section = .widgets }
             } label: {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    Circle()
                         .fill(LinearGradient(colors: [Color(hex: "2A2E36"), .black],
                                              startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(.white.opacity(0.25), lineWidth: 1))
+                        .overlay(Circle().stroke(.white.opacity(0.25), lineWidth: 1))
                     Text("ل").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
                     Circle().fill(Color(hex: "F5484D")).frame(width: 6, height: 6)
                         .offset(x: -12, y: -12)
-                }.frame(width: 42, height: 42)
+                }.frame(width: 46, height: 46)
             }.buttonStyle(PressStyle())
                 .accessibilityLabel("لمسة")
         }

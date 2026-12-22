@@ -12,57 +12,23 @@ struct WidgetsGalleryView: View {
     @State private var search = ""
     @State private var selected: WidgetItem?
     @State private var now = Date()
-    private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    private let clock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
     var body: some View {
         VStack(spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundColor(.gray)
-                TextField(state.tr("بحث"), text: $search)
-                    .foregroundColor(.white).autocorrectionDisabled()
-                    .submitLabel(.search)
-                    .onSubmit { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
-            }
-            .padding(.horizontal, 14).padding(.vertical, 11).glassCard(radius: 16)
-            .padding(.horizontal, 16)
-
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(Catalog.categories, id: \.self) { c in
-                        Button {
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { category = c }
-                        } label: {
+                        Button { category = c } label: {
                             Text(state.tr(c)).font(.subheadline.weight(.semibold))
-                                .foregroundColor(category == c ? .black : .white)
-                                .padding(.horizontal, 14).padding(.vertical, 8)
-                                .background(Capsule().fill(category == c ? Color.white : Color.white.opacity(0.09)))
+                                .foregroundColor(category == c ? .white : .white.opacity(0.85))
+                                .padding(.horizontal, 16).padding(.vertical, 9)
+                                .background(Capsule().fill(category == c ? Color.white.opacity(0.20) : Color.white.opacity(0.07)))
+                                .overlay(Capsule().stroke(.white.opacity(0.16), lineWidth: 1))
                         }.buttonStyle(PressStyle())
                     }
                 }.padding(.horizontal, 16)
             }
-
-            // محدد أحجام الويدجت: صغير / متوسط / كبير / شاشة القفل
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(WidgetSizeKind.allCases, id: \.rawValue) { size in
-                        Button {
-                            withAnimation(state.anim) { sizeFilter = size }
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: size.icon).font(.caption.bold())
-                                Text(size.title).font(.subheadline.weight(.semibold))
-                            }
-                            .foregroundColor(sizeFilter == size ? Color(hex: "4DA3FF") : .white)
-                            .padding(.horizontal, 14).padding(.vertical, 9)
-                            .background(Capsule().fill(sizeFilter == size
-                                ? Color.black.opacity(0.72) : Color.white.opacity(0.09)))
-                            .overlay(Capsule().stroke(.white.opacity(sizeFilter == size ? 0.25 : 0.08), lineWidth: 1))
-                        }.buttonStyle(PressStyle())
-                    }
-                }.padding(.horizontal, 16)
-            }
-
             ScrollView(showsIndicators: false) {
                 let items = Catalog.filtered(category, search: search).filter { $0.supports(sizeFilter) }
                 if items.isEmpty {
@@ -236,6 +202,7 @@ struct AddStepsView: View {
             step(2, "اختر «تخصيص» أو علامة + ثم ابحث عن «لمسة»")
             step(3, "اختر الويدجت والحجم: صغير، متوسط، كبير، أو دوائر القفل")
             step(4, "اسحبه لمكانه واضغط «تم»")
+            step(5, "لون الويدجت موحد، ولتغييره اضغط مطولًا على الويدجت ثم «تحرير الويدجت» واختر اللون")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16).glassCard()
@@ -376,7 +343,7 @@ struct WallpaperArt: View {
                     .offset(x: CGFloat((i * 67) % 220) - 110, y: CGFloat((i * 89) % 340) - 170)
             }
             Circle().fill(.white.opacity(0.10)).frame(width: 240, height: 240)
-                .offset(x: 70, y: -120).blur(radius: 30)
+                .offset(x: 70, y: -120)
             // طبقات جبال/موج مرسومة تعطي عمقًا بدل تدرج مسطح
             GeometryReader { geo in
                 let w = geo.size.width, h = geo.size.height
@@ -402,12 +369,10 @@ struct WallpaperArt: View {
                 Circle().fill(.white.opacity(0.85))
                     .frame(width: w * 0.16, height: w * 0.16)
                     .position(x: w * 0.72, y: h * 0.20)
-                    .blur(radius: 1)
-            }
+                                }
             Image(systemName: wallpaper.symbol)
                 .font(.system(size: 64)).foregroundColor(.white.opacity(0.85))
-                .shadow(color: .black.opacity(0.4), radius: 12)
-        }
+                        }
     }
 }
 

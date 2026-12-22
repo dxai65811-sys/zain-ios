@@ -2,19 +2,54 @@ import WidgetKit
 import SwiftUI
 import AppIntents
 
+enum WidgetColorOption: String, AppEnum {
+    case charcoal, blackGold, emerald, navy, burgundy, purple, white
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "لون الويدجت"
+    static var caseDisplayRepresentations: [WidgetColorOption: DisplayRepresentation] = [
+        .charcoal: "فحمي موحد", .blackGold: "أسود وذهبي", .emerald: "زمردي",
+        .navy: "كحلي", .burgundy: "عنابي", .purple: "بنفسجي", .white: "أبيض"
+    ]
+    var colors: [String] {
+        switch self {
+        case .charcoal: return ["23272F", "0B0D10"]
+        case .blackGold: return ["3A2C12", "0D0903"]
+        case .emerald: return ["0F3D2E", "04120C"]
+        case .navy: return ["1D3557", "050B18"]
+        case .burgundy: return ["581C2C", "160409"]
+        case .purple: return ["3B1470", "0D0618"]
+        case .white: return ["F2F4F7", "C9D1DB"]
+        }
+    }
+}
+struct LamsaColorIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "لون الويدجت"
+    static var description = IntentDescription("اختر لون الويدجت عند الإضافة أو بالضغط المطول ثم تحرير الويدجت")
+    @Parameter(title: "اللون", default: .charcoal)
+    var color: WidgetColorOption
+}
+private struct LamsaWidgetColorKey: EnvironmentKey {
+    static let defaultValue: WidgetColorOption = .charcoal
+}
+extension EnvironmentValues {
+    var lamsaWidgetColor: WidgetColorOption {
+        get { self[LamsaWidgetColorKey.self] }
+        set { self[LamsaWidgetColorKey.self] = newValue }
+    }
+}
 struct LamsaEntry: TimelineEntry {
     let date: Date
+    var color: WidgetColorOption = .charcoal
 }
 
 /// مزود بفاصل تحديث مناسب لكل ويدجت (لا حرق لميزانية WidgetKit).
-struct LamsaProvider: TimelineProvider {
+struct LamsaProvider: AppIntentTimelineProvider {
     var intervalMinutes: Int = 60
     var entryCount: Int = 6
     func placeholder(in context: Context) -> LamsaEntry { LamsaEntry(date: Date()) }
-    func getSnapshot(in context: Context, completion: @escaping (LamsaEntry) -> Void) {
-        completion(LamsaEntry(date: Date()))
+    func snapshot(for configuration: LamsaColorIntent, in context: Context) async -> LamsaEntry {
+        LamsaEntry(date: Date(), color: configuration.color)
     }
-    func getTimeline(in context: Context, completion: @escaping (Timeline<LamsaEntry>) -> Void) {
+    func timeline(for configuration: LamsaColorIntent, in context: Context) async -> Timeline<LamsaEntry> {
         let now = Date()
         // محاذاة لأقرب حد دقيقة حتى تتغير الساعة في وقتها
         let cal = Calendar.current
@@ -23,14 +58,14 @@ struct LamsaProvider: TimelineProvider {
             let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: now)
             start = cal.date(byAdding: .minute, value: 1, to: cal.date(from: comps) ?? now) ?? now
         }
-        var entries = [LamsaEntry(date: now)]
+        var entries = [LamsaEntry(date: now, color: configuration.color)]
         for i in 0..<entryCount {
             if let d = cal.date(byAdding: .minute, value: i * intervalMinutes, to: start) {
-                entries.append(LamsaEntry(date: d))
+                entries.append(LamsaEntry(date: d, color: configuration.color))
             }
         }
         let next = cal.date(byAdding: .minute, value: entryCount * intervalMinutes, to: start) ?? now
-        completion(Timeline(entries: entries, policy: .after(next)))
+        return Timeline(entries: entries, policy: .after(next))
     }
 }
 
@@ -81,34 +116,16 @@ struct TasbeehNextDhikrIntent: AppIntent {
     }
 }
 
-// MARK: - خلفيات الويدجت (تقرأ ثيم التطبيق من App Group)
-func themedBG() -> some View {
-    let bg1 = SharedStore.defaults.string(forKey: LamsaKeys.themeBG1) ?? "2A2E36"
-    let bg2 = SharedStore.defaults.string(forKey: LamsaKeys.themeBG2) ?? "050607"
-    let accent = SharedStore.defaults.string(forKey: LamsaKeys.accentHex) ?? "2E7CF6"
-    return ZStack {
-        LinearGradient(colors: [Color(hex: bg1), Color(hex: bg2)],
+// MARK: - خلفية موحدة لكل الويدجت، لونها من إعدادات الإضافة
+struct UnifiedWidgetBG: View {
+    @Environment(\.lamsaWidgetColor) var color
+    var body: some View {
+        LinearGradient(colors: color.colors.map { Color(hex: $0) },
                        startPoint: .topLeading, endPoint: .bottomTrailing)
-        RadialGradient(colors: [Color(hex: accent).opacity(0.28), .clear],
-                       center: .topTrailing, startRadius: 4, endRadius: 190)
-        stars
     }
 }
-
-func widgetBG(_ colors: [String]) -> some View {
-    ZStack {
-        LinearGradient(colors: colors.map { Color(hex: $0) },
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
-        stars
-    }
-}
-
-private var stars: some View {
-    ForEach(0..<14, id: \.self) { i in
-        Circle().fill(.white.opacity(0.4)).frame(width: 1.6)
-            .offset(x: CGFloat((i * 47) % 170) - 85, y: CGFloat((i * 59) % 170) - 85)
-    }
-}
+func themedBG() -> some View { UnifiedWidgetBG() }
+func widgetBG(_ colors: [String]) -> some View { UnifiedWidgetBG() }
 
 private func remainingText(from: Date, to date: Date) -> String {
     let s = max(0, Int(date.timeIntervalSince(from)))
@@ -865,8 +882,8 @@ struct CustomWidgetView: View {
 // MARK: - تعريفات الويدجت
 struct ClockWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaClock", provider: LamsaProvider(intervalMinutes: 1, entryCount: 30)) {
-            ClockWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaClock", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 1, entryCount: 30)) { entry in
+            ClockWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("ساعة لمسة")
         .description("ساعة تناظرية ورقمية مع التاريخ الهجري")
@@ -875,8 +892,8 @@ struct ClockWidget: Widget {
 }
 struct GoldClockWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaClockGold", provider: LamsaProvider(intervalMinutes: 1, entryCount: 30)) {
-            ClockWidgetView(entry: $0, gold: true)
+        AppIntentConfiguration(kind: "LamsaClockGold", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 1, entryCount: 30)) { entry in
+            ClockWidgetView(entry: entry, gold: true).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("ساعة ذهبية")
         .description("ساعة تناظرية بعقارب ذهبية")
@@ -885,8 +902,8 @@ struct GoldClockWidget: Widget {
 }
 struct DigitalWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaDigital", provider: LamsaProvider(intervalMinutes: 1, entryCount: 30)) {
-            DigitalWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaDigital", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 1, entryCount: 30)) { entry in
+            DigitalWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("رقمية زجاجية")
         .description("ساعة رقمية زجاجية مع الهجري")
@@ -895,8 +912,8 @@ struct DigitalWidget: Widget {
 }
 struct DigitalSilverWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaDigitalSilver", provider: LamsaProvider(intervalMinutes: 1, entryCount: 30)) {
-            DigitalWidgetView(entry: $0, silver: true)
+        AppIntentConfiguration(kind: "LamsaDigitalSilver", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 1, entryCount: 30)) { entry in
+            DigitalWidgetView(entry: entry, silver: true).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("رقمية فضية")
         .description("ساعة رقمية فضية على ثيمك")
@@ -905,8 +922,8 @@ struct DigitalSilverWidget: Widget {
 }
 struct DateWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaDate", provider: LamsaProvider(intervalMinutes: 60, entryCount: 6)) {
-            DateWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaDate", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 60, entryCount: 6)) { entry in
+            DateWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("تاريخ لمسة")
         .description("اليوم والتاريخ بشكل مختصر كبير")
@@ -915,8 +932,8 @@ struct DateWidget: Widget {
 }
 struct DateCalligraphyWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaDateCalligraphy", provider: LamsaProvider(intervalMinutes: 180, entryCount: 4)) {
-            DateCalligraphyWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaDateCalligraphy", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 180, entryCount: 4)) { entry in
+            DateCalligraphyWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("تاريخ خط عربي")
         .description("تاريخ عريض بخط عربي: أيام وشهور، فعّل التصميم من لمسة")
@@ -925,8 +942,8 @@ struct DateCalligraphyWidget: Widget {
 }
 struct PrayerWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaPrayer", provider: LamsaProvider(intervalMinutes: 5, entryCount: 24)) {
-            PrayerWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaPrayer", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 5, entryCount: 24)) { entry in
+            PrayerWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("صلاة لمسة")
         .description("الصلاة القادمة ومواقيت اليوم")
@@ -935,8 +952,8 @@ struct PrayerWidget: Widget {
 }
 struct PrayerListWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaPrayerList", provider: LamsaProvider(intervalMinutes: 30, entryCount: 6)) {
-            PrayerListWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaPrayerList", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 30, entryCount: 6)) { entry in
+            PrayerListWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("مواقيت لمسة")
         .description("مواقيت الصلوات الخمس لليوم")
@@ -945,8 +962,8 @@ struct PrayerListWidget: Widget {
 }
 struct QuoteWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaQuote", provider: LamsaProvider(intervalMinutes: 180, entryCount: 4)) {
-            QuoteWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaQuote", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 180, entryCount: 4)) { entry in
+            QuoteWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("آية اليوم")
         .description("آيات وأحاديث وأذكار، المس للتبديل")
@@ -955,8 +972,8 @@ struct QuoteWidget: Widget {
 }
 struct DhikrWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaDhikr", provider: LamsaProvider(intervalMinutes: 360, entryCount: 3)) {
-            DhikrWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaDhikr", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 360, entryCount: 3)) { entry in
+            DhikrWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("ذكر لمسة")
         .description("ذكر يتجدد كل يوم")
@@ -965,8 +982,8 @@ struct DhikrWidget: Widget {
 }
 struct BatteryWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaBattery", provider: LamsaProvider(intervalMinutes: 30, entryCount: 6)) {
-            BatteryWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaBattery", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 30, entryCount: 6)) { entry in
+            BatteryWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("شحن لمسة")
         .description("نسبة الشحن الحقيقية، تتحدث عند فتح لمسة وعند تغير البطارية")
@@ -975,8 +992,8 @@ struct BatteryWidget: Widget {
 }
 struct HijriWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaCalendar", provider: LamsaProvider(intervalMinutes: 180, entryCount: 4)) {
-            HijriWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaCalendar", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 180, entryCount: 4)) { entry in
+            HijriWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("هجري لمسة")
         .description("التاريخ الهجري بخط عربي")
@@ -985,8 +1002,8 @@ struct HijriWidget: Widget {
 }
 struct MonthCalendarWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaMonthCalendar", provider: LamsaProvider(intervalMinutes: 180, entryCount: 4)) {
-            CalendarWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaMonthCalendar", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 180, entryCount: 4)) { entry in
+            CalendarWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("تقويم لمسة")
         .description("تقويم الشهر مع تمييز اليوم")
@@ -995,8 +1012,8 @@ struct MonthCalendarWidget: Widget {
 }
 struct MoonWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaMoon", provider: LamsaProvider(intervalMinutes: 360, entryCount: 3)) {
-            MoonWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaMoon", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 360, entryCount: 3)) { entry in
+            MoonWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("قمر لمسة")
         .description("طور القمر ونسبة إضاءته الحقيقية")
@@ -1005,8 +1022,8 @@ struct MoonWidget: Widget {
 }
 struct ProgressWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaProgress", provider: LamsaProvider(intervalMinutes: 360, entryCount: 3)) {
-            ProgressWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaProgress", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 360, entryCount: 3)) { entry in
+            ProgressWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("تقدم لمسة")
         .description("تقدم السنة بالأيام والنسبة")
@@ -1015,8 +1032,8 @@ struct ProgressWidget: Widget {
 }
 struct StorageWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaStorage", provider: LamsaProvider(intervalMinutes: 360, entryCount: 3)) {
-            StorageWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaStorage", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 360, entryCount: 3)) { entry in
+            StorageWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("تخزين لمسة")
         .description("مساحة تخزين جهازك الحقيقية")
@@ -1025,8 +1042,8 @@ struct StorageWidget: Widget {
 }
 struct TasbeehWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaTasbeeh", provider: LamsaProvider(intervalMinutes: 360, entryCount: 3)) {
-            TasbeehWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaTasbeeh", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 360, entryCount: 3)) { entry in
+            TasbeehWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("مسبحة لمسة")
         .description("مسبحة تفاعلية: سبّح، بدّل الذكر، صفّر")
@@ -1035,8 +1052,8 @@ struct TasbeehWidget: Widget {
 }
 struct PhotoWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaPhoto", provider: LamsaProvider(intervalMinutes: 360, entryCount: 3)) {
-            PhotoWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaPhoto", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 360, entryCount: 3)) { entry in
+            PhotoWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("صورة لمسة")
         .description("صورتك المختارة من لمسة")
@@ -1045,8 +1062,8 @@ struct PhotoWidget: Widget {
 }
 struct PhotoCountdownWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaPhotoCountdown", provider: LamsaProvider(intervalMinutes: 180, entryCount: 4)) {
-            PhotoCountdownWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaPhotoCountdown", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 180, entryCount: 4)) { entry in
+            PhotoCountdownWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("عدّاد لمسة")
         .description("صورتك وعدّاد تنازلي لمناسبتك")
@@ -1055,8 +1072,8 @@ struct PhotoCountdownWidget: Widget {
 }
 struct CustomWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LamsaCustom", provider: LamsaProvider(intervalMinutes: 360, entryCount: 3)) {
-            CustomWidgetView(entry: $0)
+        AppIntentConfiguration(kind: "LamsaCustom", intent: LamsaColorIntent.self, provider: LamsaProvider(intervalMinutes: 360, entryCount: 3)) { entry in
+            CustomWidgetView(entry: entry).environment(\.lamsaWidgetColor, entry.color)
         }
         .configurationDisplayName("ويدجتي المخصص")
         .description("النص والخط والحجم الذي صممته في صانع الويدجت")
