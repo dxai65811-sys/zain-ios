@@ -24,3 +24,4 @@ gh release create "ipa-$(date +%Y%m%d%H%M%S)" Lamsa-unsigned.ipa \
   --title "Lamsa IPA" --notes "Unsigned IPA. Sign with AltStore, SideStore, or Xcode before installing."
 
 # retry
+# retry 2
