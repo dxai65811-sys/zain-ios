@@ -83,7 +83,7 @@ struct GlassTabBar: View {
                 Button {
                     if tab != item.0 {
                         haptic(.light)
-                        withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+                        withAnimation(.spring(response: 0.45, dampingFraction: 0.78)) {
                             tab = item.0
                         }
                     }
@@ -100,11 +100,22 @@ struct GlassTabBar: View {
                     .padding(.vertical, 9)
                     .background {
                         if tab == item.0 {
+                            // عدسة زجاجية منزلقة: تنساب بين التبويبات بانكسار ضوئي
                             Capsule()
-                                .fill(theme.gold.opacity(0.16))
+                                .fill(.ultraThinMaterial)
                                 .overlay {
-                                    Capsule().stroke(theme.gold.opacity(0.35), lineWidth: 1)
+                                    Capsule().fill(LinearGradient(
+                                        colors: [.white.opacity(0.38), theme.gold.opacity(0.14),
+                                                 .white.opacity(0.04)],
+                                        startPoint: .top, endPoint: .bottom))
                                 }
+                                .overlay {
+                                    Capsule().stroke(LinearGradient(
+                                        colors: [.white.opacity(0.85), theme.gold.opacity(0.45),
+                                                 .white.opacity(0.15)],
+                                        startPoint: .top, endPoint: .bottom), lineWidth: 1.2)
+                                }
+                                .shadow(color: theme.gold.opacity(0.30), radius: 10, y: 3)
                                 .matchedGeometryEffect(id: "tabCapsule", in: capsuleSpace)
                         }
                     }
