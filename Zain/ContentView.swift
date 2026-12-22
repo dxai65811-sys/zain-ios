@@ -62,7 +62,7 @@ struct ContentView: View {
     }
 }
 
-/// بار زجاجي سائل عائم بعدسة منزلقة تنساب بين التبويبات.
+/// بار زجاجي سائل عائم بعدسة منزلقة، المحتوى مموّه خلفه.
 struct GlassTabBar: View {
     @Binding var tab: AppTab
     let theme: AppTheme
