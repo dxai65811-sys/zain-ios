@@ -49,21 +49,61 @@ extension View {
     }
 
     /// Real Liquid Glass on iOS 26, frosted material fallback below.
+    /// A visible rim highlight + soft shadow are layered on top so the
+    /// glass reads clearly against the dark burgundy background.
     @ViewBuilder
     func liquidGlass(corner: CGFloat = 28) -> some View {
         if #available(iOS 26.0, *) {
-            self.glassEffect(.regular.tint(Theme.burgundy.opacity(0.35)).interactive(),
+            self.glassEffect(.regular.tint(Theme.wine.opacity(0.28)).interactive(),
                              in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                        .stroke(LinearGradient(colors: [Color.white.opacity(0.55), Theme.gold.opacity(0.45), Theme.rose.opacity(0.30)],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                )
+                .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
         } else {
             self.background(
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
                     .fill(.ultraThinMaterial)
                     .overlay(
                         RoundedRectangle(cornerRadius: corner, style: .continuous)
-                            .stroke(LinearGradient(colors: [Theme.gold.opacity(0.55), Theme.rose.opacity(0.35)],
+                            .fill(LinearGradient(colors: [Color.white.opacity(0.14), Theme.wine.opacity(0.18)],
+                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: corner, style: .continuous)
+                            .stroke(LinearGradient(colors: [Color.white.opacity(0.55), Theme.gold.opacity(0.45), Theme.rose.opacity(0.30)],
                                                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
                     )
                     .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
+            )
+        }
+    }
+
+    /// Liquid Glass capsule for chips/toggles; inactive state is glass,
+    /// active state keeps its gradient fill with a glass rim.
+    @ViewBuilder
+    func liquidGlassCapsule(active: Bool) -> some View {
+        if active {
+            self.overlay(
+                Capsule().stroke(Color.white.opacity(0.5), lineWidth: 1)
+            )
+            .shadow(color: Theme.rose.opacity(0.35), radius: 10, y: 4)
+        } else if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.tint(Theme.wine.opacity(0.28)).interactive(), in: Capsule())
+                .overlay(
+                    Capsule().stroke(LinearGradient(colors: [Color.white.opacity(0.5), Theme.gold.opacity(0.4)],
+                                                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                )
+        } else {
+            self.background(
+                Capsule().fill(.ultraThinMaterial)
+                    .overlay(Capsule().fill(Color.white.opacity(0.08)))
+                    .overlay(
+                        Capsule().stroke(LinearGradient(colors: [Color.white.opacity(0.5), Theme.gold.opacity(0.4)],
+                                                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                    )
             )
         }
     }

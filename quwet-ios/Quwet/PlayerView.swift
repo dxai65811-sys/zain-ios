@@ -162,7 +162,7 @@ struct PlayerScreen: View {
                                 .font(.subheadline.bold())
                                 .foregroundColor(Theme.roseGold)
                                 .padding(.horizontal, 16).padding(.vertical, 12)
-                                .glassCard(corner: 14)
+                                .liquidGlass(corner: 14)
                         }
                         .buttonStyle(PressAnimationStyle())
 
@@ -175,7 +175,7 @@ struct PlayerScreen: View {
                                 .font(.subheadline.bold())
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 16).padding(.vertical, 12)
-                                .glassCard(corner: 14)
+                                .liquidGlass(corner: 14)
                         }
                         .buttonStyle(PressAnimationStyle())
                     }

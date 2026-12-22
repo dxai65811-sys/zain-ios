@@ -1,24 +1,24 @@
 #!/bin/bash
 set -euo pipefail
 brew install xcodegen
-# Shasha only (fast iteration)
-python3 -c "import base64,pathlib; pathlib.Path('shasha-ios/Shasha/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png').write_bytes(base64.b64decode(pathlib.Path('shasha-ios/ci/AppIcon-1024.png.b64').read_text()))"
+# Quwet only (fast iteration)
+python3 -c "import base64,pathlib; pathlib.Path('quwet-ios/Quwet/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png').write_bytes(base64.b64decode(pathlib.Path('quwet-ios/ci/AppIcon-1024.png.b64').read_text()))"
 set +e
-(cd shasha-ios && xcodegen generate && xcodebuild -project Shasha.xcodeproj -scheme Shasha -configuration Release \
+(cd quwet-ios && xcodegen generate && xcodebuild -project Quwet.xcodeproj -scheme Quwet -configuration Release \
   -destination 'generic/platform=iOS' \
-  -archivePath build/Shasha.xcarchive archive \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO) > shasha-build.log 2>&1
+  -archivePath build/Quwet.xcarchive archive \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO) > quwet-build.log 2>&1
 STATUS=$?
 set -e
-tail -n 60 shasha-build.log
+tail -n 60 quwet-build.log
 if [ "$STATUS" -ne 0 ]; then
-  gh release create "log-$(date +%Y%m%d%H%M%S)" shasha-build.log --title "Shasha build log" --notes "Build log" || true
+  gh release create "log-$(date +%Y%m%d%H%M%S)" quwet-build.log --title "Quwet build log" --notes "Build log" || true
   exit "$STATUS"
 fi
 mkdir -p Payload
-cp -R shasha-ios/build/Shasha.xcarchive/Products/Applications/Shasha.app Payload/
-zip -r Shasha-unsigned.ipa Payload
+cp -R quwet-ios/build/Quwet.xcarchive/Products/Applications/Quwet.app Payload/
+zip -r Quwet-unsigned.ipa Payload
 rm -rf Payload
-ls -lh Shasha-unsigned.ipa
-gh release create "ipa-$(date +%Y%m%d%H%M%S)" Shasha-unsigned.ipa \
-  --title "Shasha IPA" --notes "Unsigned IPA. Sign with AltStore, SideStore, or Xcode before installing."
+ls -lh Quwet-unsigned.ipa
+gh release create "ipa-$(date +%Y%m%d%H%M%S)" Quwet-unsigned.ipa \
+  --title "Quwet IPA" --notes "Unsigned IPA. Sign with AltStore, SideStore, or Xcode before installing."

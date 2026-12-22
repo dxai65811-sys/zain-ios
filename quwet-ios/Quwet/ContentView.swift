@@ -128,7 +128,8 @@ struct ContentView: View {
                 footerNote
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 120)
+            .padding(.bottom, 140)
+            .frame(maxWidth: .infinity)
         }
         .refreshable { await store.refreshFromRSS() }
     }
@@ -171,17 +172,21 @@ struct ContentView: View {
     private func hero(_ ep: Episode) -> some View {
         NavigationLink(value: ep) {
             ZStack(alignment: .bottomLeading) {
-                AsyncImage(url: URL(string: "https://i.ytimg.com/vi/" + ep.id + "/maxresdefault.jpg")) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    AsyncImage(url: ep.thumbURL) { image in
-                        image.resizable().scaledToFill()
-                    } placeholder: {
-                        Theme.burgundy
-                    }
-                }
-                .frame(height: 300)
-                .clipped()
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 300)
+                    .overlay(
+                        AsyncImage(url: URL(string: "https://i.ytimg.com/vi/" + ep.id + "/maxresdefault.jpg")) { image in
+                            image.resizable().scaledToFill()
+                        } placeholder: {
+                            AsyncImage(url: ep.thumbURL) { image in
+                                image.resizable().scaledToFill()
+                            } placeholder: {
+                                Theme.burgundy
+                            }
+                        }
+                    )
+                    .clipped()
 
                 LinearGradient(colors: [.clear, Theme.bg.opacity(0.55), Theme.bg],
                                startPoint: .top, endPoint: .bottom)
@@ -284,9 +289,9 @@ struct ContentView: View {
                 .background(
                     Capsule().fill(selectedTab == key
                                    ? AnyShapeStyle(Theme.accentGradient)
-                                   : AnyShapeStyle(Color.white.opacity(0.08)))
+                                   : AnyShapeStyle(Color.clear))
                 )
-                .overlay(Capsule().stroke(Theme.gold.opacity(0.35), lineWidth: 1))
+                .liquidGlassCapsule(active: selectedTab == key)
         }
         .buttonStyle(PressAnimationStyle())
     }
@@ -339,16 +344,20 @@ struct ContentView: View {
     private func episodeCard(_ ep: Episode) -> some View {
         NavigationLink(value: ep) {
             ZStack(alignment: .bottomLeading) {
-                AsyncImage(url: ep.thumbURL) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    ZStack {
-                        Theme.burgundy
-                        Image(systemName: "heart.fill").foregroundColor(Theme.rose.opacity(0.6))
-                    }
-                }
-                .frame(height: 190)
-                .clipped()
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 190)
+                    .overlay(
+                        AsyncImage(url: ep.thumbURL) { image in
+                            image.resizable().scaledToFill()
+                        } placeholder: {
+                            ZStack {
+                                Theme.burgundy
+                                Image(systemName: "heart.fill").foregroundColor(Theme.rose.opacity(0.6))
+                            }
+                        }
+                    )
+                    .clipped()
 
                 LinearGradient(colors: [.clear, .black.opacity(0.88)],
                                startPoint: .center, endPoint: .bottom)
@@ -569,7 +578,7 @@ struct ContentView: View {
                         Text("علاء عبد السلام")
                             .font(.system(size: 26, weight: .bold, design: .serif))
                             .foregroundStyle(Theme.accentGradient)
-                        Text("© 2026 · 1.1")
+                        Text("© 2026 · 1.2")
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.5))
                     }
@@ -578,7 +587,8 @@ struct ContentView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 120)
+            .padding(.bottom, 140)
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -623,7 +633,8 @@ struct ContentView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 120)
+            .padding(.bottom, 140)
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -654,8 +665,9 @@ struct ContentView: View {
                                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                                     .fill(prefs.language == lang
                                           ? AnyShapeStyle(Theme.accentGradient)
-                                          : AnyShapeStyle(Color.white.opacity(0.08)))
+                                          : AnyShapeStyle(Color.clear))
                             )
+                            .liquidGlass(corner: 16)
                         }
                         .buttonStyle(PressAnimationStyle())
                     }
@@ -665,7 +677,8 @@ struct ContentView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 120)
+            .padding(.bottom, 140)
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -679,9 +692,9 @@ struct ContentView: View {
                 .background(
                     Capsule().fill(active
                                    ? AnyShapeStyle(Theme.accentGradient)
-                                   : AnyShapeStyle(Color.white.opacity(0.08)))
+                                   : AnyShapeStyle(Color.clear))
                 )
-                .overlay(Capsule().stroke(Theme.gold.opacity(0.35), lineWidth: 1))
+                .liquidGlassCapsule(active: active)
         }
         .buttonStyle(PressAnimationStyle())
     }
