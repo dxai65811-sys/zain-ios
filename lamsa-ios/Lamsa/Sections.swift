@@ -254,21 +254,46 @@ struct WallpaperArt: View {
     }
 }
 
+enum WallpaperDisplayMode: String, CaseIterable {
+    case grid, list, carousel
+    var title: String {
+        switch self {
+        case .grid: return "شبكة"
+        case .list: return "قائمة"
+        case .carousel: return "كامل"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .grid: return "square.grid.2x2.fill"
+        case .list: return "rectangle.stack.fill"
+        case .carousel: return "rectangle.portrait.fill"
+        }
+    }
+}
+
 struct WallpapersView: View {
     @EnvironmentObject var state: AppState
     @State private var category = "الكل"
     @State private var search = ""
     @State private var selected: Wallpaper?
+    @AppStorage("lamsa.wallpaperMode") private var modeRaw = "grid"
+    @State private var carouselIndex = 0
+    private var mode: WallpaperDisplayMode { WallpaperDisplayMode(rawValue: modeRaw) ?? .grid }
+
     var body: some View {
         VStack(spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundColor(.gray)
-                TextField("ابحث عن خلفية", text: $search).foregroundColor(.white).autocorrectionDisabled()
-            }.padding(.horizontal, 14).padding(.vertical, 11).glassCard(radius: 16).padding(.horizontal, 16)
+            HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundColor(.gray)
+                    TextField("ابحث عن خلفية", text: $search).foregroundColor(.white).autocorrectionDisabled()
+                }.padding(.horizontal, 14).padding(.vertical, 11).glassCard(radius: 16)
+                modeSelector
+            }.padding(.horizontal, 16)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(Wallpapers.categories, id: \.self) { c in
-                        Button { category = c } label: {
+                        Button { category = c; carouselIndex = 0 } label: {
                             Text(c).font(.subheadline.weight(.semibold))
                                 .foregroundColor(category == c ? .black : .white)
                                 .padding(.horizontal, 14).padding(.vertical, 8)
@@ -277,33 +302,168 @@ struct WallpapersView: View {
                     }
                 }.padding(.horizontal, 16)
             }
-            ScrollView(showsIndicators: false) {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 16) {
-                    ForEach(filtered) { w in
-                        VStack(spacing: 8) {
-                            ZStack(alignment: .bottomTrailing) {
-                                WallpaperArt(wallpaper: w)
-                                    .frame(height: 300)
-                                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                                Text("4K").font(.caption2.bold()).foregroundColor(.white)
-                                    .padding(.horizontal, 7).padding(.vertical, 3)
-                                    .background(Capsule().fill(.black.opacity(0.5))).padding(9)
-                            }
-                            HStack {
-                                Text(w.name).font(.subheadline.weight(.semibold)).foregroundColor(.white)
-                                Spacer()
-                                Button { state.toggleFavorite("wall-\(w.id)") } label: {
-                                    Image(systemName: state.favorites.contains("wall-\(w.id)") ? "heart.fill" : "heart")
-                                        .foregroundColor(state.favorites.contains("wall-\(w.id)") ? Color(hex: "F5484D") : .gray)
-                                }.buttonStyle(PressStyle())
-                            }.padding(.horizontal, 4)
-                        }.onTapGesture { selected = w }
-                    }
-                }.padding(.horizontal, 16).padding(.bottom, 110)
+            switch mode {
+            case .grid: gridView
+            case .list: listView
+            case .carousel: carouselView
             }
         }
         .fullScreenCover(item: $selected) { w in WallpaperDetailView(wallpaper: w) }
     }
+
+    /// محدد طريقة العرض: شبكة / قائمة عريضة / كاروسيل كامل.
+    private var modeSelector: some View {
+        HStack(spacing: 3) {
+            ForEach(WallpaperDisplayMode.allCases, id: \.rawValue) { m in
+                Button {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { modeRaw = m.rawValue }
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                } label: {
+                    Image(systemName: m.icon)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(mode == m ? Color(hex: "4DA3FF") : Color(hex: "C9D1DB"))
+                        .frame(width: 38, height: 38)
+                        .background(Capsule().fill(mode == m ? Color.black.opacity(0.72) : .clear))
+                }.buttonStyle(PressStyle())
+                    .accessibilityLabel(m.title)
+            }
+        }
+        .padding(4)
+        .background(Capsule().fill(.ultraThinMaterial)
+            .overlay(Capsule().stroke(.white.opacity(0.22), lineWidth: 1)))
+    }
+
+    private func favButton(_ w: Wallpaper) -> some View {
+        Button { state.toggleFavorite("wall-\(w.id)") } label: {
+            Image(systemName: state.favorites.contains("wall-\(w.id)") ? "heart.fill" : "heart")
+                .foregroundColor(state.favorites.contains("wall-\(w.id)") ? Color(hex: "F5484D") : .gray)
+        }.buttonStyle(PressStyle())
+    }
+
+    // ١) شبكة عمودين
+    private var gridView: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 16) {
+                ForEach(filtered) { w in
+                    VStack(spacing: 8) {
+                        ZStack(alignment: .bottomTrailing) {
+                            WallpaperArt(wallpaper: w)
+                                .frame(height: 300)
+                                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                            Text("4K").font(.caption2.bold()).foregroundColor(.white)
+                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                .background(Capsule().fill(.black.opacity(0.5))).padding(9)
+                        }
+                        HStack {
+                            Text(w.name).font(.subheadline.weight(.semibold)).foregroundColor(.white)
+                            Spacer()
+                            favButton(w)
+                        }.padding(.horizontal, 4)
+                    }.onTapGesture { selected = w }
+                }
+            }.padding(.horizontal, 16).padding(.bottom, 110)
+        }
+    }
+
+    // ٢) قائمة كروت عريضة
+    private var listView: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 16) {
+                ForEach(filtered) { w in
+                    ZStack(alignment: .bottom) {
+                        WallpaperArt(wallpaper: w)
+                            .frame(height: 210)
+                            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(w.name).font(.headline).foregroundColor(.white)
+                                Text("\(w.category) • 1290×2796").font(.caption).foregroundColor(.white.opacity(0.8))
+                            }
+                            Spacer()
+                            Text("4K").font(.caption2.bold()).foregroundColor(.white)
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(Capsule().fill(.black.opacity(0.5)))
+                            favButton(w)
+                                .padding(8).background(Circle().fill(.black.opacity(0.4)))
+                        }
+                        .padding(14)
+                        .background(LinearGradient(colors: [.clear, .black.opacity(0.65)],
+                                                   startPoint: .top, endPoint: .bottom))
+                        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    }
+                    .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
+                        .stroke(.white.opacity(0.16), lineWidth: 1))
+                    .onTapGesture { selected = w }
+                }
+            }.padding(.horizontal, 16).padding(.bottom, 110)
+        }
+    }
+
+    // ٣) كاروسيل شاشة كاملة بالسحب
+    private var carouselView: some View {
+        VStack(spacing: 12) {
+            if filtered.isEmpty {
+                Spacer()
+                Text("ما فيش خلفيات مطابقة").foregroundColor(.gray)
+                Spacer()
+            } else {
+                TabView(selection: $carouselIndex) {
+                    ForEach(Array(filtered.enumerated()), id: \.element.id) { idx, w in
+                        ZStack(alignment: .bottom) {
+                            WallpaperArt(wallpaper: w)
+                                .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+                            VStack(spacing: 3) {
+                                Text(Date(), style: .time)
+                                    .font(.system(size: 46, weight: .bold, design: .rounded))
+                                    .foregroundColor(.white).shadow(radius: 8)
+                                Text(LamsaContent.hijriString(Date()))
+                                    .font(.caption).foregroundColor(.white.opacity(0.9)).shadow(radius: 6)
+                            }.padding(.top, 54)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(w.name).font(.headline).foregroundColor(.white)
+                                    Text("\(w.category) • جودة عالية 1290×2796")
+                                        .font(.caption).foregroundColor(.white.opacity(0.85))
+                                }
+                                Spacer()
+                                favButton(w).padding(9).background(Circle().fill(.black.opacity(0.4)))
+                                Button { selected = w } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "arrow.down.circle.fill")
+                                        Text("حفظ")
+                                    }.font(.subheadline.bold()).foregroundColor(.white)
+                                        .padding(.horizontal, 16).padding(.vertical, 10)
+                                        .background(Capsule().fill(.ultraThinMaterial))
+                                        .overlay(Capsule().stroke(.white.opacity(0.35), lineWidth: 1))
+                                }.buttonStyle(PressStyle())
+                            }
+                            .padding(16)
+                            .background(LinearGradient(colors: [.clear, .black.opacity(0.7)],
+                                                       startPoint: .top, endPoint: .bottom))
+                            .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+                        }
+                        .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous)
+                            .stroke(.white.opacity(0.2), lineWidth: 1))
+                        .padding(.horizontal, 16)
+                        .tag(idx)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                HStack(spacing: 6) {
+                    ForEach(filtered.indices, id: \.self) { i in
+                        Capsule().fill(i == carouselIndex ? Color.white : Color.white.opacity(0.3))
+                            .frame(width: i == carouselIndex ? 20 : 6, height: 6)
+                    }
+                }
+                Text("اسحب يمين ويسار للتنقل • \(min(carouselIndex + 1, filtered.count)) من \(filtered.count)")
+                    .font(.caption).foregroundColor(.gray)
+            }
+        }
+        .padding(.bottom, 104)
+        .onChange(of: search) { _, _ in carouselIndex = 0 }
+    }
+
     private var filtered: [Wallpaper] {
         Wallpapers.all.filter {
             (category == "الكل" || $0.category == category)
