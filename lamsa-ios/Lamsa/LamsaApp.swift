@@ -146,7 +146,7 @@ enum L10n {
         "الأكثر اختيارًا": ["en": "Most Popular", "tr": "En Popüler", "fr": "Populaires"],
         "الكل": ["en": "All", "tr": "Tümü", "fr": "Tout"],
         "جديد": ["en": "New", "tr": "Yeni", "fr": "Nouveau"],
-        "ساعة": ["en": "Clock", "tr": "Saat", "fr": "Horloge"],
+        "كلاسيك": ["en": "Classic", "tr": "Klasik", "fr": "Classique"],
         "رقمي": ["en": "Digital", "tr": "Dijital", "fr": "Numérique"],
         "تاريخ": ["en": "Date", "tr": "Tarih", "fr": "Date"],
         "تقويم": ["en": "Calendar", "tr": "Takvim", "fr": "Calendrier"],

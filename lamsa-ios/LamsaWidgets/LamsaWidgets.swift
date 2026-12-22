@@ -209,6 +209,20 @@ struct DigitalWidgetView: View {
                     Text(LamsaFmt.fullDate.string(from: entry.date)).font(.caption2)
                 }
             default:
+                if SharedStore.defaults.integer(forKey: "lamsa.style.رقمي") % 3 == 2, family == .systemSmall {
+                    // ستايل رقمي عمودي مفعّل من المعرض
+                    let parts = LamsaFmt.clock.string(from: entry.date).split(separator: ":")
+                    VStack(spacing: -8) {
+                        Text(parts.first.map(String.init) ?? "")
+                            .font(.system(size: 48, weight: .bold, design: .rounded))
+                            .foregroundStyle(LinearGradient(colors: [.white, Color(hex: "8A94A3")],
+                                                            startPoint: .top, endPoint: .bottom))
+                        Text(parts.last.map(String.init) ?? "")
+                            .font(.system(size: 48, weight: .bold, design: .rounded))
+                            .foregroundStyle(LinearGradient(colors: [.white, Color(hex: "8A94A3")],
+                                                            startPoint: .top, endPoint: .bottom))
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
                 VStack(spacing: 2) {
                     Text(LamsaFmt.clock.string(from: entry.date))
                         .font(.system(size: family == .systemSmall ? 42 : 58, weight: .bold, design: .rounded))
@@ -220,11 +234,10 @@ struct DigitalWidgetView: View {
                     Text(LamsaFmt.dayName.string(from: entry.date))
                         .font(.caption2).foregroundColor(.white.opacity(0.65))
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
         }
-        .containerBackground(for: .widget) {
-            if silver { themedBG() } else { widgetBG(["1D4ED8", "3B1470"]) }
-        }
+        .containerBackground(for: .widget) { themedBG() }
     }
 }
 

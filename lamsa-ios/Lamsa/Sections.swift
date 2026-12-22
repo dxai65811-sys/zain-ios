@@ -147,6 +147,18 @@ struct WidgetDetailView: View {
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) var dismiss
     let item: WidgetItem
+    @State private var activated = false
+    private func activateDesign() {
+        let d = SharedStore.defaults
+        d.set(item.style, forKey: "lamsa.style.\(item.category)")
+        d.set(item.colors.first ?? "23272F", forKey: LamsaKeys.themeBG1)
+        d.set(item.colors.last ?? "050607", forKey: LamsaKeys.themeBG2)
+        state.themeBG1 = item.colors.first ?? state.themeBG1
+        state.themeBG2 = item.colors.last ?? state.themeBG2
+        WidgetCenter.shared.reloadAllTimelines()
+        activated = true
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -183,6 +195,17 @@ struct WidgetDetailView: View {
                                 .frame(width: 46, height: 46).glassCard(radius: 15)
                         }.buttonStyle(PressStyle())
                     }
+                    Button { activateDesign() } label: {
+                        HStack {
+                            Image(systemName: activated ? "checkmark.circle.fill" : "wand.and.stars")
+                            Text(activated ? "التصميم مفعّل في الويدجت ✅" : "تفعيل هذا التصميم في الويدجت")
+                        }
+                        .font(.headline).foregroundColor(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, 15)
+                        .background(RoundedRectangle(cornerRadius: 17).fill(Color(hex: "0F766E")))
+                    }.buttonStyle(PressStyle())
+                    Text("التفعيل يطبّق ألوان وستايل هذا التصميم على ويدجت «\(item.widgetName)» الحقيقي.")
+                        .font(.caption).foregroundColor(.gray)
                     AddStepsView()
                     Button { dismiss() } label: {
                         Text(state.tr("تمام")).font(.headline).foregroundColor(.white)

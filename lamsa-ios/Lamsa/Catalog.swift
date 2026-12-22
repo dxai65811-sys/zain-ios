@@ -17,6 +17,7 @@ struct WidgetItem: Identifiable, Hashable {
     let isNew: Bool
     let families: String      // الأحجام الحقيقية المدعومة
     let colors: [String]
+    var style: Int = 0
     var gradient: LinearGradient {
         LinearGradient(colors: colors.map { Color(hex: $0) },
                        startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -68,44 +69,138 @@ extension WidgetItem {
     }
     /// الحجم المعروض في «كل الأحجام» حتى تظهر الأبعاد المتنوعة فعليًا.
     var displaySize: WidgetSizeKind {
-        switch id {
-        case "prayer-next", "digital-glass", "prayer-list", "progress-year": return .medium
-        case "quote-verse", "calendar-month", "hijri-calligraphy": return .large
-        default: return .small
-        }
+        // تنويع الأبعاد في المعرض: كل خامس متوسط، وكل سابع كبير
+        if style % 7 == 3 { return .large }
+        if style % 5 == 2 { return .medium }
+        return .small
     }
 }
 
 enum Catalog {
-    static let categories = ["الأكثر اختيارًا", "الكل", "جديد", "ساعة", "رقمي", "تاريخ", "تقويم",
+    static let categories = ["الأكثر اختيارًا", "الكل", "جديد", "كلاسيك", "رقمي", "تاريخ", "تقويم",
                              "صلاة", "اقتباسات", "صور", "مسبحة", "النظام"]
-    static let items: [WidgetItem] = [
-        .init(id: "analog-silver", name: "ساعة فضية", widgetName: "ساعة لمسة", category: "ساعة", kind: .analogClock, isNew: false, families: "صغير ومتوسط وكبير وقفل", colors: ["23272F", "0B0D10"]),
-        .init(id: "analog-gold", name: "ساعة ذهبية", widgetName: "ساعة ذهبية", category: "ساعة", kind: .analogGold, isNew: true, families: "صغير ومتوسط وكبير", colors: ["3A2C12", "120D04"]),
-        .init(id: "digital-glass", name: "رقمية زجاجية", widgetName: "رقمية زجاجية", category: "رقمي", kind: .digitalClock, isNew: true, families: "صغير ومتوسط وكبير وقفل", colors: ["1D4ED8", "7C3AED"]),
-        .init(id: "digital-silver", name: "رقمية فضية", widgetName: "رقمية فضية", category: "رقمي", kind: .digitalSilver, isNew: false, families: "صغير ومتوسط وكبير", colors: ["2A2E36", "0B0D10"]),
-        .init(id: "hijri-calligraphy", name: "هجري بخط عربي", widgetName: "هجري لمسة", category: "تاريخ", kind: .hijri, isNew: false, families: "صغير ومتوسط وكبير وقفل", colors: ["123B2A", "06150E"]),
-        .init(id: "date-big", name: "تاريخ مختصر", widgetName: "تاريخ لمسة", category: "تاريخ", kind: .dateBig, isNew: true, families: "صغير ومتوسط وكبير وقفل", colors: ["23272F", "0B0D10"]),
-        .init(id: "calendar-month", name: "تقويم الشهر", widgetName: "تقويم لمسة", category: "تقويم", kind: .calendar, isNew: false, families: "متوسط وكبير", colors: ["23272F", "0B0D10"]),
-        .init(id: "moon-phase", name: "أطوار القمر", widgetName: "قمر لمسة", category: "تقويم", kind: .moon, isNew: true, families: "صغير ومتوسط وكبير وقفل", colors: ["312E81", "0B0920"]),
-        .init(id: "prayer-next", name: "الصلاة القادمة", widgetName: "صلاة لمسة", category: "صلاة", kind: .prayer, isNew: false, families: "صغير ومتوسط وكبير وقفل", colors: ["0F3D2E", "04120C"]),
-        .init(id: "prayer-list", name: "مواقيت اليوم", widgetName: "مواقيت لمسة", category: "صلاة", kind: .prayerList, isNew: true, families: "متوسط وكبير", colors: ["23272F", "0B0D10"]),
-        .init(id: "quote-verse", name: "آية اليوم", widgetName: "آية اليوم", category: "اقتباسات", kind: .quote, isNew: false, families: "صغير ومتوسط وكبير وقفل", colors: ["3B2F12", "141003"]),
-        .init(id: "quote-dhikr", name: "ذكر اليوم", widgetName: "ذكر لمسة", category: "اقتباسات", kind: .dhikr, isNew: true, families: "صغير ومتوسط وكبير وقفل", colors: ["123B2A", "06150E"]),
-        .init(id: "battery-ring", name: "حلقة الشحن", widgetName: "شحن لمسة", category: "النظام", kind: .battery, isNew: false, families: "صغير ومتوسط وقفل", colors: ["23272F", "0B0D10"]),
-        .init(id: "storage-bars", name: "مساحة التخزين", widgetName: "تخزين لمسة", category: "النظام", kind: .storage, isNew: true, families: "صغير ومتوسط وكبير", colors: ["23272F", "0B0D10"]),
-        .init(id: "progress-year", name: "تقدم السنة", widgetName: "تقدم لمسة", category: "النظام", kind: .progress, isNew: true, families: "صغير ومتوسط وكبير وقفل", colors: ["134E4A", "04211E"]),
-        .init(id: "tasbeeh-beads", name: "مسبحة ذهبية", widgetName: "مسبحة لمسة", category: "مسبحة", kind: .tasbeeh, isNew: false, families: "صغير ومتوسط وكبير", colors: ["3A2C12", "120D04"]),
-        .init(id: "countdown-ramadan", name: "عدّاد مناسبة", widgetName: "عدّاد لمسة", category: "تاريخ", kind: .countdown, isNew: false, families: "صغير ومتوسط وكبير وقفل", colors: ["0F766E", "04211E"]),
-        .init(id: "photo-memory", name: "صورة ذكرياتي", widgetName: "صورة لمسة", category: "صور", kind: .photo, isNew: true, families: "صغير ومتوسط وكبير", colors: ["F59E0B", "7C2D12"]),
-        .init(id: "custom-mine", name: "ويدجتي المخصص", widgetName: "ويدجتي المخصص", category: "اقتباسات", kind: .custom, isNew: false, families: "صغير ومتوسط وكبير", colors: ["1D4ED8", "0B1026"])
+    /// ١٥ تصميمًا مختلفًا في كل قسم، بأحجام وأشكال متنوعة.
+    /// كل تصميم يفعَّل فعليًا في ويدجت قسمه من صفحة التفاصيل.
+    static let items: [WidgetItem] = buildItems()
+
+    private static let palettes: [[String]] = [
+        ["23272F", "0B0D10"], ["3A2C12", "120D04"], ["1D4ED8", "3B1470"],
+        ["0F3D2E", "04120C"], ["581C87", "170826"], ["7F1D1D", "160303"],
+        ["0EA5E9", "0B1026"], ["9A3412", "1C0A02"], ["134E4A", "04211E"],
+        ["831843", "1A0410"], ["312E81", "0B0920"], ["475569", "030712"],
+        ["92400E", "120602"], ["14532D", "04150A"], ["111827", "000000"]
     ]
+
+    private static func buildItems() -> [WidgetItem] {
+        // (القسم، أسماء التصاميم الـ١٥، أنواع الويدجت الحقيقية بالتناوب، اسم الويدجت، الأحجام)
+        let sections: [(String, [String], [WidgetKind], String, String)] = [
+            ("كلاسيك",
+             ["كلاسيك فضية", "كلاسيك ذهبية", "كلاسيك سوداء", "كلاسيك بيضاء", "كلاسيك رومانية",
+              "كلاسيك بسيطة", "كلاسيك نيون", "كلاسيك زمردية", "كلاسيك عنابية", "كلاسيك محيطية",
+              "كلاسيك غروب", "كلاسيك لافندر", "كلاسيك قهوة", "كلاسيك قرمزية", "كلاسيك زجاجية"],
+             [.analogClock, .analogGold], "ساعة لمسة", "صغير ومتوسط وكبير وقفل"),
+            ("رقمي",
+             ["رقمية زجاجية", "رقمية فضية", "رقمية عمودية", "رقمية نيون", "رقمية أحادية",
+              "رقمية مستديرة", "رقمية رفيعة", "رقمية عريضة", "رقمية متدرجة", "رقمية ذهبية",
+              "رقمية زمردية", "رقمية وردية", "رقمية زرقاء", "رقمية حمراء", "رقمية بسيطة"],
+             [.digitalClock, .digitalSilver], "رقمية زجاجية", "صغير ومتوسط وكبير وقفل"),
+            ("تاريخ",
+             ["هجري بخط عربي", "تاريخ مختصر", "هجري ليلي", "تاريخ ذهبي", "هجري زمردي",
+              "تاريخ عمودي", "هجري زجاجي", "تاريخ فضي", "هجري عنابي", "عدّاد مناسبة",
+              "هجري محيطي", "تاريخ غروب", "هجري لافندر", "تاريخ قهوة", "هجري أسود"],
+             [.hijri, .dateBig, .countdown], "هجري لمسة", "صغير ومتوسط وكبير وقفل"),
+            ("تقويم",
+             ["تقويم الشهر", "أطوار القمر", "تقويم زجاجي", "قمر ذهبي", "تقويم زمردي",
+              "قمر ليلي", "تقويم فضي", "قمر عنابي", "تقويم محيطي", "قمر غروب",
+              "تقويم لافندر", "قمر قهوة", "تقويم قرمزي", "قمر زجاجي", "تقويم أسود"],
+             [.calendar, .moon], "تقويم لمسة", "صغير ومتوسط وكبير وقفل"),
+            ("صلاة",
+             ["الصلاة القادمة", "مواقيت اليوم", "صلاة زمردية", "مواقيت ذهبية", "صلاة ليلية",
+              "مواقيت زجاجية", "صلاة فضية", "مواقيت عنابية", "صلاة محيطية", "مواقيت غروب",
+              "صلاة لافندر", "مواقيت قهوة", "صلاة قرمزية", "مواقيت سوداء", "صلاة بسيطة"],
+             [.prayer, .prayerList], "صلاة لمسة", "صغير ومتوسط وكبير وقفل"),
+            ("اقتباسات",
+             ["آية اليوم", "ذكر اليوم", "ويدجتي المخصص", "آية ذهبية", "ذكر زمردي",
+              "حكمة اليوم", "آية ليلية", "ذكر فضي", "حديث اليوم", "آية عنابية",
+              "ذكر محيطي", "حكمة غروب", "آية لافندر", "ذكر قهوة", "آية سوداء"],
+             [.quote, .dhikr, .custom], "آية اليوم", "صغير ومتوسط وكبير وقفل"),
+            ("صور",
+             ["صورة ذكرياتي", "عدّاد مناسبة", "صورة زجاجية", "عدّاد ذهبي", "صورة زمردية",
+              "عدّاد ليلي", "صورة فضية", "عدّاد عنابي", "صورة محيطية", "عدّاد غروب",
+              "صورة لافندر", "عدّاد قهوة", "صورة قرمزية", "عدّاد زجاجي", "صورة سوداء"],
+             [.photo, .countdown], "صورة لمسة", "صغير ومتوسط وكبير وقفل"),
+            ("مسبحة",
+             ["مسبحة ذهبية", "ذكر اليوم", "مسبحة زمردية", "مسبحة فضية", "مسبحة ليلية",
+              "مسبحة زجاجية", "مسبحة عنابية", "مسبحة محيطية", "مسبحة غروب", "مسبحة لافندر",
+              "مسبحة قهوة", "مسبحة قرمزية", "مسبحة سوداء", "مسبحة بسيطة", "مسبحة ملكية"],
+             [.tasbeeh, .dhikr], "مسبحة لمسة", "صغير ومتوسط وكبير وقفل"),
+            ("النظام",
+             ["حلقة الشحن", "مساحة التخزين", "تقدم السنة", "شحن زمردي", "تخزين زجاجي",
+              "تقدم ذهبي", "شحن ليلي", "تخزين فضي", "تقدم عنابي", "شحن محيطي",
+              "تخزين غروب", "تقدم لافندر", "شحن قهوة", "تخزين قرمزي", "تقدم أسود"],
+             [.battery, .storage, .progress], "شحن لمسة", "صغير ومتوسط وكبير وقفل")
+        ]
+        var result: [WidgetItem] = []
+        for (category, names, kinds, widgetName, families) in sections {
+            for (i, name) in names.enumerated() {
+                let kind = kinds[i % kinds.count]
+                result.append(WidgetItem(
+                    id: "\(category)-\(i)",
+                    name: name,
+                    widgetName: widgetNameFor(kind, fallback: widgetName),
+                    category: category,
+                    kind: kind,
+                    isNew: i >= 12,
+                    families: familiesFor(kind, fallback: families),
+                    colors: palettes[(i + category.count) % palettes.count],
+                    style: i))
+            }
+        }
+        return result
+    }
+
+    private static func widgetNameFor(_ kind: WidgetKind, fallback: String) -> String {
+        switch kind {
+        case .analogClock: return "ساعة لمسة"
+        case .analogGold: return "ساعة ذهبية"
+        case .digitalClock: return "رقمية زجاجية"
+        case .digitalSilver: return "رقمية فضية"
+        case .hijri: return "هجري لمسة"
+        case .dateBig: return "تاريخ لمسة"
+        case .calendar: return "تقويم لمسة"
+        case .moon: return "قمر لمسة"
+        case .prayer: return "صلاة لمسة"
+        case .prayerList: return "مواقيت لمسة"
+        case .quote: return "آية اليوم"
+        case .dhikr: return "ذكر لمسة"
+        case .custom: return "ويدجتي المخصص"
+        case .photo: return "صورة لمسة"
+        case .countdown: return "عدّاد لمسة"
+        case .tasbeeh: return "مسبحة لمسة"
+        case .battery: return "شحن لمسة"
+        case .storage: return "تخزين لمسة"
+        case .progress: return "تقدم لمسة"
+        }
+    }
+    private static func familiesFor(_ kind: WidgetKind, fallback: String) -> String {
+        switch kind {
+        case .analogGold, .digitalSilver, .storage, .tasbeeh, .custom, .photo:
+            return "صغير ومتوسط وكبير"
+        case .prayerList, .calendar:
+            return "متوسط وكبير"
+        case .battery:
+            return "صغير ومتوسط وقفل"
+        default:
+            return fallback
+        }
+    }
+
     static func filtered(_ category: String, search: String) -> [WidgetItem] {
         items.filter { item in
             let catOK: Bool
             switch category {
             case "الكل": catOK = true
-            case "الأكثر اختيارًا": catOK = ["analog-silver", "digital-glass", "prayer-next", "hijri-calligraphy", "quote-verse", "battery-ring"].contains(item.id)
+            case "الأكثر اختيارًا": catOK = ["كلاسيك-0", "رقمي-0", "صلاة-0", "تاريخ-0", "اقتباسات-0", "النظام-0"].contains(item.id)
             case "جديد": catOK = item.isNew
             default: catOK = item.category == category
             }
@@ -135,6 +230,7 @@ struct WidgetPreview: View {
                     .fill(LinearGradient(colors: [.white.opacity(0.16), .clear],
                                          startPoint: .topLeading, endPoint: .center))
             }
+            variantDecoration
             content.padding(14)
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .stroke(.white.opacity(state.glassOn ? 0.22 : 0.08), lineWidth: 1)
@@ -144,6 +240,28 @@ struct WidgetPreview: View {
         .clipped()
     }
 
+    /// زخرفة مختلفة لكل تصميم من الـ١٥: حلقة، خطوط، توهج، إطار مزدوج، نقاط.
+    @ViewBuilder private var variantDecoration: some View {
+        switch item.style % 5 {
+        case 1:
+            Circle().stroke(.white.opacity(0.18), lineWidth: 14)
+                .frame(width: 150, height: 150).offset(x: 70, y: -60)
+        case 2:
+            VStack(spacing: 14) {
+                ForEach(0..<4, id: \.self) { _ in
+                    Capsule().fill(.white.opacity(0.07)).frame(height: 7)
+                }
+            }.padding(.horizontal, 18)
+        case 3:
+            RadialGradient(colors: [.white.opacity(0.22), .clear],
+                           center: .center, startRadius: 4, endRadius: 130)
+        case 4:
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(.white.opacity(0.22), lineWidth: 1).padding(9)
+        default:
+            EmptyView()
+        }
+    }
     private var quoteFont: Font {
         .system(size: 17, weight: .semibold, design: LamsaContent.fontDesign(state.fontStyle))
     }
@@ -155,6 +273,20 @@ struct WidgetPreview: View {
         case .analogGold:
             AnalogClockView(date: now, gold: true)
         case .digitalClock, .digitalSilver:
+            if item.style % 3 == 2 {
+                // رقمية عمودية: الساعة فوق والدقائق تحت
+                let parts = LamsaFmt.clock.string(from: now).split(separator: ":")
+                VStack(spacing: -6) {
+                    Text(parts.first.map(String.init) ?? "")
+                        .font(.system(size: 52, weight: .bold, design: .rounded))
+                        .foregroundStyle(LinearGradient(colors: [.white, Color(hex: "8A94A3")],
+                                                        startPoint: .top, endPoint: .bottom))
+                    Text(parts.last.map(String.init) ?? "")
+                        .font(.system(size: 52, weight: .bold, design: .rounded))
+                        .foregroundStyle(LinearGradient(colors: [.white, Color(hex: "8A94A3")],
+                                                        startPoint: .top, endPoint: .bottom))
+                }
+            } else {
             VStack(spacing: 2) {
                 Text(LamsaFmt.clock.string(from: now))
                     .font(.system(size: 46, weight: .bold, design: .rounded))
@@ -163,6 +295,7 @@ struct WidgetPreview: View {
                     .lineLimit(1).minimumScaleFactor(0.6)
                 Text(LamsaContent.hijriString(now)).font(.caption).foregroundColor(.white.opacity(0.85))
                     .lineLimit(1).minimumScaleFactor(0.7)
+            }
             }
         case .hijri:
             VStack(spacing: 6) {
