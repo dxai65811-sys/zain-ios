@@ -142,9 +142,10 @@ final class AppSettings: ObservableObject {
     private let defaults = UserDefaults.standard
 
     init() {
-        theme = AppTheme(rawValue: defaults.string(forKey: "zain.theme") ?? "") ?? .emerald
+        let initialTheme = AppTheme(rawValue: defaults.string(forKey: "zain.theme") ?? "") ?? .emerald
+        theme = initialTheme
         dayTheme = AppTheme(rawValue: defaults.string(forKey: "zain.dayTheme") ?? "") ?? .sand
-        nightTheme = AppTheme(rawValue: defaults.string(forKey: "zain.nightTheme") ?? "") ?? theme
+        nightTheme = AppTheme(rawValue: defaults.string(forKey: "zain.nightTheme") ?? "") ?? initialTheme
         autoTheme = defaults.object(forKey: "zain.autoTheme") as? Bool ?? false
         singleSectionColor = defaults.object(forKey: "zain.singleSectionColor") as? Bool ?? false
         language = AppLanguage(rawValue: defaults.string(forKey: "zain.language") ?? "") ?? .arabic
