@@ -114,7 +114,7 @@ struct GlassTabBar: View {
             }
         }
         .padding(6)
-        .glassSurface(radius: 34, interactive: true)
+        .glassSurface(radius: 34, interactive: true, clear: true)
     }
 }
 

@@ -202,6 +202,8 @@ struct GlassSurface: ViewModifier {
     var radius: CGFloat = 26
     var tint: Color? = nil
     var interactive: Bool = false
+    /// زجاج شفاف صِرف (للبار): المحتوى يظهر مموّهًا خلفه بوضوح.
+    var clear: Bool = false
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
@@ -211,14 +213,16 @@ struct GlassSurface: ViewModifier {
                 .background {
                     shape.fill((tint ?? Color.clear).opacity(tint == nil ? 0 : 0.14))
                 }
-                .glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+                .glassEffect(clear
+                         ? (interactive ? .clear.interactive() : .clear)
+                         : (interactive ? .regular.interactive() : .regular), in: shape)
         } else {
             content
                 .background {
                     ZStack {
                         shape.fill(.ultraThinMaterial)
                         shape.fill(LinearGradient(
-                            colors: [.white.opacity(scheme == .dark ? 0.14 : 0.35),
+                            colors: [.white.opacity(scheme == .dark ? (clear ? 0.08 : 0.14) : (clear ? 0.22 : 0.35)),
                                      .white.opacity(0.02)],
                             startPoint: .top, endPoint: .bottom))
                         if let tint {
@@ -240,8 +244,9 @@ struct GlassSurface: ViewModifier {
 
 extension View {
     func glassSurface(radius: CGFloat = 26, tint: Color? = nil,
-                      interactive: Bool = false) -> some View {
-        modifier(GlassSurface(radius: radius, tint: tint, interactive: interactive))
+                      interactive: Bool = false, clear: Bool = false) -> some View {
+        modifier(GlassSurface(radius: radius, tint: tint,
+                              interactive: interactive, clear: clear))
     }
 
     func lightGlass(radius: CGFloat = 22) -> some View {
