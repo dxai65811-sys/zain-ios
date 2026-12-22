@@ -66,6 +66,7 @@ enum L10n {
         "أكمل المشاهدة": [.en: "Continue Watching", .tr: "İzlemeye Devam Et", .fr: "Continuer à regarder"],
         "عناوين مشابهة": [.en: "Similar Titles", .tr: "Benzer Başlıklar", .fr: "Titres similaires"],
         "طاقم العمل": [.en: "Cast", .tr: "Oyuncular", .fr: "Distribution"],
+        "تشغيل": [.en: "Play", .tr: "Oynat", .fr: "Lecture"],
         "التريلر الرسمي": [.en: "Official Trailer", .tr: "Resmi Fragman", .fr: "Bande-annonce officielle"],
     ]
 }
