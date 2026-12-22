@@ -77,6 +77,46 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// الصلاة على النبي: تفعيل اختياري تمامًا، مغلق افتراضيًا.
+    @Published var salawatEnabled: Bool {
+        didSet {
+            defaults.set(salawatEnabled, forKey: "zain.salawatEnabled")
+            onScheduleAffectingChange?()
+        }
+    }
+    @Published var salawatIntervalMinutes: Int {
+        didSet {
+            defaults.set(salawatIntervalMinutes, forKey: "zain.salawatInterval")
+            onScheduleAffectingChange?()
+        }
+    }
+    @Published var salawatQuietHours: Bool {
+        didSet {
+            defaults.set(salawatQuietHours, forKey: "zain.salawatQuiet")
+            onScheduleAffectingChange?()
+        }
+    }
+    @Published var salawatCountToday: Int {
+        didSet { defaults.set(salawatCountToday, forKey: "zain.salawatCount") }
+    }
+    @Published var salawatCountDay: Int {
+        didSet { defaults.set(salawatCountDay, forKey: "zain.salawatCountDay") }
+    }
+
+    func incrementSalawat() {
+        let today = Int(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970)
+        if salawatCountDay != today {
+            salawatCountDay = today
+            salawatCountToday = 0
+        }
+        salawatCountToday += 1
+    }
+
+    var salawatTodayCount: Int {
+        let today = Int(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970)
+        return salawatCountDay == today ? salawatCountToday : 0
+    }
+
     /// موقع الجهاز الحالي (يُحدّث من LocationManager).
     @Published var deviceCoordinate: (latitude: Double, longitude: Double)?
     @Published var deviceCityName: String?
@@ -108,6 +148,12 @@ final class AppSettings: ObservableObject {
         adhkarRemindersEnabled = defaults.object(forKey: "zain.adhkarReminders") as? Bool ?? true
         prayerAlerts = defaults.dictionary(forKey: "zain.prayerAlerts") as? [String: Bool]
             ?? Dictionary(uniqueKeysWithValues: Prayer.allCases.filter(\.isPrayer).map { ($0.rawValue, true) })
+        salawatEnabled = defaults.object(forKey: "zain.salawatEnabled") as? Bool ?? false
+        let savedInterval = defaults.integer(forKey: "zain.salawatInterval")
+        salawatIntervalMinutes = savedInterval > 0 ? savedInterval : 30
+        salawatQuietHours = defaults.object(forKey: "zain.salawatQuiet") as? Bool ?? true
+        salawatCountToday = defaults.integer(forKey: "zain.salawatCount")
+        salawatCountDay = defaults.integer(forKey: "zain.salawatCountDay")
     }
 
     var effectiveCoordinate: (latitude: Double, longitude: Double) {

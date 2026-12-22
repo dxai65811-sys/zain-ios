@@ -10,23 +10,52 @@ struct SettingsView: View {
                 AppBackground(theme: settings.theme)
 
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 22) {
                         header
-                        menuRow(title: settings.language.t("المظهر", "Appearance", "Görünüm", "Apparence"),
-                                subtitle: settings.language.tr(settings.theme.name),
-                                systemImage: "paintpalette.fill") { appearancePage }
-                        menuRow(title: settings.language.t("الموقع والمواقيت والتنبيهات", "Location, Times & Alerts", "Konum, Vakitler ve Bildirimler", "Lieu, horaires et alertes"),
-                                subtitle: settings.language.tr(settings.effectiveCityName),
-                                systemImage: "location.fill") { locationPage }
-                        menuRow(title: settings.language.t("اللغة", "Language", "Dil", "Langue"),
-                                subtitle: settings.language.name,
-                                systemImage: "globe") { languagePage }
-                        menuRow(title: settings.language.t("الويدجت", "Widgets", "Widget'lar", "Widgets"),
-                                subtitle: settings.language.t("مواقيت، أذكار، تاريخ هجري", "Prayer, adhkar, Hijri date", "Vakit, zikir, Hicri tarih", "Prière, invocations, date hégirienne"),
-                                systemImage: "rectangle.3.group.fill") { widgetsPage }
-                        menuRow(title: settings.language.t("الخطوط", "Fonts", "Yazı Tipleri", "Polices"),
-                                subtitle: settings.language.tr(settings.fontChoice.name),
-                                systemImage: "textformat") { fontsPage }
+
+                        groupHeader(settings.language.t("إعدادات", "Settings", "Ayarlar", "Réglages"))
+                        groupCard {
+                            menuRow(title: settings.language.t("الموقع والمواقيت والتنبيهات", "Location, Times & Alerts", "Konum, Vakitler ve Bildirimler", "Lieu, horaires et alertes"),
+                                    subtitle: settings.language.tr(settings.effectiveCityName),
+                                    systemImage: "location.fill",
+                                    iconColor: Color(red: 0.98, green: 0.55, blue: 0.18)) { locationPage }
+                            rowDivider
+                            menuRow(title: settings.language.t("الصلاة على النبي ﷺ", "Salawat upon the Prophet ﷺ", "Peygamber'e salavat ﷺ", "Prière sur le Prophète ﷺ"),
+                                    subtitle: settings.salawatEnabled
+                                        ? settings.language.t("مفعّل · كل \(settings.salawatIntervalMinutes) دقيقة", "On · every \(settings.salawatIntervalMinutes) min", "Açık · \(settings.salawatIntervalMinutes) dk", "Activé · \(settings.salawatIntervalMinutes) min")
+                                        : settings.language.t("غير مفعّل · اختياري", "Off · optional", "Kapalı · isteğe bağlı", "Désactivé · facultatif"),
+                                    systemImage: "heart.fill",
+                                    iconColor: Color(red: 0.92, green: 0.30, blue: 0.45),
+                                    badge: settings.language.t("جديد", "New", "Yeni", "Nouveau")) { salawatPage }
+                        }
+
+                        groupHeader(settings.language.t("الشكل", "Appearance", "Görünüm", "Apparence"))
+                        groupCard {
+                            menuRow(title: settings.language.t("المظهر", "Appearance", "Görünüm", "Apparence"),
+                                    subtitle: settings.language.tr(settings.theme.name),
+                                    systemImage: "paintpalette.fill",
+                                    iconColor: Color(red: 0.62, green: 0.42, blue: 0.95)) { appearancePage }
+                            rowDivider
+                            menuRow(title: settings.language.t("الخطوط", "Fonts", "Yazı Tipleri", "Polices"),
+                                    subtitle: settings.language.tr(settings.fontChoice.name),
+                                    systemImage: "textformat",
+                                    iconColor: Color(red: 0.20, green: 0.70, blue: 0.55)) { fontsPage }
+                        }
+
+                        groupHeader(settings.language.t("عام", "General", "Genel", "Général"))
+                        groupCard {
+                            menuRow(title: settings.language.t("اللغة", "Language", "Dil", "Langue"),
+                                    subtitle: settings.language.name,
+                                    systemImage: "globe",
+                                    iconColor: Color(red: 0.18, green: 0.52, blue: 0.98)) { languagePage }
+                            rowDivider
+                            menuRow(title: settings.language.t("الويدجت", "Widgets", "Widget'lar", "Widgets"),
+                                    subtitle: settings.language.t("مواقيت، أذكار، تاريخ هجري، ساعة وشحن", "Prayer, adhkar, Hijri, clock & battery", "Vakit, zikir, Hicri, saat ve pil", "Prière, invocations, date, horloge et batterie"),
+                                    systemImage: "rectangle.3.group.fill",
+                                    iconColor: Color(red: 0.10, green: 0.72, blue: 0.72),
+                                    badge: settings.language.t("جديد", "New", "Yeni", "Nouveau")) { widgetsPage }
+                        }
+
                         aboutCard
                     }
                     .padding(.horizontal, 18)
@@ -37,8 +66,31 @@ struct SettingsView: View {
         }
     }
 
+    private func groupHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.title3.weight(.bold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 4)
+            .padding(.bottom, -10)
+    }
+
+    private func groupCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 0) { content() }
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity)
+            .glassCard(theme: settings.theme, cornerRadius: 28)
+    }
+
+    private var rowDivider: some View {
+        Divider()
+            .overlay(Color.white.opacity(0.12))
+            .padding(.leading, 74)
+            .padding(.trailing, 18)
+    }
+
     private func menuRow<Destination: View>(
         title: String, subtitle: String, systemImage: String,
+        iconColor: Color, badge: String? = nil,
         @ViewBuilder destination: () -> Destination
     ) -> some View {
         NavigationLink {
@@ -47,7 +99,6 @@ struct SettingsView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) { destination() }
                         .padding(.horizontal, 18)
-                        .padding(.horizontal, 0)
                         .padding(.top, 18)
                         .padding(.bottom, 120)
                 }
@@ -57,30 +108,117 @@ struct SettingsView: View {
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: systemImage)
-                    .font(.title3)
-                    .foregroundStyle(settings.theme.gold)
-                    .frame(width: 50, height: 54)
-                    .background(settings.theme.accent.opacity(0.20), in: ArchShape())
-                    .overlay(ArchShape().stroke(.white.opacity(0.25), lineWidth: 1))
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(
+                        LinearGradient(colors: [iconColor, iconColor.opacity(0.65)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(.white.opacity(0.35), lineWidth: 1)
+                    )
+                    .shadow(color: iconColor.opacity(0.5), radius: 8, y: 3)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.headline)
-                        .foregroundStyle(.white)
+                    HStack(spacing: 8) {
+                        Text(title)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.leading)
+                        if let badge {
+                            Text(badge)
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.black.opacity(0.8))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(settings.theme.gold, in: Capsule())
+                        }
+                    }
                     Text(subtitle)
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.65))
+                        .foregroundStyle(.white.opacity(0.60))
+                        .multilineTextAlignment(.leading)
                 }
                 Spacer()
                 Image(systemName: "chevron.forward")
                     .font(.caption.bold())
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(.white.opacity(0.45))
             }
-            .padding(18)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
             .frame(maxWidth: .infinity)
-            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .glassCard(theme: settings.theme, cornerRadius: 24)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressAnimationStyle())
+    }
+
+    // MARK: - قسم الصلاة على النبي (اختياري)
+
+    private var salawatPage: some View {
+        VStack(spacing: 18) {
+            card(title: settings.language.t("الصلاة على النبي ﷺ", "Salawat upon the Prophet ﷺ", "Peygamber'e salavat ﷺ", "Prière sur le Prophète ﷺ"),
+                 systemImage: "heart.fill") {
+                Text("اللهم صلِّ وسلِّم على نبينا محمد ﷺ")
+                    .font(.system(size: 21, weight: .semibold, design: .serif))
+                    .foregroundStyle(settings.theme.gold)
+                    .frame(maxWidth: .infinity)
+                    .multilineTextAlignment(.center)
+                    .padding(.vertical, 6)
+
+                Toggle(isOn: $settings.salawatEnabled) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(settings.language.t("تذكير بالصلاة على النبي", "Salawat reminders", "Salavat hatırlatması", "Rappels de prière sur le Prophète"))
+                            .fontWeight(.semibold)
+                        Text(settings.language.t("اختياري تمامًا، لن تصلك أي تنبيهات إلا إذا فعّلته بنفسك.", "Fully optional — no notifications unless you turn it on.", "Tamamen isteğe bağlıdır.", "Entièrement facultatif."))
+                            .font(.caption).foregroundStyle(.white.opacity(0.65))
+                    }
+                }
+                .tint(settings.theme.gold)
+
+                if settings.salawatEnabled {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(settings.language.t("التذكير كل", "Remind every", "Hatırlatma aralığı", "Rappeler toutes les"))
+                            .foregroundStyle(.white.opacity(0.75))
+                        Picker("", selection: $settings.salawatIntervalMinutes) {
+                            Text(settings.language.t("15 دقيقة", "15 min", "15 dk", "15 min")).tag(15)
+                            Text(settings.language.t("30 دقيقة", "30 min", "30 dk", "30 min")).tag(30)
+                            Text(settings.language.t("ساعة", "1 hour", "1 saat", "1 heure")).tag(60)
+                            Text(settings.language.t("ساعتين", "2 hours", "2 saat", "2 heures")).tag(120)
+                        }
+                        .pickerStyle(.segmented)
+                    }
+
+                    Toggle(settings.language.t("ساعات هدوء ليلًا (11م – 6ص)", "Quiet hours at night (11pm–6am)", "Gece sessiz saatler", "Heures silencieuses la nuit"),
+                           isOn: $settings.salawatQuietHours)
+                        .tint(settings.theme.gold)
+                }
+            }
+
+            card(title: settings.language.t("عدّاد اليوم", "Today's counter", "Bugünün sayacı", "Compteur du jour"),
+                 systemImage: "hand.tap.fill") {
+                Button {
+                    settings.incrementSalawat()
+                } label: {
+                    VStack(spacing: 8) {
+                        Text("\(settings.salawatTodayCount)")
+                            .font(.system(size: 52, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .contentTransition(.numericText())
+                        Text(settings.language.t("اضغط مع كل صلاة على النبي ﷺ", "Tap with each salawat ﷺ", "Her salavatta dokun ﷺ", "Touchez à chaque prière ﷺ"))
+                            .font(.subheadline)
+                            .foregroundStyle(settings.theme.gold)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 18)
+                    .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                }
+                .buttonStyle(PressAnimationStyle())
+                .glassCard(theme: settings.theme, cornerRadius: 24, interactive: true)
+            }
+        }
     }
 
     @State private var dayMode = false
@@ -291,24 +429,20 @@ struct SettingsView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "moon.stars.fill")
-                .font(.title2)
-                .foregroundStyle(settings.theme.gold)
-                .frame(width: 56, height: 56)
-                .background(settings.theme.accent.opacity(0.22), in: ArchShape())
-                .overlay(ArchShape().stroke(.white.opacity(0.3), lineWidth: 1))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(settings.language.t("الإعدادات", "Settings", "Ayarlar", "Réglages"))
-                    .font(.system(size: 32, weight: .bold, design: .serif))
-                    .foregroundStyle(.white)
-                Text("زيـن | Zain")
-                    .font(.caption.weight(.semibold))
+        ZStack {
+            Text(settings.language.t("الإعدادات", "Settings", "Ayarlar", "Réglages"))
+                .font(.system(size: 30, weight: .bold, design: .serif))
+                .foregroundStyle(.white)
+            HStack {
+                Image(systemName: "moon.stars.fill")
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(settings.theme.gold)
+                    .frame(width: 44, height: 44)
+                    .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
+                Spacer()
+                Color.clear.frame(width: 44, height: 44)
             }
-            Spacer()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 10)
     }
 

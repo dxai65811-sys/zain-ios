@@ -29,7 +29,11 @@ struct HomeView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 20) {
                         topBar(now: now)
+                        welcomeCard(now: now)
                         hero(now: now, next: next, previous: previous)
+                        if settings.salawatEnabled {
+                            salawatCard
+                        }
                         prayerStrip(today: today, next: next, now: now)
                         quickGrid(now: now)
                         dailyReminder(now: now)
@@ -95,6 +99,84 @@ struct HomeView: View {
         .padding(.vertical, 9)
         .glassCard(theme: settings.theme, cornerRadius: 999)
         .accessibilityLabel(settings.language.t("نسبة الشحن", "Battery", "Pil", "Batterie"))
+    }
+
+    // MARK: - رسالة الترحيب
+
+    private func welcomeCard(now: Date) -> some View {
+        let hour = Calendar.current.component(.hour, from: now)
+        let greeting: String = {
+            switch hour {
+            case 5..<12: return settings.language.t("صباح النور 🌅", "Good morning 🌅", "Günaydın 🌅", "Bonjour 🌅")
+            case 12..<18: return settings.language.t("أهلًا بك في زيـن", "Welcome to Zain", "Zain'e hoş geldiniz", "Bienvenue sur Zain")
+            default: return settings.language.t("مساء النور 🌙", "Good evening 🌙", "İyi akşamlar 🌙", "Bonsoir 🌙")
+            }
+        }()
+        let dayIndex = Calendar.current.ordinality(of: .day, in: .year, for: now) ?? 0
+        let reminder = dailyReminders[dayIndex % dailyReminders.count]
+        return HStack(spacing: 14) {
+            Image(systemName: "hands.and.sparkles.fill")
+                .font(.title2)
+                .foregroundStyle(settings.theme.gold)
+                .frame(width: 52, height: 58)
+                .background(settings.theme.accent.opacity(0.22), in: ArchShape())
+                .overlay(ArchShape().stroke(.white.opacity(0.3), lineWidth: 1))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(greeting)
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.white)
+                Text(now.hijriText(language: settings.language))
+                    .font(.caption)
+                    .foregroundStyle(settings.theme.gold)
+                Text(reminder.text)
+                    .font(.system(size: 15, design: .serif))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(theme: settings.theme, cornerRadius: 28)
+    }
+
+    // MARK: - بطاقة الصلاة على النبي (عند التفعيل فقط)
+
+    private var salawatCard: some View {
+        Button {
+            settings.incrementSalawat()
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        } label: {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(settings.language.t("الصلاة على النبي ﷺ", "Salawat upon the Prophet ﷺ", "Peygamber'e salavat ﷺ", "Prière sur le Prophète ﷺ"))
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                    Text("اللهم صلِّ وسلِّم على نبينا محمد ﷺ")
+                        .font(.system(size: 16, design: .serif))
+                        .foregroundStyle(settings.theme.gold)
+                    Text(settings.language.t("اضغط للعدّ", "Tap to count", "Saymak için dokun", "Touchez pour compter"))
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.65))
+                }
+                Spacer()
+                VStack(spacing: 2) {
+                    Text("\(settings.salawatTodayCount)")
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .contentTransition(.numericText())
+                    Text(settings.language.t("اليوم", "Today", "Bugün", "Aujourd'hui"))
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.65))
+                }
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity)
+            .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        }
+        .buttonStyle(PressAnimationStyle())
+        .glassCard(theme: settings.theme, cornerRadius: 28, interactive: true)
     }
 
     // MARK: - الهيرو السينمائي

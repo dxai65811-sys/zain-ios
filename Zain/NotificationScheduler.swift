@@ -18,7 +18,7 @@ enum NotificationScheduler {
             center.removePendingNotificationRequests(withIdentifiers: ours)
         }
 
-        guard settings.notificationsEnabled || settings.adhkarRemindersEnabled else { return }
+        guard settings.notificationsEnabled || settings.adhkarRemindersEnabled || settings.salawatEnabled else { return }
 
         Task {
             let granted = await requestPermission()
@@ -27,6 +27,31 @@ enum NotificationScheduler {
             let calculator = settings.calculator
             let calendar = Calendar.current
             let now = Date()
+
+            if settings.salawatEnabled {
+                // تذكير اختياري بالصلاة على النبي ﷺ كل فترة، مع احترام ساعات الهدوء.
+                let variants = [
+                    "اللهم صلِّ وسلِّم على نبينا محمد ﷺ",
+                    "اللهم صلِّ على محمد وعلى آل محمد ﷺ",
+                    "صلُّوا على النبي ﷺ"
+                ]
+                var fire = now.addingTimeInterval(Double(settings.salawatIntervalMinutes) * 60)
+                var index = 0
+                while index < 24 {
+                    let hour = calendar.component(.hour, from: fire)
+                    let quiet = settings.salawatQuietHours && (hour >= 23 || hour < 6)
+                    if !quiet {
+                        let content = UNMutableNotificationContent()
+                        content.title = "الصلاة على النبي ﷺ"
+                        content.body = variants[index % variants.count]
+                        content.sound = .default
+                        schedule(identifier: "\(prefix)salawat.\(index)", content: content, at: fire)
+                        index += 1
+                    }
+                    fire = fire.addingTimeInterval(Double(settings.salawatIntervalMinutes) * 60)
+                    if fire.timeIntervalSince(now) > 3 * 24 * 3600 { break }
+                }
+            }
 
             for dayOffset in 0..<7 {
                 guard let day = calendar.date(byAdding: .day, value: dayOffset, to: now) else { continue }
