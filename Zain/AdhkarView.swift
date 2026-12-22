@@ -44,7 +44,7 @@ struct AdhkarView: View {
                         .padding(.top, 4)
                 }
                 .padding(.horizontal, 18)
-                .padding(.bottom, 28)
+                .padding(.bottom, 120)
             }
         }
         .onAppear { loadProgress() }
@@ -62,6 +62,16 @@ struct AdhkarView: View {
                     .foregroundStyle(.white.opacity(0.7))
             }
             Spacer()
+            ZStack {
+                Circle().stroke(Color.white.opacity(0.2), lineWidth: 5)
+                Circle().trim(from: 0, to: progress)
+                    .stroke(settings.theme.gold, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(.snappy, value: progress)
+                Text("\(Int(progress * 100))٪")
+                    .font(.caption.bold()).monospacedDigit().foregroundStyle(.white)
+            }
+            .frame(width: 58, height: 58)
             Button {
                 resetProgress()
             } label: {
@@ -86,8 +96,8 @@ struct AdhkarView: View {
                     Label(settings.language.tr(item.title), systemImage: item.systemImage)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(category == item ? .black.opacity(0.8) : .white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
                         .background(
                             category == item ? settings.theme.gold : Color.clear,
                             in: Capsule()
@@ -96,7 +106,6 @@ struct AdhkarView: View {
                 .buttonStyle(PressAnimationStyle())
                 .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
             }
-            Spacer(minLength: 0)
         }
     }
 
@@ -198,7 +207,11 @@ struct AdhkarView: View {
             }
         }
         .padding(18)
-        .glassCard(theme: settings.theme, cornerRadius: 24)
+        .glassCard(theme: settings.theme, cornerRadius: 30)
+        .overlay(alignment: .top) {
+            Capsule().fill(settings.theme.gold.opacity(finished ? 0.25 : 0.85))
+                .frame(width: 54, height: 4).offset(y: 8)
+        }
         .opacity(finished ? 0.75 : 1)
     }
 

@@ -30,7 +30,7 @@ struct SettingsView: View {
                         aboutCard
                     }
                     .padding(.horizontal, 18)
-                    .padding(.bottom, 28)
+                    .padding(.bottom, 120)
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -47,7 +47,9 @@ struct SettingsView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) { destination() }
                         .padding(.horizontal, 18)
-                        .padding(.vertical, 18)
+                        .padding(.horizontal, 0)
+                        .padding(.top, 18)
+                        .padding(.bottom, 120)
                 }
             }
             .navigationTitle(title)
@@ -57,7 +59,9 @@ struct SettingsView: View {
                 Image(systemName: systemImage)
                     .font(.title3)
                     .foregroundStyle(settings.theme.gold)
-                    .frame(width: 34)
+                    .frame(width: 50, height: 54)
+                    .background(settings.theme.accent.opacity(0.20), in: ArchShape())
+                    .overlay(ArchShape().stroke(.white.opacity(0.25), lineWidth: 1))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
                         .font(.headline)
@@ -155,7 +159,7 @@ struct SettingsView: View {
     private var widgetsPage: some View {
         VStack(spacing: 18) {
             card(title: settings.language.tr("ويدجت زيـن"), systemImage: "rectangle.3.group.fill") {
-                Text(settings.language.tr("ثلاثة ويدجت مميزة لشاشتك الرئيسية وشاشة القفل، بتتحدث لوحدها من غير ما تفتح التطبيق."))
+                Text(settings.language.tr("أربعة ويدجت مميزة لشاشتك الرئيسية وشاشة القفل، بتتحدث لوحدها من غير ما تفتح التطبيق."))
                     .font(.subheadline).foregroundStyle(.white.opacity(0.8)).lineSpacing(5)
             }
 
@@ -171,6 +175,12 @@ struct SettingsView: View {
                           systemImage: "calendar",
                           colors: [Color.black, Color(red: 0.10, green: 0.08, blue: 0.04)],
                           lines: [settings.language.tr("التاريخ الهجري"), settings.language.tr("١ رجب ١٤٤٨ هـ")])
+
+            widgetPreview(title: settings.language.t("الساعة والشحن", "Clock & Battery", "Saat ve Pil", "Horloge et batterie"),
+                          subtitle: settings.language.t("ساعة أنيقة مع نسبة شحن البطارية والصلاة القادمة", "Elegant clock with battery percentage and next prayer", "Pil yüzdesi ve sonraki namaz ile zarif saat", "Horloge élégante avec batterie et prochaine prière"),
+                          systemImage: "clock.fill",
+                          colors: [Color(red: 0.03, green: 0.05, blue: 0.16), Color(red: 0.10, green: 0.10, blue: 0.32)],
+                          lines: [settings.language.t("الساعة والشحن", "Clock & Battery", "Saat ve Pil", "Horloge et batterie"), "10:24", settings.language.t("الشحن ٨٥٪", "Battery 85%", "Pil %85", "Batterie 85 %")])
 
             card(title: settings.language.tr("إزاي تضيف الويدجت؟"), systemImage: "plus.circle.fill") {
                 ForEach(Array([
@@ -281,11 +291,25 @@ struct SettingsView: View {
     }
 
     private var header: some View {
-        Text(settings.language.t("الإعدادات", "Settings", "Ayarlar", "Réglages"))
-            .font(.system(size: 32, weight: .bold, design: .serif))
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 10)
+        HStack(spacing: 14) {
+            Image(systemName: "moon.stars.fill")
+                .font(.title2)
+                .foregroundStyle(settings.theme.gold)
+                .frame(width: 56, height: 56)
+                .background(settings.theme.accent.opacity(0.22), in: ArchShape())
+                .overlay(ArchShape().stroke(.white.opacity(0.3), lineWidth: 1))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(settings.language.t("الإعدادات", "Settings", "Ayarlar", "Réglages"))
+                    .font(.system(size: 32, weight: .bold, design: .serif))
+                    .foregroundStyle(.white)
+                Text("زيـن | Zain")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(settings.theme.gold)
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 10)
     }
 
     // MARK: - الموقع
@@ -472,7 +496,7 @@ struct SettingsView: View {
                 Text(settings.language.tr("الإصدار"))
                     .foregroundStyle(.white.opacity(0.75))
                 Spacer()
-                Text("1.0")
+                Text("1.1")
                     .foregroundStyle(.white)
             }
 

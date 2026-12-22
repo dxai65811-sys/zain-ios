@@ -33,7 +33,7 @@ struct QiblaView: View {
                     guidance
                 }
                 .padding(.horizontal, 18)
-                .padding(.bottom, 28)
+                .padding(.bottom, 120)
             }
         }
         .onAppear {
@@ -66,6 +66,13 @@ struct QiblaView: View {
 
     private var compass: some View {
         ZStack {
+            Circle()
+                .stroke(isAligned ? Color.green.opacity(0.85) : settings.theme.gold.opacity(0.35),
+                        lineWidth: isAligned ? 5 : 2)
+                .frame(width: 332, height: 332)
+                .shadow(color: isAligned ? .green.opacity(0.8) : settings.theme.gold.opacity(0.4),
+                        radius: isAligned ? 26 : 12)
+                .animation(.easeInOut(duration: 0.4), value: isAligned)
             Circle()
                 .stroke(Color.white.opacity(0.15), lineWidth: 1)
 

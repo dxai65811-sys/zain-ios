@@ -42,7 +42,7 @@ struct TasbeehView: View {
                     controls
                 }
                 .padding(.horizontal, 18)
-                .padding(.bottom, 28)
+                .padding(.bottom, 120)
             }
         }
         .onAppear { rolloverDailyTotalIfNeeded() }
@@ -113,6 +113,17 @@ struct TasbeehView: View {
                     .rotationEffect(.degrees(-90))
                     .animation(.snappy, value: progress)
 
+                // حبات السبحة حول العدّاد
+                ForEach(0..<33, id: \.self) { bead in
+                    let beadProgress = target > 0 ? Double(bead) / 33.0 : 0
+                    Circle()
+                        .fill(beadProgress <= progress && count > 0
+                              ? settings.theme.gold : Color.white.opacity(0.28))
+                        .frame(width: bead % 11 == 0 ? 11 : 8, height: bead % 11 == 0 ? 11 : 8)
+                        .offset(y: -132)
+                        .rotationEffect(.degrees(Double(bead) / 33.0 * 360))
+                }
+
                 VStack(spacing: 10) {
                     Text(phrase)
                         .font(.system(size: 30, weight: .semibold, design: .serif))
@@ -135,7 +146,7 @@ struct TasbeehView: View {
                         .foregroundStyle(settings.theme.gold)
                 }
             }
-            .frame(width: 300, height: 300)
+            .frame(width: 320, height: 320)
             .contentShape(Circle())
         }
         .buttonStyle(PressAnimationStyle())

@@ -105,6 +105,13 @@ struct ZainWidgetView: View {
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
+            .overlay(.ultraThinMaterial.opacity(0.35))
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.08)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            lineWidth: 1.2)
+            )
         }
     }
 
@@ -210,6 +217,7 @@ struct ZainWidgetsBundle: WidgetBundle {
         ZainPrayerWidget()
         ZainDhikrWidget()
         ZainHijriWidget()
+        ZainClockWidget()
     }
 }
 
@@ -292,6 +300,13 @@ struct DhikrWidgetView: View {
                          Color(red: 0.28, green: 0.12, blue: 0.48)],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             )
+            .overlay(.ultraThinMaterial.opacity(0.35))
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.08)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            lineWidth: 1.2)
+            )
         }
     }
 }
@@ -366,6 +381,13 @@ struct HijriWidgetView: View {
                          Color(red: 0.10, green: 0.08, blue: 0.04)],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             )
+            .overlay(.ultraThinMaterial.opacity(0.35))
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.08)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            lineWidth: 1.2)
+            )
         }
     }
 }
@@ -378,5 +400,209 @@ struct ZainHijriWidget: Widget {
         .configurationDisplayName("التاريخ الهجري — زيـن")
         .description("التاريخ الهجري والميلادي على شاشتك.")
         .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+// MARK: - ويدجت الساعة والشحن (ليكود جلاس)
+
+struct ClockEntry: TimelineEntry {
+    let date: Date
+    let batteryLevel: Double?   // 0...1 من App Group، nil لو غير متاحة
+    let batteryUpdatedAt: Date?
+    let nextPrayerName: String
+    let nextPrayerTime: Date
+    let hijri: String
+}
+
+struct ClockProvider: TimelineProvider {
+    func placeholder(in context: Context) -> ClockEntry { makeEntry(at: Date()) }
+    func getSnapshot(in context: Context, completion: @escaping (ClockEntry) -> Void) {
+        completion(makeEntry(at: Date()))
+    }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<ClockEntry>) -> Void) {
+        // مدخل كل دقيقة لمدة ساعة، ثم تحديث
+        let now = Date()
+        var entries: [ClockEntry] = []
+        for minute in 0..<60 {
+            if let date = Calendar.current.date(byAdding: .minute, value: minute, to: now) {
+                entries.append(makeEntry(at: date))
+            }
+        }
+        let refresh = Calendar.current.date(byAdding: .hour, value: 1, to: now) ?? now
+        completion(Timeline(entries: entries, policy: .after(refresh)))
+    }
+
+    private func makeEntry(at date: Date) -> ClockEntry {
+        let location = SharedStore.savedLocation
+        let calculator = PrayerCalculator(
+            latitude: location.latitude, longitude: location.longitude,
+            method: SharedStore.savedMethod, madhab: SharedStore.savedMadhab
+        )
+        let (next, _) = calculator.nextAndPrevious(at: date)
+        let defaults = SharedStore.defaults
+        let level = defaults.object(forKey: "zain.batteryLevel") as? Double
+        let updated = defaults.object(forKey: "zain.batteryUpdatedAt") as? Double
+        let hijriFormatter = DateFormatter()
+        hijriFormatter.calendar = Calendar(identifier: .islamicUmmAlQura)
+        hijriFormatter.locale = Locale(identifier: "ar_EG")
+        hijriFormatter.dateFormat = "d MMMM yyyy"
+        return ClockEntry(
+            date: date,
+            batteryLevel: level,
+            batteryUpdatedAt: updated.map { Date(timeIntervalSince1970: $0) },
+            nextPrayerName: next.0.name,
+            nextPrayerTime: next.1,
+            hijri: hijriFormatter.string(from: date) + " هـ"
+        )
+    }
+}
+
+struct ClockWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: ClockEntry
+    private let gold = Color(red: 0.85, green: 0.68, blue: 0.35)
+    private let emerald = Color(red: 0.16, green: 0.72, blue: 0.55)
+
+    var body: some View {
+        Group {
+            switch family {
+            case .accessoryCircular:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    VStack(spacing: 0) {
+                        Text(entry.date, style: .time)
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                        if let level = entry.batteryLevel {
+                            Text("\(Int(level * 100))٪")
+                                .font(.caption2.bold())
+                        }
+                    }
+                }
+            case .accessoryRectangular:
+                HStack(spacing: 10) {
+                    analogClock(size: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.date, style: .time)
+                            .font(.headline.bold())
+                        batteryLine
+                    }
+                    Spacer()
+                }
+            case .systemMedium:
+                HStack(spacing: 16) {
+                    analogClock(size: 104)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(entry.date, style: .time)
+                            .font(.system(size: 34, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text(entry.hijri)
+                            .font(.caption).foregroundStyle(.white.opacity(0.75))
+                        batteryLine
+                        Label("\(entry.nextPrayerName) \(entry.nextPrayerTime.timeText)",
+                              systemImage: "moon.stars.fill")
+                            .font(.caption.bold()).foregroundStyle(gold)
+                    }
+                    Spacer()
+                }
+            default: // systemSmall
+                VStack(spacing: 8) {
+                    analogClock(size: 74)
+                    Text(entry.date, style: .time)
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                    batteryLine
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .environment(\.layoutDirection, .rightToLeft)
+        .containerBackground(for: .widget) { glassBackground }
+    }
+
+    private var glassBackground: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(red: 0.02, green: 0.10, blue: 0.14),
+                         Color(red: 0.04, green: 0.22, blue: 0.20),
+                         Color(red: 0.01, green: 0.04, blue: 0.08)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+            Circle().fill(gold.opacity(0.35)).frame(width: 130, height: 130)
+                .blur(radius: 42).offset(x: -58, y: -62)
+            Circle().fill(emerald.opacity(0.40)).frame(width: 120, height: 120)
+                .blur(radius: 42).offset(x: 66, y: 70)
+            Rectangle().fill(.ultraThinMaterial.opacity(0.30))
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(LinearGradient(colors: [.white.opacity(0.65), gold.opacity(0.35), .white.opacity(0.08)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 1.4)
+        }
+    }
+
+    private var batteryLine: some View {
+        HStack(spacing: 6) {
+            if let level = entry.batteryLevel {
+                ZStack {
+                    Circle().stroke(Color.white.opacity(0.25), lineWidth: 3.5)
+                    Circle().trim(from: 0, to: level)
+                        .stroke(level < 0.2 ? Color.red : emerald,
+                                style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 9)).foregroundStyle(gold)
+                }
+                .frame(width: 26, height: 26)
+                Text("الشحن \(Int(level * 100))٪")
+                    .font(.caption.bold()).foregroundStyle(.white)
+            } else {
+                Image(systemName: "battery.50percent").foregroundStyle(gold)
+                Text("افتح زيـن لتحديث الشحن")
+                    .font(.caption2).foregroundStyle(.white.opacity(0.75))
+            }
+        }
+    }
+
+    private func analogClock(size: CGFloat) -> some View {
+        let calendar = Calendar.current
+        let hour = Double(calendar.component(.hour, from: entry.date) % 12)
+        let minute = Double(calendar.component(.minute, from: entry.date))
+        let hourAngle = (hour + minute / 60) / 12 * 360
+        let minuteAngle = minute / 60 * 360
+        return ZStack {
+            Circle().fill(.ultraThinMaterial.opacity(0.55))
+            Circle().stroke(LinearGradient(colors: [.white.opacity(0.7), gold.opacity(0.5)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            lineWidth: 1.6)
+            ForEach(0..<12, id: \.self) { tick in
+                Capsule()
+                    .fill(tick % 3 == 0 ? gold : Color.white.opacity(0.55))
+                    .frame(width: 2.4, height: tick % 3 == 0 ? size * 0.10 : size * 0.06)
+                    .offset(y: -size * 0.42)
+                    .rotationEffect(.degrees(Double(tick) * 30))
+            }
+            Capsule().fill(Color.white)
+                .frame(width: size * 0.045, height: size * 0.27)
+                .offset(y: -size * 0.115)
+                .rotationEffect(.degrees(hourAngle))
+            Capsule().fill(gold)
+                .frame(width: size * 0.035, height: size * 0.38)
+                .offset(y: -size * 0.17)
+                .rotationEffect(.degrees(minuteAngle))
+            Circle().fill(gold).frame(width: size * 0.09, height: size * 0.09)
+                .overlay(Circle().stroke(.white.opacity(0.7), lineWidth: 1))
+        }
+        .frame(width: size, height: size)
+        .shadow(color: .black.opacity(0.35), radius: 10, y: 5)
+    }
+}
+
+struct ZainClockWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "ZainClockWidget", provider: ClockProvider()) { entry in
+            ClockWidgetView(entry: entry)
+        }
+        .configurationDisplayName("الساعة والشحن — زيـن")
+        .description("ساعة أنيقة ليكود جلاس مع نسبة شحن البطارية والصلاة القادمة.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
     }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct HomeView: View {
     @EnvironmentObject private var settings: AppSettings
@@ -15,83 +16,90 @@ struct HomeView: View {
     ]
 
     var body: some View {
-        ZStack {
-            AppBackground(theme: settings.theme)
+        TimelineView(.periodic(from: Date(), by: 1)) { context in
+            let now = context.date
+            let calculator = settings.calculator
+            let today = calculator.times(on: now)
+            let (next, previous) = calculator.nextAndPrevious(at: now)
+            let phase = phaseFor(next: next.0, now: now)
 
-            TimelineView(.periodic(from: Date(), by: 1)) { context in
-                let now = context.date
-                let calculator = settings.calculator
-                let today = calculator.times(on: now)
-                let (next, previous) = calculator.nextAndPrevious(at: now)
+            ZStack {
+                AppBackground(theme: settings.theme, phase: phase)
 
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 18) {
-                        header(now: now)
-                        nextPrayerCard(now: now, next: next, previous: previous)
-                        quickActions(now: now)
-                        prayerList(today: today, next: next, now: now)
+                    VStack(spacing: 20) {
+                        topBar(now: now)
+                        hero(now: now, next: next, previous: previous)
+                        prayerStrip(today: today, next: next, now: now)
+                        quickGrid(now: now)
                         dailyReminder(now: now)
                         footer
                     }
                     .padding(.horizontal, 18)
-                    .padding(.bottom, 28)
+                    .padding(.bottom, 120)
                 }
             }
         }
     }
 
-    // MARK: - الترويسة
+    private func phaseFor(next: Prayer, now: Date) -> DayPhase {
+        switch next {
+        case .fajr, .sunrise: return .dawn
+        case .dhuhr, .asr: return .day
+        case .maghrib: return .sunset
+        case .isha: return .night
+        }
+    }
 
-    private func header(now: Date) -> some View {
-        VStack(spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
+    // MARK: - الشريط العلوي
+
+    private func topBar(now: Date) -> some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text("زيـن")
-                    .font(.system(size: 40, weight: .bold, design: .serif))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [.white, settings.theme.gold],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                Text("Zain")
-                    .font(.headline)
-                    .foregroundStyle(.white.opacity(0.65))
-                Spacer()
-                Button {
-                    if settings.useDeviceLocation {
-                        locationManager.requestLocation()
-                    }
-                } label: {
-                    Label(settings.language.tr(settings.effectiveCityName), systemImage: "location.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 8)
-                }
-                .buttonStyle(PressAnimationStyle())
-                .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
-            }
-
-            HStack {
+                    .font(.system(size: 34, weight: .bold, design: .serif))
+                    .foregroundStyle(LinearGradient(colors: [.white, settings.theme.gold],
+                                                    startPoint: .top, endPoint: .bottom))
                 Text(now.hijriText(language: settings.language))
-                Text("•")
-                Text(now.gregorianText(language: settings.language))
-                Spacer()
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.8))
             }
-            .font(.subheadline)
-            .foregroundStyle(.white.opacity(0.75))
+            Spacer()
+            batteryPill
+            Button {
+                if settings.useDeviceLocation { locationManager.requestLocation() }
+            } label: {
+                Label(settings.language.tr(settings.effectiveCityName), systemImage: "location.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 9)
+            }
+            .buttonStyle(PressAnimationStyle())
+            .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
         }
-        .padding(.top, 10)
+        .padding(.top, 8)
     }
 
-    // MARK: - الصلاة القادمة والعدّاد
+    private var batteryPill: some View {
+        let level = BatteryStore.currentLevel()
+        return HStack(spacing: 5) {
+            Image(systemName: BatteryStore.symbolName(level: level))
+                .foregroundStyle(settings.theme.gold)
+            Text(level >= 0 ? "\(Int(level * 100))٪" : "—")
+                .font(.caption.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .glassCard(theme: settings.theme, cornerRadius: 999)
+        .accessibilityLabel(settings.language.t("نسبة الشحن", "Battery", "Pil", "Batterie"))
+    }
 
-    private func nextPrayerCard(
-        now: Date,
-        next: (Prayer, Date),
-        previous: (Prayer, Date)?
-    ) -> some View {
+    // MARK: - الهيرو السينمائي
+
+    private func hero(now: Date, next: (Prayer, Date), previous: (Prayer, Date)?) -> some View {
         let progress: Double = {
             guard let previous else { return 0 }
             let total = next.1.timeIntervalSince(previous.1)
@@ -99,135 +107,176 @@ struct HomeView: View {
             return min(1, max(0, now.timeIntervalSince(previous.1) / total))
         }()
 
-        return VStack(spacing: 14) {
-            HStack {
+        return ZStack {
+            ArchShape()
+                .fill(.ultraThinMaterial.opacity(0.55))
+                .overlay(
+                    ArchShape().stroke(
+                        LinearGradient(colors: [.white.opacity(0.6), settings.theme.gold.opacity(0.7), .white.opacity(0.1)],
+                                       startPoint: .top, endPoint: .bottom),
+                        lineWidth: 1.6
+                    )
+                )
+                .shadow(color: .black.opacity(0.4), radius: 24, y: 14)
+
+            VStack(spacing: 8) {
                 Label(settings.language.tr("الصلاة القادمة"), systemImage: next.0.systemImage)
-                    .font(.headline)
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(settings.theme.gold)
-                Spacer()
-                Text(next.1.timeText(language: settings.language))
-                    .font(.headline)
-                    .foregroundStyle(.white.opacity(0.85))
-            }
+                    .padding(.top, 34)
 
-            Text(settings.language.tr(next.0.name))
-                .font(.system(size: 52, weight: .bold, design: .serif))
-                .foregroundStyle(.white)
-
-            VStack(spacing: 2) {
-                Text(settings.language.tr("متبقّي على الأذان"))
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.7))
-                Text(countdownText(until: next.1, from: now))
-                    .font(.system(size: 44, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
+                Text(settings.language.tr(next.0.name))
+                    .font(.system(size: 64, weight: .bold, design: .serif))
                     .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+
+                Text(next.1.timeText(language: settings.language))
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+
+                Text(countdownText(until: next.1, from: now))
+                    .font(.system(size: 58, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(LinearGradient(colors: [.white, settings.theme.gold],
+                                                    startPoint: .top, endPoint: .bottom))
                     .contentTransition(.numericText())
-            }
+                    .shadow(color: settings.theme.gold.opacity(0.45), radius: 16)
 
-            ProgressView(value: progress)
-                .tint(settings.theme.gold)
-                .scaleEffect(x: 1, y: 1.6, anchor: .center)
+                Text(settings.language.tr("متبقّي على الأذان"))
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.75))
 
-            if let previous {
-                HStack {
-                    Text(settings.language.tr("السابقة") + ": " + settings.language.tr(previous.0.name) + " " + previous.1.timeText(language: settings.language))
-                    Spacer()
-                    Text("\(Int(progress * 100))% " + settings.language.tr("من الوقت انقضى"))
+                // قوس التقدّم
+                ZStack {
+                    Circle()
+                        .trim(from: 0.08, to: 0.42)
+                        .stroke(Color.white.opacity(0.22), style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                        .rotationEffect(.degrees(90))
+                    Circle()
+                        .trim(from: 0.08, to: 0.08 + 0.34 * progress)
+                        .stroke(LinearGradient(colors: [settings.theme.accent, settings.theme.gold],
+                                               startPoint: .leading, endPoint: .trailing),
+                                style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                        .rotationEffect(.degrees(90))
+                        .animation(.easeInOut(duration: 0.6), value: progress)
                 }
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.65))
+                .frame(width: 230, height: 92)
+                .offset(y: 34)
+                .clipped()
+
+                if let previous {
+                    Text(settings.language.tr("السابقة") + ": " + settings.language.tr(previous.0.name)
+                         + " " + previous.1.timeText(language: settings.language)
+                         + "  •  \(Int(progress * 100))% " + settings.language.tr("من الوقت انقضى"))
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.7))
+                        .padding(.bottom, 22)
+                } else {
+                    Spacer().frame(height: 22)
+                }
             }
+            .padding(.horizontal, 18)
         }
-        .padding(22)
-        .glassCard(theme: settings.theme, cornerRadius: 30)
+        .frame(maxWidth: .infinity)
     }
 
-    // MARK: - إجراءات سريعة
+    // MARK: - شريط المواقيت
 
-    private func quickActions(now: Date) -> some View {
-        let hour = Calendar.current.component(.hour, from: now)
-        let isMorning = hour >= 3 && hour < 13
-
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
-                GlassChip(
-                    theme: settings.theme,
-                    title: isMorning ? settings.language.tr("أذكار الصباح") : settings.language.tr("أذكار المساء"),
-                    systemImage: isMorning ? "sunrise.fill" : "moon.stars.fill"
-                ) {
-                    adhkarCategory = isMorning ? .morning : .evening
-                    selectedTab = .adhkar
-                }
-                GlassChip(theme: settings.theme, title: settings.language.tr("السبحة"), systemImage: "circle.circle.fill") {
-                    selectedTab = .tasbeeh
-                }
-                GlassChip(theme: settings.theme, title: settings.language.tr("اتجاه القبلة"), systemImage: "location.north.circle.fill") {
-                    selectedTab = .qibla
-                }
-                GlassChip(theme: settings.theme, title: settings.language.tr("أذكار بعد الصلاة"), systemImage: "hands.and.sparkles.fill") {
-                    adhkarCategory = .afterPrayer
-                    selectedTab = .adhkar
-                }
-            }
-            .padding(.horizontal, 2)
-            .padding(.vertical, 2)
-        }
-    }
-
-    // MARK: - قائمة المواقيت
-
-    private func prayerList(today: DayPrayerTimes, next: (Prayer, Date), now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label(settings.language.tr("مواقيت اليوم") + " — " + settings.language.tr(settings.effectiveCityName), systemImage: "clock.fill")
+    private func prayerStrip(today: DayPrayerTimes, next: (Prayer, Date), now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(settings.language.tr("مواقيت اليوم") + " — " + settings.language.tr(settings.effectiveCityName),
+                  systemImage: "clock.fill")
                 .font(.headline)
                 .foregroundStyle(.white)
-                .padding(.bottom, 8)
 
-            ForEach(today.ordered, id: \.prayer) { entry in
-                let isNext = entry.prayer == next.0 && Calendar.current.isDate(entry.time, inSameDayAs: now)
-                let isPast = entry.time <= now
-
-                HStack(spacing: 14) {
-                    Image(systemName: entry.prayer.systemImage)
-                        .font(.title3)
-                        .foregroundStyle(isNext ? settings.theme.gold : .white.opacity(isPast ? 0.4 : 0.8))
-                        .frame(width: 32)
-
-                    Text(settings.language.tr(entry.prayer.name))
-                        .font(.body.weight(isNext ? .bold : .regular))
-                        .foregroundStyle(.white.opacity(isPast && !isNext ? 0.5 : 1))
-
-                    if isNext {
-                        Text(settings.language.tr("القادمة"))
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.black.opacity(0.75))
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 3)
-                            .background(settings.theme.gold, in: Capsule())
+            HStack(spacing: 8) {
+                ForEach(today.ordered, id: \.prayer) { entry in
+                    let isNext = entry.prayer == next.0 && Calendar.current.isDate(entry.time, inSameDayAs: now)
+                    let isPast = entry.time <= now
+                    VStack(spacing: 6) {
+                        Image(systemName: entry.prayer.systemImage)
+                            .font(.body)
+                            .foregroundStyle(isNext ? .black.opacity(0.8) : settings.theme.gold)
+                        Text(settings.language.tr(entry.prayer.name))
+                            .font(.caption2.weight(.bold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Text(entry.time.timeText(language: settings.language))
+                            .font(.caption2.weight(.semibold))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
                     }
-
-                    Spacer()
-
-                    Text(entry.time.timeText(language: settings.language))
-                        .font(.body.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(isNext ? settings.theme.gold : .white.opacity(isPast ? 0.5 : 0.95))
-                }
-                .padding(.vertical, 11)
-                .padding(.horizontal, 14)
-                .background(
-                    isNext ? Color.white.opacity(0.10) : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                )
-
-                if entry.prayer != .isha {
-                    Divider().overlay(Color.white.opacity(0.10))
+                    .foregroundStyle(isNext ? .black.opacity(0.85) : .white.opacity(isPast ? 0.45 : 0.95))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .background(
+                        isNext
+                            ? AnyShapeStyle(LinearGradient(colors: [settings.theme.gold, settings.theme.accent],
+                                                           startPoint: .topLeading, endPoint: .bottomTrailing))
+                            : AnyShapeStyle(Color.white.opacity(0.06)),
+                        in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .stroke(.white.opacity(isNext ? 0 : 0.14), lineWidth: 1)
+                    )
+                    .shadow(color: isNext ? settings.theme.gold.opacity(0.55) : .clear, radius: 12)
                 }
             }
+            .padding(12)
+            .glassCard(theme: settings.theme, cornerRadius: 28)
         }
-        .padding(18)
-        .glassCard(theme: settings.theme, cornerRadius: 26)
+    }
+
+    // MARK: - شبكة سريعة
+
+    private func quickGrid(now: Date) -> some View {
+        let hour = Calendar.current.component(.hour, from: now)
+        let isMorning = hour >= 3 && hour < 13
+        let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+
+        return LazyVGrid(columns: columns, spacing: 12) {
+            quickTile(title: isMorning ? settings.language.tr("أذكار الصباح") : settings.language.tr("أذكار المساء"),
+                      systemImage: isMorning ? "sunrise.fill" : "moon.stars.fill") {
+                adhkarCategory = isMorning ? .morning : .evening
+                selectedTab = .adhkar
+            }
+            quickTile(title: settings.language.tr("أذكار بعد الصلاة"),
+                      systemImage: "hands.and.sparkles.fill") {
+                adhkarCategory = .afterPrayer
+                selectedTab = .adhkar
+            }
+            quickTile(title: settings.language.tr("السبحة"), systemImage: "circle.circle.fill") {
+                selectedTab = .tasbeeh
+            }
+            quickTile(title: settings.language.tr("اتجاه القبلة"),
+                      systemImage: "location.north.circle.fill") {
+                selectedTab = .qibla
+            }
+        }
+    }
+
+    private func quickTile(title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 10) {
+                Image(systemName: systemImage)
+                    .font(.title2)
+                    .foregroundStyle(settings.theme.gold)
+                    .frame(width: 52, height: 52)
+                    .background(settings.theme.accent.opacity(0.22), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.25), lineWidth: 1))
+                Text(title)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 18)
+            .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        }
+        .buttonStyle(PressAnimationStyle())
+        .glassCard(theme: settings.theme, cornerRadius: 26, interactive: true)
     }
 
     // MARK: - تذكير اليوم
@@ -240,23 +289,49 @@ struct HomeView: View {
             Image(systemName: "sparkles")
                 .foregroundStyle(settings.theme.gold)
             Text(reminder.text)
-                .font(.system(size: 22, weight: .medium, design: .serif))
+                .font(.system(size: 23, weight: .medium, design: .serif))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
-                .lineSpacing(8)
-            Text(reminder.source)
+                .lineSpacing(9)
+            Text(reminder.source + "  •  " + now.gregorianText(language: settings.language))
                 .font(.caption)
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(.white.opacity(0.65))
         }
         .frame(maxWidth: .infinity)
-        .padding(20)
-        .glassCard(theme: settings.theme, cornerRadius: 26)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 24)
+        .glassCard(theme: settings.theme, cornerRadius: 30)
     }
 
     private var footer: some View {
-        Text(settings.language.tr("المواقيت محسوبة فلكيًا على جهازك بطريقة") + " " + settings.language.tr(settings.method.name) + " " + settings.language.tr("وقد تختلف دقيقة عن مسجدك المحلي."))
+        Text(settings.language.tr("المواقيت محسوبة فلكيًا على جهازك بطريقة") + " "
+             + settings.language.tr(settings.method.name) + " "
+             + settings.language.tr("وقد تختلف دقيقة عن مسجدك المحلي."))
             .font(.caption)
-            .foregroundStyle(.white.opacity(0.55))
+            .foregroundStyle(.white.opacity(0.6))
             .multilineTextAlignment(.center)
+    }
+}
+
+/// نسبة الشحن: تُقرأ في التطبيق وتُحفظ في App Group ليقرأها الويدجت.
+enum BatteryStore {
+    static func currentLevel() -> Float {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        let level = UIDevice.current.batteryLevel
+        if level >= 0 {
+            SharedStore.defaults.set(Double(level), forKey: "zain.batteryLevel")
+            SharedStore.defaults.set(Date().timeIntervalSince1970, forKey: "zain.batteryUpdatedAt")
+        }
+        return level
+    }
+
+    static func symbolName(level: Float) -> String {
+        switch level {
+        case ..<0: return "battery.0percent"
+        case ..<0.15: return "battery.25percent"
+        case ..<0.45: return "battery.50percent"
+        case ..<0.8: return "battery.75percent"
+        default: return "battery.100percent"
+        }
     }
 }

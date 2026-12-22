@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 @main
 struct ZainApp: App {
@@ -29,6 +30,8 @@ struct ZainApp: App {
                         locationManager.requestLocation()
                     }
                     NotificationScheduler.reschedule(settings: settings)
+                    _ = BatteryStore.currentLevel()
+                    WidgetCenter.shared.reloadTimelines(ofKind: "ZainClockWidget")
                 }
         }
     }

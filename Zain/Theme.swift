@@ -165,43 +165,149 @@ struct ThemeStyle {
     let cardTint: Double
 }
 
-/// خلفية التطبيق: تدرّج لوني مع هلال ونجوم خفيفة.
+/// مرحلة اليوم: تغيّر ألوان الخلفية والشمس/الهلال حسب وقت الصلاة.
+enum DayPhase {
+    case dawn, day, sunset, night
+
+    static func current(date: Date = Date()) -> DayPhase {
+        let hour = Calendar.current.component(.hour, from: date)
+        switch hour {
+        case 4..<7: return .dawn
+        case 7..<16: return .day
+        case 16..<19: return .sunset
+        default: return .night
+        }
+    }
+
+    var skyColors: [Color] {
+        switch self {
+        case .dawn:
+            return [Color(red: 0.10, green: 0.12, blue: 0.32),
+                    Color(red: 0.55, green: 0.30, blue: 0.38),
+                    Color(red: 0.98, green: 0.62, blue: 0.35)]
+        case .day:
+            return [Color(red: 0.05, green: 0.30, blue: 0.48),
+                    Color(red: 0.10, green: 0.52, blue: 0.62),
+                    Color(red: 0.55, green: 0.78, blue: 0.72)]
+        case .sunset:
+            return [Color(red: 0.16, green: 0.08, blue: 0.30),
+                    Color(red: 0.62, green: 0.22, blue: 0.30),
+                    Color(red: 1.0, green: 0.55, blue: 0.22)]
+        case .night:
+            return [Color(red: 0.01, green: 0.02, blue: 0.10),
+                    Color(red: 0.04, green: 0.08, blue: 0.24),
+                    Color(red: 0.01, green: 0.03, blue: 0.10)]
+        }
+    }
+
+    var starOpacity: Double {
+        switch self {
+        case .night: return 1
+        case .dawn, .sunset: return 0.45
+        case .day: return 0.08
+        }
+    }
+
+    var isSun: Bool { self == .day || self == .dawn || self == .sunset }
+}
+
+/// قوس المحراب: عنصر الهوية البصرية الجديد.
+struct ArchShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let w = rect.width, h = rect.height
+        path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + h * 0.38))
+        path.addCurve(to: CGPoint(x: rect.midX, y: rect.minY),
+                      control1: CGPoint(x: rect.minX, y: rect.minY + h * 0.10),
+                      control2: CGPoint(x: rect.minX + w * 0.22, y: rect.minY + h * 0.02))
+        path.addCurve(to: CGPoint(x: rect.maxX, y: rect.minY + h * 0.38),
+                      control1: CGPoint(x: rect.maxX - w * 0.22, y: rect.minY + h * 0.02),
+                      control2: CGPoint(x: rect.maxX, y: rect.minY + h * 0.10))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// خلفية سينمائية: سماء تتغير مع مرحلة اليوم، شمس/هلال متحرك،
+/// نجوم، وظل مسجد بقباب ومآذن أسفل الشاشة، ممزوجة بألوان الثيم.
 struct AppBackground: View {
     let theme: AppTheme
+    var phase: DayPhase = .current()
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: theme.gradientColors,
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
+        TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            ZStack {
+                LinearGradient(colors: phase.skyColors,
+                               startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
 
-            // نجوم ثابتة المواضع
-            GeometryReader { geo in
-                ForEach(0..<40, id: \.self) { index in
-                    let x = pseudoRandom(index * 37 + 11) * geo.size.width
-                    let y = pseudoRandom(index * 53 + 7) * geo.size.height * 0.7
-                    Circle()
-                        .fill(Color.white.opacity(0.25 + pseudoRandom(index * 91) * 0.5))
-                        .frame(width: index % 5 == 0 ? 3 : 1.6)
-                        .position(x: x, y: y)
+                LinearGradient(colors: theme.gradientColors.map { $0.opacity(0.55) },
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .ignoresSafeArea()
+
+                // توهّج متحرك ببطء
+                Circle()
+                    .fill(theme.accent.opacity(0.30))
+                    .frame(width: 340, height: 340)
+                    .blur(radius: 100)
+                    .offset(x: CGFloat(sin(t / 9) * 60) - 120,
+                            y: CGFloat(cos(t / 11) * 40) - 280)
+
+                // الشمس أو الهلال
+                GeometryReader { geo in
+                    let progress = phase == .day ? 0.5 : (phase == .night ? 0.72 : 0.22)
+                    let x = geo.size.width * progress
+                    let y = geo.size.height * (phase == .day ? 0.16 : 0.24)
+                        + CGFloat(sin(t / 6) * 5)
+                    Group {
+                        if phase.isSun {
+                            Circle()
+                                .fill(RadialGradient(colors: [.white, Color(red: 1, green: 0.82, blue: 0.45), .orange.opacity(0.0)],
+                                                     center: .center, startRadius: 4, endRadius: 85))
+                                .frame(width: 170, height: 170)
+                        } else {
+                            Image(systemName: "moon.fill")
+                                .font(.system(size: 74))
+                                .foregroundStyle(LinearGradient(colors: [.white, theme.gold],
+                                                                startPoint: .top, endPoint: .bottom))
+                                .shadow(color: theme.gold.opacity(0.8), radius: 26)
+                        }
+                    }
+                    .position(x: x, y: y)
                 }
-            }
-            .ignoresSafeArea()
+                .ignoresSafeArea()
 
-            ornamentView
+                // نجوم تلمع
+                GeometryReader { geo in
+                    ForEach(0..<55, id: \.self) { index in
+                        let twinkle = 0.35 + 0.65 * abs(sin(t / 2.2 + Double(index)))
+                        Circle()
+                            .fill(Color.white.opacity(phase.starOpacity * twinkle))
+                            .frame(width: index % 6 == 0 ? 3 : 1.7)
+                            .position(x: pseudoRandom(index * 37 + 11) * geo.size.width,
+                                      y: pseudoRandom(index * 53 + 7) * geo.size.height * 0.62)
+                    }
+                }
+                .ignoresSafeArea()
 
-            VStack {
-                HStack {
+                ornamentView
+
+                // ظل المسجد
+                VStack {
                     Spacer()
-                    Image(systemName: "moon.stars.fill")
-                        .font(.system(size: 90))
-                        .foregroundStyle(theme.gold.opacity(0.14))
-                        .padding(.trailing, 8)
+                    MosqueSilhouette()
+                        .fill(Color.black.opacity(0.42))
+                        .frame(height: 150)
+                        .offset(y: 26)
                 }
-                Spacer()
+                .ignoresSafeArea()
+
+                LinearGradient(colors: [.clear, .black.opacity(0.45)],
+                               startPoint: .center, endPoint: .bottom)
+                    .ignoresSafeArea()
             }
         }
     }
@@ -213,43 +319,78 @@ struct AppBackground: View {
             EmptyView()
         case .pattern:
             GeometryReader { geo in
-                ForEach(0..<24, id: \.self) { index in
+                ForEach(0..<20, id: \.self) { index in
                     Image(systemName: "diamond")
-                        .font(.system(size: 26))
+                        .font(.system(size: 24))
                         .foregroundStyle(theme.accent.opacity(0.10))
-                        .position(
-                            x: pseudoRandom(index * 41 + 3) * geo.size.width,
-                            y: pseudoRandom(index * 67 + 5) * geo.size.height
-                        )
+                        .position(x: pseudoRandom(index * 41 + 3) * geo.size.width,
+                                  y: pseudoRandom(index * 67 + 5) * geo.size.height * 0.8)
                 }
             }
             .ignoresSafeArea()
         case .waves:
             VStack {
                 Spacer()
-                ForEach(0..<4, id: \.self) { index in
+                ForEach(0..<3, id: \.self) { index in
                     Ellipse()
-                        .stroke(theme.accent.opacity(0.16), lineWidth: 1.5)
-                        .frame(height: 90)
-                        .offset(y: CGFloat(index) * -26)
+                        .stroke(theme.accent.opacity(0.14), lineWidth: 1.5)
+                        .frame(height: 80)
+                        .offset(y: CGFloat(index) * -22 - 90)
                 }
             }
             .ignoresSafeArea()
         case .glow:
-            ZStack {
-                Circle().fill(theme.accent.opacity(0.35))
-                    .frame(width: 320, height: 320).blur(radius: 90)
-                    .offset(x: -130, y: -260)
-                Circle().fill(theme.gold.opacity(0.28))
-                    .frame(width: 260, height: 260).blur(radius: 90)
-                    .offset(x: 140, y: 300)
-            }
+            Circle().fill(theme.gold.opacity(0.25))
+                .frame(width: 260, height: 260).blur(radius: 90)
+                .offset(x: 140, y: 300)
         }
     }
 
     private func pseudoRandom(_ seed: Int) -> CGFloat {
         let value = sin(Double(seed) * 12.9898) * 43758.5453
         return CGFloat(value - floor(value))
+    }
+}
+
+/// ظل مسجد: قباب ومئذنتان مرسومة بالمسارات.
+struct MosqueSilhouette: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let w = rect.width, h = rect.height, base = rect.maxY
+        // جسم المسجد
+        p.addRect(CGRect(x: w * 0.18, y: base - h * 0.42, width: w * 0.64, height: h * 0.42))
+        // القبة الوسطى
+        p.move(to: CGPoint(x: w * 0.34, y: base - h * 0.42))
+        p.addCurve(to: CGPoint(x: w * 0.50, y: base - h * 0.92),
+                   control1: CGPoint(x: w * 0.36, y: base - h * 0.72),
+                   control2: CGPoint(x: w * 0.44, y: base - h * 0.84))
+        p.addCurve(to: CGPoint(x: w * 0.66, y: base - h * 0.42),
+                   control1: CGPoint(x: w * 0.56, y: base - h * 0.84),
+                   control2: CGPoint(x: w * 0.64, y: base - h * 0.72))
+        p.closeSubpath()
+        // هلال القبة
+        p.addRect(CGRect(x: w * 0.497, y: base - h * 1.0, width: 2.5, height: h * 0.10))
+        // قبتان جانبيتان
+        for cx in [0.27, 0.73] {
+            p.move(to: CGPoint(x: w * (cx - 0.09), y: base - h * 0.42))
+            p.addCurve(to: CGPoint(x: w * cx, y: base - h * 0.68),
+                       control1: CGPoint(x: w * (cx - 0.07), y: base - h * 0.60),
+                       control2: CGPoint(x: w * (cx - 0.03), y: base - h * 0.64))
+            p.addCurve(to: CGPoint(x: w * (cx + 0.09), y: base - h * 0.42),
+                       control1: CGPoint(x: w * (cx + 0.03), y: base - h * 0.64),
+                       control2: CGPoint(x: w * (cx + 0.07), y: base - h * 0.60))
+            p.closeSubpath()
+        }
+        // مئذنتان
+        for cx in [0.10, 0.90] {
+            p.addRect(CGRect(x: w * cx - 5, y: base - h * 0.86, width: 10, height: h * 0.86))
+            p.move(to: CGPoint(x: w * cx - 11, y: base - h * 0.86))
+            p.addLine(to: CGPoint(x: w * cx, y: base - h * 1.08))
+            p.addLine(to: CGPoint(x: w * cx + 11, y: base - h * 0.86))
+            p.closeSubpath()
+            p.addRect(CGRect(x: w * cx - 12, y: base - h * 0.62, width: 24, height: 6))
+        }
+        return p
     }
 }
 
@@ -284,8 +425,13 @@ struct GlassCardModifier: ViewModifier {
         }
         .overlay(
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .stroke(theme.accent.opacity(0.45), lineWidth: theme.style.borderWidth)
+                .stroke(
+                    LinearGradient(colors: [.white.opacity(0.55), theme.accent.opacity(0.35), .white.opacity(0.08)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: max(1, theme.style.borderWidth)
+                )
         )
+        .shadow(color: .black.opacity(0.35), radius: 18, x: 0, y: 10)
     }
 }
 

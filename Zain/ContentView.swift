@@ -11,26 +11,27 @@ struct ContentView: View {
     @State private var showIntro = true
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            HomeView(selectedTab: $selectedTab, adhkarCategory: $adhkarCategory)
-                .tabItem { Label(settings.language.t("الرئيسية", "Home", "Ana Sayfa", "Accueil"), systemImage: "house.fill") }
-                .tag(AppTab.home)
+        ZStack(alignment: .bottom) {
+            Group {
+                switch selectedTab {
+                case .home:
+                    HomeView(selectedTab: $selectedTab, adhkarCategory: $adhkarCategory)
+                case .adhkar:
+                    AdhkarView(category: $adhkarCategory)
+                case .tasbeeh:
+                    TasbeehView()
+                case .qibla:
+                    QiblaView()
+                case .settings:
+                    SettingsView()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .transition(.opacity)
 
-            AdhkarView(category: $adhkarCategory)
-                .tabItem { Label(settings.language.t("الأذكار", "Adhkar", "Zikirler", "Invocations"), systemImage: "book.fill") }
-                .tag(AppTab.adhkar)
-
-            TasbeehView()
-                .tabItem { Label(settings.language.t("السبحة", "Tasbeeh", "Tesbih", "Chapelet"), systemImage: "circle.circle.fill") }
-                .tag(AppTab.tasbeeh)
-
-            QiblaView()
-                .tabItem { Label(settings.language.t("القبلة", "Qibla", "Kıble", "Qibla"), systemImage: "location.north.circle.fill") }
-                .tag(AppTab.qibla)
-
-            SettingsView()
-                .tabItem { Label(settings.language.t("الإعدادات", "Settings", "Ayarlar", "Réglages"), systemImage: "gearshape.fill") }
-                .tag(AppTab.settings)
+            floatingBar
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
         }
         .tint(settings.theme.gold)
         .environment(\.locale, Locale(identifier: settings.language.rawValue))
@@ -44,69 +45,117 @@ struct ContentView: View {
             }
         }
         .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
                 withAnimation(.easeInOut(duration: 0.7)) { showIntro = false }
             }
         }
     }
+
+    // MARK: - البار الزجاجي العائم الجديد
+
+    private var floatingBar: some View {
+        HStack(spacing: 4) {
+            barItem(.home, title: settings.language.t("الرئيسية", "Home", "Ana Sayfa", "Accueil"),
+                    systemImage: "house.fill")
+            barItem(.adhkar, title: settings.language.t("الأذكار", "Adhkar", "Zikirler", "Invocations"),
+                    systemImage: "book.fill")
+            barItem(.tasbeeh, title: settings.language.t("السبحة", "Tasbeeh", "Tesbih", "Chapelet"),
+                    systemImage: "circle.circle.fill")
+            barItem(.qibla, title: settings.language.t("القبلة", "Qibla", "Kıble", "Qibla"),
+                    systemImage: "location.north.circle.fill")
+            barItem(.settings, title: settings.language.t("الإعدادات", "Settings", "Ayarlar", "Réglages"),
+                    systemImage: "gearshape.fill")
+        }
+        .padding(8)
+        .glassCard(theme: settings.theme, cornerRadius: 999, interactive: true)
+    }
+
+    private func barItem(_ tab: AppTab, title: String, systemImage: String) -> some View {
+        let selected = selectedTab == tab
+        return Button {
+            withAnimation(.snappy) { selectedTab = tab }
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 19, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(selected ? .black.opacity(0.82) : .white.opacity(0.85))
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 9)
+            .background(
+                selected
+                    ? AnyShapeStyle(LinearGradient(colors: [settings.theme.gold, settings.theme.accent],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing))
+                    : AnyShapeStyle(Color.clear),
+                in: Capsule()
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressAnimationStyle())
+        .accessibilityLabel(title)
+    }
 }
 
-
+/// انترو جديد: قوس محراب زجاجي بهلال ونجوم واسم زيـن.
 struct IntroView: View {
     let theme: AppTheme
     @State private var appeared = false
-    @State private var ringTrim: CGFloat = 0
 
     var body: some View {
         ZStack {
-            AppBackground(theme: theme)
+            AppBackground(theme: theme, phase: .night)
 
-            VStack(spacing: 22) {
+            VStack(spacing: 26) {
                 ZStack {
-                    Circle()
-                        .trim(from: 0, to: ringTrim)
-                        .stroke(
-                            LinearGradient(colors: [theme.gold, theme.accent],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing),
-                            style: StrokeStyle(lineWidth: 3, lineCap: .round)
+                    ArchShape()
+                        .fill(.ultraThinMaterial)
+                        .overlay(
+                            ArchShape().stroke(
+                                LinearGradient(colors: [theme.gold, theme.accent, .white.opacity(0.4)],
+                                               startPoint: .top, endPoint: .bottom),
+                                lineWidth: 2.5
+                            )
                         )
-                        .frame(width: 150, height: 150)
-                        .rotationEffect(.degrees(-90))
+                        .frame(width: 190, height: 260)
+                        .shadow(color: theme.gold.opacity(0.45), radius: 30)
 
-                    Image(systemName: "moon.stars.fill")
-                        .font(.system(size: 64))
-                        .foregroundStyle(
-                            LinearGradient(colors: [theme.gold, theme.accent],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                        )
-                        .scaleEffect(appeared ? 1 : 0.4)
-                        .opacity(appeared ? 1 : 0)
+                    VStack(spacing: 14) {
+                        Image(systemName: "moon.stars.fill")
+                            .font(.system(size: 62))
+                            .foregroundStyle(
+                                LinearGradient(colors: [.white, theme.gold],
+                                               startPoint: .top, endPoint: .bottom)
+                            )
+                            .shadow(color: theme.gold.opacity(0.8), radius: 18)
+                        Text("زيـن")
+                            .font(.system(size: 46, weight: .bold, design: .serif))
+                            .foregroundStyle(.white)
+                    }
+                    .offset(y: 18)
                 }
+                .scaleEffect(appeared ? 1 : 0.82)
+                .opacity(appeared ? 1 : 0)
 
-                VStack(spacing: 8) {
-                    Text("زيـن")
-                        .font(.system(size: 54, weight: .bold, design: .serif))
-                        .foregroundStyle(.white)
-                    Text("ZAIN")
-                        .font(.system(size: 17, weight: .semibold, design: .rounded))
-                        .tracking(10)
+                VStack(spacing: 10) {
+                    Text("Z A I N")
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
                         .foregroundStyle(theme.gold)
                     Text("«أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ»")
-                        .font(.system(size: 17, design: .serif))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .padding(.top, 10)
+                        .font(.system(size: 18, design: .serif))
+                        .foregroundStyle(.white.opacity(0.9))
                 }
-                .offset(y: appeared ? 0 : 26)
+                .offset(y: appeared ? 0 : 24)
                 .opacity(appeared ? 1 : 0)
             }
         }
         .ignoresSafeArea()
         .onAppear {
-            withAnimation(.spring(response: 0.9, dampingFraction: 0.65)) {
+            withAnimation(.spring(response: 0.95, dampingFraction: 0.68)) {
                 appeared = true
-            }
-            withAnimation(.easeInOut(duration: 1.6)) {
-                ringTrim = 1
             }
         }
     }
