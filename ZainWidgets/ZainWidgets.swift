@@ -460,8 +460,25 @@ struct ClockProvider: TimelineProvider {
 struct ClockWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: ClockEntry
-    private let gold = Color(red: 0.85, green: 0.68, blue: 0.35)
-    private let emerald = Color(red: 0.16, green: 0.72, blue: 0.55)
+    private let gold = Color(red: 0.90, green: 0.72, blue: 0.38)
+    private let emerald = Color(red: 0.25, green: 0.85, blue: 0.62)
+
+    private var hourMinute: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "h:mm"
+        return f.string(from: entry.date)
+    }
+    private var ampm: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ar_EG")
+        f.dateFormat = "a"
+        return f.string(from: entry.date)
+    }
+    private var countdown: String {
+        let remaining = max(0, Int(entry.nextPrayerTime.timeIntervalSince(entry.date)))
+        return String(format: "%d:%02d:%02d", remaining / 3600, (remaining % 3600) / 60, remaining % 60)
+    }
 
     var body: some View {
         Group {
@@ -470,8 +487,9 @@ struct ClockWidgetView: View {
                 ZStack {
                     AccessoryWidgetBackground()
                     VStack(spacing: 0) {
-                        Text(entry.date, style: .time)
-                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                        Text(hourMinute)
+                            .font(.system(size: 17, weight: .bold, design: .rounded))
+                            .monospacedDigit()
                         if let level = entry.batteryLevel {
                             Text("\(Int(level * 100))٪")
                                 .font(.caption2.bold())
@@ -479,38 +497,64 @@ struct ClockWidgetView: View {
                     }
                 }
             case .accessoryRectangular:
-                HStack(spacing: 10) {
-                    analogClock(size: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(hourMinute)
+                            .font(.system(size: 30, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                        Text(ampm).font(.caption.bold())
+                    }
+                    batteryLine
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            case .systemMedium:
+                HStack(alignment: .center, spacing: 18) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.date, style: .time)
-                            .font(.headline.bold())
-                        batteryLine
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(hourMinute)
+                                .font(.system(size: 62, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(LinearGradient(colors: [.white, gold],
+                                                                startPoint: .top, endPoint: .bottom))
+                                .shadow(color: gold.opacity(0.45), radius: 12)
+                            Text(ampm)
+                                .font(.headline.bold())
+                                .foregroundStyle(gold)
+                        }
+                        Text(entry.hijri)
+                            .font(.caption).foregroundStyle(.white.opacity(0.85))
                     }
                     Spacer()
-                }
-            case .systemMedium:
-                HStack(spacing: 16) {
-                    analogClock(size: 104)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(entry.date, style: .time)
-                            .font(.system(size: 34, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                        Text(entry.hijri)
-                            .font(.caption).foregroundStyle(.white.opacity(0.75))
-                        batteryLine
+                    VStack(alignment: .leading, spacing: 9) {
+                        batteryRing(size: 54)
                         Label("\(entry.nextPrayerName) \(entry.nextPrayerTime.timeText)",
                               systemImage: "moon.stars.fill")
-                            .font(.caption.bold()).foregroundStyle(gold)
+                            .font(.caption.bold()).foregroundStyle(.white)
+                        Text("متبقي \(countdown)")
+                            .font(.caption.monospacedDigit()).foregroundStyle(gold)
                     }
-                    Spacer()
                 }
+                .padding(.horizontal, 4)
             default: // systemSmall
-                VStack(spacing: 8) {
-                    analogClock(size: 74)
-                    Text(entry.date, style: .time)
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
+                VStack(spacing: 7) {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(hourMinute)
+                            .font(.system(size: 46, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(LinearGradient(colors: [.white, gold],
+                                                            startPoint: .top, endPoint: .bottom))
+                            .shadow(color: gold.opacity(0.45), radius: 12)
+                        Text(ampm)
+                            .font(.subheadline.bold())
+                            .foregroundStyle(gold)
+                    }
+                    Text(entry.hijri)
+                        .font(.caption2).foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(1).minimumScaleFactor(0.8)
                     batteryLine
+                    Label("\(entry.nextPrayerName) \(entry.nextPrayerTime.timeText)",
+                          systemImage: "moon.stars.fill")
+                        .font(.caption2.bold()).foregroundStyle(.white.opacity(0.92))
                 }
             }
         }
@@ -519,80 +563,55 @@ struct ClockWidgetView: View {
         .containerBackground(for: .widget) { glassBackground }
     }
 
+    /// زجاج شفاف: خامة رقيقة جدًا مع لمعة حافة، من غير خلفية معتمة.
     private var glassBackground: some View {
         ZStack {
+            Rectangle().fill(.ultraThinMaterial)
             LinearGradient(
-                colors: [Color(red: 0.02, green: 0.10, blue: 0.14),
-                         Color(red: 0.04, green: 0.22, blue: 0.20),
-                         Color(red: 0.01, green: 0.04, blue: 0.08)],
+                colors: [.white.opacity(0.20), gold.opacity(0.10), emerald.opacity(0.12), .clear],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             )
-            Circle().fill(gold.opacity(0.35)).frame(width: 130, height: 130)
-                .blur(radius: 42).offset(x: -58, y: -62)
-            Circle().fill(emerald.opacity(0.40)).frame(width: 120, height: 120)
-                .blur(radius: 42).offset(x: 66, y: 70)
-            Rectangle().fill(.ultraThinMaterial.opacity(0.30))
+            Circle().fill(gold.opacity(0.28)).frame(width: 120, height: 120)
+                .blur(radius: 44).offset(x: -62, y: -66)
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(LinearGradient(colors: [.white.opacity(0.65), gold.opacity(0.35), .white.opacity(0.08)],
+                .stroke(LinearGradient(colors: [.white.opacity(0.85), gold.opacity(0.45), .white.opacity(0.15)],
                                        startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 1.4)
+                        lineWidth: 1.5)
         }
+    }
+
+    private func batteryRing(size: CGFloat) -> some View {
+        ZStack {
+            Circle().stroke(Color.white.opacity(0.28), lineWidth: 5)
+            if let level = entry.batteryLevel {
+                Circle().trim(from: 0, to: level)
+                    .stroke(level < 0.2 ? Color.red : emerald,
+                            style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                VStack(spacing: 0) {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 11)).foregroundStyle(gold)
+                    Text("\(Int(level * 100))٪")
+                        .font(.caption.bold()).monospacedDigit().foregroundStyle(.white)
+                }
+            } else {
+                Image(systemName: "battery.50percent").foregroundStyle(gold)
+            }
+        }
+        .frame(width: size, height: size)
     }
 
     private var batteryLine: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 7) {
+            batteryRing(size: 28)
             if let level = entry.batteryLevel {
-                ZStack {
-                    Circle().stroke(Color.white.opacity(0.25), lineWidth: 3.5)
-                    Circle().trim(from: 0, to: level)
-                        .stroke(level < 0.2 ? Color.red : emerald,
-                                style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                    Image(systemName: "bolt.fill")
-                        .font(.system(size: 9)).foregroundStyle(gold)
-                }
-                .frame(width: 26, height: 26)
                 Text("الشحن \(Int(level * 100))٪")
                     .font(.caption.bold()).foregroundStyle(.white)
             } else {
-                Image(systemName: "battery.50percent").foregroundStyle(gold)
                 Text("افتح زيـن لتحديث الشحن")
-                    .font(.caption2).foregroundStyle(.white.opacity(0.75))
+                    .font(.caption2).foregroundStyle(.white.opacity(0.8))
             }
         }
-    }
-
-    private func analogClock(size: CGFloat) -> some View {
-        let calendar = Calendar.current
-        let hour = Double(calendar.component(.hour, from: entry.date) % 12)
-        let minute = Double(calendar.component(.minute, from: entry.date))
-        let hourAngle = (hour + minute / 60) / 12 * 360
-        let minuteAngle = minute / 60 * 360
-        return ZStack {
-            Circle().fill(.ultraThinMaterial.opacity(0.55))
-            Circle().stroke(LinearGradient(colors: [.white.opacity(0.7), gold.opacity(0.5)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing),
-                            lineWidth: 1.6)
-            ForEach(0..<12, id: \.self) { tick in
-                Capsule()
-                    .fill(tick % 3 == 0 ? gold : Color.white.opacity(0.55))
-                    .frame(width: 2.4, height: tick % 3 == 0 ? size * 0.10 : size * 0.06)
-                    .offset(y: -size * 0.42)
-                    .rotationEffect(.degrees(Double(tick) * 30))
-            }
-            Capsule().fill(Color.white)
-                .frame(width: size * 0.045, height: size * 0.27)
-                .offset(y: -size * 0.115)
-                .rotationEffect(.degrees(hourAngle))
-            Capsule().fill(gold)
-                .frame(width: size * 0.035, height: size * 0.38)
-                .offset(y: -size * 0.17)
-                .rotationEffect(.degrees(minuteAngle))
-            Circle().fill(gold).frame(width: size * 0.09, height: size * 0.09)
-                .overlay(Circle().stroke(.white.opacity(0.7), lineWidth: 1))
-        }
-        .frame(width: size, height: size)
-        .shadow(color: .black.opacity(0.35), radius: 10, y: 5)
     }
 }
 
