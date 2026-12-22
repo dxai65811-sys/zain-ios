@@ -11,9 +11,7 @@ struct ZainApp: App {
             ContentView()
                 .environmentObject(settings)
                 .environmentObject(locationManager)
-                .preferredColorScheme(settings.autoTheme ? nil : .dark)
-                .environment(\.layoutDirection, .rightToLeft)
-                .environment(\.locale, Locale(identifier: "ar_EG"))
+                .environment(\.locale, Locale(identifier: settings.language == .arabic ? "ar_EG" : settings.language.rawValue))
                 .task {
                     locationManager.onLocationUpdate = { latitude, longitude, city in
                         let changed = settings.updateDeviceLocation(

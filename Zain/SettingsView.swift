@@ -3,747 +3,859 @@ import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
-    @EnvironmentObject private var locationManager: LocationManager
+    @Environment(\.colorScheme) private var scheme
+
+    private var theme: AppTheme { settings.effectiveTheme(dark: scheme == .dark) }
+    private var lang: AppLanguage { settings.language }
 
     var body: some View {
         NavigationStack {
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 22) {
-                        header
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 22) {
+                    PageHeader(title: lang.tr("الإعدادات"), theme: theme)
+                        .padding(.top, 12)
 
-                        groupHeader(settings.language.t("إعدادات", "Settings", "Ayarlar", "Réglages"))
-                        groupCard {
-                            menuRow(title: settings.language.t("الموقع والمواقيت والتنبيهات", "Location, Times & Alerts", "Konum, Vakitler ve Bildirimler", "Lieu, horaires et alertes"),
-                                    subtitle: settings.language.tr(settings.effectiveCityName),
-                                    systemImage: "location.fill",
-                                    iconColor: Color(red: 0.98, green: 0.55, blue: 0.18)) { locationPage }
-                            rowDivider
-                            menuRow(title: settings.language.t("الصلاة على النبي ﷺ", "Salawat upon the Prophet ﷺ", "Peygamber'e salavat ﷺ", "Prière sur le Prophète ﷺ"),
-                                    subtitle: settings.salawatEnabled
-                                        ? settings.language.t("مفعّل · كل \(settings.salawatIntervalMinutes) دقيقة", "On · every \(settings.salawatIntervalMinutes) min", "Açık · \(settings.salawatIntervalMinutes) dk", "Activé · \(settings.salawatIntervalMinutes) min")
-                                        : settings.language.t("غير مفعّل · اختياري", "Off · optional", "Kapalı · isteğe bağlı", "Désactivé · facultatif"),
-                                    systemImage: "heart.fill",
-                                    iconColor: Color(red: 0.92, green: 0.30, blue: 0.45),
-                                    badge: settings.language.t("جديد", "New", "Yeni", "Nouveau")) { salawatPage }
+                    group(title: lang.t("العبادة", "Worship", "İbadet", "Culte")) {
+                        navRow(icon: "location.fill", color: .orange,
+                               title: lang.tr("الموقع والمواقيت والتنبيهات"),
+                               subtitle: lang.tr(settings.effectiveCityName) + " • " + lang.tr(settings.method.name)) {
+                            LocationSettingsPage()
                         }
-
-                        groupHeader(settings.language.t("الشكل", "Appearance", "Görünüm", "Apparence"))
-                        groupCard {
-                            menuRow(title: settings.language.t("المظهر", "Appearance", "Görünüm", "Apparence"),
-                                    subtitle: settings.language.tr(settings.theme.name),
-                                    systemImage: "paintpalette.fill",
-                                    iconColor: Color(red: 0.62, green: 0.42, blue: 0.95)) { appearancePage }
-                            rowDivider
-                            menuRow(title: settings.language.t("الخطوط", "Fonts", "Yazı Tipleri", "Polices"),
-                                    subtitle: settings.language.tr(settings.fontChoice.name),
-                                    systemImage: "textformat",
-                                    iconColor: Color(red: 0.20, green: 0.70, blue: 0.55)) { fontsPage }
+                        divider
+                        navRow(icon: "heart.fill", color: Color(red: 0.92, green: 0.38, blue: 0.50),
+                               title: lang.t("الصلاة على النبي ﷺ", "Salawat upon the Prophet ﷺ",
+                                             "Peygamber'e Salavat ﷺ", "Salawat sur le Prophète ﷺ"),
+                               subtitle: settings.salawatEnabled
+                                   ? lang.t("مفعّلة — كل \(settings.salawatIntervalMinutes) دقيقة",
+                                            "On — every \(settings.salawatIntervalMinutes) min",
+                                            "Açık — her \(settings.salawatIntervalMinutes) dk",
+                                            "Activé — toutes les \(settings.salawatIntervalMinutes) min")
+                                   : lang.t("اختياري — غير مفعّل", "Optional — off",
+                                            "İsteğe bağlı — kapalı", "Optionnel — désactivé")) {
+                            SalawatSettingsPage()
                         }
-
-                        groupHeader(settings.language.t("عام", "General", "Genel", "Général"))
-                        groupCard {
-                            menuRow(title: settings.language.t("اللغة", "Language", "Dil", "Langue"),
-                                    subtitle: settings.language.name,
-                                    systemImage: "globe",
-                                    iconColor: Color(red: 0.18, green: 0.52, blue: 0.98)) { languagePage }
-                            rowDivider
-                            menuRow(title: settings.language.t("الويدجت", "Widgets", "Widget'lar", "Widgets"),
-                                    subtitle: settings.language.t("مواقيت، أذكار، تاريخ هجري، ساعة وشحن", "Prayer, adhkar, Hijri, clock & battery", "Vakit, zikir, Hicri, saat ve pil", "Prière, invocations, date, horloge et batterie"),
-                                    systemImage: "rectangle.3.group.fill",
-                                    iconColor: Color(red: 0.10, green: 0.72, blue: 0.72),
-                                    badge: settings.language.t("جديد", "New", "Yeni", "Nouveau")) { widgetsPage }
-                        }
-
-                        aboutCard
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.bottom, 132)
+
+                    group(title: lang.t("الشكل", "Appearance", "Görünüm", "Apparence")) {
+                        navRow(icon: "paintpalette.fill", color: theme.accent,
+                               title: lang.tr("المظهر"),
+                               subtitle: lang.tr(theme.name)) {
+                            AppearanceSettingsPage()
+                        }
+                        divider
+                        navRow(icon: "textformat", color: .purple,
+                               title: lang.tr("الخطوط"),
+                               subtitle: lang.tr(settings.fontChoice.name)) {
+                            FontSettingsPage()
+                        }
+                        divider
+                        navRow(icon: "square.grid.2x2.fill", color: .teal,
+                               title: lang.tr("الويدجت"),
+                               subtitle: lang.tr("مواقيت، أذكار، تاريخ هجري")) {
+                            WidgetSettingsPage()
+                        }
+                    }
+
+                    group(title: lang.t("عام", "General", "Genel", "Général")) {
+                        navRow(icon: "globe", color: .blue,
+                               title: lang.tr("اللغة"),
+                               subtitle: settings.language.name) {
+                            LanguageSettingsPage()
+                        }
+                        divider
+                        navRow(icon: "info.circle.fill", color: .gray,
+                               title: lang.tr("عن زيـن"),
+                               subtitle: lang.tr("الإصدار") + " 2.0") {
+                            AboutPage()
+                        }
+                    }
+
+                    Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(theme.gold)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 4)
                 }
-                .scrollContentBackground(.hidden)
-            .toolbar(.hidden, for: .navigationBar)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 118)
+            }
+            .navigationBarHidden(true)
         }
     }
 
-    private func groupHeader(_ title: String) -> some View {
-        Text(title)
-            .font(.title3.weight(.bold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 4)
-            .padding(.bottom, -10)
+    private var divider: some View {
+        Divider().opacity(0.35).padding(.leading, 58)
     }
 
-    private func groupCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(spacing: 0) { content() }
+    private func group<Content: View>(title: String,
+                                      @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(settings.singleSectionColor ? Color.primary : theme.gold)
+                .padding(.horizontal, 4)
+            VStack(spacing: 0) {
+                content()
+            }
             .padding(.vertical, 6)
-            .frame(maxWidth: .infinity)
-            .lightGlassCard(theme: settings.theme, cornerRadius: 28)
+            .glassSurface(radius: 26)
+        }
     }
 
-    private var rowDivider: some View {
-        Divider()
-            .overlay(Color.white.opacity(0.12))
-            .padding(.leading, 74)
-            .padding(.trailing, 18)
-    }
-
-    private func menuRow<Destination: View>(
-        title: String, subtitle: String, systemImage: String,
-        iconColor: Color, badge: String? = nil,
-        @ViewBuilder destination: () -> Destination
-    ) -> some View {
+    private func navRow<Destination: View>(icon: String, color: Color,
+                                           title: String, subtitle: String,
+                                           @ViewBuilder destination: () -> Destination) -> some View {
         NavigationLink {
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 18) { destination() }
-                        .padding(.horizontal, 18)
-                        .padding(.top, 18)
-                        .padding(.bottom, 132)
-                }
-                .scrollContentBackground(.hidden)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            destination()
         } label: {
-            HStack(spacing: 14) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 17, weight: .semibold))
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 42, height: 42)
-                    .background(
-                        LinearGradient(colors: [iconColor, iconColor.opacity(0.65)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(.white.opacity(0.35), lineWidth: 1)
-                    )
-                    .shadow(color: iconColor.opacity(0.5), radius: 8, y: 3)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 8) {
-                        Text(title)
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .multilineTextAlignment(.leading)
-                        if let badge {
-                            Text(badge)
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(.black.opacity(0.8))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 2)
-                                .background(settings.theme.gold, in: Capsule())
-                        }
+                    .frame(width: 34, height: 34)
+                    .background {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(LinearGradient(colors: [color, color.opacity(0.72)],
+                                                 startPoint: .top, endPoint: .bottom))
                     }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
                     Text(subtitle)
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.60))
-                        .multilineTextAlignment(.leading)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
                 Spacer()
                 Image(systemName: "chevron.forward")
-                    .font(.caption.bold())
-                    .foregroundStyle(.white.opacity(0.45))
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 13)
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressAnimationStyle())
     }
+}
 
-    // MARK: - قسم الصلاة على النبي (اختياري)
+// MARK: - هيكل صفحة إعدادات فرعية
 
-    private var salawatPage: some View {
-        VStack(spacing: 18) {
-            card(title: settings.language.t("الصلاة على النبي ﷺ", "Salawat upon the Prophet ﷺ", "Peygamber'e salavat ﷺ", "Prière sur le Prophète ﷺ"),
-                 systemImage: "heart.fill") {
-                Text("اللهم صلِّ وسلِّم على نبينا محمد ﷺ")
-                    .font(.system(size: 21, weight: .semibold, design: .serif))
-                    .foregroundStyle(settings.theme.gold)
-                    .frame(maxWidth: .infinity)
-                    .multilineTextAlignment(.center)
-                    .padding(.vertical, 6)
+struct SettingsPage<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+    @EnvironmentObject private var settings: AppSettings
+    @Environment(\.colorScheme) private var scheme
 
-                Toggle(isOn: $settings.salawatEnabled) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(settings.language.t("تذكير بالصلاة على النبي", "Salawat reminders", "Salavat hatırlatması", "Rappels de prière sur le Prophète"))
-                            .fontWeight(.semibold)
-                        Text(settings.language.t("اختياري تمامًا، لن تصلك أي تنبيهات إلا إذا فعّلته بنفسك.", "Fully optional — no notifications unless you turn it on.", "Tamamen isteğe bağlıdır.", "Entièrement facultatif."))
-                            .font(.caption).foregroundStyle(.white.opacity(0.65))
-                    }
+    var body: some View {
+        ZStack {
+            AppBackground(theme: settings.effectiveTheme(dark: scheme == .dark))
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    content
                 }
-                .tint(settings.theme.gold)
-
-                if settings.salawatEnabled {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(settings.language.t("التذكير كل", "Remind every", "Hatırlatma aralığı", "Rappeler toutes les"))
-                            .foregroundStyle(.white.opacity(0.75))
-                        Picker("", selection: $settings.salawatIntervalMinutes) {
-                            Text(settings.language.t("15 دقيقة", "15 min", "15 dk", "15 min")).tag(15)
-                            Text(settings.language.t("30 دقيقة", "30 min", "30 dk", "30 min")).tag(30)
-                            Text(settings.language.t("ساعة", "1 hour", "1 saat", "1 heure")).tag(60)
-                            Text(settings.language.t("ساعتين", "2 hours", "2 saat", "2 heures")).tag(120)
-                        }
-                        .pickerStyle(.segmented)
-                    }
-
-                    Toggle(settings.language.t("ساعات هدوء ليلًا (11م – 6ص)", "Quiet hours at night (11pm–6am)", "Gece sessiz saatler", "Heures silencieuses la nuit"),
-                           isOn: $settings.salawatQuietHours)
-                        .tint(settings.theme.gold)
-                }
-            }
-
-            card(title: settings.language.t("عدّاد اليوم", "Today's counter", "Bugünün sayacı", "Compteur du jour"),
-                 systemImage: "hand.tap.fill") {
-                Button {
-                    settings.incrementSalawat()
-                } label: {
-                    VStack(spacing: 8) {
-                        Text("\(settings.salawatTodayCount)")
-                            .font(.system(size: 52, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(.white)
-                            .contentTransition(.numericText())
-                        Text(settings.language.t("اضغط مع كل صلاة على النبي ﷺ", "Tap with each salawat ﷺ", "Her salavatta dokun ﷺ", "Touchez à chaque prière ﷺ"))
-                            .font(.subheadline)
-                            .foregroundStyle(settings.theme.gold)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 18)
-                    .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                }
-                .buttonStyle(PressAnimationStyle())
-                .lightGlassCard(theme: settings.theme, cornerRadius: 24)
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
+                .padding(.bottom, 118)
             }
         }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
     }
+}
 
-    @State private var dayMode = false
-    @Environment(\.colorScheme) private var colorScheme
-
-    /// اختيار ثيم يحفظه لمظهر النهار أو الليل، ويطبّقه فورًا إن كان هو الوضع الحالي
-    /// أو إن كان الوضع التلقائي مقفلًا.
-    private func selectTheme(_ theme: AppTheme) {
-        withAnimation(.snappy) {
-            if dayMode {
-                settings.dayTheme = theme
-            } else {
-                settings.nightTheme = theme
-            }
-            if !settings.autoTheme || (colorScheme == .light) == dayMode {
-                settings.theme = theme
-            }
-        }
+struct SettingsCard<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .padding(.vertical, 6)
+            .glassSurface(radius: 26)
     }
+}
 
-    private var appearancePage: some View {
-        VStack(spacing: 18) {
-            card(title: settings.language.tr("المظهر"), systemImage: "paintpalette.fill") {
+struct CardDivider: View {
+    var body: some View {
+        Divider().opacity(0.35).padding(.leading, 16)
+    }
+}
+
+// MARK: - المظهر والثيمات
+
+struct AppearanceSettingsPage: View {
+    @EnvironmentObject private var settings: AppSettings
+    @Environment(\.colorScheme) private var scheme
+    @State private var editingDay = true
+
+    private var theme: AppTheme { settings.effectiveTheme(dark: scheme == .dark) }
+    private var lang: AppLanguage { settings.language }
+
+    var body: some View {
+        SettingsPage(title: lang.tr("المظهر")) {
+            SettingsCard {
                 Toggle(isOn: $settings.autoTheme) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(settings.language.tr("تلقائي نفس شكل الجهاز")).fontWeight(.semibold)
-                        Text(settings.language.tr("إذا رغبت بالتغيير التلقائي للوضع الليلي حسب إعدادات الجهاز فعّل هذا الخيار."))
-                            .font(.caption).foregroundStyle(.white.opacity(0.65))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(lang.tr("تلقائي نفس شكل الجهاز"))
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(.primary)
+                        Text(lang.tr("إذا رغبت بالتغيير التلقائي للوضع الليلي حسب إعدادات الجهاز فعّل هذا الخيار."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
-                .tint(settings.theme.gold)
-
+                .tint(theme.accent)
+                .padding(16)
+                CardDivider()
                 Toggle(isOn: $settings.singleSectionColor) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(settings.language.tr("لون واحد للأقسام")).fontWeight(.semibold)
-                        Text(settings.language.tr("استخدم لونًا واحدًا لأسماء الأقسام في الصفحة الرئيسية، أبيض أو أسود حسب لون الخلفية."))
-                            .font(.caption).foregroundStyle(.white.opacity(0.65))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(lang.tr("لون واحد للأقسام"))
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(.primary)
+                        Text(lang.tr("استخدم لونًا واحدًا لأسماء الأقسام في الصفحة الرئيسية، أبيض أو أسود حسب لون الخلفية."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
-                .tint(settings.theme.gold)
+                .tint(theme.accent)
+                .padding(16)
             }
 
-            VStack(alignment: .leading, spacing: 10) {
-                Text(settings.language.tr("اختر خلفية التطبيق"))
-                    .font(.title3.bold()).foregroundStyle(.white)
-                Text(settings.language.tr("اختر مظهرًا للنهار وآخر لليل، وسيتحوّل التطبيق بينهما تلقائيًا حسب إعدادات جهازك."))
-                    .font(.subheadline).foregroundStyle(.white.opacity(0.7))
-
-                Picker("", selection: $dayMode) {
-                    Text(settings.language.tr("مظهر النهار")).tag(true)
-                    Text(settings.language.tr("مظهر الليل")).tag(false)
+            if settings.autoTheme {
+                Picker("", selection: $editingDay) {
+                    Text(lang.tr("مظهر النهار")).tag(true)
+                    Text(lang.tr("مظهر الليل")).tag(false)
                 }
                 .pickerStyle(.segmented)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
 
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 20) {
-                ForEach(AppTheme.allCases) { theme in
-                    ThemePreview(theme: theme, selected: (dayMode ? settings.dayTheme : settings.nightTheme) == theme, dayMode: dayMode) { selectTheme(theme) }
-                }
+                Text(lang.tr("اختر مظهرًا للنهار وآخر لليل، وسيتحوّل التطبيق بينهما تلقائيًا حسب إعدادات جهازك."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(lang.tr("اختر خلفية التطبيق"))
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(.primary)
             }
 
-            appearanceFontCard
+            themeGrid
         }
     }
 
-    private var appearanceFontCard: some View {
-        AdhkarFontSizeCard()
-    }
-
-    private var locationPage: some View {
-        VStack(spacing: 18) {
-            locationCard
-            calculationCard
-            notificationsCard
+    private var selectedTheme: AppTheme {
+        if settings.autoTheme {
+            return editingDay ? settings.dayTheme : settings.nightTheme
         }
+        return settings.theme
     }
 
-    private var widgetsPage: some View {
-        VStack(spacing: 18) {
-            card(title: settings.language.tr("ويدجت زيـن"), systemImage: "rectangle.3.group.fill") {
-                Text(settings.language.tr("أربعة ويدجت مميزة لشاشتك الرئيسية وشاشة القفل، بتتحدث لوحدها من غير ما تفتح التطبيق."))
-                    .font(.subheadline).foregroundStyle(.white.opacity(0.8)).lineSpacing(5)
-            }
-
-            widgetPreview(title: settings.language.tr("مواقيت الصلاة"), subtitle: settings.language.tr("الصلاة القادمة والعدّاد + مواقيت اليوم كاملة"),
-                          systemImage: "moon.stars.fill",
-                          colors: [Color(red: 0.02, green: 0.14, blue: 0.12), Color(red: 0.03, green: 0.25, blue: 0.20)],
-                          lines: [settings.language.tr("الصلاة القادمة"), settings.language.tr("المغرب"), settings.language.tr("متبقي ٠١:٢٣:٤٥")])
-            widgetPreview(title: settings.language.tr("ذكر اليوم"), subtitle: settings.language.tr("ذكر متجدد كل ساعة من أذكار الصباح والمساء"),
-                          systemImage: "book.fill",
-                          colors: [Color(red: 0.10, green: 0.04, blue: 0.22), Color(red: 0.28, green: 0.12, blue: 0.48)],
-                          lines: [settings.language.tr("أذكار المساء"), settings.language.tr("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ")])
-            widgetPreview(title: settings.language.tr("التاريخ الهجري"), subtitle: settings.language.tr("التاريخ الهجري والميلادي بتصميم أسود وذهبي"),
-                          systemImage: "calendar",
-                          colors: [Color.black, Color(red: 0.10, green: 0.08, blue: 0.04)],
-                          lines: [settings.language.tr("التاريخ الهجري"), settings.language.tr("١ رجب ١٤٤٨ هـ")])
-
-            widgetPreview(title: settings.language.t("الساعة والشحن", "Clock & Battery", "Saat ve Pil", "Horloge et batterie"),
-                          subtitle: settings.language.t("ساعة أنيقة مع نسبة شحن البطارية والصلاة القادمة", "Elegant clock with battery percentage and next prayer", "Pil yüzdesi ve sonraki namaz ile zarif saat", "Horloge élégante avec batterie et prochaine prière"),
-                          systemImage: "clock.fill",
-                          colors: [Color(red: 0.03, green: 0.05, blue: 0.16), Color(red: 0.10, green: 0.10, blue: 0.32)],
-                          lines: [settings.language.t("الساعة والشحن", "Clock & Battery", "Saat ve Pil", "Horloge et batterie"), "10:24", settings.language.t("الشحن ٨٥٪", "Battery 85%", "Pil %85", "Batterie 85 %")])
-
-            card(title: settings.language.tr("إزاي تضيف الويدجت؟"), systemImage: "plus.circle.fill") {
-                ForEach(Array([
-                    settings.language.tr("اضغط مطولًا على مكان فاضي في الشاشة الرئيسية."),
-                    settings.language.tr("اضغط علامة + فوق الشاشة."),
-                    settings.language.tr("ابحث عن «زيـن» واختر الويدجت والحجم اللي يعجبك."),
-                    settings.language.tr("اضغط «إضافة الويدجت» وحركه للمكان المناسب.")
-                ].enumerated()), id: \.offset) { index, step in
-                    HStack(alignment: .top, spacing: 12) {
-                        Text("\(index + 1)")
-                            .font(.caption.bold()).foregroundStyle(.black)
-                            .frame(width: 24, height: 24)
-                            .background(settings.theme.gold, in: Circle())
-                        Text(step).foregroundStyle(.white.opacity(0.9))
-                        Spacer()
-                    }
+    private func select(_ chosen: AppTheme) {
+        haptic()
+        withAnimation(.snappy) {
+            if settings.autoTheme {
+                if editingDay {
+                    settings.dayTheme = chosen
+                } else {
+                    settings.nightTheme = chosen
                 }
-                Text(settings.language.tr("لشاشة القفل: اضغط مطولًا على شاشة القفل ← تخصيص ← إضافة ويدجت ← زيـن."))
-                    .font(.caption).foregroundStyle(.white.opacity(0.65))
+            } else {
+                settings.theme = chosen
             }
         }
     }
 
-    private func widgetPreview(title: String, subtitle: String, systemImage: String,
-                               colors: [Color], lines: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Image(systemName: systemImage)
-                    .font(.title3).foregroundStyle(settings.theme.gold)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline).foregroundStyle(.white)
-                    Text(subtitle).font(.caption).foregroundStyle(.white.opacity(0.65))
-                }
-                Spacer()
-            }
-            VStack(alignment: .leading, spacing: 7) {
-                ForEach(lines, id: \.self) { line in
-                    Text(line)
-                        .font(.system(size: line == lines.last ? 22 : 15,
-                                      weight: .bold, design: .serif))
-                        .foregroundStyle(.white)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(18)
-            .background(
-                LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
-                in: RoundedRectangle(cornerRadius: 26, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .stroke(settings.theme.gold.opacity(0.4), lineWidth: 1)
-            )
-        }
-        .padding(18)
-        .lightGlassCard(theme: settings.theme, cornerRadius: 24)
-    }
-
-    private var languagePage: some View {
-        card(title: settings.language.t("اللغة", "Language", "Dil", "Langue"), systemImage: "globe") {
-            ForEach(AppLanguage.allCases) { lang in
+    private var themeGrid: some View {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())],
+                  spacing: 14) {
+            ForEach(AppTheme.allCases) { item in
                 Button {
-                    withAnimation(.snappy) { settings.language = lang }
+                    select(item)
                 } label: {
-                    HStack {
-                        Text(lang.name).foregroundStyle(.white)
-                        Spacer()
-                        if settings.language == lang {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(settings.theme.gold)
+                    VStack(spacing: 8) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .fill(LinearGradient(colors: item.deepSky,
+                                                     startPoint: .top, endPoint: .bottom))
+                            VStack(spacing: 5) {
+                                Image(systemName: "moon.stars.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(item.gold)
+                                Capsule().fill(.white.opacity(0.28))
+                                    .frame(width: 44, height: 7)
+                                Capsule().fill(.white.opacity(0.16))
+                                    .frame(width: 32, height: 7)
+                            }
+                            if selectedTheme == item {
+                                VStack {
+                                    HStack {
+                                        Spacer()
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.title3)
+                                            .foregroundStyle(.white, item.accent)
+                                    }
+                                    Spacer()
+                                }
+                                .padding(7)
+                            }
                         }
+                        .frame(height: 104)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .stroke(selectedTheme == item ? item.gold : .white.opacity(0.18),
+                                        lineWidth: selectedTheme == item ? 2.5 : 1)
+                        }
+                        Text(lang.tr(item.name))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
                 }
                 .buttonStyle(PressAnimationStyle())
             }
         }
     }
+}
 
-    private var fontsPage: some View {
-        card(title: settings.language.t("الخطوط", "Fonts", "Yazı Tipleri", "Polices"), systemImage: "textformat") {
-            ForEach(AppFont.allCases) { font in
-                Button {
-                    withAnimation(.snappy) { settings.fontChoice = font }
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(settings.language.tr(font.name))
-                                .font(.system(size: 17, weight: .semibold, design: font.design))
-                                .foregroundStyle(.white)
-                            Text(settings.language.tr("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ · Zain 123"))
-                                .font(.system(size: 15, design: font.design))
-                                .foregroundStyle(.white.opacity(0.7))
-                        }
-                        Spacer()
-                        if settings.fontChoice == font {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(settings.theme.gold)
-                        }
-                    }
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
+// MARK: - الموقع والمواقيت والتنبيهات
+
+struct LocationSettingsPage: View {
+    @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var locationManager: LocationManager
+    @Environment(\.colorScheme) private var scheme
+
+    private var theme: AppTheme { settings.effectiveTheme(dark: scheme == .dark) }
+    private var lang: AppLanguage { settings.language }
+
+    var body: some View {
+        SettingsPage(title: lang.tr("الموقع والمواقيت والتنبيهات")) {
+            SectionTitle(text: lang.tr("الموقع"), theme: theme)
+            SettingsCard {
+                Toggle(isOn: Binding(
+                    get: { settings.useDeviceLocation },
+                    set: { value in
+                        settings.useDeviceLocation = value
+                        if value { locationManager.requestLocation() }
+                    })) {
+                    Text(lang.tr("استخدام موقعي الحالي"))
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
                 }
-                .buttonStyle(PressAnimationStyle())
-            }
-        }
-    }
+                .tint(theme.accent)
+                .padding(16)
 
-    private var header: some View {
-        ZStack {
-            Text(settings.language.t("الإعدادات", "Settings", "Ayarlar", "Réglages"))
-                .font(.system(size: 30, weight: .bold, design: .serif))
-                .foregroundStyle(.white)
-            HStack {
-                Image(systemName: "moon.stars.fill")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(settings.theme.gold)
-                    .frame(width: 44, height: 44)
-                    .lightGlassCard(theme: settings.theme, cornerRadius: 999)
-                Spacer()
-                Color.clear.frame(width: 44, height: 44)
-            }
-        }
-        .padding(.top, 10)
-    }
-
-    // MARK: - الموقع
-
-    private var locationCard: some View {
-        card(title: settings.language.tr("الموقع"), systemImage: "location.fill") {
-            Toggle(settings.language.tr("استخدام موقعي الحالي"), isOn: $settings.useDeviceLocation)
-                .tint(settings.theme.gold)
-                .onChange(of: settings.useDeviceLocation) { _, enabled in
-                    if enabled { locationManager.requestLocation() }
-                }
-
-            if settings.useDeviceLocation {
+                CardDivider()
                 HStack {
-                    Text(settings.language.tr("المدينة الحالية"))
-                        .foregroundStyle(.white.opacity(0.75))
+                    Text(lang.tr("المدينة الحالية"))
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
                     Spacer()
-                    Text(settings.language.tr(settings.effectiveCityName))
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.white)
+                    Text(lang.tr(settings.effectiveCityName))
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(theme.gold)
                 }
-                if locationManager.isDenied {
-                    Text(settings.language.t(
-                        "إذن الموقع مرفوض. المواقيت الحالية على مدينة \(settings.manualCity.name). فعّل الموقع من إعدادات الجهاز أو أوقف «موقعي الحالي» واختر مدينتك يدويًا.",
-                        "Location permission is denied. Times currently use \(settings.manualCity.name). Enable location in device Settings, or turn off current location and pick your city manually.",
-                        "Konum izni reddedildi. Vakitler şu an \(settings.manualCity.name) için. Cihaz ayarlarından konumu açın veya şehrinizi elle seçin.",
-                        "La localisation est refusée. Les horaires utilisent \(settings.manualCity.name). Activez-la dans les réglages ou choisissez votre ville manuellement."))
-                        .font(.footnote)
-                        .foregroundStyle(.orange.opacity(0.95))
-                        .lineSpacing(5)
-                    Button(settings.language.t("فتح إعدادات الجهاز", "Open Device Settings",
-                                               "Cihaz Ayarlarını Aç", "Ouvrir les réglages")) {
+                .padding(16)
+
+                if locationManager.isDenied && settings.useDeviceLocation {
+                    CardDivider()
+                    Button {
                         if let url = URL(string: UIApplication.openSettingsURLString) {
                             UIApplication.shared.open(url)
                         }
+                    } label: {
+                        Label(lang.tr("السماح بالوصول للموقع"), systemImage: "location.slash.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.orange)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(16)
+                            .contentShape(Rectangle())
                     }
-                    .foregroundStyle(settings.theme.gold)
-                    .font(.subheadline.weight(.semibold))
-                } else if !locationManager.isAuthorized {
-                    Button(settings.language.tr("السماح بالوصول للموقع")) {
-                        locationManager.requestLocation()
-                    }
-                    .foregroundStyle(settings.theme.gold)
-                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(PressAnimationStyle())
                 }
-            } else {
-                HStack {
-                    Text(settings.language.tr("المدينة"))
-                        .foregroundStyle(.white.opacity(0.75))
-                    Spacer()
-                    Picker(settings.language.tr("المدينة"), selection: $settings.manualCity) {
-                        ForEach(CityPreset.all) { city in
-                            Text(settings.language.tr(city.name)).tag(city)
+            }
+
+            SectionTitle(text: lang.tr("المدينة"), theme: theme)
+            SettingsCard {
+                ForEach(Array(CityPreset.all.enumerated()), id: \.element.id) { index, city in
+                    Button {
+                        haptic()
+                        settings.manualCity = city
+                        settings.useDeviceLocation = false
+                    } label: {
+                        HStack {
+                            Text(lang.tr(city.name))
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if !settings.useDeviceLocation && settings.manualCity == city {
+                                Image(systemName: "checkmark")
+                                    .font(.body.weight(.bold))
+                                    .foregroundStyle(theme.accent)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressAnimationStyle())
+                    if index < CityPreset.all.count - 1 {
+                        CardDivider()
+                    }
+                }
+            }
+
+            SectionTitle(text: lang.tr("حساب المواقيت"), theme: theme)
+            SettingsCard {
+                menuRow(title: lang.tr("طريقة الحساب"),
+                        value: lang.tr(settings.method.name)) {
+                    ForEach(CalculationMethod.allCases) { method in
+                        Button(lang.tr(method.name)) { settings.method = method }
+                    }
+                }
+                CardDivider()
+                menuRow(title: lang.tr("مذهب العصر"),
+                        value: lang.tr(settings.madhab.name)) {
+                    ForEach(AsrMadhab.allCases) { madhab in
+                        Button(lang.tr(madhab.name)) { settings.madhab = madhab }
+                    }
+                }
+            }
+
+            SectionTitle(text: lang.tr("التنبيهات"), theme: theme)
+            SettingsCard {
+                Toggle(isOn: $settings.notificationsEnabled) {
+                    Text(lang.tr("تنبيهات الصلوات"))
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                }
+                .tint(theme.accent)
+                .padding(16)
+
+                if settings.notificationsEnabled {
+                    CardDivider()
+                    menuRow(title: lang.tr("التنبيه قبل الأذان"),
+                            value: beforeText(settings.notifyMinutesBefore)) {
+                        ForEach([0, 5, 10, 15], id: \.self) { minutes in
+                            Button(beforeText(minutes)) {
+                                settings.notifyMinutesBefore = minutes
+                            }
                         }
                     }
-                    .pickerStyle(.menu)
-                    .tint(settings.theme.gold)
+                    ForEach(Prayer.allCases.filter(\.isPrayer)) { prayer in
+                        CardDivider()
+                        Toggle(isOn: Binding(
+                            get: { settings.alertEnabled(for: prayer) },
+                            set: { settings.setAlert($0, for: prayer) })) {
+                            Label(lang.tr(prayer.name), systemImage: prayer.systemImage)
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(.primary)
+                        }
+                        .tint(theme.accent)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                    }
                 }
+
+                CardDivider()
+                Toggle(isOn: $settings.adhkarRemindersEnabled) {
+                    Text(lang.tr("تذكير أذكار الصباح والمساء"))
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                }
+                .tint(theme.accent)
+                .padding(16)
             }
         }
     }
 
-    // MARK: - طريقة الحساب
-
-    private var calculationCard: some View {
-        card(title: settings.language.tr("حساب المواقيت"), systemImage: "function") {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(settings.language.tr("طريقة الحساب"))
-                    .foregroundStyle(.white.opacity(0.75))
-                Picker(settings.language.tr("طريقة الحساب"), selection: $settings.method) {
-                    ForEach(CalculationMethod.allCases) { method in
-                        Text(settings.language.tr(method.name)).tag(method)
-                    }
-                }
-                .pickerStyle(.menu)
-                .tint(settings.theme.gold)
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text(settings.language.tr("مذهب العصر"))
-                    .foregroundStyle(.white.opacity(0.75))
-                Picker(settings.language.tr("مذهب العصر"), selection: $settings.madhab) {
-                    ForEach(AsrMadhab.allCases) { madhab in
-                        Text(settings.language.tr(madhab.name)).tag(madhab)
-                    }
-                }
-                .pickerStyle(.menu)
-                .tint(settings.theme.gold)
-            }
+    private func beforeText(_ minutes: Int) -> String {
+        switch minutes {
+        case 0: return lang.tr("عند الأذان")
+        case 5: return lang.tr("قبل 5 دقائق")
+        case 10: return lang.tr("قبل 10 دقائق")
+        default: return lang.tr("قبل 15 دقيقة")
         }
     }
 
-    // MARK: - التنبيهات
-
-    private var notificationsCard: some View {
-        card(title: settings.language.tr("التنبيهات"), systemImage: "bell.fill") {
-            Toggle(settings.language.tr("تنبيهات الصلوات"), isOn: $settings.notificationsEnabled)
-                .tint(settings.theme.gold)
-
-            if settings.notificationsEnabled {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(settings.language.tr("التنبيه قبل الأذان"))
-                        .foregroundStyle(.white.opacity(0.75))
-                    Picker(settings.language.tr("قبل الأذان"), selection: $settings.notifyMinutesBefore) {
-                        Text(settings.language.tr("عند الأذان")).tag(0)
-                        Text(settings.language.tr("قبل 5 دقائق")).tag(5)
-                        Text(settings.language.tr("قبل 10 دقائق")).tag(10)
-                        Text(settings.language.tr("قبل 15 دقيقة")).tag(15)
-                    }
-                    .pickerStyle(.menu)
-                    .tint(settings.theme.gold)
-                }
-
-                ForEach(Prayer.allCases.filter(\.isPrayer)) { prayer in
-                    Toggle(settings.language.tr("تنبيه") + " " + settings.language.tr(prayer.name), isOn: Binding(
-                        get: { settings.alertEnabled(for: prayer) },
-                        set: { settings.setAlert($0, for: prayer) }
-                    ))
-                    .tint(settings.theme.gold)
-                }
-            }
-
-            Toggle(settings.language.tr("تذكير أذكار الصباح والمساء"), isOn: $settings.adhkarRemindersEnabled)
-                .tint(settings.theme.gold)
-        }
-    }
-
-    // MARK: - عن التطبيق
-
-    private var aboutCard: some View {
-        card(title: settings.language.tr("عن زيـن"), systemImage: "moon.stars.fill") {
-            Text(settings.language.tr("زيـن | Zain — رفيقك اليومي للصلاة والذكر. المواقيت تُحسب فلكيًا على جهازك دون الحاجة للإنترنت، ولا يجمع التطبيق أي بيانات عنك."))
-                .font(.footnote)
-                .foregroundStyle(.white.opacity(0.8))
-                .lineSpacing(6)
-
+    private func menuRow<Content: View>(title: String, value: String,
+                                        @ViewBuilder menu: () -> Content) -> some View {
+        Menu {
+            menu()
+        } label: {
             HStack {
-                Text(settings.language.tr("الإصدار"))
-                    .foregroundStyle(.white.opacity(0.75))
+                Text(title)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(.primary)
                 Spacer()
-                Text("1.2")
-                    .foregroundStyle(.white)
+                Text(value)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.gold)
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.secondary)
             }
+            .padding(16)
+            .contentShape(Rectangle())
+        }
+    }
+}
 
-            Text(settings.language.tr("الأذكار مختارات من «حصن المسلم». يُرجى التحقق من مواقيت مسجدك المحلي عند الاختلاف."))
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.6))
+// MARK: - الصلاة على النبي (اختياري)
 
-            Divider()
-                .overlay(settings.theme.gold.opacity(0.35))
+struct SalawatSettingsPage: View {
+    @EnvironmentObject private var settings: AppSettings
+    @Environment(\.colorScheme) private var scheme
 
-            VStack(spacing: 6) {
-                Image(systemName: "moon.stars.fill")
-                    .font(.title3)
-                    .foregroundStyle(settings.theme.gold)
+    private var theme: AppTheme { settings.effectiveTheme(dark: scheme == .dark) }
+    private var lang: AppLanguage { settings.language }
 
-                Text(settings.language.tr("الحقوق محفوظة للمبرمج"))
-                    .font(.system(size: 15, weight: .medium, design: .serif))
-                    .foregroundStyle(.white.opacity(0.85))
-
-                Text(settings.language.tr("علاء عبد السلام"))
-                    .font(.system(size: 27, weight: .bold, design: .serif))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [
-                                Color(red: 0.98, green: 0.85, blue: 0.52),
-                                Color(red: 0.85, green: 0.64, blue: 0.28),
-                                Color(red: 0.98, green: 0.88, blue: 0.60)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .shadow(color: settings.theme.gold.opacity(0.45), radius: 8, x: 0, y: 2)
-
-                Text("© 2026")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.55))
+    var body: some View {
+        SettingsPage(title: lang.t("الصلاة على النبي ﷺ", "Salawat ﷺ", "Salavat ﷺ", "Salawat ﷺ")) {
+            VStack(spacing: 10) {
+                Image(systemName: "heart.fill")
+                    .font(.system(size: 40))
+                    .foregroundStyle(Color(red: 0.92, green: 0.38, blue: 0.50))
+                Text("اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ")
+                    .font(.system(size: 20, weight: .semibold, design: .serif))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.primary)
+                Text(lang.t("التفعيل اختياري تمامًا، ومغلق افتراضيًا. عند تفعيله يصلك تذكير هادئ بالصلاة على النبي بالفترة التي تختارها.",
+                            "Completely optional and off by default. When enabled, you get a gentle reminder at the interval you choose.",
+                            "Tamamen isteğe bağlı ve varsayılan olarak kapalı. Açarsanız seçtiğiniz aralıkta nazik bir hatırlatma alırsınız.",
+                            "Entièrement optionnel et désactivé par défaut. Activé, vous recevez un rappel doux à l'intervalle choisi."))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
-        }
-    }
+            .padding(22)
+            .glassSurface(radius: 28, tint: Color(red: 0.92, green: 0.38, blue: 0.50))
 
-    private func card<Content: View>(
-        title: String,
-        systemImage: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Label(title, systemImage: systemImage)
-                .font(.headline)
-                .foregroundStyle(settings.sectionAccent)
-            content()
-                .foregroundStyle(.white)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .lightGlassCard(theme: settings.theme, cornerRadius: 24)
-    }
-}
+            SettingsCard {
+                Toggle(isOn: $settings.salawatEnabled) {
+                    Text(lang.t("تفعيل التذكير", "Enable reminders",
+                                "Hatırlatmaları aç", "Activer les rappels"))
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                }
+                .tint(theme.accent)
+                .padding(16)
 
-
-/// سلايدر حجم خط الأذكار: قيمة محلية أثناء السحب، تُحفظ عند الانتهاء فقط.
-struct AdhkarFontSizeCard: View {
-    @EnvironmentObject private var settings: AppSettings
-    @State private var value: Double = 21
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Label(settings.language.tr("حجم خط الأذكار"), systemImage: "textformat.size")
-                .font(.headline)
-                .foregroundStyle(settings.sectionAccent)
-            HStack {
-                Text(settings.language.tr("الحجم")).foregroundStyle(.white.opacity(0.75))
-                Spacer()
-                Text("\(Int(value))").monospacedDigit().foregroundStyle(.white.opacity(0.75))
-            }
-            Slider(value: $value, in: 17...30, step: 1) { editing in
-                if !editing { settings.adhkarFontSize = value }
-            }
-            .tint(settings.theme.gold)
-            Text(settings.language.tr("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ"))
-                .font(.system(size: value, design: .serif))
-                .foregroundStyle(.white)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .lightGlassCard(theme: settings.theme, cornerRadius: 24)
-        .onAppear { value = settings.adhkarFontSize }
-    }
-}
-
-struct ThemePreview: View {
-    @EnvironmentObject private var settings: AppSettings
-    let theme: AppTheme
-    let selected: Bool
-    let dayMode: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .fill(LinearGradient(
-                            colors: dayMode
-                                ? theme.gradientColors.map { $0.opacity(0.55) } + [Color.white.opacity(0.85)]
-                                : theme.gradientColors,
-                            startPoint: .topLeading, endPoint: .bottomTrailing))
-
-                    VStack(spacing: 10) {
-                        Capsule().fill(.white.opacity(0.85)).frame(width: 34, height: 5)
-                        VStack(spacing: 6) {
-                            Capsule().fill(.white.opacity(0.9)).frame(height: 7)
-                            Capsule().fill(.white.opacity(0.55)).frame(height: 7).padding(.horizontal, 18)
-                            Capsule().fill(theme.accent).frame(width: 44, height: 6)
-                        }
-                        ForEach(0..<2, id: \.self) { _ in
-                            HStack(spacing: 8) {
-                                VStack(spacing: 5) {
-                                    Capsule().fill(.white.opacity(0.8)).frame(height: 6)
-                                    Capsule().fill(.white.opacity(0.45)).frame(height: 6)
-                                }
-                                RoundedRectangle(cornerRadius: 7)
-                                    .fill(theme.accent)
-                                    .frame(width: 24, height: 24)
+                if settings.salawatEnabled {
+                    CardDivider()
+                    Menu {
+                        ForEach([15, 30, 60, 120], id: \.self) { minutes in
+                            Button(intervalText(minutes)) {
+                                settings.salawatIntervalMinutes = minutes
                             }
-                            .padding(10)
-                            .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
                         }
-                        Spacer(minLength: 0)
-                        HStack(spacing: 16) {
-                            ForEach(0..<4, id: \.self) { _ in
-                                Circle().fill(.white.opacity(0.7)).frame(width: 6, height: 6)
-                            }
+                    } label: {
+                        HStack {
+                            Text(lang.t("كل", "Every", "Her", "Toutes les"))
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Text(intervalText(settings.salawatIntervalMinutes))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(theme.gold)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(16)
+                        .contentShape(Rectangle())
+                    }
+                    CardDivider()
+                    Toggle(isOn: $settings.salawatQuietHours) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(lang.t("ساعات هدوء ليلية", "Night quiet hours",
+                                        "Gece sessiz saatler", "Heures calmes la nuit"))
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(.primary)
+                            Text(lang.t("لا تذكير من 11 مساءً إلى 6 صباحًا",
+                                        "No reminders 11 PM – 6 AM",
+                                        "23.00–06.00 arası hatırlatma yok",
+                                        "Aucun rappel de 23 h à 6 h"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                     }
+                    .tint(theme.accent)
                     .padding(16)
+                }
+            }
 
-                    if selected {
-                        Image(systemName: "checkmark")
-                            .font(.caption.bold())
-                            .foregroundStyle(.black)
-                            .frame(width: 26, height: 26)
-                            .background(theme.gold, in: Circle())
-                            .padding(10)
+            Button {
+                haptic(.medium)
+                settings.incrementSalawat()
+            } label: {
+                HStack {
+                    Text(lang.t("صلاتي على النبي اليوم", "My salawat today",
+                                "Bugünkü salavatım", "Mes salawat aujourd'hui"))
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text("\(settings.salawatTodayCount)")
+                        .font(.title2.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(theme.gold)
+                    Image(systemName: "plus.circle.fill")
+                        .foregroundStyle(theme.accent)
+                }
+                .padding(18)
+                .glassSurface(radius: 26, interactive: true)
+            }
+            .buttonStyle(PressAnimationStyle())
+        }
+    }
+
+    private func intervalText(_ minutes: Int) -> String {
+        switch minutes {
+        case 15: return lang.t("15 دقيقة", "15 minutes", "15 dakika", "15 minutes")
+        case 30: return lang.t("30 دقيقة", "30 minutes", "30 dakika", "30 minutes")
+        case 60: return lang.t("ساعة", "1 hour", "1 saat", "1 heure")
+        default: return lang.t("ساعتين", "2 hours", "2 saat", "2 heures")
+        }
+    }
+}
+
+// MARK: - اللغة
+
+struct LanguageSettingsPage: View {
+    @EnvironmentObject private var settings: AppSettings
+    @Environment(\.colorScheme) private var scheme
+    private var theme: AppTheme { settings.effectiveTheme(dark: scheme == .dark) }
+
+    var body: some View {
+        SettingsPage(title: settings.language.tr("اللغة")) {
+            SettingsCard {
+                ForEach(Array(AppLanguage.allCases.enumerated()), id: \.element.id) { index, language in
+                    Button {
+                        haptic()
+                        withAnimation(.snappy) { settings.language = language }
+                    } label: {
+                        HStack {
+                            Text(language.name)
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if settings.language == language {
+                                Image(systemName: "checkmark")
+                                    .font(.body.weight(.bold))
+                                    .foregroundStyle(theme.accent)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 14)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressAnimationStyle())
+                    if index < AppLanguage.allCases.count - 1 {
+                        CardDivider()
                     }
                 }
-                .frame(height: 240)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .stroke(selected ? Color.green : Color.white.opacity(0.18),
-                                lineWidth: selected ? 3 : 1)
-                )
-
-                Text(settings.language.tr(theme.name))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
             }
         }
-        .buttonStyle(PressAnimationStyle())
+    }
+}
+
+// MARK: - الخطوط
+
+struct FontSettingsPage: View {
+    @EnvironmentObject private var settings: AppSettings
+    @Environment(\.colorScheme) private var scheme
+    @State private var sliderValue: Double = 21
+
+    private var theme: AppTheme { settings.effectiveTheme(dark: scheme == .dark) }
+    private var lang: AppLanguage { settings.language }
+
+    var body: some View {
+        SettingsPage(title: lang.tr("الخطوط")) {
+            SettingsCard {
+                ForEach(Array(AppFont.allCases.enumerated()), id: \.element.id) { index, font in
+                    Button {
+                        haptic()
+                        settings.fontChoice = font
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(lang.tr(font.name))
+                                    .font(.body.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                Text("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ")
+                                    .font(.system(size: 17, design: font.design))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if settings.fontChoice == font {
+                                Image(systemName: "checkmark")
+                                    .font(.body.weight(.bold))
+                                    .foregroundStyle(theme.accent)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 13)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressAnimationStyle())
+                    if index < AppFont.allCases.count - 1 {
+                        CardDivider()
+                    }
+                }
+            }
+
+            SectionTitle(text: lang.tr("حجم خط الأذكار"), theme: theme)
+            VStack(spacing: 14) {
+                Text("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ")
+                    .font(.system(size: sliderValue, design: settings.fontChoice.design))
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                HStack(spacing: 12) {
+                    Text("A").font(.caption).foregroundStyle(.secondary)
+                    Slider(value: $sliderValue, in: 16...30, step: 1) { editing in
+                        if !editing {
+                            settings.adhkarFontSize = sliderValue
+                        }
+                    }
+                    .tint(theme.accent)
+                    Text("A").font(.title3).foregroundStyle(.secondary)
+                }
+            }
+            .padding(18)
+            .glassSurface(radius: 26)
+            .onAppear { sliderValue = settings.adhkarFontSize }
+        }
+    }
+}
+
+// MARK: - الويدجت
+
+struct WidgetSettingsPage: View {
+    @EnvironmentObject private var settings: AppSettings
+    @Environment(\.colorScheme) private var scheme
+
+    private var theme: AppTheme { settings.effectiveTheme(dark: scheme == .dark) }
+    private var lang: AppLanguage { settings.language }
+
+    var body: some View {
+        SettingsPage(title: lang.tr("الويدجت")) {
+            Text(lang.tr("أربعة ويدجت مميزة لشاشتك الرئيسية وشاشة القفل، بتتحدث لوحدها من غير ما تفتح التطبيق."))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            widgetPreview(icon: "clock.fill",
+                          title: lang.t("ساعة وشحن", "Clock & Battery", "Saat ve Pil", "Horloge et batterie"),
+                          subtitle: lang.t("ساعة رقمية شفافة ليكود جلاس مع نسبة الشحن والصلاة القادمة",
+                                           "Transparent Liquid Glass digital clock with battery and next prayer",
+                                           "Pil ve sonraki namaz ile şeffaf Liquid Glass dijital saat",
+                                           "Horloge numérique Liquid Glass transparente avec batterie et prochaine prière"))
+            widgetPreview(icon: "moon.stars.fill",
+                          title: lang.tr("مواقيت الصلاة"),
+                          subtitle: lang.tr("الصلاة القادمة والعدّاد + مواقيت اليوم كاملة"))
+            widgetPreview(icon: "book.fill",
+                          title: lang.tr("ذكر اليوم"),
+                          subtitle: lang.tr("ذكر متجدد كل ساعة من أذكار الصباح والمساء"))
+            widgetPreview(icon: "calendar",
+                          title: lang.tr("التاريخ الهجري"),
+                          subtitle: lang.tr("التاريخ الهجري والميلادي بتصميم أسود وذهبي"))
+
+            SectionTitle(text: lang.tr("إزاي تضيف الويدجت؟"), theme: theme)
+            VStack(alignment: .leading, spacing: 12) {
+                step(1, lang.tr("اضغط مطولًا على مكان فاضي في الشاشة الرئيسية."))
+                step(2, lang.tr("اضغط علامة + فوق الشاشة."))
+                step(3, lang.tr("ابحث عن «زيـن» واختر الويدجت والحجم اللي يعجبك."))
+                step(4, lang.tr("اضغط «إضافة الويدجت» وحركه للمكان المناسب."))
+                step(5, lang.tr("لشاشة القفل: اضغط مطولًا على شاشة القفل ← تخصيص ← إضافة ويدجت ← زيـن."))
+            }
+            .padding(18)
+            .lightGlass(radius: 26)
+        }
+    }
+
+    private func widgetPreview(icon: String, title: String, subtitle: String) -> some View {
+        HStack(spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(LinearGradient(colors: theme.deepSky,
+                                         startPoint: .top, endPoint: .bottom))
+                    .frame(width: 76, height: 76)
+                Image(systemName: icon)
+                    .font(.title2)
+                    .foregroundStyle(theme.gold)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(16)
+        .glassSurface(radius: 26)
+    }
+
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text("\(number)")
+                .font(.caption.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(.black.opacity(0.75))
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(theme.gold))
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(.primary)
+            Spacer()
+        }
+    }
+}
+
+// MARK: - عن زيـن
+
+struct AboutPage: View {
+    @EnvironmentObject private var settings: AppSettings
+    @Environment(\.colorScheme) private var scheme
+    private var theme: AppTheme { settings.effectiveTheme(dark: scheme == .dark) }
+    private var lang: AppLanguage { settings.language }
+
+    var body: some View {
+        SettingsPage(title: lang.tr("عن زيـن")) {
+            VStack(spacing: 14) {
+                Image(systemName: "moon.stars.fill")
+                    .font(.system(size: 54, weight: .light))
+                    .foregroundStyle(LinearGradient(colors: [theme.gold, theme.accent],
+                                                    startPoint: .top, endPoint: .bottom))
+                    .frame(width: 116, height: 116)
+                    .glassSurface(radius: 58)
+                Text("زيـن | Zain")
+                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .foregroundStyle(.primary)
+                Text(lang.tr("الإصدار") + " 2.0")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.gold)
+                Text(lang.tr("زيـن | Zain — رفيقك اليومي للصلاة والذكر. المواقيت تُحسب فلكيًا على جهازك دون الحاجة للإنترنت، ولا يجمع التطبيق أي بيانات عنك."))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Text(lang.tr("الأذكار مختارات من «حصن المسلم». يُرجى التحقق من مواقيت مسجدك المحلي عند الاختلاف."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(24)
+            .glassSurface(radius: 30, tint: theme.accent)
+
+            Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
+                .font(.headline.weight(.bold))
+                .foregroundStyle(theme.gold)
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
+                .padding(.top, 6)
+        }
     }
 }

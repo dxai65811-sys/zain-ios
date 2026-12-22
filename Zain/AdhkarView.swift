@@ -3,222 +3,200 @@ import UIKit
 
 struct AdhkarView: View {
     @EnvironmentObject private var settings: AppSettings
-    @Binding var category: AdhkarCategory
-
-    /// المتبقي من كل ذكر (بمعرّفه)، محفوظ ليوم واحد لكل فئة.
+    @Environment(\.colorScheme) private var scheme
+    @State private var category: AdhkarCategory = .morning
     @State private var remaining: [String: Int] = [:]
+    @State private var loadedKey: String?
+    @State private var showReset = false
 
+    private var theme: AppTheme { settings.effectiveTheme(dark: scheme == .dark) }
+    private var lang: AppLanguage { settings.language }
     private var items: [Dhikr] { AdhkarData.items(for: category) }
 
-    private var totalCount: Int { items.reduce(0) { $0 + $1.count } }
     private var doneCount: Int {
-        items.reduce(0) { $0 + ($1.count - (remaining[$1.id] ?? $1.count)) }
+        items.filter { (remaining[$0.id] ?? $0.count) == 0 }.count
     }
-    private var progress: Double {
-        totalCount > 0 ? Double(doneCount) / Double(totalCount) : 0
-    }
-    private var isComplete: Bool { doneCount >= totalCount && totalCount > 0 }
 
     var body: some View {
-            ScrollView(showsIndicators: false) {
-                LazyVStack(spacing: 16) {
-                    header
-                    categoryPicker
-                    progressCard
+        ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 14, pinnedViews: []) {
+                PageHeader(title: lang.tr("الأذكار"),
+                           subtitle: lang.tr("مختارات من «حصن المسلم». اضغط على عدّاد الذكر مع كل مرة تقوله."),
+                           theme: theme)
+                    .padding(.top, 12)
 
-                    if isComplete {
-                        completionCard
-                    }
+                categoryPicker
+                progressCard
 
-                    ForEach(items) { dhikr in
-                        dhikrCard(dhikr)
-                    }
-
-                    Text(settings.language.tr("مختارات من «حصن المسلم». اضغط على عدّاد الذكر مع كل مرة تقوله."))
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.55))
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 4)
+                ForEach(items) { dhikr in
+                    dhikrCard(dhikr)
                 }
-                .padding(.horizontal, 18)
-                .padding(.bottom, 132)
+
+                Button(role: .destructive) {
+                    showReset = true
+                } label: {
+                    Label(lang.tr("إعادة الأذكار من البداية"), systemImage: "arrow.counterclockwise")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .lightGlass(radius: 20)
+                }
+                .buttonStyle(PressAnimationStyle())
             }
+            .padding(.horizontal, 18)
+            .padding(.bottom, 118)
+        }
         .onAppear { loadProgress() }
         .onChange(of: category) { _, _ in loadProgress() }
-    }
-
-    private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(settings.language.tr(category.title))
-                    .font(.system(size: 32, weight: .bold, design: .serif))
-                    .foregroundStyle(.white)
-                Text(settings.language.tr("تقبّل الله منّا ومنكم صالح الأعمال"))
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.7))
-            }
-            Spacer()
-            ZStack {
-                Circle().stroke(Color.white.opacity(0.2), lineWidth: 5)
-                Circle().trim(from: 0, to: progress)
-                    .stroke(settings.theme.gold, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.snappy, value: progress)
-                Text("\(Int(progress * 100))٪")
-                    .font(.caption.bold()).monospacedDigit().foregroundStyle(.white)
-            }
-            .frame(width: 58, height: 58)
-            Button {
-                resetProgress()
-            } label: {
-                Image(systemName: "arrow.counterclockwise")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .padding(12)
-            }
-            .buttonStyle(PressAnimationStyle())
-            .lightGlassCard(theme: settings.theme, cornerRadius: 999)
-            .accessibilityLabel(settings.language.tr("إعادة الأذكار من البداية"))
+        .confirmationDialog(lang.tr("إعادة الأذكار من البداية"),
+                            isPresented: $showReset, titleVisibility: .visible) {
+            Button(lang.tr("تصفير"), role: .destructive) { resetProgress() }
+            Button(lang.tr("إلغاء"), role: .cancel) {}
         }
-        .padding(.top, 10)
     }
 
     private var categoryPicker: some View {
-        HStack(spacing: 10) {
-            ForEach(AdhkarCategory.allCases) { item in
+        HStack(spacing: 4) {
+            ForEach(AdhkarCategory.allCases) { cat in
                 Button {
-                    withAnimation(.snappy) { category = item }
+                    haptic()
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                        category = cat
+                    }
                 } label: {
-                    Label(settings.language.tr(item.title), systemImage: item.systemImage)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(category == item ? .black.opacity(0.8) : .white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(
-                            category == item ? settings.theme.gold : Color.clear,
-                            in: Capsule()
-                        )
+                    VStack(spacing: 4) {
+                        Image(systemName: cat.systemImage)
+                            .font(.body.weight(.semibold))
+                        Text(lang.tr(cat.title))
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .foregroundStyle(category == cat ? Color.black.opacity(0.78) : Color.primary.opacity(0.75))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .background {
+                        if category == cat {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(LinearGradient(colors: [theme.gold, theme.accent],
+                                                     startPoint: .top, endPoint: .bottom))
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(PressAnimationStyle())
-                .lightGlassCard(theme: settings.theme, cornerRadius: 999)
             }
         }
+        .padding(5)
+        .glassSurface(radius: 24, interactive: true)
     }
 
     private var progressCard: some View {
-        VStack(spacing: 10) {
-            HStack {
-                Text(settings.language.tr("أنجزت") + " \(doneCount) " + settings.language.tr("من") + " \(totalCount)")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                Spacer()
-                Text("\(Int(progress * 100))٪")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(settings.theme.gold)
+        let total = max(items.count, 1)
+        let fraction = Double(doneCount) / Double(total)
+        return HStack(spacing: 16) {
+            ZStack {
+                Circle()
+                    .stroke(Color.primary.opacity(0.10), lineWidth: 7)
+                Circle()
+                    .trim(from: 0, to: fraction)
+                    .stroke(LinearGradient(colors: [theme.accent, theme.gold],
+                                           startPoint: .top, endPoint: .bottom),
+                            style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Text("\(Int(fraction * 100))%")
+                    .font(.caption.weight(.bold))
                     .monospacedDigit()
+                    .foregroundStyle(.primary)
             }
-            ProgressView(value: progress)
-                .tint(settings.theme.gold)
-                .scaleEffect(x: 1, y: 1.6, anchor: .center)
+            .frame(width: 58, height: 58)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(lang.tr(category.title))
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(.primary)
+                Text(doneCount == items.count
+                     ? lang.tr("أتممت") + " — " + lang.tr("بارك الله فيك، وجعلها في ميزان حسناتك.")
+                     : lang.tr("أنجزت") + " \(doneCount) " + lang.tr("من") + " \(items.count)")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
         }
         .padding(16)
-        .lightGlassCard(theme: settings.theme, cornerRadius: 22)
-    }
-
-    private var completionCard: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "checkmark.seal.fill")
-                .font(.largeTitle)
-                .foregroundStyle(settings.theme.gold)
-            Text(settings.language.tr("أتممت") + " " + settings.language.tr(category.title) + " 🌿")
-                .font(.headline)
-                .foregroundStyle(.white)
-            Text(settings.language.tr("بارك الله فيك، وجعلها في ميزان حسناتك."))
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.75))
-        }
-        .frame(maxWidth: .infinity)
-        .padding(20)
-        .lightGlassCard(theme: settings.theme, cornerRadius: 24)
+        .glassSurface(radius: 26, tint: theme.accent)
     }
 
     private func dhikrCard(_ dhikr: Dhikr) -> some View {
         let left = remaining[dhikr.id] ?? dhikr.count
-        let finished = left <= 0
-
-        return VStack(alignment: .leading, spacing: 14) {
+        let finished = left == 0
+        return VStack(alignment: .leading, spacing: 12) {
             Text(dhikr.text)
-                .font(.system(size: settings.adhkarFontSize, weight: .regular, design: .serif))
-                .lineSpacing(10)
-                .foregroundStyle(.white.opacity(finished ? 0.55 : 1))
+                .font(.system(size: settings.adhkarFontSize, design: settings.fontChoice.design))
+                .lineSpacing(9)
+                .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             if let virtue = dhikr.virtue {
-                Label(virtue, systemImage: "sparkles")
+                Text(virtue)
                     .font(.caption)
-                    .foregroundStyle(settings.theme.gold.opacity(0.95))
+                    .foregroundStyle(theme.gold)
             }
 
-            HStack {
+            HStack(spacing: 10) {
                 ShareLink(item: dhikr.text) {
-                    Label(settings.language.tr("مشاركة"), systemImage: "square.and.arrow.up")
+                    Label(lang.tr("مشاركة"), systemImage: "square.and.arrow.up")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.8))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .lightGlass(radius: 999)
                 }
+                .buttonStyle(PressAnimationStyle())
 
                 Spacer()
 
-                if dhikr.count > 1 {
-                    Text(settings.language.tr("يُقال") + " \(dhikr.count) " + settings.language.tr("مرات"))
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.6))
-                }
+                Text(lang.tr("يُقال") + " \(dhikr.count) " + lang.tr("مرات"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
 
                 Button {
                     tap(dhikr)
                 } label: {
-                    ZStack {
-                        Circle()
-                            .stroke(Color.white.opacity(0.25), lineWidth: 3)
-                        Circle()
-                            .trim(from: 0, to: dhikr.count > 0 ? Double(dhikr.count - left) / Double(dhikr.count) : 1)
-                            .stroke(settings.theme.gold, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                        if finished {
-                            Image(systemName: "checkmark")
-                                .font(.headline.bold())
-                                .foregroundStyle(settings.theme.gold)
-                        } else {
-                            Text("\(left)")
-                                .font(.headline.bold())
-                                .monospacedDigit()
-                                .foregroundStyle(.white)
-                        }
+                    HStack(spacing: 6) {
+                        Image(systemName: finished ? "checkmark.circle.fill" : "hand.tap.fill")
+                        Text(finished ? lang.tr("اكتمل الذكر") : "\(left)")
+                            .monospacedDigit()
                     }
-                    .frame(width: 56, height: 56)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(finished ? Color.black.opacity(0.75) : Color.primary)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background {
+                        Capsule().fill(finished
+                                       ? AnyShapeStyle(LinearGradient(colors: [theme.gold, theme.accent],
+                                                                      startPoint: .top, endPoint: .bottom))
+                                       : AnyShapeStyle(theme.accent.opacity(0.18)))
+                    }
+                    .overlay {
+                        Capsule().stroke(theme.accent.opacity(0.35), lineWidth: 1)
+                    }
                 }
                 .buttonStyle(PressAnimationStyle())
-                .lightGlassCard(theme: settings.theme, cornerRadius: 999)
-                .accessibilityLabel(finished ? settings.language.tr("اكتمل الذكر") : settings.language.tr("المتبقي") + " \(left)")
+                .disabled(finished)
             }
         }
         .padding(18)
-        .lightGlassCard(theme: settings.theme, cornerRadius: 30)
-        .overlay(alignment: .top) {
-            Capsule().fill(settings.theme.gold.opacity(finished ? 0.25 : 0.85))
-                .frame(width: 54, height: 4).offset(y: 8)
-        }
-        .opacity(finished ? 0.75 : 1)
+        .lightGlass(radius: 26)
+        .opacity(finished ? 0.72 : 1)
     }
 
-    // MARK: - التقدم اليومي
+    // MARK: - التقدم اليومي (نفس مفاتيح الإصدارات السابقة)
 
     private var storageKey: String {
         let day = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
         return "zain.adhkar.\(category.rawValue).\(Int(day))"
     }
-
-    @State private var loadedKey: String?
 
     private func loadProgress() {
         guard loadedKey != storageKey else { return }
@@ -232,7 +210,6 @@ struct AdhkarView: View {
         }
     }
 
-    /// حذف مفاتيح الأيام السابقة حتى لا تتراكم بلا حد.
     private func cleanupOldKeys() {
         let defaults = UserDefaults.standard
         let todaySuffix = ".\(Int(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970))"
@@ -262,11 +239,10 @@ struct AdhkarView: View {
             remaining[dhikr.id] = left - 1
         }
         saveProgress()
-
         if left - 1 == 0 {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         } else {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            haptic(.light)
         }
     }
 }
