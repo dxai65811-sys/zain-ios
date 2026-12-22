@@ -407,7 +407,7 @@ struct FloatingBar: View {
         let rim = Capsule().stroke(
             AngularGradient(colors: [
                 Color.cyan.opacity(0.85), .white.opacity(0.95),
-                Color.magenta.opacity(0.55), Color.yellow.opacity(0.45),
+                Color.pink.opacity(0.55), Color.yellow.opacity(0.45),
                 Color.cyan.opacity(0.85)
             ], center: .center), lineWidth: 1.6)
         let highlight = Capsule()
