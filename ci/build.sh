@@ -27,3 +27,4 @@ gh release create "ipa-$(date +%Y%m%d%H%M%S)" Lamsa-unsigned.ipa \
 # retry 2
 # retry 3
 # retry 4
+# retry 5
