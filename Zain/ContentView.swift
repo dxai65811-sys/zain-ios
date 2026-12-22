@@ -45,7 +45,7 @@ struct ContentView: View {
         }
         .onAppear {
             applyAutoTheme()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { dismissIntro() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { dismissIntro() }
         }
         .onChange(of: colorScheme) { _, _ in applyAutoTheme() }
         .onChange(of: settings.autoTheme) { _, _ in applyAutoTheme() }
@@ -216,60 +216,82 @@ struct LiquidGlassBarModifier: ViewModifier {
     }
 }
 
-/// انترو قصير: قوس محراب زجاجي بهلال واسم زيـن، يُتخطى باللمس.
+/// انترو جديد (1.2.1): طبيعي فاخر — هلال داخل حلقة زجاجية ذهبية،
+/// اسم زيـن، خط ذهبي يتمدد، والآية. قصير ويُتخطى باللمس.
 struct IntroView: View {
     let theme: AppTheme
     @State private var appeared = false
+    @State private var ringTrim: CGFloat = 0
 
     var body: some View {
         ZStack {
             AppBackground(theme: theme, phase: .night)
 
-            VStack(spacing: 26) {
+            VStack(spacing: 30) {
                 ZStack {
-                    ArchShape()
+                    // قرص زجاجي
+                    Circle()
                         .fill(.ultraThinMaterial)
                         .overlay(
-                            ArchShape().stroke(
-                                LinearGradient(colors: [theme.gold, theme.accent, .white.opacity(0.4)],
-                                               startPoint: .top, endPoint: .bottom),
-                                lineWidth: 2.5
-                            )
-                        )
-                        .frame(width: 190, height: 260)
-                        .shadow(color: theme.gold.opacity(0.4), radius: 24)
-
-                    VStack(spacing: 14) {
-                        Image(systemName: "moon.stars.fill")
-                            .font(.system(size: 62))
-                            .foregroundStyle(
-                                LinearGradient(colors: [.white, theme.gold],
+                            Circle().fill(
+                                LinearGradient(colors: [.white.opacity(0.22), .clear],
                                                startPoint: .top, endPoint: .bottom)
                             )
-                        Text("زيـن")
-                            .font(.system(size: 46, weight: .bold, design: .serif))
-                            .foregroundStyle(.white)
-                    }
-                    .offset(y: 18)
+                        )
+                        .frame(width: 168, height: 168)
+
+                    // حلقة ذهبية تُرسم حول القرص
+                    Circle()
+                        .trim(from: 0, to: ringTrim)
+                        .stroke(
+                            LinearGradient(colors: [theme.gold, theme.accent, .white.opacity(0.7)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
+                        )
+                        .frame(width: 184, height: 184)
+                        .rotationEffect(.degrees(-90))
+
+                    Image(systemName: "moon.stars.fill")
+                        .font(.system(size: 64))
+                        .foregroundStyle(
+                            LinearGradient(colors: [.white, theme.gold],
+                                           startPoint: .top, endPoint: .bottom)
+                        )
                 }
-                .scaleEffect(appeared ? 1 : 0.88)
+                .scaleEffect(appeared ? 1 : 0.9)
                 .opacity(appeared ? 1 : 0)
 
-                VStack(spacing: 10) {
+                VStack(spacing: 12) {
+                    Text("زيـن")
+                        .font(.system(size: 54, weight: .bold, design: .serif))
+                        .foregroundStyle(.white)
+
+                    // خط ذهبي يتمدد
+                    Capsule()
+                        .fill(LinearGradient(colors: [.clear, theme.gold, .clear],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(width: appeared ? 150 : 0, height: 2)
+
                     Text("Z A I N")
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundStyle(theme.gold)
+
                     Text("«أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ»")
                         .font(.system(size: 18, design: .serif))
-                        .foregroundStyle(.white.opacity(0.9))
+                        .foregroundStyle(.white.opacity(0.88))
+                        .padding(.top, 6)
                 }
                 .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 14)
             }
         }
         .ignoresSafeArea()
         .onAppear {
-            withAnimation(.spring(response: 0.8, dampingFraction: 0.75)) {
+            withAnimation(.spring(response: 0.7, dampingFraction: 0.82)) {
                 appeared = true
+            }
+            withAnimation(.easeInOut(duration: 1.0)) {
+                ringTrim = 1
             }
         }
     }
