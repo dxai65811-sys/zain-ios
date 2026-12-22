@@ -386,12 +386,12 @@ struct FloatingBar: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         } label: {
             VStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 19, weight: .semibold))
-                Text(state.tr(title)).font(.system(size: 13, weight: .bold))
+                Image(systemName: icon).font(.system(size: 17, weight: .semibold))
+                Text(state.tr(title)).font(.system(size: 12, weight: .bold))
             }
             .foregroundColor(selected ? Color(hex: "4DA3FF") : Color(hex: "E8EDF3"))
             .scaleEffect(selected ? 1.06 : 1.0)
-            .frame(width: 104, height: 56)
+            .frame(width: 92, height: 50)
             .background {
                 if selected {
                     // عدسة زجاجية شفافة بانكسار وحافة لونية، تنزلق بين الاختيارات
