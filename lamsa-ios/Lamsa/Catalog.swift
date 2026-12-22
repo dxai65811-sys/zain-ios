@@ -4,6 +4,7 @@ import UIKit
 enum WidgetKind: String {
     case analogClock, analogGold, digitalClock, digitalSilver, hijri, calendar, dateBig
     case prayer, prayerList, quote, dhikr, battery, countdown, photo, tasbeeh
+    case dateDayCalligraphy, dateMonthEn, dateMonthAr
     case progress, custom, moon, storage
 }
 
@@ -69,6 +70,10 @@ extension WidgetItem {
     }
     /// الحجم المعروض في «كل الأحجام» حتى تظهر الأبعاد المتنوعة فعليًا.
     var displaySize: WidgetSizeKind {
+        // تصاميم التاريخ الخطية عريضة بطبيعتها
+        if kind == .dateDayCalligraphy || kind == .dateMonthEn || kind == .dateMonthAr {
+            return .medium
+        }
         // تنويع الأبعاد في المعرض: كل خامس متوسط، وكل سابع كبير
         if style % 7 == 3 { return .large }
         if style % 5 == 2 { return .medium }
@@ -105,10 +110,10 @@ enum Catalog {
               "رقمية زمردية", "رقمية وردية", "رقمية زرقاء", "رقمية حمراء", "رقمية بسيطة"],
              [.digitalClock, .digitalSilver], "رقمية زجاجية", "صغير ومتوسط وكبير وقفل"),
             ("تاريخ",
-             ["هجري بخط عربي", "تاريخ مختصر", "هجري ليلي", "تاريخ ذهبي", "هجري زمردي",
+             ["تاريخ أيام عربي", "تاريخ شهور", "تاريخ شهور عربي", "تاريخ ذهبي", "هجري زمردي",
               "تاريخ عمودي", "هجري زجاجي", "تاريخ فضي", "هجري عنابي", "عدّاد مناسبة",
               "هجري محيطي", "تاريخ غروب", "هجري لافندر", "تاريخ قهوة", "هجري أسود"],
-             [.hijri, .dateBig, .countdown], "هجري لمسة", "صغير ومتوسط وكبير وقفل"),
+             [.dateDayCalligraphy, .dateMonthEn, .dateMonthAr, .hijri, .dateBig, .countdown], "تاريخ خط عربي", "صغير ومتوسط وكبير وقفل"),
             ("تقويم",
              ["تقويم الشهر", "أطوار القمر", "تقويم زجاجي", "قمر ذهبي", "تقويم زمردي",
               "قمر ليلي", "تقويم فضي", "قمر عنابي", "تقويم محيطي", "قمر غروب",
@@ -165,6 +170,7 @@ enum Catalog {
         case .analogGold: return "ساعة ذهبية"
         case .digitalClock: return "رقمية زجاجية"
         case .digitalSilver: return "رقمية فضية"
+        case .dateDayCalligraphy, .dateMonthEn, .dateMonthAr: return "تاريخ خط عربي"
         case .hijri: return "هجري لمسة"
         case .dateBig: return "تاريخ لمسة"
         case .calendar: return "تقويم لمسة"
@@ -188,6 +194,8 @@ enum Catalog {
             return "صغير ومتوسط وكبير"
         case .prayerList, .calendar:
             return "متوسط وكبير"
+        case .dateDayCalligraphy, .dateMonthEn, .dateMonthAr:
+            return "متوسط وكبير وقفل"
         case .battery:
             return "صغير ومتوسط وقفل"
         default:
@@ -314,6 +322,36 @@ struct WidgetPreview: View {
                     .foregroundStyle(LinearGradient(colors: [.white, Color(hex: "8A94A3")],
                                                     startPoint: .top, endPoint: .bottom))
                 Text(LamsaFmt.monthName.string(from: now)).font(.headline).foregroundColor(.white)
+            }
+        case .dateDayCalligraphy:
+            // يوم الأسبوع بخط عربي ممدود كبير
+            VStack(spacing: 0) {
+                Text(LamsaFmt.dayName.string(from: now))
+                    .font(.system(size: 54, weight: .bold, design: .serif))
+                    .foregroundStyle(LinearGradient(colors: [.white, Color(hex: "C7CEDA")],
+                                                    startPoint: .top, endPoint: .bottom))
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .scaleEffect(x: 1.35, y: 1)
+                Text(LamsaContent.hijriString(now)).font(.caption).foregroundColor(.white.opacity(0.75))
+            }
+        case .dateMonthEn:
+            VStack(spacing: 0) {
+                Text("\(Calendar.current.component(.day, from: now))")
+                    .font(.system(size: 44, weight: .medium, design: .serif)).foregroundColor(.white)
+                Text(monthEn.uppercased())
+                    .font(.system(size: 21, weight: .medium, design: .serif))
+                    .foregroundColor(.white).kerning(6).lineLimit(1).minimumScaleFactor(0.6)
+            }
+        case .dateMonthAr:
+            VStack(spacing: 0) {
+                Text(arabicDigits(Calendar.current.component(.day, from: now)))
+                    .font(.system(size: 42, weight: .bold, design: .serif)).foregroundColor(.white)
+                Text(LamsaFmt.monthName.string(from: now))
+                    .font(.system(size: 34, weight: .bold, design: .serif))
+                    .foregroundStyle(LinearGradient(colors: [.white, Color(hex: "C7CEDA")],
+                                                    startPoint: .top, endPoint: .bottom))
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .scaleEffect(x: 1.25, y: 1)
             }
         case .calendar:
             CalendarMiniView(date: now)
@@ -461,6 +499,14 @@ struct WidgetPreview: View {
         }
     }
 
+    private var monthEn: String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US"); f.dateFormat = "MMMM"
+        return f.string(from: now)
+    }
+    private func arabicDigits(_ n: Int) -> String {
+        let digits = ["٠","١","٢","٣","٤","٥","٦","٧","٨","٩"]
+        return String(n).map { digits[Int(String($0)) ?? 0] }.joined()
+    }
     private var batteryLevel: Double? {
         let live = UIDevice.current.batteryLevel
         if live >= 0 { return Double(live) }

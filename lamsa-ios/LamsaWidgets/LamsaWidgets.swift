@@ -284,6 +284,73 @@ struct DateWidgetView: View {
     }
 }
 
+// MARK: - تاريخ خط عربي عريض
+struct DateCalligraphyWidgetView: View {
+    var entry: LamsaEntry
+    @Environment(\.widgetFamily) var family
+    var body: some View {
+        let style = SharedStore.defaults.integer(forKey: "lamsa.style.تاريخ") % 3
+        Group {
+            switch family {
+            case .accessoryInline:
+                Text("\(LamsaFmt.dayName.string(from: entry.date)) • \(LamsaContent.hijriString(entry.date))")
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(LamsaFmt.dayName.string(from: entry.date)).font(.headline)
+                    Text(LamsaFmt.fullDate.string(from: entry.date)).font(.caption2)
+                }
+            case .accessoryCircular:
+                ZStack {
+                    AccessoryWidgetBackground()
+                    Text("\(Calendar.current.component(.day, from: entry.date))")
+                        .font(.system(size: 20, weight: .bold, design: .serif))
+                }
+            default:
+                if style == 1 {
+                    VStack(spacing: 0) {
+                        Text("\(Calendar.current.component(.day, from: entry.date))")
+                            .font(.system(size: 46, weight: .medium, design: .serif)).foregroundColor(.white)
+                        Text(monthEn.uppercased())
+                            .font(.system(size: 22, weight: .medium, design: .serif))
+                            .foregroundColor(.white).kerning(6).lineLimit(1).minimumScaleFactor(0.6)
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if style == 2 {
+                    VStack(spacing: 0) {
+                        Text(arabicDigits(Calendar.current.component(.day, from: entry.date)))
+                            .font(.system(size: 44, weight: .bold, design: .serif)).foregroundColor(.white)
+                        Text(LamsaFmt.monthName.string(from: entry.date))
+                            .font(.system(size: 36, weight: .bold, design: .serif))
+                            .foregroundStyle(LinearGradient(colors: [.white, Color(hex: "C7CEDA")],
+                                                            startPoint: .top, endPoint: .bottom))
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                            .scaleEffect(x: 1.25, y: 1)
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    VStack(spacing: 2) {
+                        Text(LamsaFmt.dayName.string(from: entry.date))
+                            .font(.system(size: family == .systemMedium ? 58 : 46, weight: .bold, design: .serif))
+                            .foregroundStyle(LinearGradient(colors: [.white, Color(hex: "C7CEDA")],
+                                                            startPoint: .top, endPoint: .bottom))
+                            .lineLimit(1).minimumScaleFactor(0.45)
+                            .scaleEffect(x: 1.35, y: 1)
+                        Text(LamsaContent.hijriString(entry.date))
+                            .font(.caption).foregroundColor(.white.opacity(0.75))
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .containerBackground(for: .widget) { themedBG() }
+    }
+    private var monthEn: String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US"); f.dateFormat = "MMMM"
+        return f.string(from: entry.date)
+    }
+    private func arabicDigits(_ n: Int) -> String {
+        let digits = ["٠","١","٢","٣","٤","٥","٦","٧","٨","٩"]
+        return String(n).map { digits[Int(String($0)) ?? 0] }.joined()
+    }
+}
+
 // MARK: - صلاة
 struct PrayerWidgetView: View {
     var entry: LamsaEntry
@@ -846,6 +913,16 @@ struct DateWidget: Widget {
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryInline, .accessoryCircular, .accessoryRectangular])
     }
 }
+struct DateCalligraphyWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "LamsaDateCalligraphy", provider: LamsaProvider(intervalMinutes: 180, entryCount: 4)) {
+            DateCalligraphyWidgetView(entry: $0)
+        }
+        .configurationDisplayName("تاريخ خط عربي")
+        .description("تاريخ عريض بخط عربي: أيام وشهور، فعّل التصميم من لمسة")
+        .supportedFamilies([.systemMedium, .systemLarge, .accessoryInline, .accessoryCircular, .accessoryRectangular])
+    }
+}
 struct PrayerWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "LamsaPrayer", provider: LamsaProvider(intervalMinutes: 5, entryCount: 24)) {
@@ -995,6 +1072,7 @@ struct LamsaWidgetBundle: WidgetBundle {
         DigitalWidget()
         DigitalSilverWidget()
         DateWidget()
+        DateCalligraphyWidget()
         PrayerWidget()
         PrayerListWidget()
         QuoteWidget()
