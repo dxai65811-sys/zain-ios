@@ -20,9 +20,9 @@ struct WidgetsGalleryView: View {
                 HStack(spacing: 8) {
                     ForEach(Catalog.categories, id: \.self) { c in
                         Button { category = c } label: {
-                            Text(state.tr(c)).font(.subheadline.weight(.semibold))
+                            Text(state.tr(c)).font(.system(size: 17, weight: .bold, design: .rounded))
                                 .foregroundColor(category == c ? .white : .white.opacity(0.85))
-                                .padding(.horizontal, 16).padding(.vertical, 9)
+                                .padding(.horizontal, 20).padding(.vertical, 12)
                                 .background(Capsule().fill(category == c ? Color.white.opacity(0.20) : Color.white.opacity(0.07)))
                                 .overlay(Capsule().stroke(.white.opacity(0.16), lineWidth: 1))
                         }.buttonStyle(PressStyle())

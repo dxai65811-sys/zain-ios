@@ -259,12 +259,12 @@ struct RootView: View {
             } label: {
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
-                    .frame(width: 46, height: 46).background(Circle().fill(Color.white.opacity(0.08))).overlay(Circle().stroke(.white.opacity(0.14), lineWidth: 1))
+                    .frame(width: 54, height: 54).background(Circle().fill(Color.white.opacity(0.08))).overlay(Circle().stroke(.white.opacity(0.14), lineWidth: 1))
             }.buttonStyle(PressStyle())
                 .accessibilityLabel("القائمة")
             Spacer()
             Text(state.tr("لمسة"))
-                .font(.system(size: 24, weight: .bold, design: .rounded))
+                .font(.system(size: 34, weight: .heavy, design: .rounded))
                 .foregroundStyle(LinearGradient(colors: [.white, Color(hex: "B9C2CF")],
                                                 startPoint: .top, endPoint: .bottom))
             Spacer()
@@ -279,7 +279,7 @@ struct RootView: View {
                     Text("ل").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
                     Circle().fill(Color(hex: "F5484D")).frame(width: 6, height: 6)
                         .offset(x: -12, y: -12)
-                }.frame(width: 46, height: 46)
+                }.frame(width: 54, height: 54)
             }.buttonStyle(PressStyle())
                 .accessibilityLabel("لمسة")
         }
@@ -463,7 +463,7 @@ struct IntroView: View {
                 }
                 .frame(width: 118, height: 118)
                 .scaleEffect(appear || reduceMotion ? 1 : 0.8).opacity(appear ? 1 : 0)
-                Text("لمسة").font(.system(size: 34, weight: .bold)).foregroundColor(.white)
+                Text("لمسة").font(.system(size: 44, weight: .heavy, design: .rounded)).foregroundColor(.white)
                 Text("L A M S A").font(.caption.bold()).foregroundColor(.gray).kerning(2)
                 HStack(spacing: 7) {
                     Text("يرجى الانتظار").font(.subheadline).foregroundColor(.gray)
