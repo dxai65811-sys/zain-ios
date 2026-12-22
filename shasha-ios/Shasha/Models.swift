@@ -63,6 +63,9 @@ enum L10n {
         "أفلام": [.en: "Movies", .tr: "Filmler", .fr: "Films"],
         "مسلسلات": [.en: "Series", .tr: "Diziler", .fr: "Séries"],
         "مسح المكتبة": [.en: "Clear Library", .tr: "Kütüphaneyi Temizle", .fr: "Effacer la bibliothèque"],
+        "أكمل المشاهدة": [.en: "Continue Watching", .tr: "İzlemeye Devam Et", .fr: "Continuer à regarder"],
+        "عناوين مشابهة": [.en: "Similar Titles", .tr: "Benzer Başlıklar", .fr: "Titres similaires"],
+        "طاقم العمل": [.en: "Cast", .tr: "Oyuncular", .fr: "Distribution"],
         "التريلر الرسمي": [.en: "Official Trailer", .tr: "Resmi Fragman", .fr: "Bande-annonce officielle"],
     ]
 }
@@ -73,6 +76,7 @@ final class Store: ObservableObject {
     @Published var favorites: Set<String> = []
     @Published var watchlist: Set<String> = []
     @Published var watched: Set<String> = []
+    @Published var trailerHistory: [String] = []
     @Published var language: AppLanguage = .ar {
         didSet { UserDefaults.standard.set(language.rawValue, forKey: "shasha.lang") }
     }
@@ -82,6 +86,7 @@ final class Store: ObservableObject {
         favorites = Set(UserDefaults.standard.stringArray(forKey: "shasha.fav") ?? [])
         watchlist = Set(UserDefaults.standard.stringArray(forKey: "shasha.watch") ?? [])
         watched = Set(UserDefaults.standard.stringArray(forKey: "shasha.seen") ?? [])
+        trailerHistory = UserDefaults.standard.stringArray(forKey: "shasha.trailers") ?? []
         if let url = Bundle.main.url(forResource: "catalog", withExtension: "json"),
            let data = try? Data(contentsOf: url),
            let items = try? JSONDecoder().decode([TitleItem].self, from: data) {
@@ -92,6 +97,7 @@ final class Store: ObservableObject {
         UserDefaults.standard.set(Array(favorites), forKey: "shasha.fav")
         UserDefaults.standard.set(Array(watchlist), forKey: "shasha.watch")
         UserDefaults.standard.set(Array(watched), forKey: "shasha.seen")
+        UserDefaults.standard.set(trailerHistory, forKey: "shasha.trailers")
     }
     func toggle(_ set: inout Set<String>, _ id: String) {
         if set.contains(id) { set.remove(id) } else { set.insert(id) }
@@ -108,6 +114,40 @@ final class Store: ObservableObject {
         return Array(out.prefix(6))
     }
     func items(_ ids: Set<String>) -> [TitleItem] { catalog.filter { ids.contains($0.id) } }
+    func recordTrailer(_ id: String) {
+        trailerHistory.removeAll { $0 == id }
+        trailerHistory.insert(id, at: 0)
+        trailerHistory = Array(trailerHistory.prefix(12))
+        save()
+    }
+    var continueWatching: [TitleItem] {
+        trailerHistory.compactMap { id in catalog.first { $0.id == id } }
+    }
+    func similar(to item: TitleItem) -> [TitleItem] {
+        let genres = Set(item.genre.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
+        return catalog.filter { $0.id != item.id && ($0.kind == item.kind) }
+            .sorted { a, b in
+                let sa = genres.intersection(Set(a.genre.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })).count
+                let sb = genres.intersection(Set(b.genre.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })).count
+                if sa != sb { return sa > sb }
+                return a.rating > b.rating
+            }
+            .prefix(10).map { $0 }
+    }
+    func fetchCast(for item: TitleItem) async -> [String] {
+        guard item.kind == "series", item.id.hasPrefix("s"),
+              let url = URL(string: "https://api.tvmaze.com/shows/\(item.id.dropFirst())/cast") else { return [] }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            let raw = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] ?? []
+            return raw.prefix(10).compactMap { entry in
+                let person = (entry["person"] as? [String: Any])?["name"] as? String
+                let character = (entry["character"] as? [String: Any])?["name"] as? String
+                guard let person else { return nil }
+                return character.map { "\(person) — \($0)" } ?? person
+            }
+        } catch { return [] }
+    }
 
     // Runtime search via TVmaze (free, keyless) for series not in seed catalog.
     func searchRemote(_ query: String) async -> [TitleItem] {
@@ -156,6 +196,23 @@ struct GlassModifier: ViewModifier {
         } else {
             content.background(.ultraThinMaterial, in: Capsule())
                 .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
+        }
+    }
+}
+
+extension View {
+    func glassCard(corner: CGFloat = 22) -> some View {
+        modifier(GlassCardModifier(corner: corner))
+    }
+}
+struct GlassCardModifier: ViewModifier {
+    let corner: CGFloat
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: RoundedRectangle(cornerRadius: corner))
+        } else {
+            content.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: corner))
+                .overlay(RoundedRectangle(cornerRadius: corner).stroke(Color.white.opacity(0.14), lineWidth: 1))
         }
     }
 }

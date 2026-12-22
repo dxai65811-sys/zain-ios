@@ -18,7 +18,7 @@ struct ContentView: View {
                 default: SettingsView()
                 }
             }
-            .padding(.bottom, 84)
+            .padding(.bottom, 108)
 
             HStack(spacing: 6) {
                 barItem(0, "house.fill", lang.tr("الرئيسية"))
@@ -112,6 +112,8 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     header
                     heroCarousel
+                    if !store.continueWatching.isEmpty { row(lang.tr("أكمل المشاهدة"), store.continueWatching) }
+                    top10Row
                     genreChips
                     row(lang.tr("الأفلام الرائجة"), filtered(store.movies))
                     row(lang.tr("المسلسلات الرائجة"), filtered(store.series))
@@ -178,6 +180,10 @@ struct HomeView: View {
         }
         .tabViewStyle(.page(indexDisplayMode: .automatic))
         .frame(height: 445)
+        .onReceive(Timer.publish(every: 5, on: .main, in: .common).autoconnect()) { _ in
+            guard store.hero.count > 1 else { return }
+            withAnimation(.easeInOut(duration: 0.7)) { heroIndex = (heroIndex + 1) % store.hero.count }
+        }
         .navigationDestination(for: TitleItem.self) { DetailsView(item: $0) }
     }
 
@@ -198,6 +204,27 @@ struct HomeView: View {
                     }.buttonStyle(PressStyle())
                 }
             }.padding(.horizontal, 18)
+        }
+    }
+
+    var top10Row: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Top 10").font(.title3.bold()).foregroundStyle(Theme.goldLight).padding(.horizontal, 18)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .bottom, spacing: 4) {
+                    ForEach(Array(store.topRated.prefix(10).enumerated()), id: \.element.id) { idx, item in
+                        NavigationLink(value: item) {
+                            HStack(alignment: .bottom, spacing: -14) {
+                                Text("\(idx + 1)")
+                                    .font(.system(size: 92, weight: .black, design: .rounded))
+                                    .foregroundStyle(Theme.gold.opacity(0.9))
+                                    .shadow(color: .black.opacity(0.6), radius: 4, y: 2)
+                                CardView(item: item)
+                            }
+                        }.buttonStyle(PressStyle())
+                    }
+                }.padding(.horizontal, 18)
+            }
         }
     }
 
@@ -257,6 +284,7 @@ struct DetailsView: View {
     @Environment(\.openURL) var openURL
     let item: TitleItem
     @State private var showTrailer = false
+    @State private var cast: [String] = []
     var lang: AppLanguage { store.language }
 
     var body: some View {
@@ -279,6 +307,7 @@ struct DetailsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Button {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        store.recordTrailer(item.id)
                         showTrailer = true
                     } label: {
                         HStack { Image(systemName: "play.fill"); Text(lang.tr("شاهد التريلر")).bold() }
@@ -306,6 +335,26 @@ struct DetailsView: View {
                         Text(item.artist).font(.subheadline).foregroundStyle(Theme.goldLight)
                     }
 
+                    if !cast.isEmpty {
+                        Text(lang.tr("طاقم العمل")).font(.title3.bold()).foregroundStyle(.white)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(cast, id: \.self) { member in
+                                    Text(member).font(.subheadline.bold()).foregroundStyle(.white)
+                                        .padding(.horizontal, 14).padding(.vertical, 10)
+                                        .glassCard(corner: 16)
+                                }
+                            }
+                        }
+                    }
+                    Text(lang.tr("عناوين مشابهة")).font(.title3.bold()).foregroundStyle(.white)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 14) {
+                            ForEach(store.similar(to: item)) { similar in
+                                NavigationLink(value: similar) { CardView(item: similar) }.buttonStyle(PressStyle())
+                            }
+                        }
+                    }
                     Text(lang.tr("شاهد على المنصات الرسمية")).font(.title3.bold()).foregroundStyle(.white)
                     platformButton("JustWatch", "https://www.justwatch.com/us/search?q=")
                     platformButton("Netflix", "https://www.netflix.com/search?q=")
@@ -319,6 +368,7 @@ struct DetailsView: View {
         .background(Theme.bg)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showTrailer) { TrailerView(item: item) }
+        .task { cast = await store.fetchCast(for: item) }
     }
 
     func actionButton(_ icon: String, _ label: String, _ active: Bool, _ action: @escaping () -> Void) -> some View {
@@ -349,8 +399,7 @@ struct DetailsView: View {
                 Image(systemName: "arrow.up.forward").foregroundStyle(.white.opacity(0.5))
             }
             .padding(16)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.gold.opacity(0.2), lineWidth: 1))
+            .glassCard(corner: 16)
         }.buttonStyle(PressStyle())
     }
 }
