@@ -62,7 +62,7 @@ struct ContentView: View {
     }
 }
 
-/// بار زجاجي سائل عائم: المحتوى يمرّ مموّهًا تحته، كبسولة للمختار.
+/// بار زجاجي سائل عائم بعدسة منزلقة: المحتوى يمرّ مموّهًا تحته.
 struct GlassTabBar: View {
     @Binding var tab: AppTab
     let theme: AppTheme
