@@ -6,7 +6,15 @@ struct ContentView: View {
     @State private var showSplash = true
     var body: some View {
         ZStack {
-            WebView(model: model).ignoresSafeArea(edges: .bottom)
+            TabView {
+                WebTab(url: "https://quran-egy.web.app/#/")
+                    .tabItem { Label("الرئيسية", systemImage: "house.fill") }
+                WebTab(url: "https://quran-egy.web.app/#/quran")
+                    .tabItem { Label("القرآن", systemImage: "book.fill") }
+                AboutView()
+                    .tabItem { Label("حول", systemImage: "info.circle.fill") }
+            }
+            .tint(Color(red:0.04,green:0.42,blue:0.33))
             if showSplash {
                 ZStack {
                     LinearGradient(colors: [Color(red:0.02,green:0.16,blue:0.13), Color(red:0.04,green:0.29,blue:0.23)], startPoint:.top, endPoint:.bottom).ignoresSafeArea()
@@ -34,15 +42,44 @@ struct ContentView: View {
     }
 }
 
+struct WebTab: View {
+    let url: String
+    @StateObject private var model = WebModel()
+    var body: some View {
+        ZStack {
+            WebView(model: model, url: URL(string: url)!)
+            if model.loadFailed {
+                VStack(spacing:14) {
+                    Image(systemName:"wifi.slash").font(.largeTitle)
+                    Text("مفيش اتصال بالإنترنت").font(.headline)
+                    Button("حاول تاني") { model.reload() }.buttonStyle(.borderedProminent)
+                }.padding(28).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius:24)).padding(.horizontal,32)
+            }
+        }
+    }
+}
+
+struct AboutView: View {
+    var body: some View {
+        VStack(spacing:16) {
+            Image(systemName:"moon.stars.fill").font(.system(size:64)).foregroundStyle(Color(red:0.83,green:0.69,blue:0.22))
+            Text("سكينة").font(.largeTitle.bold())
+            Text("الحقوق محفوظة للمبرمج علاء عبد السلام").font(.headline).multilineTextAlignment(.center)
+            Text("الإصدار 1.0").font(.subheadline).foregroundStyle(.secondary)
+        }.padding(32)
+    }
+}
+
 final class WebModel: ObservableObject {
     @Published var loadFailed=false
     weak var webView: WKWebView?
-    let home = URL(string:"https://quran-egy.web.app/#/quran")!
+    var home = URL(string:"https://quran-egy.web.app/#/quran")!
     func reload(){ loadFailed=false; if webView?.url==nil { webView?.load(URLRequest(url:home)) } else { webView?.reload() } }
 }
 
 struct WebView: UIViewRepresentable {
     @ObservedObject var model: WebModel
+    var url: URL = URL(string:"https://quran-egy.web.app/#/quran")!
     func makeCoordinator() -> Coordinator { Coordinator(model:model) }
     func makeUIView(context:Context) -> WKWebView {
         let config=WKWebViewConfiguration(); config.websiteDataStore=.default(); config.allowsInlineMediaPlayback=true
@@ -51,7 +88,7 @@ struct WebView: UIViewRepresentable {
         webView.allowsBackForwardNavigationGestures=true; webView.scrollView.bounces=true
         let refresh=UIRefreshControl(); refresh.addTarget(context.coordinator, action:#selector(Coordinator.refresh(_:)), for:.valueChanged)
         webView.scrollView.refreshControl=refresh; context.coordinator.refreshControl=refresh
-        model.webView=webView; webView.load(URLRequest(url:model.home)); return webView
+        model.home=url; model.webView=webView; webView.load(URLRequest(url:url)); return webView
     }
     func updateUIView(_ uiView:WKWebView, context:Context) {}
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
