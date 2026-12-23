@@ -342,6 +342,40 @@ struct ItemRow: View {
     }
 }
 
+struct WaveCircle: View {
+    let pct: Double
+    let speed: Double
+    @Environment(\.colorScheme) var scheme
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0/30.0, paused: speed <= 0)) { timeline in
+            let phase = timeline.date.timeIntervalSinceReferenceDate * 2.2
+            ZStack {
+                Circle().stroke(SahbTheme.gold(scheme).opacity(0.35), lineWidth: 2)
+                Canvas { ctx, size in
+                    let level = size.height * (1 - min(max(pct, 0), 1))
+                    var path = Path()
+                    path.move(to: CGPoint(x: 0, y: size.height))
+                    var x: CGFloat = 0
+                    while x <= size.width {
+                        let y = level + CGFloat(sin(Double(x) / 18.0 + phase)) * 6
+                        path.addLine(to: CGPoint(x: x, y: y))
+                        x += 4
+                    }
+                    path.addLine(to: CGPoint(x: size.width, y: size.height))
+                    path.closeSubpath()
+                    ctx.fill(path, with: .color(SahbTheme.goldFill(scheme).opacity(0.75)))
+                }
+                .clipShape(Circle())
+                VStack(spacing: 2) {
+                    Text("\(Int(pct * 100))٪").font(.system(size: 30, weight: .bold, design: .rounded))
+                    Text(fmtSpeed(speed)).font(.caption.bold()).foregroundColor(SahbTheme.gold(scheme))
+                }
+            }
+        }
+        .frame(width: 168, height: 168)
+    }
+}
+
 struct DownloadCounterCard: View {
     @EnvironmentObject var store: DownloadStore
     @Environment(\.colorScheme) var scheme
@@ -358,13 +392,7 @@ struct DownloadCounterCard: View {
                 Spacer()
                 Text(active.isEmpty ? "لا تحميل جارٍ" : "\(active.count) جارٍ").font(.caption).foregroundColor(.secondary)
             }
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(fmtSpeed(totalSpeed)).font(.system(size: 34, weight: .bold, design: .rounded))
-                    .foregroundColor(SahbTheme.gold(scheme))
-                Spacer()
-                Text("\(Int(pct * 100))٪").font(.title3.bold())
-            }
-            ProgressView(value: pct).tint(SahbTheme.gold(scheme))
+            WaveCircle(pct: pct, speed: totalSpeed)
             HStack {
                 Text("\(fmtBytes(received)) من \(fmtBytes(total))")
                 Spacer()
