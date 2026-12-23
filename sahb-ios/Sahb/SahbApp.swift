@@ -12,7 +12,6 @@ struct SahbApp: App {
             ContentView()
                 .environmentObject(store)
                 .environment(\.layoutDirection, .rightToLeft)
-                .preferredColorScheme(.dark)
         }
     }
 }
@@ -204,24 +203,43 @@ func fmtBytes(_ b: Int64) -> String {
 }
 let dateFmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "dd/MM/yyyy"; return f }()
 
+enum SahbTheme {
+    static func gold(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red:0.85,green:0.68,blue:0.25) : Color(red:0.62,green:0.45,blue:0.08)
+    }
+    static func goldFill(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red:0.85,green:0.68,blue:0.25) : Color(red:0.78,green:0.60,blue:0.16)
+    }
+}
 struct GlassCard: ViewModifier {
+    @Environment(\.colorScheme) var scheme
     func body(content: Content) -> some View {
         content
+            .background(scheme == .dark ? Color.white.opacity(0.06) : Color.white.opacity(0.72), in: RoundedRectangle(cornerRadius: 22))
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
-            .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.18), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 22).stroke(SahbTheme.gold(scheme).opacity(scheme == .dark ? 0.35 : 0.28), lineWidth: 1))
     }
 }
 extension View { func glassCard() -> some View { modifier(GlassCard()) } }
 
 struct Bg: View {
+    @Environment(\.colorScheme) var scheme
     var body: some View {
-        LinearGradient(colors: [Color(red:0.02,green:0.05,blue:0.18), Color.black, Color(red:0.12,green:0.03,blue:0.25)],
-                       startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
+        Group {
+            if scheme == .dark {
+                LinearGradient(colors: [Color(red:0.08,green:0.06,blue:0.02), Color.black, Color(red:0.10,green:0.08,blue:0.03)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+            } else {
+                LinearGradient(colors: [Color.white, Color(red:0.99,green:0.97,blue:0.92), Color.white],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+        }.ignoresSafeArea()
     }
 }
 
 struct ContentView: View {
     @EnvironmentObject var store: DownloadStore
+    @Environment(\.colorScheme) var scheme
     var body: some View {
         TabView {
             ActiveView().tabItem { Label("نشطة", systemImage: "arrow.down.circle.fill") }
@@ -229,27 +247,28 @@ struct ContentView: View {
             BrowserView().tabItem { Label("المتصفح", systemImage: "safari.fill") }
             SettingsView().tabItem { Label("الإعدادات", systemImage: "gearshape.fill") }
         }
-        .tint(.cyan)
+        .tint(SahbTheme.gold(scheme))
         .onAppear { store.importShared() }
     }
 }
 
 struct ItemRow: View {
     @EnvironmentObject var store: DownloadStore
+    @Environment(\.colorScheme) var scheme
     let item: DLItem
     @State private var showPlayer = false
     var body: some View {
         HStack(spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: 16).fill(Color.purple.opacity(0.35)).frame(width: 62, height: 62)
-                Image(systemName: item.icon).font(.title2).foregroundColor(.white)
+                RoundedRectangle(cornerRadius: 16).fill(SahbTheme.gold(scheme).opacity(scheme == .dark ? 0.28 : 0.16)).frame(width: 62, height: 62)
+                Image(systemName: item.icon).font(.title2).foregroundColor(SahbTheme.gold(scheme))
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.fileName).font(.headline).lineLimit(1)
                 Text("\(dateFmt.string(from: item.createdAt)) • \(fmtBytes(item.totalBytes)) • \(item.ext.uppercased()) • \(item.kind)")
                     .font(.caption).foregroundColor(.secondary).lineLimit(1)
                 if item.state == .downloading || item.state == .paused {
-                    ProgressView(value: item.progress).tint(.cyan)
+                    ProgressView(value: item.progress).tint(SahbTheme.gold(scheme))
                     Text("\(Int(item.progress * 100))٪ • \(fmtBytes(item.receivedBytes)) من \(fmtBytes(item.totalBytes))")
                         .font(.caption2).foregroundColor(.secondary)
                 }
@@ -295,6 +314,7 @@ struct ItemRow: View {
 
 struct ActiveView: View {
     @EnvironmentObject var store: DownloadStore
+    @Environment(\.colorScheme) var scheme
     @State private var link = ""
     @State private var filter = "الكل"
     @State private var search = ""
@@ -323,16 +343,16 @@ struct ActiveView: View {
                             TextField("https://example.com/file.mp4", text: $link)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .keyboardType(.URL)
-                                .padding(14).background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
+                                .padding(14).background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
                             HStack(spacing: 10) {
                                 Button {
                                     if let s = UIPasteboard.general.string { link = s }
                                 } label: { Label("لصق", systemImage: "doc.on.clipboard").frame(maxWidth: .infinity).padding(12) }
-                                    .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
                                 Button {
                                     if store.add(urlString: link) { link = "" } else { badLink = true }
                                 } label: { Label("تحميل الآن", systemImage: "arrow.down").bold().frame(maxWidth: .infinity).padding(12) }
-                                    .background(Color.cyan, in: RoundedRectangle(cornerRadius: 16)).foregroundColor(.black)
+                                    .background(SahbTheme.goldFill(scheme), in: RoundedRectangle(cornerRadius: 16)).foregroundColor(.black)
                             }
                         }
                         .padding(18).glassCard()
@@ -364,6 +384,7 @@ struct ActiveView: View {
 
 struct LibraryView: View {
     @EnvironmentObject var store: DownloadStore
+    @Environment(\.colorScheme) var scheme
     @State private var folder = "الكل"
     @State private var search = ""
     let folders = ["الكل","المفضلة","فيديو","صوت","صور","مستندات","ملفات"]
@@ -397,8 +418,8 @@ struct LibraryView: View {
                                 Button { folder = f } label: {
                                     VStack(spacing: 8) {
                                         Image(systemName: f == "المفضلة" ? "heart.fill" : "folder.fill")
-                                            .font(.title2).foregroundColor(folder == f ? .cyan : .white)
-                                        Text(f).bold().foregroundColor(.white)
+                                            .font(.title2).foregroundColor(folder == f ? SahbTheme.gold(scheme) : .secondary)
+                                        Text(f).bold().foregroundColor(.primary)
                                         Text("\(count(f)) ملف").font(.caption).foregroundColor(.secondary)
                                     }.frame(maxWidth: .infinity).padding(18)
                                 }.glassCard()
@@ -513,6 +534,7 @@ struct WebViewWrap: UIViewRepresentable {
 }
 struct BrowserView: View {
     @EnvironmentObject var store: DownloadStore
+    @Environment(\.colorScheme) var scheme
     @StateObject private var model = BrowserModel()
     @State private var showLinks = false
     var body: some View {
@@ -523,7 +545,7 @@ struct BrowserView: View {
                     Button { model.webView.goForward() } label: { Image(systemName: "chevron.forward") }
                     TextField("ابحث أو اكتب رابطًا", text: $model.urlString)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                        .padding(10).background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+                        .padding(10).background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
                         .onSubmit { model.load() }
                     Button { model.load() } label: { Image(systemName: "arrow.clockwise") }
                 }.padding(12)
@@ -534,10 +556,10 @@ struct BrowserView: View {
                     Label("ابحث عن روابط وسائط مباشرة في الصفحة", systemImage: "link")
                         .bold().frame(maxWidth: .infinity).padding(14)
                 }
-                .background(Color.cyan, in: RoundedRectangle(cornerRadius: 18)).foregroundColor(.black)
+                .background(SahbTheme.goldFill(scheme), in: RoundedRectangle(cornerRadius: 18)).foregroundColor(.black)
                 .padding(12)
             }
-            .background(Color.black)
+            .background(scheme == .dark ? Color.black : Color.white)
             .navigationTitle("المتصفح")
             .onAppear { if model.webView.url == nil { model.load() } }
             .sheet(isPresented: $showLinks) {
@@ -574,13 +596,13 @@ struct SettingsView: View {
                 List {
                     Section("التطبيق") {
                         HStack { Text("الاسم"); Spacer(); Text("سحب | Sahb").foregroundColor(.secondary) }
-                        HStack { Text("الإصدار"); Spacer(); Text("1.0").foregroundColor(.secondary) }
+                        HStack { Text("الإصدار"); Spacer(); Text("1.1").foregroundColor(.secondary) }
                         HStack { Text("الملفات"); Spacer(); Text("\(store.items.count)").foregroundColor(.secondary) }
                         HStack { Text("حجم المكتبة"); Spacer(); Text(fmtBytes(totalSize)).foregroundColor(.secondary) }
                     }
                     Section("المظهر") {
                         Toggle("Liquid Glass", isOn: $glass)
-                        Text("البار السفلي هو بار أبل الأصلي؛ على iOS 26 يظهر بزجاج Liquid Glass الحقيقي.")
+                        Text("المظهر يتبع الجهاز: أسود وذهبي في الوضع الداكن، وأبيض في الوضع الفاتح. البار السفلي هو بار أبل الأصلي؛ على iOS 26 يظهر بزجاج Liquid Glass الحقيقي.")
                             .font(.caption).foregroundColor(.secondary)
                     }
                     Section("المشاركة") {
