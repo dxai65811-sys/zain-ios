@@ -19,3 +19,5 @@ ls -lh Sahb-unsigned.ipa
 gh release create "ipa-$(date +%Y%m%d%H%M%S)" Sahb-unsigned.ipa --title "Sahb IPA" --notes "Unsigned IPA. Sign with AltStore, SideStore, or Xcode before installing."
 
 # retry sahb queue
+
+# retry sahb queue 2
