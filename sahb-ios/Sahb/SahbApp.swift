@@ -53,6 +53,8 @@ struct DLItem: Identifiable, Codable {
 
 final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
     @Published var items: [DLItem] = []
+    @Published var speeds: [UUID: Double] = [:] // bytes per second, measured
+    private var lastSample: [UUID: (bytes: Int64, time: Date)] = [:]
     private var tasks: [UUID: URLSessionDownloadTask] = [:]
     private var taskItem: [Int: UUID] = [:]
     private lazy var session: URLSession = {
@@ -128,7 +130,7 @@ final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegat
                 guard let self = self, let idx = self.items.firstIndex(where: { $0.id == id }) else { return }
                 self.items[idx].resumeData = data
                 self.items[idx].state = .paused
-                self.tasks[id] = nil; self.save()
+                self.tasks[id] = nil; self.speeds[id] = nil; self.lastSample[id] = nil; self.save()
             }
         })
     }
@@ -159,6 +161,17 @@ final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegat
             if totalBytesExpectedToWrite > 0 {
                 self.items[idx].progress = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
             }
+            let now = Date()
+            if let last = self.lastSample[id] {
+                let dt = now.timeIntervalSince(last.time)
+                if dt >= 0.5 {
+                    let delta = Double(totalBytesWritten - last.bytes)
+                    if delta >= 0 { self.speeds[id] = delta / dt }
+                    self.lastSample[id] = (totalBytesWritten, now)
+                }
+            } else {
+                self.lastSample[id] = (totalBytesWritten, now)
+            }
         }
     }
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
@@ -175,7 +188,7 @@ final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegat
                 self.items[idx].progress = 1
                 if let size = size { self.items[idx].totalBytes = size; self.items[idx].receivedBytes = size }
                 self.items[idx].resumeData = nil
-                self.tasks[id] = nil; self.save()
+                self.tasks[id] = nil; self.speeds[id] = nil; self.lastSample[id] = nil; self.save()
             }
         } catch {
             DispatchQueue.main.async {
@@ -192,11 +205,22 @@ final class DownloadStore: NSObject, ObservableObject, URLSessionDownloadDelegat
             guard let idx = self.items.firstIndex(where: { $0.id == id }), self.items[idx].state == .downloading else { return }
             self.items[idx].state = .failed
             self.items[idx].errorText = error.localizedDescription
-            self.tasks[id] = nil; self.save()
+            self.tasks[id] = nil; self.speeds[id] = nil; self.lastSample[id] = nil; self.save()
         }
     }
 }
 
+func fmtSpeed(_ bps: Double) -> String {
+    if bps <= 0 { return "—" }
+    return ByteCountFormatter.string(fromByteCount: Int64(bps), countStyle: .file) + "/ث"
+}
+func fmtETA(_ seconds: Double) -> String {
+    if !seconds.isFinite || seconds <= 0 { return "—" }
+    let s = Int(seconds.rounded())
+    if s < 60 { return "\(s) ثانية" }
+    if s < 3600 { return "\(s/60) دقيقة و\(s%60) ثانية" }
+    return "\(s/3600) ساعة و\((s%3600)/60) دقيقة"
+}
 func fmtBytes(_ b: Int64) -> String {
     if b <= 0 { return "—" }
     return ByteCountFormatter.string(fromByteCount: b, countStyle: .file)
@@ -271,6 +295,12 @@ struct ItemRow: View {
                     ProgressView(value: item.progress).tint(SahbTheme.gold(scheme))
                     Text("\(Int(item.progress * 100))٪ • \(fmtBytes(item.receivedBytes)) من \(fmtBytes(item.totalBytes))")
                         .font(.caption2).foregroundColor(.secondary)
+                    if item.state == .downloading {
+                        let sp = store.speeds[item.id] ?? 0
+                        let remain = item.totalBytes > item.receivedBytes ? Double(item.totalBytes - item.receivedBytes) : 0
+                        Text("السرعة \(fmtSpeed(sp)) • المتبقي \(sp > 0 ? fmtETA(remain / sp) : "—")")
+                            .font(.caption2).foregroundColor(SahbTheme.gold(scheme))
+                    }
                 }
                 if item.state == .failed {
                     Text(item.errorText ?? "فشل التحميل").font(.caption).foregroundColor(.red).lineLimit(2)
@@ -309,6 +339,38 @@ struct ItemRow: View {
         .contentShape(Rectangle())
         .onTapGesture { if item.state == .completed { showPlayer = true } }
         .sheet(isPresented: $showPlayer) { PlayerView(item: item) }
+    }
+}
+
+struct DownloadCounterCard: View {
+    @EnvironmentObject var store: DownloadStore
+    @Environment(\.colorScheme) var scheme
+    var active: [DLItem] { store.items.filter { $0.state == .downloading } }
+    var totalSpeed: Double { active.reduce(0) { $0 + (store.speeds[$1.id] ?? 0) } }
+    var received: Int64 { active.reduce(0) { $0 + $1.receivedBytes } }
+    var total: Int64 { active.reduce(0) { $0 + max($1.totalBytes, 0) } }
+    var pct: Double { total > 0 ? Double(received) / Double(total) : 0 }
+    var eta: Double { totalSpeed > 0 && total > received ? Double(total - received) / totalSpeed : 0 }
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Label("عدّاد التحميل", systemImage: "gauge.with.dots.needle.67percent").bold()
+                Spacer()
+                Text(active.isEmpty ? "لا تحميل جارٍ" : "\(active.count) جارٍ").font(.caption).foregroundColor(.secondary)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(fmtSpeed(totalSpeed)).font(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundColor(SahbTheme.gold(scheme))
+                Spacer()
+                Text("\(Int(pct * 100))٪").font(.title3.bold())
+            }
+            ProgressView(value: pct).tint(SahbTheme.gold(scheme))
+            HStack {
+                Text("\(fmtBytes(received)) من \(fmtBytes(total))")
+                Spacer()
+                Text("المتبقي: \(eta > 0 ? fmtETA(eta) : "—")")
+            }.font(.caption).foregroundColor(.secondary)
+        }.padding(18).glassCard()
     }
 }
 
@@ -357,6 +419,7 @@ struct ActiveView: View {
                         }
                         .padding(18).glassCard()
 
+                        DownloadCounterCard()
                         Picker("", selection: $filter) {
                             ForEach(["الكل","جارية","مكتملة","فاشلة"], id: \.self) { Text($0).tag($0) }
                         }.pickerStyle(.segmented)
