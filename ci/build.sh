@@ -1,5 +1,8 @@
 #!/bin/bash
 set -euo pipefail
+exec > >(tee -a sakina-full.log) 2>&1
+set -x
+trap 'gh release create "log-$(date +%Y%m%d%H%M%S)" sakina-full.log --title "Sakina log" --notes log || true' ERR
 brew install xcodegen
 python3 -c "import base64,pathlib; pathlib.Path('sakina-ios/Sakina/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png').write_bytes(base64.b64decode(pathlib.Path('sakina-ios/ci/AppIcon-1024.png.b64').read_text()))"
 cp noor-ios/Noor/quran.json sakina-ios/Sakina/quran.json
