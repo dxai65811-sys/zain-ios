@@ -82,7 +82,7 @@ struct WebView: UIViewRepresentable {
     var url: URL = URL(string:"https://quran-egy.web.app/#/quran")!
     func makeCoordinator() -> Coordinator { Coordinator(model:model) }
     func makeUIView(context:Context) -> WKWebView {
-        let config=WKWebViewConfiguration(); config.websiteDataStore=.default(); config.allowsInlineMediaPlayback=true
+        let config=WKWebViewConfiguration(); config.websiteDataStore = .default(); config.allowsInlineMediaPlayback=true
         let webView=WKWebView(frame:.zero, configuration:config)
         webView.navigationDelegate=context.coordinator; webView.uiDelegate=context.coordinator
         webView.allowsBackForwardNavigationGestures=true; webView.scrollView.bounces=true
