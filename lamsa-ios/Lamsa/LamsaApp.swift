@@ -220,29 +220,8 @@ struct RootView: View {
 
             VStack(spacing: 0) {
                 header
-                Group {
-                    switch state.section {
-                    case .widgets: WidgetsGalleryView()
-                    case .themes: ThemesView()
-                    case .wallpapers: WallpapersView()
-                    case .maker: MakerView()
-                    case .photo: PhotoCountdownView()
-                    case .favorites: FavoritesView()
-                    case .settings: SettingsView()
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-
-            VStack {
-                Spacer()
-                ZStack {
-                    // ألوان خلف البار حتى يظهر انكسار الزجاج الحقيقي فوق الأسود
-                    HStack(spacing: 0) {
-                        Color(hex: "FF5E8A"); Color(hex: "FFB347"); Color(hex: "4DA3FF"); Color(hex: "9B5CFF")
-                    }.frame(width: 300, height: 54).blur(radius: 26).opacity(0.55)
-                    FloatingBar()
-                }.padding(.bottom, 14)
+                nativeTabs
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
             if state.menuOpen { sideMenu }
@@ -290,6 +269,58 @@ struct RootView: View {
                 .accessibilityLabel("لمسة")
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
+    }
+
+    /// بار النظام نفسه: TabView أصلية، فعلى iOS 26 يظهر شريط
+    /// Liquid Glass العائم بعدسته المنزلقة من أبل مباشرة، بلا أي رسم مخصص.
+    /// الأقسام الثلاثة الرئيسية ثابتة، وأي قسم يُفتح من القائمة
+    /// (صانع/صور/مفضلة/إعدادات) يظهر كتبويب رابع مؤقت حتى لا يضيع مكانه.
+    @ViewBuilder private var nativeTabs: some View {
+        let tabs = TabView(selection: $state.section) {
+            WidgetsGalleryView()
+                .tabItem { Label(state.tr("ودجت"), systemImage: "square.grid.2x2.fill") }
+                .tag(AppSection.widgets)
+            WallpapersView()
+                .tabItem { Label(state.tr("خلفيات"), systemImage: "photo.on.rectangle.angled") }
+                .tag(AppSection.wallpapers)
+            ThemesView()
+                .tabItem { Label(state.tr("ثيمات"), systemImage: "paintbrush.fill") }
+                .tag(AppSection.themes)
+            if state.section != .widgets && state.section != .wallpapers && state.section != .themes {
+                sectionView(state.section)
+                    .tabItem { Label(state.tr(state.section.title), systemImage: state.section.icon) }
+                    .tag(state.section)
+            }
+        }
+        .tint(Color(hex: "4DA3FF"))
+        .onChange(of: state.section) { _, _ in
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+
+        if state.glassOn {
+            if #available(iOS 26.0, *) {
+                tabs.tabBarMinimizeBehavior(.onScrollDown)
+            } else {
+                tabs
+            }
+        } else {
+            // إيقاف الزجاج من الإعدادات: خلفية صلبة للبار بدل الزجاج
+            tabs
+                .toolbarBackground(Color(hex: "101216"), for: .tabBar)
+                .toolbarBackground(.visible, for: .tabBar)
+        }
+    }
+
+    @ViewBuilder private func sectionView(_ section: AppSection) -> some View {
+        switch section {
+        case .widgets: WidgetsGalleryView()
+        case .themes: ThemesView()
+        case .wallpapers: WallpapersView()
+        case .maker: MakerView()
+        case .photo: PhotoCountdownView()
+        case .favorites: FavoritesView()
+        case .settings: SettingsView()
+        }
     }
 
     /// القائمة تنفتح من الجهة المعاكسة (طلب Dx) وتحت الهيدر حتى لا تتداخل معه.
@@ -353,74 +384,6 @@ struct RootView: View {
             .padding(.bottom, 86)
             .padding(.leading, 10)
             .transition(.move(edge: .leading).combined(with: .opacity))
-        }
-    }
-}
-
-/// البار العائم: Liquid Glass حقيقي على iOS 26، وخامة شفافة مقنعة قبلها.
-struct FloatingBar: View {
-    @EnvironmentObject var state: AppState
-    @Namespace private var lens
-
-    var body: some View {
-        if #available(iOS 26.0, *), state.glassOn {
-            // Liquid Glass حقيقي: حاوية زجاج واحدة، وعدسة شفافة تنزلق
-            // بين الاختيارات بـ glassEffectID — بدون أي طبقات معتمة فوقها.
-            GlassEffectContainer(spacing: 6) {
-                HStack(spacing: 4) {
-                    barItem(.widgets, title: "ودجت", icon: "square.grid.2x2.fill")
-                    barItem(.wallpapers, title: "خلفيات", icon: "photo.on.rectangle.angled")
-                    barItem(.themes, title: "ثيمات", icon: "paintbrush.fill")
-                }
-                .padding(5)
-                .glassEffect(.clear.interactive(), in: Capsule())
-            }
-        } else {
-            HStack(spacing: 4) {
-                barItem(.widgets, title: "ودجت", icon: "square.grid.2x2.fill")
-                barItem(.wallpapers, title: "خلفيات", icon: "photo.on.rectangle.angled")
-                barItem(.themes, title: "ثيمات", icon: "paintbrush.fill")
-            }
-            .padding(5)
-            .background(
-                Capsule().fill(state.glassOn ? AnyShapeStyle(.ultraThinMaterial)
-                                             : AnyShapeStyle(Color(hex: "171B21")))
-                    .overlay(Capsule().stroke(.white.opacity(0.35), lineWidth: 0.8))
-            )
-        }
-    }
-
-    private func barItem(_ section: AppSection, title: String, icon: String) -> some View {
-        let selected = state.section == section
-        return Button {
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
-                state.section = section
-            }
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        } label: {
-            VStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 17, weight: .semibold))
-                Text(state.tr(title)).font(.system(size: 12, weight: .bold))
-            }
-            .foregroundColor(selected ? Color(hex: "4DA3FF") : Color(hex: "E8EDF3"))
-            .frame(width: 84, height: 48)
-            .background {
-                if selected { lensView }
-            }
-        }.buttonStyle(.plain)
-            .accessibilityLabel(state.tr(title))
-    }
-
-    @ViewBuilder private var lensView: some View {
-        if #available(iOS 26.0, *), state.glassOn {
-            // عدسة زجاج شفاف حقيقية — لا حدود ملونة ولا طبقات فوقها
-            Color.clear
-                .glassEffect(.clear.interactive(), in: Capsule())
-                .glassEffectID("lens", in: lens)
-        } else {
-            Capsule().fill(.ultraThinMaterial)
-                .overlay(Capsule().stroke(.white.opacity(0.5), lineWidth: 0.8))
-                .matchedGeometryEffect(id: "lens", in: lens)
         }
     }
 }

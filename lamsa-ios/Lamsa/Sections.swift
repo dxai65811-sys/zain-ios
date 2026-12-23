@@ -50,7 +50,7 @@ struct WidgetsGalleryView: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 132)
+                .padding(.bottom, 28)
             }
             .scrollDismissesKeyboard(.interactively)
         }
@@ -278,7 +278,7 @@ struct ThemesView: View {
                     .padding(14).glassCard()
                 }
             }
-            .padding(.horizontal, 16).padding(.bottom, 132)
+            .padding(.horizontal, 16).padding(.bottom, 28)
         }
     }
     private func miniWidget(icon: String, title: String, value: String) -> some View {
@@ -492,7 +492,7 @@ struct WallpapersView: View {
                         }.padding(.horizontal, 4)
                     }.onTapGesture { selected = w }
                 }
-            }.padding(.horizontal, 16).padding(.bottom, 132)
+            }.padding(.horizontal, 16).padding(.bottom, 28)
         }
     }
 
@@ -527,7 +527,7 @@ struct WallpapersView: View {
                         .stroke(.white.opacity(0.16), lineWidth: 1))
                     .onTapGesture { selected = w }
                 }
-            }.padding(.horizontal, 16).padding(.bottom, 132)
+            }.padding(.horizontal, 16).padding(.bottom, 28)
         }
     }
 
@@ -592,7 +592,7 @@ struct WallpapersView: View {
                     .font(.caption).foregroundColor(.gray)
             }
         }
-        .padding(.bottom, 118)
+        .padding(.bottom, 16)
         .onChange(of: search) { _, _ in carouselIndex = 0 }
         .onChange(of: category) { _, _ in carouselIndex = 0 }
         .onChange(of: modeRaw) { _, _ in
@@ -729,7 +729,7 @@ struct MakerView: View {
                             .background(RoundedRectangle(cornerRadius: 17).fill(state.accent))
                     }.buttonStyle(PressStyle())
                 }.padding(16).glassCard()
-            }.padding(.horizontal, 16).padding(.bottom, 132)
+            }.padding(.horizontal, 16).padding(.bottom, 28)
         }
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: text) { _, _ in saved = false }
@@ -838,7 +838,7 @@ struct PhotoCountdownView: View {
                             .background(RoundedRectangle(cornerRadius: 17).fill(state.accent))
                     }.buttonStyle(PressStyle())
                 }.padding(16).glassCard()
-            }.padding(.horizontal, 16).padding(.bottom, 132)
+            }.padding(.horizontal, 16).padding(.bottom, 28)
         }
         .onChange(of: pickerItem) { _, item in
             Task {
@@ -934,7 +934,7 @@ struct FavoritesView: View {
                         }
                     }
                 }
-            }.padding(.horizontal, 16).padding(.bottom, 132)
+            }.padding(.horizontal, 16).padding(.bottom, 28)
         }
         .sheet(item: $selectedWidget) { item in WidgetDetailView(item: item) }
         .fullScreenCover(item: $selectedWall) { w in WallpaperDetailView(wallpaper: w) }

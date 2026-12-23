@@ -42,7 +42,7 @@ struct SettingsView: View {
                     detail
                 }
                 .padding(16)
-                .padding(.bottom, 132)
+                .padding(.bottom, 28)
             }
             .frame(maxWidth: .infinity)
 
@@ -81,7 +81,7 @@ struct SettingsView: View {
                 .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .stroke(.white.opacity(0.14), lineWidth: 1)))
             .padding(.trailing, 12)
-            .padding(.bottom, 96)
+            .padding(.bottom, 16)
         }
     }
 
@@ -254,7 +254,7 @@ struct SettingsView: View {
                 Circle().fill(Color(hex: "F5484D")).frame(width: 9, height: 9).offset(x: -30, y: -30)
             }.frame(width: 104, height: 104)
             Text("لمسة | Lamsa").font(.title3.bold()).foregroundColor(.white)
-            Text("ويدجت وخلفيات وثيمات بليكود جلاس\nالإصدار 2.0")
+            Text("ويدجت وخلفيات وثيمات بليكود جلاس\nالإصدار 2.2")
                 .font(.subheadline).foregroundColor(.gray).multilineTextAlignment(.center)
             Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
                 .font(.subheadline.bold()).foregroundColor(Color(hex: "D8B25C"))

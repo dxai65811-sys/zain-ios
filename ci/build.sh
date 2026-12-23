@@ -34,3 +34,4 @@ gh release create "ipa-$(date +%Y%m%d%H%M%S)" Lamsa-unsigned.ipa \
 # retry lamsa 2.0 glassify studied
 
 # retry lamsa 2.1 real liquid glass bar
+# retry lamsa 2.2 native tabview liquid glass
