@@ -196,6 +196,12 @@ enum L10n {
         "maghrib":["ar":"المغرب","en":"Maghrib","tr":"Akşam","fr":"Maghrib","ur":"مغرب","id":"Magrib","ms":"Maghrib"],
         "isha":["ar":"العشاء","en":"Isha","tr":"Yatsı","fr":"Isha","ur":"عشاء","id":"Isya","ms":"Isyak"],
         "nextBadge":["ar":"القادمة","en":"Next","tr":"Sonraki","fr":"Prochaine","ur":"اگلی","id":"Berikutnya","ms":"Seterusnya"],
+        "perksTitle":["ar":"مميزات للمستخدم المسجل","en":"Registered User Perks","tr":"Kayıtlı Kullanıcı Avantajları","fr":"Avantages utilisateur inscrit","ur":"رجسٹرڈ صارف کی سہولتیں","id":"Keuntungan Pengguna Terdaftar","ms":"Kelebihan Pengguna Berdaftar"],
+        "perkSync":["ar":"حفظ العلامات المرجعية وآخر قراءة على حسابك","en":"Save bookmarks and last reading to your account","tr":"Yer imleri ve son okumayı hesabınıza kaydedin","fr":"Enregistrer signets et dernière lecture","ur":"بک مارکس اور آخری تلاوت محفوظ کریں","id":"Simpan markah dan bacaan terakhir","ms":"Simpan penanda dan bacaan terakhir"],
+        "perkStats":["ar":"إحصائيات الأذكار والسبحة","en":"Adhkar and tasbeeh statistics","tr":"Zikir ve tesbih istatistikleri","fr":"Statistiques des invocations","ur":"اذکار کے اعداد و شمار","id":"Statistik zikir dan tasbih","ms":"Statistik zikir dan tasbih"],
+        "perkEarly":["ar":"مميزات جديدة قبل الجميع","en":"New features before everyone","tr":"Yeni özellikler herkesten önce","fr":"Nouveautés en avant-première","ur":"نئی سہولتیں سب سے پہلے","id":"Fitur baru lebih dulu","ms":"Ciri baharu lebih awal"],
+        "perkLocked":["ar":"سجّل الدخول لفتح المميزات","en":"Sign in to unlock perks","tr":"Avantajlar için giriş yapın","fr":"Connectez-vous pour débloquer","ur":"سہولتیں کھولنے کے لیے سائن ان کریں","id":"Masuk untuk membuka keuntungan","ms":"Log masuk untuk membuka kelebihan"],
+        "perkUnlocked":["ar":"المميزات مفعّلة على حسابك","en":"Perks active on your account","tr":"Avantajlar hesabınızda aktif","fr":"Avantages actifs sur votre compte","ur":"سہولتیں فعال ہیں","id":"Keuntungan aktif di akun Anda","ms":"Kelebihan aktif pada akaun anda"],
     ]
     static func t(_ key:String)->String{ table[key]?[lang] ?? table[key]?["ar"] ?? key }
     static var isRTL: Bool { lang=="ar" || lang=="ur" }
@@ -1063,6 +1069,18 @@ struct SettingsView: View {
                         LabeledContent(L10n.t("signedIn"), value: appleName.isEmpty ? "Apple ID" : appleName)
                         Button(L10n.t("signOut"), role: .destructive) { appleUserID = ""; appleName = "" }
                     }
+                }
+                Section(L10n.t("perksTitle")) {
+                    let unlocked = !appleUserID.isEmpty
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label(L10n.t("perkSync"), systemImage: unlocked ? "bookmark.fill" : "lock.fill")
+                        Label(L10n.t("perkStats"), systemImage: unlocked ? "chart.bar.fill" : "lock.fill")
+                        Label(L10n.t("perkEarly"), systemImage: unlocked ? "sparkles" : "lock.fill")
+                        Text(unlocked ? L10n.t("perkUnlocked") : L10n.t("perkLocked"))
+                            .font(.caption.bold()).foregroundStyle(unlocked ? SakinaTheme.emerald : .secondary)
+                    }
+                    .foregroundStyle(unlocked ? .primary : .secondary)
+                    .opacity(unlocked ? 1 : 0.65)
                 }
                 Section(L10n.t("about")) {
                     Text("سكينة — مصحف وأذكار ومواقيت صلاة").font(.headline)
