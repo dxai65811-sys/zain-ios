@@ -679,6 +679,7 @@ struct SectionTitle: View {
 
 struct PrayerView: View {
     @Environment(\.colorScheme) private var scheme
+    @AppStorage("language") private var language = "ar"
     @AppStorage("cityName") private var cityName = "القاهرة"
     @AppStorage("method") private var methodRaw = "egyptian"
     @AppStorage("madhab") private var madhabRaw = "standard"
@@ -717,7 +718,7 @@ struct PrayerView: View {
         f.calendar = Calendar(identifier: .islamicUmmAlQura)
         f.locale = Locale(identifier: L10n.lang)
         f.timeZone = TimeZone(identifier: city.tz)
-        f.dateFormat = "EEEE، d MMMM yyyy"
+        f.dateFormat = (L10n.lang == "ar" || L10n.lang == "ur") ? "EEEE، d MMMM yyyy" : "EEEE, d MMMM yyyy"
         Self.hijriCache[key] = f
         return f.string(from: date)
     }
@@ -965,6 +966,7 @@ struct QiblaView: View {
 // MARK: - المصحف
 
 struct MushafView: View {
+    @AppStorage("language") private var language = "ar"
     @EnvironmentObject var store: QuranStore
     @Environment(\.colorScheme) private var scheme
     @State private var query = ""
@@ -1109,6 +1111,7 @@ struct MushafView: View {
             .background(SakinaTheme.bg(scheme))
             .navigationTitle("").navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, prompt: L10n.t("searchPrompt"))
+            .id(language)
             .onChange(of: query) { _, new in runAyahSearch(new) }
             .navigationDestination(for: Surah.self) { ReaderView(surah: $0, startAyah: nil) }
             .navigationDestination(for: AyahHit.self) { ReaderView(surah: $0.surah, startAyah: $0.ayahIndex) }
@@ -1277,6 +1280,7 @@ struct DhikrItem: Identifiable {
 }
 
 struct AdhkarView: View {
+    @AppStorage("language") private var language = "ar"
     @Environment(\.colorScheme) private var scheme
     @AppStorage("dhikrCounts") private var countsRaw = ""
     @AppStorage("haptics") private var hapticsOn = true
@@ -1686,7 +1690,7 @@ struct SettingsView: View {
                                 Text(L10n.t("perkLocked")).font(sakinaAppFont(12)).foregroundStyle(.secondary)
                             } else {
                                 if !appleName.isEmpty {
-                                    Text("\(L10n.t("hello"))، \(appleName)").font(sakinaAppFont(15,.semibold))
+                                    Text("\(L10n.t("hello"))\(L10n.isRTL ? "،" : ",") \(appleName)").font(sakinaAppFont(15,.semibold))
                                         .foregroundStyle(SakinaTheme.accentText(scheme))
                                 }
                                 Text("\(sortedBookmarkKeys(bookmarksRaw).filter { !$0.isEmpty }.count) \(L10n.t("statsBookmarks")) • \(completedAdhkar) \(L10n.t("statsAdhkar")) • \(tasbeehCount) \(L10n.t("statsTasbeeh"))")
@@ -1816,7 +1820,7 @@ struct SettingsView: View {
                         .background(SakinaTheme.emerald).clipShape(Capsule())
                 } else {
                     if !appleName.isEmpty {
-                        Text("\(L10n.t("hello"))، \(appleName)").font(sakinaAppFont(18,.bold))
+                        Text("\(L10n.t("hello"))\(L10n.isRTL ? "،" : ",") \(appleName)").font(sakinaAppFont(18,.bold))
                             .foregroundStyle(SakinaTheme.accentText(scheme))
                     }
                     TextField(L10n.t("yourName"), text: $appleName)
