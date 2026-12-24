@@ -359,7 +359,6 @@ struct HomeView: View {
                         .padding(.vertical, 6)
                         .listRowBackground(SakinaTheme.card(scheme))
                     }
-                    .deleteDisabled(true)
                     .onMove { offsets, destination in
                         let before = orderedBlocks
                         var order = orderedBlocks
