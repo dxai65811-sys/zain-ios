@@ -444,88 +444,102 @@ struct IntroView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var finished = false
     @State private var ringTrim: CGFloat = 0
+    @State private var archIn = false
     @State private var crescentIn = false
     @State private var textIn = false
+    @State private var lanternSwing = false
     @State private var progress: CGFloat = 0
 
     private var isDark: Bool { scheme == .dark }
-    private var bgTop: Color { isDark ? Color(red: 0.02, green: 0.10, blue: 0.08) : Color(red: 0.99, green: 0.97, blue: 0.91) }
-    private var bgBottom: Color { isDark ? Color(red: 0.01, green: 0.04, blue: 0.03) : Color(red: 0.93, green: 0.89, blue: 0.76) }
+    private var bgTop: Color { isDark ? Color(red: 0.03, green: 0.14, blue: 0.11) : Color(red: 0.99, green: 0.97, blue: 0.90) }
+    private var bgBottom: Color { isDark ? Color(red: 0.01, green: 0.04, blue: 0.03) : Color(red: 0.92, green: 0.87, blue: 0.72) }
     private var titleColor: Color { isDark ? SakinaTheme.goldText(.dark) : SakinaTheme.emerald }
-    private var subColor: Color { isDark ? Color.white.opacity(0.75) : Color(red: 0.35, green: 0.32, blue: 0.22) }
+    private var subColor: Color { isDark ? Color.white.opacity(0.78) : Color(red: 0.35, green: 0.32, blue: 0.22) }
+    private var archFill: Color { isDark ? Color(red: 0.04, green: 0.20, blue: 0.16) : Color.white.opacity(0.62) }
+    private var crescentCut: Color { isDark ? Color(red: 0.04, green: 0.20, blue: 0.16) : Color(red: 0.99, green: 0.96, blue: 0.88) }
 
     var body: some View {
         ZStack {
             LinearGradient(colors: [bgTop, bgBottom], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
+            // توهّج مركزي ناعم خلف المحراب
+            RadialGradient(colors: [SakinaTheme.gold.opacity(isDark ? 0.28 : 0.22), .clear],
+                           center: .center, startRadius: 10, endRadius: 330)
+                .ignoresSafeArea()
+                .opacity(archIn ? 1 : 0)
 
-            // نجوم مرسومة بالكود
             GeometryReader { geo in
-                ForEach(Array(starPoints.enumerated()), id: \.offset) { _, pt in
-                    Image(systemName: "sparkle")
+                ForEach(Array(starPoints.enumerated()), id: \.offset) { idx, pt in
+                    Image(systemName: idx % 3 == 0 ? "sparkle" : "star.fill")
                         .font(.system(size: pt.2))
-                        .foregroundStyle(SakinaTheme.gold.opacity(isDark ? 0.8 : 0.55))
+                        .foregroundStyle(SakinaTheme.gold.opacity(isDark ? 0.85 : 0.55))
                         .position(x: geo.size.width * pt.0, y: geo.size.height * pt.1)
-                        .opacity(textIn ? 1 : 0)
+                        .opacity(textIn ? (idx % 2 == 0 ? 1 : 0.55) : 0)
                 }
             }
             .ignoresSafeArea()
 
-            VStack(spacing: 18) {
+            VStack(spacing: 16) {
                 Spacer()
 
                 ZStack {
-                    MihrabShape()
-                        .fill(isDark ? SakinaTheme.emerald.opacity(0.35) : Color.white.opacity(0.55))
-                        .frame(width: 190, height: 250)
-                    MihrabShape()
-                        .stroke(SakinaTheme.gold, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                        .frame(width: 190, height: 250)
-                    MihrabShape()
-                        .stroke(SakinaTheme.gold.opacity(0.45), lineWidth: 1)
-                        .frame(width: 172, height: 232)
-                        .offset(y: 6)
+                    // ثلاث طبقات محراب متداخلة
+                    MihrabShape().fill(archFill).frame(width: 238, height: 318)
+                    MihrabShape().stroke(SakinaTheme.gold, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                        .frame(width: 238, height: 318)
+                    MihrabShape().stroke(SakinaTheme.gold.opacity(0.55), lineWidth: 1.2)
+                        .frame(width: 216, height: 296).offset(y: 8)
+                    MihrabShape().stroke(SakinaTheme.emerald.opacity(isDark ? 0.0 : 0.35), lineWidth: 1)
+                        .frame(width: 194, height: 274).offset(y: 16)
 
-                    // هلال مرسوم بدائرتين
+                    // فوانيس معلّقة تتأرجح بهدوء
+                    lantern.offset(x: -82, y: -96)
+                        .rotationEffect(.degrees(lanternSwing ? 4 : -4), anchor: .top)
+                    lantern.offset(x: 82, y: -96)
+                        .rotationEffect(.degrees(lanternSwing ? -4 : 4), anchor: .top)
+
+                    // قرص زجاجي فيه الهلال
                     ZStack {
-                        Circle().fill(SakinaTheme.goldText(scheme)).frame(width: 74, height: 74)
-                        Circle().fill(isDark ? Color(red: 0.03, green: 0.13, blue: 0.10) : Color(red: 0.98, green: 0.95, blue: 0.86))
-                            .frame(width: 62, height: 62)
-                            .offset(x: 20, y: -8)
-                        Image(systemName: "sparkle")
-                            .font(.system(size: 16))
-                            .foregroundStyle(SakinaTheme.goldText(scheme))
-                            .offset(x: 34, y: -30)
+                        Circle().fill(isDark ? Color.white.opacity(0.08) : Color.white.opacity(0.55))
+                            .frame(width: 132, height: 132)
+                        Circle().stroke(SakinaTheme.gold.opacity(0.5), lineWidth: 1)
+                            .frame(width: 132, height: 132)
+                        ZStack {
+                            Circle().fill(LinearGradient(colors: [SakinaTheme.goldText(scheme), SakinaTheme.gold],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .frame(width: 80, height: 80)
+                            Circle().fill(crescentCut).frame(width: 66, height: 66).offset(x: 22, y: -9)
+                            Image(systemName: "sparkle").font(.system(size: 18))
+                                .foregroundStyle(SakinaTheme.goldText(scheme)).offset(x: 38, y: -34)
+                        }
+                        Circle().trim(from: 0, to: ringTrim)
+                            .stroke(SakinaTheme.gold, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                            .frame(width: 146, height: 146).rotationEffect(.degrees(-90))
                     }
-                    .offset(y: crescentIn ? -18 : 26)
+                    .offset(y: crescentIn ? -52 : -16)
                     .opacity(crescentIn ? 1 : 0)
+                    .scaleEffect(crescentIn ? 1 : 0.9)
 
-                    // حلقة ذهبية تُرسم حول الهلال
-                    Circle()
-                        .trim(from: 0, to: ringTrim)
-                        .stroke(SakinaTheme.gold, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                        .frame(width: 118, height: 118)
-                        .rotationEffect(.degrees(-90))
-                        .offset(y: -18)
+                    // مصحف مفتوح مرسوم بالكود أسفل الهلال
+                    openBook.offset(y: 96).opacity(textIn ? 1 : 0)
                 }
+                .opacity(archIn ? 1 : 0)
+                .offset(y: archIn ? 0 : 18)
 
                 VStack(spacing: 8) {
-                    Text("سكينة")
-                        .font(sakinaAppFont(52, .bold))
-                        .foregroundStyle(titleColor)
+                    Text("سكينة").font(sakinaAppFont(54, .bold)).foregroundStyle(titleColor)
                     HStack(spacing: 8) {
-                        Rectangle().fill(SakinaTheme.gold).frame(width: 42, height: 1.5)
+                        Rectangle().fill(LinearGradient(colors: [.clear, SakinaTheme.gold], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: 52, height: 1.5)
                         Image(systemName: "diamond.fill").font(.system(size: 7)).foregroundStyle(SakinaTheme.gold)
-                        Rectangle().fill(SakinaTheme.gold).frame(width: 42, height: 1.5)
+                        Rectangle().fill(LinearGradient(colors: [SakinaTheme.gold, .clear], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: 52, height: 1.5)
                     }
-                    Text(L10n.t("aboutTagline"))
-                        .font(sakinaAppFont(16))
-                        .foregroundStyle(subColor)
+                    Text(L10n.t("aboutTagline")).font(sakinaAppFont(16)).foregroundStyle(subColor)
                 }
                 .opacity(textIn ? 1 : 0)
                 .offset(y: textIn ? 0 : 14)
 
-                // شريط تقدم حقيقي لمدة الانترو
                 ZStack(alignment: .leading) {
                     Capsule().fill(SakinaTheme.gold.opacity(0.25)).frame(width: 150, height: 3)
                     Capsule().fill(SakinaTheme.gold).frame(width: 150 * progress, height: 3)
@@ -539,7 +553,7 @@ struct IntroView: View {
                     .font(sakinaAppFont(15, .bold))
                     .foregroundStyle(isDark ? .white : SakinaTheme.emerald)
                     .padding(.horizontal, 24).padding(.vertical, 9)
-                    .background((isDark ? Color.white.opacity(0.12) : SakinaTheme.emerald.opacity(0.10)))
+                    .background(isDark ? Color.white.opacity(0.12) : SakinaTheme.emerald.opacity(0.10))
                     .clipShape(Capsule())
                     .overlay(Capsule().stroke(SakinaTheme.gold.opacity(0.6), lineWidth: 1))
                     .padding(.bottom, 36)
@@ -551,21 +565,61 @@ struct IntroView: View {
         .onAppear { start() }
     }
 
+    private var lantern: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(SakinaTheme.gold.opacity(0.7)).frame(width: 1.2, height: 34)
+            ZStack {
+                RoundedRectangle(cornerRadius: 7)
+                    .fill(SakinaTheme.gold.opacity(isDark ? 0.30 : 0.22))
+                    .frame(width: 24, height: 34)
+                RoundedRectangle(cornerRadius: 7)
+                    .stroke(SakinaTheme.gold, lineWidth: 1.4)
+                    .frame(width: 24, height: 34)
+                Circle().fill(SakinaTheme.goldText(scheme)).frame(width: 9, height: 9)
+                    .shadow(color: SakinaTheme.gold.opacity(0.8), radius: 6)
+            }
+            Image(systemName: "diamond.fill").font(.system(size: 6))
+                .foregroundStyle(SakinaTheme.gold).padding(.top, 3)
+        }
+    }
+
+    private var openBook: some View {
+        HStack(spacing: 2) {
+            page(rotation: 5)
+            page(rotation: -5)
+        }
+        .shadow(color: Color.black.opacity(isDark ? 0.35 : 0.15), radius: 8, y: 4)
+    }
+    private func page(rotation: Double) -> some View {
+        VStack(spacing: 5) {
+            ForEach(0..<4, id: \.self) { _ in
+                Capsule().fill(SakinaTheme.emerald.opacity(isDark ? 0.55 : 0.35)).frame(width: 44, height: 3)
+            }
+        }
+        .padding(.vertical, 12).padding(.horizontal, 10)
+        .background(isDark ? Color(red: 0.96, green: 0.92, blue: 0.80) : Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(SakinaTheme.gold, lineWidth: 1.2))
+        .rotationEffect(.degrees(rotation))
+    }
+
     private var starPoints: [(CGFloat, CGFloat, CGFloat)] {
-        [(0.12, 0.10, 10), (0.85, 0.08, 12), (0.22, 0.20, 8), (0.78, 0.22, 9),
-         (0.08, 0.34, 8), (0.92, 0.36, 10), (0.16, 0.62, 9), (0.88, 0.64, 8),
-         (0.30, 0.06, 8), (0.66, 0.14, 8)]
+        [(0.10, 0.09, 10), (0.87, 0.07, 12), (0.20, 0.18, 8), (0.80, 0.20, 9),
+         (0.07, 0.34, 8), (0.93, 0.36, 10), (0.14, 0.64, 9), (0.89, 0.66, 8),
+         (0.30, 0.05, 8), (0.66, 0.12, 8), (0.50, 0.04, 7), (0.24, 0.80, 7)]
     }
 
     func start() {
         if reduceMotion {
-            ringTrim = 1; crescentIn = true; textIn = true; progress = 1
+            ringTrim = 1; archIn = true; crescentIn = true; textIn = true; progress = 1
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { finish() }
             return
         }
-        withAnimation(.easeOut(duration: 0.9)) { crescentIn = true }
-        withAnimation(.easeInOut(duration: 1.3).delay(0.15)) { ringTrim = 1 }
-        withAnimation(.easeOut(duration: 0.7).delay(0.45)) { textIn = true }
+        withAnimation(.easeOut(duration: 0.7)) { archIn = true }
+        withAnimation(.easeOut(duration: 0.9).delay(0.1)) { crescentIn = true }
+        withAnimation(.easeInOut(duration: 1.3).delay(0.2)) { ringTrim = 1 }
+        withAnimation(.easeOut(duration: 0.7).delay(0.5)) { textIn = true }
+        withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { lanternSwing = true }
         withAnimation(.linear(duration: 2.0)) { progress = 1 }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.1) { finish() }
     }
@@ -1512,21 +1566,21 @@ struct SettingsView: View {
 
                     // أقسام الإعدادات
                     VStack(spacing: 0) {
-                        settingsRow("textformat", L10n.t("fonts")) { fontsPage }
+                        settingsRow("textformat", L10n.t("fonts"), [Color(red:0.62,green:0.36,blue:0.95), Color(red:0.45,green:0.20,blue:0.85)]) { fontsPage }
                         Divider().padding(.leading, 56)
-                        settingsRow("globe", L10n.t("language")) { languagePage }
+                        settingsRow("globe", L10n.t("language"), [Color(red:0.20,green:0.55,blue:1.0), Color(red:0.05,green:0.35,blue:0.90)]) { languagePage }
                         Divider().padding(.leading, 56)
-                        settingsRow("bell.fill", L10n.t("alarm")) { alarmPage }
+                        settingsRow("bell.fill", L10n.t("alarm"), [Color(red:1.0,green:0.45,blue:0.25), Color(red:0.92,green:0.20,blue:0.20)]) { alarmPage }
                         Divider().padding(.leading, 56)
-                        settingsRow("internaldrive.fill", L10n.t("storage")) { storagePage }
+                        settingsRow("internaldrive.fill", L10n.t("storage"), [Color(red:0.55,green:0.58,blue:0.62), Color(red:0.32,green:0.34,blue:0.38)]) { storagePage }
                         Divider().padding(.leading, 56)
-                        settingsRow("sparkles", L10n.t("salawat")) { salawatPage }
+                        settingsRow("sparkles", L10n.t("salawat"), [Color(red:0.10,green:0.75,blue:0.60), Color(red:0.03,green:0.50,blue:0.42)]) { salawatPage }
                         Divider().padding(.leading, 56)
-                        settingsRow("circle.lefthalf.filled", L10n.t("appearance")) { appearancePage }
+                        settingsRow("circle.lefthalf.filled", L10n.t("appearance"), [Color(red:0.35,green:0.38,blue:0.95), Color(red:0.12,green:0.12,blue:0.45)]) { appearancePage }
                         Divider().padding(.leading, 56)
-                        settingsRow("location.fill", L10n.t("locationCity")) { locationPage }
+                        settingsRow("location.fill", L10n.t("locationCity"), [Color(red:0.25,green:0.85,blue:0.45), Color(red:0.05,green:0.62,blue:0.30)]) { locationPage }
                         Divider().padding(.leading, 56)
-                        settingsRow("info.circle.fill", "\(L10n.t("about")) — \(version)") { aboutPage }
+                        settingsRow("info.circle.fill", "\(L10n.t("about")) — \(version)", [Color(red:0.95,green:0.75,blue:0.30), Color(red:0.78,green:0.55,blue:0.12)]) { aboutPage }
                     }
                     .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
 
@@ -1541,12 +1595,14 @@ struct SettingsView: View {
         }
     }
 
-    @ViewBuilder func settingsRow<Dest: View>(_ icon: String, _ title: String, @ViewBuilder dest: () -> Dest) -> some View {
+    @ViewBuilder func settingsRow<Dest: View>(_ icon: String, _ title: String, _ colors: [Color], @ViewBuilder dest: () -> Dest) -> some View {
         NavigationLink { dest() } label: {
             HStack(spacing: 12) {
-                Image(systemName: icon).foregroundStyle(.white)
-                    .frame(width: 34, height: 34).background(SakinaTheme.emerald)
+                Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 34, height: 34)
+                    .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
                     .clipShape(RoundedRectangle(cornerRadius: 9))
+                    .shadow(color: colors.last?.opacity(0.35) ?? .clear, radius: 3, y: 1)
                 Text(title).font(sakinaAppFont(17)).foregroundStyle(.primary).lineLimit(1)
                 Spacer()
                 Image(systemName: sakinaChevron).font(sakinaAppFont(12)).foregroundStyle(.secondary)
