@@ -335,271 +335,6 @@ func scheduleSakinaNotifications() {
 }
 
 // MARK: - اللغات
-enum L10n {
-    static var lang: String {
-        if let saved = UserDefaults.standard.string(forKey: "language") { return saved }
-        // أول تشغيل: لغة الجهاز إن كانت مدعومة، وإلا العربية.
-        let supported = ["ar","en","tr","fr","ur","id","ms"]
-        for pref in Locale.preferredLanguages {
-            let code = String(pref.prefix(2))
-            if supported.contains(code) { return code }
-        }
-        return "ar"
-    }
-    static let table: [String:[String:String]] = [
-        "prayerTimes":["ar":"المواقيت","en":"Prayer Times","tr":"Namaz Vakitleri","fr":"Horaires de prière","ur":"نماز کے اوقات","id":"Jadwal Salat","ms":"Waktu Solat"],
-        "mushaf":["ar":"المصحف","en":"Quran","tr":"Kur'an","fr":"Coran","ur":"قرآن","id":"Al-Qur'an","ms":"Al-Quran"],
-        "adhkar":["ar":"الأذكار","en":"Adhkar","tr":"Zikirler","fr":"Invocations","ur":"اذکار","id":"Zikir","ms":"Zikir"],
-        "settings":["ar":"الإعدادات","en":"Settings","tr":"Ayarlar","fr":"Réglages","ur":"ترتیبات","id":"Pengaturan","ms":"Tetapan"],
-        "nextPrayer":["ar":"الصلاة القادمة","en":"Next Prayer","tr":"Sonraki Namaz","fr":"Prochaine prière","ur":"اگلی نماز","id":"Salat Berikutnya","ms":"Solat Seterusnya"],
-        "appearance":["ar":"المظهر","en":"Appearance","tr":"Görünüm","fr":"Apparence","ur":"ظاہری شکل","id":"Tampilan","ms":"Penampilan"],
-        "language":["ar":"اللغة","en":"Language","tr":"Dil","fr":"Langue","ur":"زبان","id":"Bahasa","ms":"Bahasa"],
-        "fonts":["ar":"الخطوط","en":"Fonts","tr":"Yazı Tipleri","fr":"Polices","ur":"فونٹس","id":"Font","ms":"Fon"],
-        "storage":["ar":"التخزين","en":"Storage","tr":"Depolama","fr":"Stockage","ur":"اسٹوریج","id":"Penyimpanan","ms":"Storan"],
-        "about":["ar":"حول","en":"About","tr":"Hakkında","fr":"À propos","ur":"بارے میں","id":"Tentang","ms":"Perihal"],
-        "prayerTimesTitle":["ar":"مواقيت الصلاة","en":"Prayer Times","tr":"Namaz Vakitleri","fr":"Horaires de prière","ur":"نماز کے اوقات","id":"Jadwal Salat","ms":"Waktu Solat"],
-        "remaining":["ar":"متبقي","en":"Remaining","tr":"Kalan","fr":"Restant","ur":"باقی","id":"Tersisa","ms":"Baki"],
-        "timeMark":["ar":"(علامة وقت)","en":"(time mark)","tr":"(vakit işareti)","fr":"(repère)","ur":"(وقت کی علامت)","id":"(penanda waktu)","ms":"(penanda masa)"],
-        "qiblaFrom":["ar":"اتجاه القبلة من","en":"Qibla direction from","tr":"Kıble yönü:","fr":"Direction de la Qibla depuis","ur":"قبلہ کی سمت، مقام:","id":"Arah kiblat dari","ms":"Arah kiblat dari"],
-        "fromNorth":["ar":"من الشمال","en":"from north","tr":"kuzeyden","fr":"du nord","ur":"شمال سے","id":"dari utara","ms":"dari utara"],
-        "distKaaba":["ar":"المسافة إلى الكعبة","en":"distance to Kaaba","tr":"Kâbe'ye mesafe","fr":"distance à la Kaaba","ur":"کعبہ کا فاصلہ","id":"jarak ke Kaaba","ms":"jarak ke Kaabah"],
-        "km":["ar":"كم","en":"km","tr":"km","fr":"km","ur":"کلومیٹر","id":"km","ms":"km"],
-        "calibrate":["ar":"حرّك الهاتف لمعايرة البوصلة","en":"Move phone to calibrate compass","tr":"Pusulayı kalibre etmek için telefonu hareket ettirin","fr":"Bougez le téléphone pour calibrer la boussole","ur":"کمپاس کے لیے فون حرکت دیں","id":"Gerakkan ponsel untuk kalibrasi kompas","ms":"Gerakkan telefon untuk kalibrasi kompas"],
-        "continueReading":["ar":"أكمل القراءة","en":"Continue Reading","tr":"Okumaya Devam Et","fr":"Continuer la lecture","ur":"تلاوت جاری رکھیں","id":"Lanjut Membaca","ms":"Sambung Bacaan"],
-        "surah":["ar":"سورة","en":"Surah","tr":"Sure","fr":"Sourate","ur":"سورہ","id":"Surah","ms":"Surah"],
-        "ayah":["ar":"الآية","en":"Ayah","tr":"Ayet","fr":"Verset","ur":"آیت","id":"Ayat","ms":"Ayat"],
-        "ayahs":["ar":"آية","en":"ayahs","tr":"ayet","fr":"versets","ur":"آیات","id":"ayat","ms":"ayat"],
-        "meccan":["ar":"مكية","en":"Meccan","tr":"Mekki","fr":"Mecquoise","ur":"مکی","id":"Makkiyah","ms":"Makkiyah"],
-        "medinan":["ar":"مدنية","en":"Medinan","tr":"Medeni","fr":"Médinoise","ur":"مدنی","id":"Madaniyah","ms":"Madaniyah"],
-        "bookmarks":["ar":"العلامات المرجعية","en":"Bookmarks","tr":"Yer İmleri","fr":"Signets","ur":"بک مارکس","id":"Markah","ms":"Penanda Buku"],
-        "noBookmarks":["ar":"لا توجد علامات مرجعية بعد","en":"No bookmarks yet","tr":"Henüz yer imi yok","fr":"Aucun signet","ur":"ابھی کوئی بک مارک نہیں","id":"Belum ada markah","ms":"Tiada penanda lagi"],
-        "searchPrompt":["ar":"ابحث عن سورة أو آية","en":"Search surah or ayah","tr":"Sure veya ayet ara","fr":"Rechercher une sourate ou un verset","ur":"سورہ یا آیت تلاش کریں","id":"Cari surah atau ayat","ms":"Cari surah atau ayat"],
-        "ayahResults":["ar":"نتائج داخل الآيات","en":"Results in ayahs","tr":"Ayetlerde sonuçlar","fr":"Résultats dans les versets","ur":"آیات میں نتائج","id":"Hasil dalam ayat","ms":"Hasil dalam ayat"],
-        "noResults":["ar":"لا توجد نتائج","en":"No results","tr":"Sonuç yok","fr":"Aucun résultat","ur":"کوئی نتیجہ نہیں","id":"Tidak ada hasil","ms":"Tiada hasil"],
-        "loadingQuran":["ar":"جارٍ تحميل المصحف…","en":"Loading Quran…","tr":"Kur'an yükleniyor…","fr":"Chargement du Coran…","ur":"قرآن لوڈ ہو رہا ہے…","id":"Memuat Al-Qur'an…","ms":"Memuat Al-Quran…"],
-        "loadFailed":["ar":"تعذّر تحميل بيانات المصحف","en":"Could not load Quran data","tr":"Kur'an verisi yüklenemedi","fr":"Impossible de charger le Coran","ur":"قرآن کا ڈیٹا لوڈ نہ ہو سکا","id":"Gagal memuat data Al-Qur'an","ms":"Gagal memuat data Al-Quran"],
-        "biggerFont":["ar":"تكبير الخط","en":"Increase font","tr":"Yazıyı büyüt","fr":"Agrandir la police","ur":"فونٹ بڑا کریں","id":"Perbesar font","ms":"Besarkan fon"],
-        "smallerFont":["ar":"تصغير الخط","en":"Decrease font","tr":"Yazıyı küçült","fr":"Réduire la police","ur":"فونٹ چھوٹا کریں","id":"Perkecil font","ms":"Kecilkan fon"],
-        "morning":["ar":"الصباح","en":"Morning","tr":"Sabah","fr":"Matin","ur":"صبح","id":"Pagi","ms":"Pagi"],
-        "evening":["ar":"المساء","en":"Evening","tr":"Akşam","fr":"Soir","ur":"شام","id":"Petang","ms":"Petang"],
-        "afterPrayer":["ar":"بعد الصلاة","en":"After Prayer","tr":"Namaz Sonrası","fr":"Après la prière","ur":"نماز کے بعد","id":"Setelah Salat","ms":"Selepas Solat"],
-        "tasbeeh":["ar":"السبحة","en":"Tasbeeh","tr":"Tesbih","fr":"Tasbih","ur":"تسبیح","id":"Tasbih","ms":"Tasbih"],
-        "sleep":["ar":"النوم","en":"Sleep","tr":"Uyku","fr":"Sommeil","ur":"سونے","id":"Tidur","ms":"Tidur"],
-        "waking":["ar":"الاستيقاظ","en":"Waking","tr":"Uyanma","fr":"Réveil","ur":"جاگنے","id":"Bangun","ms":"Bangun"],
-        "home":["ar":"المنزل","en":"Home","tr":"Ev","fr":"Maison","ur":"گھر","id":"Rumah","ms":"Rumah"],
-        "mosque":["ar":"المسجد","en":"Mosque","tr":"Cami","fr":"Mosquée","ur":"مسجد","id":"Masjid","ms":"Masjid"],
-        "doneReset":["ar":"تم ✓","en":"Done ✓","tr":"Bitti ✓","fr":"Terminé ✓","ur":"مکمل ✓","id":"Selesai ✓","ms":"Selesai ✓"],
-        "resetSection":["ar":"تصفير عدّادات هذا القسم","en":"Reset this section counters","tr":"Bu bölümün sayaçlarını sıfırla","fr":"Réinitialiser cette section","ur":"اس حصے کے کاؤنٹر ری سیٹ کریں","id":"Reset penghitung bagian ini","ms":"Reset pembilang bahagian ini"],
-        "reset":["ar":"تصفير","en":"Reset","tr":"Sıfırla","fr":"Réinitialiser","ur":"ری سیٹ","id":"Reset","ms":"Reset"],
-        "of":["ar":"من","en":"of","tr":"/","fr":"sur","ur":"میں سے","id":"dari","ms":"daripada"],
-        "target":["ar":"الهدف","en":"Target","tr":"Hedef","fr":"Objectif","ur":"ہدف","id":"Target","ms":"Sasaran"],
-        "dhikr":["ar":"الذكر","en":"Dhikr","tr":"Zikir","fr":"Dhikr","ur":"ذکر","id":"Zikir","ms":"Zikir"],
-        "salawat":["ar":"الصلاة على النبي ﷺ","en":"Salawat upon the Prophet ﷺ","tr":"Peygamber'e Salavat ﷺ","fr":"Prière sur le Prophète ﷺ","ur":"نبی ﷺ پر درود","id":"Salawat kepada Nabi ﷺ","ms":"Selawat ke atas Nabi ﷺ"],
-        "mode":["ar":"الوضع","en":"Mode","tr":"Mod","fr":"Mode","ur":"موڈ","id":"Mode","ms":"Mod"],
-        "systemMode":["ar":"يتبع الجهاز","en":"System","tr":"Sistem","fr":"Système","ur":"سسٹم","id":"Sistem","ms":"Sistem"],
-        "light":["ar":"فاتح","en":"Light","tr":"Açık","fr":"Clair","ur":"روشن","id":"Terang","ms":"Cerah"],
-        "dark":["ar":"داكن","en":"Dark","tr":"Koyu","fr":"Sombre","ur":"تاریک","id":"Gelap","ms":"Gelap"],
-        "haptics":["ar":"الاهتزاز عند العدّ واللمس","en":"Haptics on count and tap","tr":"Sayım ve dokunmada titreşim","fr":"Vibration au comptage","ur":"گننے پر وائبریشن","id":"Getaran saat menghitung","ms":"Getaran semasa mengira"],
-        "reading":["ar":"القراءة","en":"Reading","tr":"Okuma","fr":"Lecture","ur":"تلاوت","id":"Membaca","ms":"Bacaan"],
-        "fontSize":["ar":"حجم خط المصحف","en":"Quran font size","tr":"Kur'an yazı boyutu","fr":"Taille de police du Coran","ur":"قرآن فونٹ سائز","id":"Ukuran font Al-Qur'an","ms":"Saiz fon Al-Quran"],
-        "city":["ar":"المدينة","en":"City","tr":"Şehir","fr":"Ville","ur":"شہر","id":"Kota","ms":"Bandar"],
-        "method":["ar":"طريقة الحساب","en":"Calculation method","tr":"Hesaplama yöntemi","fr":"Méthode de calcul","ur":"حساب کا طریقہ","id":"Metode perhitungan","ms":"Kaedah pengiraan"],
-        "madhab":["ar":"مذهب العصر","en":"Asr madhab","tr":"İkindi mezhebi","fr":"École pour Asr","ur":"عصر کا مذہب","id":"Mazhab Asar","ms":"Mazhab Asar"],
-        "prayerAlerts":["ar":"تنبيهات الصلاة","en":"Prayer alerts","tr":"Namaz bildirimleri","fr":"Alertes de prière","ur":"نماز کی اطلاعات","id":"Pengingat salat","ms":"Peringatan solat"],
-        "alarm":["ar":"منبه الصلاة","en":"Prayer Alarm","tr":"Namaz Alarmı","fr":"Alarme de prière","ur":"نماز کا الارم","id":"Alarm Salat","ms":"Penggera Solat"],
-        "alertBefore":["ar":"التنبيه قبل الصلاة","en":"Alert before prayer","tr":"Namazdan önce uyar","fr":"Alerte avant la prière","ur":"نماز سے پہلے اطلاع","id":"Pengingat sebelum salat","ms":"Peringatan sebelum solat"],
-        "atTime":["ar":"عند الوقت","en":"At time","tr":"Vaktinde","fr":"À l'heure","ur":"وقت پر","id":"Tepat waktu","ms":"Tepat masa"],
-        "minBefore":["ar":"دقائق قبل","en":"minutes before","tr":"dakika önce","fr":"minutes avant","ur":"منٹ پہلے","id":"menit sebelum","ms":"minit sebelum"],
-        "alertSound":["ar":"صوت التنبيه","en":"Alert sound","tr":"Uyarı sesi","fr":"Son d'alerte","ur":"اطلاع کی آواز","id":"Suara pengingat","ms":"Bunyi peringatan"],
-        "alertFor":["ar":"تنبيه","en":"Alert for","tr":"Bildirim:","fr":"Alerte pour","ur":"اطلاع","id":"Pengingat","ms":"Peringatan"],
-        "showSalawat":["ar":"إظهار قسم الصلاة على النبي في الأذكار","en":"Show salawat section in Adhkar","tr":"Zikirlerde salavat bölümünü göster","fr":"Afficher la section salawat","ur":"اذکار میں درود کا حصہ دکھائیں","id":"Tampilkan bagian salawat di Zikir","ms":"Tunjuk bahagian selawat dalam Zikir"],
-        "salawatNote":["ar":"اختياري، ويظهر عدّاد خاص في قسم الأذكار عند تفعيله.","en":"Optional; shows a counter in Adhkar when enabled.","tr":"İsteğe bağlı; etkinleştirilince Zikirlerde sayaç gösterir.","fr":"Optionnel; affiche un compteur dans les invocations.","ur":"اختیاری؛ فعال کرنے پر اذکار میں کاؤنٹر دکھتا ہے۔","id":"Opsional; menampilkan penghitung di Zikir.","ms":"Pilihan; menunjukkan pembilang dalam Zikir."],
-        "internalData":["ar":"بيانات التطبيق الداخلية","en":"Internal app data","tr":"Uygulama verisi","fr":"Données internes","ur":"اندرونی ڈیٹا","id":"Data internal aplikasi","ms":"Data dalaman aplikasi"],
-        "cache":["ar":"الذاكرة المؤقتة (الكاش)","en":"Cache","tr":"Önbellek","fr":"Cache","ur":"کیش","id":"Cache","ms":"Cache"],
-        "clearCache":["ar":"مسح الذاكرة المؤقتة","en":"Clear cache","tr":"Önbelleği temizle","fr":"Vider le cache","ur":"کیش صاف کریں","id":"Hapus cache","ms":"Kosongkan cache"],
-        "cacheCleared":["ar":"تم مسح الذاكرة المؤقتة","en":"Cache cleared","tr":"Önbellek temizlendi","fr":"Cache vidé","ur":"کیش صاف ہو گیا","id":"Cache dihapus","ms":"Cache dikosongkan"],
-        "appleAccount":["ar":"حساب Apple","en":"Apple Account","tr":"Apple Hesabı","fr":"Compte Apple","ur":"ایپل اکاؤنٹ","id":"Akun Apple","ms":"Akaun Apple"],
-        "signedIn":["ar":"مسجل الدخول","en":"Signed in","tr":"Giriş yapıldı","fr":"Connecté","ur":"سائن ان","id":"Masuk","ms":"Log masuk"],
-        "signOut":["ar":"تسجيل الخروج","en":"Sign Out","tr":"Çıkış Yap","fr":"Se déconnecter","ur":"سائن آؤٹ","id":"Keluar","ms":"Log keluar"],
-        "quranFont":["ar":"خط المصحف","en":"Quran font","tr":"Kur'an yazı tipi","fr":"Police du Coran","ur":"قرآن فونٹ","id":"Font Al-Qur'an","ms":"Fon Al-Quran"],
-        "version":["ar":"الإصدار","en":"Version","tr":"Sürüm","fr":"Version","ur":"ورژن","id":"Versi","ms":"Versi"],
-        "fajr":["ar":"الفجر","en":"Fajr","tr":"İmsak","fr":"Fajr","ur":"فجر","id":"Subuh","ms":"Subuh"],
-        "sunrise":["ar":"الشروق","en":"Sunrise","tr":"Güneş","fr":"Lever du soleil","ur":"طلوع آفتاب","id":"Terbit","ms":"Syuruk"],
-        "dhuhr":["ar":"الظهر","en":"Dhuhr","tr":"Öğle","fr":"Dhuhr","ur":"ظہر","id":"Dzuhur","ms":"Zohor"],
-        "asr":["ar":"العصر","en":"Asr","tr":"İkindi","fr":"Asr","ur":"عصر","id":"Asar","ms":"Asar"],
-        "maghrib":["ar":"المغرب","en":"Maghrib","tr":"Akşam","fr":"Maghrib","ur":"مغرب","id":"Magrib","ms":"Maghrib"],
-        "isha":["ar":"العشاء","en":"Isha","tr":"Yatsı","fr":"Isha","ur":"عشاء","id":"Isya","ms":"Isyak"],
-        "nextBadge":["ar":"القادمة","en":"Next","tr":"Sonraki","fr":"Prochaine","ur":"اگلی","id":"Berikutnya","ms":"Seterusnya"],
-        "perksTitle":["ar":"مميزات للمستخدم المسجل","en":"Registered User Perks","tr":"Kayıtlı Kullanıcı Avantajları","fr":"Avantages utilisateur inscrit","ur":"رجسٹرڈ صارف کی سہولتیں","id":"Keuntungan Pengguna Terdaftar","ms":"Kelebihan Pengguna Berdaftar"],
-        "perkSync":["ar":"حفظ محلي للعلامات وآخر قراءة مع نسخة احتياطية قابلة للمشاركة","en":"Local save of bookmarks & last reading, with a shareable backup","tr":"Yer imleri ve son okuma yerel kaydı, paylaşılabilir yedek","fr":"Sauvegarde locale des signets et dernière lecture, copie partageable","ur":"بک مارکس اور آخری تلاوت کا مقامی محفوظ، قابلِ اشتراک بیک اپ","id":"Simpan lokal markah & bacaan terakhir, cadangan dapat dibagikan","ms":"Simpan tempatan penanda & bacaan terakhir, sandaran boleh dikongsi"],
-        "perkStats":["ar":"إحصائياتك على جهازك: علامات وأذكار وسبحة","en":"Your on-device statistics: bookmarks, adhkar, tasbeeh","tr":"Cihazınızdaki istatistikler: yer imleri, zikir, tesbih","fr":"Vos statistiques sur l'appareil : signets, invocations, tasbih","ur":"آپ کے آلے پر اعداد: بک مارکس، اذکار، تسبیح","id":"Statistik di perangkat: markah, zikir, tasbih","ms":"Statistik pada peranti: penanda, zikir, tasbih"],
-        "perkEarly":["ar":"تخصيص باسمك داخل التطبيق","en":"Personalization with your name in the app","tr":"Uygulamada adınızla kişiselleştirme","fr":"Personnalisation avec votre nom","ur":"ایپ میں آپ کے نام کے ساتھ تخصیص","id":"Personalisasi dengan nama Anda","ms":"Pemperibadian dengan nama anda"],
-        "perkLocked":["ar":"سجّل الدخول لفتح المميزات","en":"Sign in to unlock perks","tr":"Avantajlar için giriş yapın","fr":"Connectez-vous pour débloquer","ur":"سہولتیں کھولنے کے لیے سائن ان کریں","id":"Masuk untuk membuka keuntungan","ms":"Log masuk untuk membuka kelebihan"],
-        "perkUnlocked":["ar":"المميزات مفعّلة على حسابك","en":"Perks active on your account","tr":"Avantajlar hesabınızda aktif","fr":"Avantages actifs sur votre compte","ur":"سہولتیں فعال ہیں","id":"Keuntungan aktif di akun Anda","ms":"Kelebihan aktif pada akaun anda"],
-        "skip":["ar":"تخطي","en":"Skip","tr":"Atla","fr":"Passer","ur":"چھوڑیں","id":"Lewati","ms":"Langkau"],
-        "moreResults":["ar":"توجد نتائج أخرى، ضيّق البحث","en":"More results exist, refine search","tr":"Daha fazla sonuç var","fr":"Plus de résultats, affinez","ur":"مزید نتائج ہیں","id":"Ada hasil lain, persempit pencarian","ms":"Ada hasil lain, sempitkan carian"],
-        "deleteBookmark":["ar":"حذف العلامة","en":"Delete bookmark","tr":"Yer imini sil","fr":"Supprimer le signet","ur":"بک مارک حذف کریں","id":"Hapus markah","ms":"Padam penanda"],
-        "copyAyah":["ar":"نسخ الآية","en":"Copy ayah","tr":"Ayeti kopyala","fr":"Copier le verset","ur":"آیت کاپی کریں","id":"Salin ayat","ms":"Salin ayat"],
-        "shareAyah":["ar":"مشاركة الآية","en":"Share ayah","tr":"Ayeti paylaş","fr":"Partager le verset","ur":"آیت شیئر کریں","id":"Bagikan ayat","ms":"Kongsi ayat"],
-        "accountCard":["ar":"حساب سكينة","en":"Sakina Account","tr":"Sakina Hesabı","fr":"Compte Sakina","ur":"سکینہ اکاؤنٹ","id":"Akun Sakina","ms":"Akaun Sakina"],
-        "optionalSignIn":["ar":"اختياري — التطبيق يعمل كاملًا بدون تسجيل","en":"Optional — app works fully without signing in","tr":"İsteğe bağlı — uygulama girişsiz tam çalışır","fr":"Optionnel — l'app fonctionne sans connexion","ur":"اختیاری — ایپ بغیر سائن ان مکمل چلتی ہے","id":"Opsional — aplikasi berfungsi penuh tanpa masuk","ms":"Pilihan — aplikasi berfungsi penuh tanpa log masuk"],
-        "signInFailed":["ar":"تعذّر تسجيل الدخول، حاول مرة أخرى","en":"Sign-in failed, try again","tr":"Giriş başarısız, tekrar deneyin","fr":"Échec de connexion, réessayez","ur":"سائن ان ناکام، دوبارہ کوشش کریں","id":"Gagal masuk, coba lagi","ms":"Log masuk gagal, cuba lagi"],
-        "salawatReminder":["ar":"تذكير كل ساعة بالصلاة على النبي","en":"Hourly salawat reminder","tr":"Saatlik salavat hatırlatması","fr":"Rappel horaire de salawat","ur":"ہر گھنٹے درود کی یاددہانی","id":"Pengingat salawat tiap jam","ms":"Peringatan selawat setiap jam"],
-        "aboutTagline":["ar":"طمأنينة في كل لحظة","en":"Tranquility in every moment","tr":"Her an huzur","fr":"Sérénité à chaque instant","ur":"ہر لمحے سکون","id":"Ketenangan di setiap saat","ms":"Ketenangan setiap saat"],
-        "aboutDesc":["ar":"مصحف كريم وأذكار ومواقيت صلاة في تطبيق واحد هادئ","en":"Quran, adhkar and prayer times in one calm app","tr":"Kur'an, zikir ve namaz vakitleri tek uygulamada","fr":"Coran, invocations et horaires dans une app calme","ur":"قرآن، اذکار اور نماز کے اوقات ایک ایپ میں","id":"Al-Qur'an, zikir, dan jadwal salat dalam satu aplikasi","ms":"Al-Quran, zikir dan waktu solat dalam satu aplikasi"],
-        "surahs114":["ar":"المصحف الكريم — 114 سورة","en":"Holy Quran — 114 surahs","tr":"Kur'an-ı Kerim — 114 sure","fr":"Saint Coran — 114 sourates","ur":"قرآن کریم — 114 سورتیں","id":"Al-Qur'an — 114 surah","ms":"Al-Quran — 114 surah"],
-        "locationCity":["ar":"الموقع والمواقيت","en":"Location & Prayer Times","tr":"Konum ve Vakitler","fr":"Lieu et horaires","ur":"مقام اور اوقات","id":"Lokasi & Jadwal Salat","ms":"Lokasi & Waktu Solat"],
-        "fontNote":["ar":"خطوط عربية من نظام آيفون، والمعاينة توضح الشكل الفعلي على جهازك","en":"Arabic system fonts; preview shows actual look on your device","tr":"Sistem Arapça yazı tipleri; önizleme gerçek görünümü gösterir","fr":"Polices arabes système; aperçu réel sur votre appareil","ur":"سسٹم عربی فونٹس؛ پیش نظارہ اصل شکل دکھاتا ہے","id":"Font Arab sistem; pratinjau menunjukkan tampilan sebenarnya","ms":"Fon Arab sistem; pratonton menunjukkan rupa sebenar"],
-        "langNote":["ar":"تُترجم واجهة التطبيق، وتبقى آيات القرآن والأذكار بالعربية","en":"Interface translates; Quran and adhkar stay Arabic","tr":"Arayüz çevrilir; Kur'an ve zikir Arapça kalır","fr":"Interface traduite; Coran et invocations en arabe","ur":"انٹرفیس ترجمہ ہوتا ہے؛ قرآن اور اذکار عربی رہتے ہیں","id":"Antarmuka diterjemahkan; Al-Qur'an dan zikir tetap Arab","ms":"Antara muka diterjemah; Al-Quran dan zikir kekal Arab"],
-        "notifOn":["ar":"التنبيهات مفعّلة للصلوات الخمس","en":"Alerts enabled for five prayers","tr":"Beş namaz için bildirim açık","fr":"Alertes activées pour les cinq prières","ur":"پانچ نمازوں کی اطلاعات فعال ہیں","id":"Pengingat aktif untuk lima salat","ms":"Peringatan aktif untuk lima solat"],
-        "notifOff":["ar":"تم إيقاف التنبيهات","en":"Alerts turned off","tr":"Bildirimler kapatıldı","fr":"Alertes désactivées","ur":"اطلاعات بند ہیں","id":"Pengingat dimatikan","ms":"Peringatan dimatikan"],
-        "notifDenied":["ar":"لم يتم السماح بالتنبيهات من إعدادات الجهاز","en":"Notifications not allowed in device settings","tr":"Cihaz ayarlarında bildirime izin yok","fr":"Notifications non autorisées","ur":"ڈیوائس ترتیبات میں اجازت نہیں","id":"Notifikasi tidak diizinkan","ms":"Pemberitahuan tidak dibenarkan"],
-        "prayerSoon":["ar":"اقترب وقت صلاة","en":"Prayer time approaching:","tr":"Namaz vakti yaklaşıyor:","fr":"Heure de prière proche :","ur":"نماز کا وقت قریب ہے:","id":"Waktu salat mendekat:","ms":"Waktu solat menghampiri:"],
-        "prayerNow":["ar":"حان وقت صلاة","en":"Prayer time:","tr":"Namaz vakti:","fr":"Heure de prière :","ur":"نماز کا وقت:","id":"Waktu salat:","ms":"Waktu solat:"],
-        "method_egyptian":["ar":"الهيئة المصرية","en":"Egyptian Authority","tr":"Mısır Genel Kurumu","fr":"Autorité égyptienne","ur":"مصری اتھارٹی","id":"Otoritas Mesir","ms":"Pihak Berkuasa Mesir"],
-        "method_ummAlQura":["ar":"أم القرى","en":"Umm al-Qura","tr":"Ümmülkura","fr":"Oumm al-Qoura","ur":"ام القریٰ","id":"Ummul Qura","ms":"Ummul Qura"],
-        "method_muslimWorldLeague":["ar":"رابطة العالم الإسلامي","en":"Muslim World League","tr":"Dünya İslam Birliği","fr":"Ligue islamique mondiale","ur":"رابطہ عالم اسلامی","id":"Liga Muslim Dunia","ms":"Liga Muslim Sedunia"],
-        "method_isna":["ar":"أمريكا الشمالية ISNA","en":"ISNA North America","tr":"ISNA Kuzey Amerika","fr":"ISNA Amérique du Nord","ur":"ISNA شمالی امریکہ","id":"ISNA Amerika Utara","ms":"ISNA Amerika Utara"],
-        "method_karachi":["ar":"كراتشي","en":"Karachi","tr":"Karaçi","fr":"Karachi","ur":"کراچی","id":"Karachi","ms":"Karachi"],
-        "method_dubai":["ar":"دبي","en":"Dubai","tr":"Dubai","fr":"Dubaï","ur":"دبئی","id":"Dubai","ms":"Dubai"],
-        "method_kuwait":["ar":"الكويت","en":"Kuwait","tr":"Kuveyt","fr":"Koweït","ur":"کویت","id":"Kuwait","ms":"Kuwait"],
-        "method_qatar":["ar":"قطر","en":"Qatar","tr":"Katar","fr":"Qatar","ur":"قطر","id":"Qatar","ms":"Qatar"],
-        "madhab_standard":["ar":"الجمهور (شافعي/مالكي/حنبلي)","en":"Standard (Shafi'i/Maliki/Hanbali)","tr":"Cumhur (Şafii/Maliki/Hanbeli)","fr":"Majorité (chafiite/malikite/hanbalite)","ur":"جمہور (شافعی/مالکی/حنبلی)","id":"Jumhur (Syafi'i/Maliki/Hambali)","ms":"Jumhur (Syafie/Maliki/Hanbali)"],
-        "madhab_hanafi":["ar":"حنفي","en":"Hanafi","tr":"Hanefi","fr":"Hanafite","ur":"حنفی","id":"Hanafi","ms":"Hanafi"],
-        "enableQibla":["ar":"تفعيل البوصلة لعرض اتجاه القبلة","en":"Enable compass for Qibla direction","tr":"Kıble için pusulayı etkinleştir","fr":"Activer la boussole pour la Qibla","ur":"قبلہ کے لیے کمپاس فعال کریں","id":"Aktifkan kompas untuk arah kiblat","ms":"Aktifkan kompas untuk arah kiblat"],
-        "locationDenied":["ar":"لم يتم السماح بالموقع؛ الاتجاه محسوب من المدينة المختارة","en":"Location not allowed; direction from selected city","tr":"Konuma izin yok; yön seçili şehirden","fr":"Localisation refusée; direction depuis la ville choisie","ur":"مقام کی اجازت نہیں؛ سمت منتخب شہر سے","id":"Lokasi tidak diizinkan; arah dari kota terpilih","ms":"Lokasi tidak dibenarkan; arah dari bandar dipilih"],
-        "yourLocation":["ar":"موقعك الحالي","en":"your current location","tr":"mevcut konumunuz","fr":"votre position","ur":"آپ کا موجودہ مقام","id":"lokasi Anda","ms":"lokasi anda"],
-        "classicNaskh":["ar":"سيريف النظام","en":"System Serif","tr":"Sistem Serif","fr":"Serif système","ur":"سسٹم سیرف","id":"Serif Sistem","ms":"Serif Sistem"],
-        "backup":["ar":"نسخة احتياطية (مشاركة)","en":"Backup (share)","tr":"Yedek (paylaş)","fr":"Sauvegarde (partager)","ur":"بیک اپ (شیئر)","id":"Cadangan (bagikan)","ms":"Sandaran (kongsi)"],
-        "statsBookmarks":["ar":"علامة مرجعية","en":"bookmarks","tr":"yer imi","fr":"signets","ur":"بک مارکس","id":"markah","ms":"penanda"],
-        "statsAdhkar":["ar":"ذكر مكتمل اليوم","en":"adhkar completed today","tr":"bugün tamamlanan zikir","fr":"invocations terminées aujourd'hui","ur":"آج مکمل اذکار","id":"zikir selesai hari ini","ms":"zikir selesai hari ini"],
-        "statsTasbeeh":["ar":"عدّة السبحة الحالية","en":"current tasbeeh count","tr":"mevcut tesbih sayısı","fr":"compteur tasbih actuel","ur":"موجودہ تسبیح گنتی","id":"hitungan tasbih saat ini","ms":"kiraan tasbih semasa"],
-        "hello":["ar":"أهلًا","en":"Hello","tr":"Merhaba","fr":"Bonjour","ur":"السلام علیکم","id":"Halo","ms":"Helo"],
-        "pleaseWait":["ar":"يرجى الانتظار","en":"Please wait","tr":"Lütfen bekleyin","fr":"Veuillez patienter","ur":"براہ کرم انتظار کریں","id":"Mohon tunggu","ms":"Sila tunggu"],
-        "introFeatures":["ar":"قرآن - مواقيت - أذكار","en":"Quran - Prayer - Adhkar","tr":"Kur'an - Namaz - Zikir","fr":"Coran - Prière - Invocations","ur":"قرآن - نماز - اذکار","id":"Al-Qur'an - Salat - Zikir","ms":"Al-Quran - Solat - Zikir"],
-        "accountSubtitle":["ar":"اختياري - مميزات محلية","en":"Optional - local perks","tr":"İsteğe bağlı - yerel avantajlar","fr":"Optionnel - avantages locaux","ur":"اختیاری - مقامی سہولتیں","id":"Opsional - keuntungan lokal","ms":"Pilihan - kelebihan tempatan"],
-        "fontSubtitle":["ar":"يغيّر خط التطبيق بالكامل","en":"Changes the whole app font","tr":"Tüm uygulama yazısını değiştirir","fr":"Change toute la police de l'app","ur":"پورے ایپ کا فونٹ بدلتا ہے","id":"Mengubah font seluruh aplikasi","ms":"Menukar fon seluruh aplikasi"],
-        "alarmSubtitle":["ar":"تنبيه قبل كل صلاة","en":"Alert before each prayer","tr":"Her namazdan önce uyarı","fr":"Alerte avant chaque prière","ur":"ہر نماز سے پہلے اطلاع","id":"Pengingat sebelum tiap salat","ms":"Peringatan sebelum setiap solat"],
-        "storageSubtitle":["ar":"داخلي ومؤقت","en":"Internal and cache","tr":"Dahili ve önbellek","fr":"Interne et cache","ur":"اندرونی اور کیش","id":"Internal dan cache","ms":"Dalaman dan cache"],
-        "salawatSubtitle":["ar":"تذكير اختياري","en":"Optional reminder","tr":"İsteğe bağlı hatırlatma","fr":"Rappel optionnel","ur":"اختیاری یاددہانی","id":"Pengingat opsional","ms":"Peringatan pilihan"],
-        "localAccount":["ar":"تفعيل حساب محلي على الجهاز","en":"Activate a local on-device account","tr":"Cihazda yerel hesap etkinleştir","fr":"Activer un compte local","ur":"آلے پر مقامی اکاؤنٹ فعال کریں","id":"Aktifkan akun lokal di perangkat","ms":"Aktifkan akaun tempatan"],
-        "signInUnavailable":["ar":"تسجيل Apple غير متاح في هذه النسخة المثبتة جانبيًا؛ فعّل الحساب المحلي بدلًا منه","en":"Apple sign-in is unavailable in this sideloaded build; use the local account instead","tr":"Apple girişi bu sürümde kullanılamıyor; yerel hesabı kullanın","fr":"Connexion Apple indisponible dans cette version; utilisez le compte local","ur":"اس نسخے میں Apple سائن ان دستیاب نہیں؛ مقامی اکاؤنٹ استعمال کریں","id":"Masuk Apple tidak tersedia di versi ini; gunakan akun lokal","ms":"Log masuk Apple tidak tersedia; guna akaun tempatan"],
-        "restoreBackup":["ar":"استرجاع نسخة احتياطية","en":"Restore backup","tr":"Yedeği geri yükle","fr":"Restaurer la sauvegarde","ur":"بیک اپ بحال کریں","id":"Pulihkan cadangan","ms":"Pulihkan sandaran"],
-        "pasteBackup":["ar":"الصق نص النسخة الاحتياطية هنا","en":"Paste backup text here","tr":"Yedek metnini buraya yapıştırın","fr":"Collez le texte de sauvegarde ici","ur":"بیک اپ متن یہاں چسپاں کریں","id":"Tempel teks cadangan di sini","ms":"Tampal teks sandaran di sini"],
-        "restore":["ar":"استرجاع","en":"Restore","tr":"Geri yükle","fr":"Restaurer","ur":"بحال کریں","id":"Pulihkan","ms":"Pulihkan"],
-        "restored":["ar":"تم استرجاع النسخة الاحتياطية","en":"Backup restored","tr":"Yedek geri yüklendi","fr":"Sauvegarde restaurée","ur":"بیک اپ بحال ہو گیا","id":"Cadangan dipulihkan","ms":"Sandaran dipulihkan"],
-        "invalidBackup":["ar":"نص النسخة غير صالح","en":"Invalid backup text","tr":"Geçersiz yedek metni","fr":"Texte de sauvegarde invalide","ur":"غلط بیک اپ متن","id":"Teks cadangan tidak valid","ms":"Teks sandaran tidak sah"],
-        "openSettings":["ar":"فتح إعدادات الجهاز","en":"Open device Settings","tr":"Cihaz ayarlarını aç","fr":"Ouvrir les réglages","ur":"آلے کی ترتیبات کھولیں","id":"Buka Pengaturan perangkat","ms":"Buka Tetapan peranti"],
-        "retry":["ar":"إعادة المحاولة","en":"Retry","tr":"Tekrar dene","fr":"Réessayer","ur":"دوبارہ کوشش","id":"Coba lagi","ms":"Cuba lagi"],
-        "nearestCity":["ar":"أقرب مدينة لموقعي","en":"Nearest city to my location","tr":"Konumuma en yakın şehir","fr":"Ville la plus proche","ur":"میرے مقام سے قریب ترین شہر","id":"Kota terdekat dari lokasi saya","ms":"Bandar terdekat dengan lokasi saya"],
-        "manualAdjust":["ar":"تعديل يدوي للمواقيت (دقائق)","en":"Manual time adjustment (minutes)","tr":"Manuel vakit ayarı (dakika)","fr":"Ajustement manuel (minutes)","ur":"اوقات کی دستی تبدیلی (منٹ)","id":"Penyesuaian manual (menit)","ms":"Pelarasan manual (minit)"],
-        "aboutSakina":["ar":"حول سكينة","en":"About Sakina","tr":"Sakina Hakkında","fr":"À propos de Sakina","ur":"سکینہ کے بارے میں","id":"Tentang Sakina","ms":"Perihal Sakina"],
-        "signInApple":["ar":"تسجيل الدخول بـApple","en":"Sign in with Apple","tr":"Apple ile giriş yap","fr":"Se connecter avec Apple","ur":"Apple سے سائن ان کریں","id":"Masuk dengan Apple","ms":"Log masuk dengan Apple"],
-        "addBookmark":["ar":"إضافة علامة مرجعية","en":"Add bookmark","tr":"Yer imi ekle","fr":"Ajouter un signet","ur":"بک مارک شامل کریں","id":"Tambah markah","ms":"Tambah penanda"],
-        "removeBookmark":["ar":"إزالة العلامة المرجعية","en":"Remove bookmark","tr":"Yer imini kaldır","fr":"Retirer le signet","ur":"بک مارک ہٹائیں","id":"Hapus markah","ms":"Buang penanda"],
-        "fontSizeMenu":["ar":"حجم خط المصحف","en":"Quran font size","tr":"Kur'an yazı boyutu","fr":"Taille de police du Coran","ur":"قرآن فونٹ سائز","id":"Ukuran font Al-Qur'an","ms":"Saiz fon Al-Quran"],
-        "undo":["ar":"تراجع","en":"Undo","tr":"Geri al","fr":"Annuler","ur":"واپس کریں","id":"Urungkan","ms":"Buat asal"],
-        "roundedFont":["ar":"مستدير","en":"Rounded","tr":"Yuvarlak","fr":"Arrondie","ur":"گول","id":"Bulat","ms":"Bulat"],
-        "notifRenewNote":["ar":"تُجدَّد تنبيهات الصلاة عند فتح التطبيق وتغطي نحو 12 يومًا؛ افتح التطبيق من وقت لآخر حتى لا تقف.","en":"Prayer alerts renew when you open the app and cover about 12 days; open it now and then so they do not stop.","tr":"Namaz bildirimleri uygulama açılınca yenilenir ve yaklaşık 12 günü kapsar; durmaması için ara sıra açın.","fr":"Les alertes se renouvellent à l'ouverture et couvrent environ 12 jours; ouvrez l'app de temps en temps.","ur":"نماز کی اطلاعات ایپ کھولنے پر تجدید ہوتی ہیں اور تقریباً 12 دن کا احاطہ کرتی ہیں؛ کبھی کبھار ایپ کھولیں۔","id":"Pengingat salat diperbarui saat aplikasi dibuka dan mencakup sekitar 12 hari; buka sesekali agar tidak berhenti.","ms":"Peringatan solat diperbaharui apabila aplikasi dibuka dan meliputi kira-kira 12 hari; buka sekali-sekala."],
-        "method_turkey":["ar":"الشؤون الدينية التركية","en":"Turkish Diyanet","tr":"Diyanet","fr":"Diyanet turc","ur":"ترک دیانت","id":"Diyanet Turki","ms":"Diyanet Turki"],
-        "method_morocco":["ar":"المغرب","en":"Morocco","tr":"Fas","fr":"Maroc","ur":"مراکش","id":"Maroko","ms":"Maghribi"],
-        "method_malaysia":["ar":"ماليزيا JAKIM","en":"Malaysia JAKIM","tr":"Malezya JAKIM","fr":"Malaisie JAKIM","ur":"ملائیشیا JAKIM","id":"Malaysia JAKIM","ms":"Malaysia JAKIM"],
-        "method_indonesia":["ar":"إندونيسيا","en":"Indonesia","tr":"Endonezya","fr":"Indonésie","ur":"انڈونیشیا","id":"Indonesia","ms":"Indonesia"],
-        "backupPlainNote":["ar":"تنبيه: النسخة نص عادي غير مشفر وفيها اسمك وإعداداتك؛ شاركها فقط مع من تثق به.","en":"Note: the backup is plain unencrypted text with your name and settings; share only with people you trust.","tr":"Not: yedek, adınızı ve ayarlarınızı içeren şifresiz düz metindir; yalnızca güvendiğiniz kişilerle paylaşın.","fr":"Note : la sauvegarde est en texte clair non chiffré avec votre nom et vos réglages; ne la partagez qu'avec des personnes de confiance.","ur":"نوٹ: بیک اپ سادہ غیر خفیہ متن ہے جس میں آپ کا نام اور ترتیبات ہیں؛ صرف قابل اعتماد لوگوں سے بانٹیں۔","id":"Catatan: cadangan berupa teks biasa tak terenkripsi berisi nama dan pengaturan Anda; bagikan hanya ke orang tepercaya.","ms":"Nota: sandaran ialah teks biasa tidak disulitkan dengan nama dan tetapan anda; kongsi hanya dengan orang dipercayai."],
-        "signOutClear":["ar":"تسجيل الخروج ومسح بيانات الحساب من الجهاز","en":"Sign out and clear account data from this device","tr":"Çıkış yap ve hesap verilerini bu cihazdan sil","fr":"Se déconnecter et effacer les données du compte de cet appareil","ur":"سائن آؤٹ کریں اور اس آلے سے اکاؤنٹ ڈیٹا صاف کریں","id":"Keluar dan hapus data akun dari perangkat ini","ms":"Log keluar dan padam data akaun dari peranti ini"],
-        "clearCacheConfirm":["ar":"مسح الملفات المؤقتة؟","en":"Clear temporary files?","tr":"Geçici dosyalar silinsin mi?","fr":"Effacer les fichiers temporaires ?","ur":"عارضی فائلیں صاف کریں؟","id":"Hapus berkas sementara?","ms":"Padam fail sementara?"],
-        "resetAppData":["ar":"إعادة ضبط بيانات التطبيق","en":"Reset app data","tr":"Uygulama verilerini sıfırla","fr":"Réinitialiser les données de l'app","ur":"ایپ ڈیٹا ری سیٹ کریں","id":"Atur ulang data aplikasi","ms":"Set semula data aplikasi"],
-        "rounds":["ar":"جولات","en":"rounds","tr":"tur","fr":"tours","ur":"دور","id":"putaran","ms":"pusingan"],
-        "openTarget":["ar":"مفتوح","en":"Open","tr":"Açık","fr":"Libre","ur":"کھلا","id":"Bebas","ms":"Bebas"],
-        "nearestConfirm":["ar":"أقرب مدينة","en":"Nearest city","tr":"En yakın şehir","fr":"Ville la plus proche","ur":"قریب ترین شہر","id":"Kota terdekat","ms":"Bandar terdekat"],
-        "awayKm":["ar":"على بعد","en":"away","tr":"uzakta","fr":"à","ur":"فاصلے پر","id":"jarak","ms":"jarak"],
-        "useCity":["ar":"استخدام هذه المدينة","en":"Use this city","tr":"Bu şehri kullan","fr":"Utiliser cette ville","ur":"یہ شہر استعمال کریں","id":"Gunakan kota ini","ms":"Guna bandar ini"],
-        "cancel":["ar":"إلغاء","en":"Cancel","tr":"İptal","fr":"Annuler","ur":"منسوخ","id":"Batal","ms":"Batal"],
-        "compassUnavailable":["ar":"البوصلة غير متاحة على هذا الجهاز؛ الاتجاه محسوب من المدينة","en":"Compass unavailable on this device; direction from city","tr":"Bu cihazda pusula yok; yön şehirden","fr":"Boussole indisponible; direction depuis la ville","ur":"اس آلے پر کمپاس دستیاب نہیں؛ سمت شہر سے","id":"Kompas tidak tersedia; arah dari kota","ms":"Kompas tidak tersedia; arah dari bandar"],
-        "homeTab":["ar":"الرئيسية","en":"Home","tr":"Ana Sayfa","fr":"Accueil","ur":"ہوم","id":"Beranda","ms":"Utama"],
-        "interface":["ar":"الواجهة","en":"Interface","tr":"Arayüz","fr":"Interface","ur":"انٹرفیس","id":"Antarmuka","ms":"Antara Muka"],
-        "interfaceChoose":["ar":"اختر المناسبة ليك","en":"Choose what suits you","tr":"Size uygun olanı seçin","fr":"Choisissez ce qui vous convient","ur":"اپنے لیے مناسب چنیں","id":"Pilih yang cocok untuk Anda","ms":"Pilih yang sesuai untuk anda"],
-        "interfaceSimple":["ar":"البسيط","en":"Simple","tr":"Sade","fr":"Simple","ur":"سادہ","id":"Sederhana","ms":"Ringkas"],
-        "interfaceDistinctive":["ar":"المميز","en":"Distinctive","tr":"Zengin","fr":"Riche","ur":"ممتاز","id":"Istimewa","ms":"Istimewa"],
-        "interfaceSimpleDesc":["ar":"هادئ ونظيف، وكل حاجة في مكانها","en":"Calm and clean, everything in place","tr":"Sakin ve temiz, her şey yerinde","fr":"Calme et épuré, tout à sa place","ur":"پرسکون اور صاف، سب کچھ اپنی جگہ","id":"Tenang dan bersih, semua pada tempatnya","ms":"Tenang dan bersih, semuanya di tempatnya"],
-        "interfaceDistinctiveDesc":["ar":"بطاقات غنية وكل المميزات قدامك","en":"Rich cards with all features up front","tr":"Zengin kartlar, tüm özellikler önünüzde","fr":"Cartes riches, toutes les fonctions devant vous","ur":"بھرپور کارڈز، تمام خصوصیات سامنے","id":"Kartu kaya, semua fitur di depan Anda","ms":"Kad kaya, semua ciri di hadapan anda"],
-        "usedNow":["ar":"المستخدمة الآن","en":"In use now","tr":"Şu an kullanılıyor","fr":"Utilisée maintenant","ur":"ابھی استعمال میں","id":"Sedang digunakan","ms":"Sedang digunakan"],
-        "tapToTry":["ar":"اضغط للتجربة","en":"Tap to try","tr":"Denemek için dokunun","fr":"Touchez pour essayer","ur":"آزمانے کے لیے دبائیں","id":"Ketuk untuk mencoba","ms":"Ketik untuk cuba"],
-        "tryInHome":["ar":"جرّبها في الرئيسية","en":"Try it on Home","tr":"Ana sayfada dene","fr":"Essayez-la sur l'accueil","ur":"ہوم پر آزمائیں","id":"Coba di Beranda","ms":"Cuba di Utama"],
-        "switchedTo":["ar":"تم التبديل إلى واجهة","en":"Switched to interface","tr":"Arayüze geçildi:","fr":"Interface changée :","ur":"انٹرفیس بدل گئی:","id":"Beralih ke antarmuka","ms":"Bertukar ke antara muka"],
-        "alreadyUsed":["ar":"دي الواجهة المستخدمة الآن","en":"This interface is already in use","tr":"Bu arayüz zaten kullanılıyor","fr":"Cette interface est déjà utilisée","ur":"یہ انٹرفیس پہلے سے استعمال میں ہے","id":"Antarmuka ini sudah digunakan","ms":"Antara muka ini sudah digunakan"],
-        "goodMorning":["ar":"صباح الخير","en":"Good morning","tr":"Günaydın","fr":"Bonjour","ur":"صبح بخیر","id":"Selamat pagi","ms":"Selamat pagi"],
-        "goodEvening":["ar":"مساء الخير","en":"Good evening","tr":"İyi akşamlar","fr":"Bonsoir","ur":"شام بخیر","id":"Selamat malam","ms":"Selamat petang"],
-        "goodDay":["ar":"طاب يومك","en":"Have a good day","tr":"İyi günler","fr":"Bonne journée","ur":"آپ کا دن اچھا ہو","id":"Semoga harimu baik","ms":"Semoga hari anda baik"],
-        "calmNight":["ar":"ليلة هادئة","en":"A calm night","tr":"Sakin bir gece","fr":"Une nuit calme","ur":"پرسکون رات","id":"Malam yang tenang","ms":"Malam yang tenang"],
-        "verseOfDay":["ar":"آية اليوم","en":"Verse of the Day","tr":"Günün Ayeti","fr":"Verset du jour","ur":"آج کی آیت","id":"Ayat Hari Ini","ms":"Ayat Hari Ini"],
-        "copyWord":["ar":"نسخ","en":"Copy","tr":"Kopyala","fr":"Copier","ur":"کاپی","id":"Salin","ms":"Salin"],
-        "shareWord":["ar":"مشاركة","en":"Share","tr":"Paylaş","fr":"Partager","ur":"شیئر","id":"Bagikan","ms":"Kongsi"],
-        "momentDhikr":["ar":"ذكر اللحظة","en":"Dhikr of the Moment","tr":"Anın Zikri","fr":"Dhikr du moment","ur":"لمحے کا ذکر","id":"Zikir Saat Ini","ms":"Zikir Saat Ini"],
-        "startCounting":["ar":"ابدأ العدّ","en":"Start counting","tr":"Saymaya başla","fr":"Commencer à compter","ur":"گننا شروع کریں","id":"Mulai menghitung","ms":"Mula mengira"],
-        "anotherDhikr":["ar":"ذكر آخر","en":"Another dhikr","tr":"Başka zikir","fr":"Autre dhikr","ur":"دوسرا ذکر","id":"Zikir lain","ms":"Zikir lain"],
-        "timesWord":["ar":"مرة","en":"times","tr":"kez","fr":"fois","ur":"مرتبہ","id":"kali","ms":"kali"],
-        "todayProgress":["ar":"تقدّمك اليوم","en":"Your progress today","tr":"Bugünkü ilerlemeniz","fr":"Votre progression du jour","ur":"آج کی پیش رفت","id":"Kemajuanmu hari ini","ms":"Kemajuan anda hari ini"],
-        "prayersWord":["ar":"الصلوات","en":"Prayers","tr":"Namazlar","fr":"Prières","ur":"نمازیں","id":"Salat","ms":"Solat"],
-        "wirdWord":["ar":"الورد","en":"Wird","tr":"Vird","fr":"Wird","ur":"ورد","id":"Wirid","ms":"Wirid"],
-        "dailyWird":["ar":"الورد اليومي","en":"Daily Wird","tr":"Günlük Vird","fr":"Wird quotidien","ur":"روزانہ ورد","id":"Wirid Harian","ms":"Wirid Harian"],
-        "quickAccess":["ar":"وصول سريع","en":"Quick Access","tr":"Hızlı Erişim","fr":"Accès rapide","ur":"فوری رسائی","id":"Akses Cepat","ms":"Akses Pantas"],
-        "quickAccessSub":["ar":"مرتبة حسب استخدامك","en":"Ordered by your use","tr":"Kullanımınıza göre sıralı","fr":"Trié selon votre usage","ur":"آپ کے استعمال کے مطابق","id":"Diurutkan menurut penggunaanmu","ms":"Disusun mengikut penggunaan anda"],
-        "duas":["ar":"الأدعية","en":"Duas","tr":"Dualar","fr":"Invocations","ur":"دعائیں","id":"Doa","ms":"Doa"],
-        "khatma":["ar":"الختمة","en":"Khatma","tr":"Hatim","fr":"Khatma","ur":"ختم","id":"Khatam","ms":"Khatam"],
-        "learnPrayer":["ar":"تعليم الصلاة","en":"Learn Prayer","tr":"Namazı Öğren","fr":"Apprendre la prière","ur":"نماز سیکھیں","id":"Belajar Salat","ms":"Belajar Solat"],
-        "allSections":["ar":"كل الأقسام","en":"All Sections","tr":"Tüm Bölümler","fr":"Toutes les sections","ur":"تمام حصے","id":"Semua Bagian","ms":"Semua Bahagian"],
-        "allFeatures":["ar":"كل المميزات","en":"All Features","tr":"Tüm Özellikler","fr":"Toutes les fonctions","ur":"تمام خصوصیات","id":"Semua Fitur","ms":"Semua Ciri"],
-        "nearbyMosques":["ar":"مساجد قريبة","en":"Nearby Mosques","tr":"Yakındaki Camiler","fr":"Mosquées proches","ur":"قریبی مساجد","id":"Masjid Terdekat","ms":"Masjid Berdekatan"],
-        "nearestToYou":["ar":"الأقرب إليك","en":"Nearest to you","tr":"Size en yakın","fr":"Le plus proche de vous","ur":"آپ کے قریب ترین","id":"Terdekat denganmu","ms":"Terdekat dengan anda"],
-        "qiblaWord":["ar":"القبلة","en":"Qibla","tr":"Kıble","fr":"Qibla","ur":"قبلہ","id":"Kiblat","ms":"Kiblat"],
-        "kaabaDirection":["ar":"اتجاه الكعبة","en":"Direction of the Kaaba","tr":"Kâbe yönü","fr":"Direction de la Kaaba","ur":"کعبے کی سمت","id":"Arah Kaaba","ms":"Arah Kaabah"],
-        "startYourDay":["ar":"ابدأ يومك بها","en":"Start your day with them","tr":"Güne onlarla başlayın","fr":"Commencez votre journée avec","ur":"دن کا آغاز ان سے کریں","id":"Mulai harimu dengannya","ms":"Mulakan hari anda dengannya"],
-        "itsTime":["ar":"حان وقتها","en":"It's time","tr":"Vakti geldi","fr":"C'est l'heure","ur":"وقت ہو گیا","id":"Sudah waktunya","ms":"Sudah masanya"],
-        "discover":["ar":"اكتشف","en":"Discover","tr":"Keşfet","fr":"Découvrir","ur":"دریافت کریں","id":"Temukan","ms":"Terokai"],
-        "enableReminder":["ar":"فعّل التذكير","en":"Enable reminder","tr":"Hatırlatmayı aç","fr":"Activer le rappel","ur":"یاددہانی فعال کریں","id":"Aktifkan pengingat","ms":"Aktifkan peringatan"],
-        "reminderOn":["ar":"التذكير مفعّل ✓","en":"Reminder on ✓","tr":"Hatırlatma açık ✓","fr":"Rappel activé ✓","ur":"یاددہانی فعال ✓","id":"Pengingat aktif ✓","ms":"Peringatan aktif ✓"],
-        "salawatHourlySub":["ar":"تذكير كل ساعة — اختياري","en":"Hourly reminder — optional","tr":"Saatlik hatırlatma — isteğe bağlı","fr":"Rappel horaire — optionnel","ur":"ہر گھنٹے یاددہانی — اختیاری","id":"Pengingat tiap jam — opsional","ms":"Peringatan setiap jam — pilihan"],
-        "enableIt":["ar":"فعّله","en":"Enable","tr":"Aç","fr":"Activer","ur":"فعال کریں","id":"Aktifkan","ms":"Aktifkan"],
-        "enabledWord":["ar":"مفعّل ✓","en":"On ✓","tr":"Açık ✓","fr":"Activé ✓","ur":"فعال ✓","id":"Aktif ✓","ms":"Aktif ✓"],
-        "yourDaySimple":["ar":"يومك ببساطة","en":"Your day, simply","tr":"Gününüz sadelikle","fr":"Votre journée, simplement","ur":"آپ کا دن سادگی سے","id":"Harimu dengan sederhana","ms":"Hari anda dengan ringkas"],
-        "threeSteps":["ar":"ثلاث خطوات فقط لليوم — اضغط للتعليم عليها","en":"Just three steps today — tap to check them off","tr":"Bugün sadece üç adım — işaretlemek için dokunun","fr":"Trois étapes aujourd'hui — touchez pour cocher","ur":"آج صرف تین قدم — نشان لگانے کے لیے دبائیں","id":"Tiga langkah hari ini — ketuk untuk menandai","ms":"Tiga langkah hari ini — ketik untuk menanda"],
-        "prayStep":["ar":"صلِّ","en":"Pray","tr":"Namaz kıl:","fr":"Priez","ur":"نماز پڑھیں:","id":"Salat","ms":"Solat"],
-        "readWird":["ar":"اقرأ وردك","en":"Read your wird","tr":"Virdinizi okuyun","fr":"Lisez votre wird","ur":"اپنا ورد پڑھیں","id":"Baca wiridmu","ms":"Baca wirid anda"],
-        "alertOn":["ar":"تنبيه مفعّل","en":"Alert on","tr":"Bildirim açık","fr":"Alerte activée","ur":"اطلاع فعال","id":"Pengingat aktif","ms":"Peringatan aktif"],
-        "alertOff":["ar":"تنبيه غير مفعّل","en":"Alert off","tr":"Bildirim kapalı","fr":"Alerte désactivée","ur":"اطلاع بند","id":"Pengingat mati","ms":"Peringatan mati"],
-        "reorderHome":["ar":"رتّب رئيسيتك","en":"Arrange your Home","tr":"Ana sayfanızı düzenleyin","fr":"Organisez votre accueil","ur":"اپنا ہوم ترتیب دیں","id":"Atur Berandamu","ms":"Susun Utama anda"],
-        "chooseFirst":["ar":"اختر ما يظهر أولًا","en":"Choose what shows first","tr":"Önce ne görünecek seçin","fr":"Choisissez ce qui s'affiche d'abord","ur":"پہلے کیا دکھے چنیں","id":"Pilih yang tampil pertama","ms":"Pilih yang dipaparkan dahulu"],
-        "customizeHome":["ar":"تخصيص الرئيسية","en":"Customize Home","tr":"Ana Sayfayı Özelleştir","fr":"Personnaliser l'accueil","ur":"ہوم حسبِ منشا","id":"Sesuaikan Beranda","ms":"Sesuaikan Utama"],
-        "reorderCardsSub":["ar":"رتّب البطاقات على ذوقك","en":"Arrange the cards your way","tr":"Kartları zevkinize göre düzenleyin","fr":"Disposez les cartes à votre goût","ur":"کارڈز اپنے ذوق سے ترتیب دیں","id":"Atur kartu sesuai seleramu","ms":"Susun kad mengikut cita rasa anda"],
-        "everyCardReal":["ar":"كل بطاقة تفتح ميزتها الحقيقية","en":"Every card opens its real feature","tr":"Her kart gerçek özelliğini açar","fr":"Chaque carte ouvre sa vraie fonction","ur":"ہر کارڈ اپنی اصل خصوصیت کھولتا ہے","id":"Setiap kartu membuka fitur aslinya","ms":"Setiap kad membuka ciri sebenarnya"],
-        "duha":["ar":"الضحى","en":"Duha","tr":"Kuşluk","fr":"Duha","ur":"چاشت","id":"Duha","ms":"Duha"],
-        "midnight":["ar":"منتصف الليل","en":"Midnight","tr":"Gece yarısı","fr":"Minuit","ur":"آدھی رات","id":"Tengah malam","ms":"Tengah malam"],
-        "lastThird":["ar":"الثلث الأخير","en":"Last third","tr":"Son üçte bir","fr":"Dernier tiers","ur":"آخری تہائی","id":"Sepertiga terakhir","ms":"Sepertiga terakhir"],
-        "whiteDays":["ar":"الأيام البيض — يُسنّ صيامها","en":"White days — fasting them is sunnah","tr":"Beyaz günler — oruç sünnet","fr":"Jours blancs — jeûne recommandé","ur":"ایام بیض — روزہ سنت ہے","id":"Hari putih — puasa sunnah","ms":"Hari putih — puasa sunat"],
-        "whiteDaysSoon":["ar":"الأيام البيض قادمة — يُسنّ صيامها","en":"White days are coming — fasting is sunnah","tr":"Beyaz günler geliyor — oruç sünnet","fr":"Les jours blancs approchent","ur":"ایام بیض آ رہے ہیں — روزہ سنت ہے","id":"Hari putih akan datang — puasa sunnah","ms":"Hari putih akan datang — puasa sunat"],
-        "remainingWord":["ar":"تبقّى","en":"Remaining","tr":"Kalan","fr":"Restant","ur":"باقی","id":"Tersisa","ms":"Baki"],
-        "adhkarWord":["ar":"أذكار","en":"adhkar","tr":"zikir","fr":"invocations","ur":"اذکار","id":"zikir","ms":"zikir"],
-        "verseCopied":["ar":"تم نسخ الآية","en":"Verse copied","tr":"Ayet kopyalandı","fr":"Verset copié","ur":"آیت کاپی ہو گئی","id":"Ayat disalin","ms":"Ayat disalin"],
-        "stepDone":["ar":"أحسنت — خطوة تمّت","en":"Well done — step complete","tr":"Aferin — adım tamam","fr":"Bravo — étape terminée","ur":"شاباش — قدم مکمل","id":"Bagus — langkah selesai","ms":"Syabas — langkah selesai"],
-        "stepUndone":["ar":"أُلغي التعليم على الخطوة","en":"Step unchecked","tr":"Adım işareti kaldırıldı","fr":"Étape décochée","ur":"قدم کا نشان ہٹ گیا","id":"Tanda langkah dibatalkan","ms":"Tanda langkah dibatalkan"],
-        "homeReordered":["ar":"تم ترتيب الرئيسية","en":"Home arranged","tr":"Ana sayfa düzenlendi","fr":"Accueil organisé","ur":"ہوم ترتیب پا گیا","id":"Beranda diatur","ms":"Utama disusun"],
-        "doneWord":["ar":"تم","en":"Done","tr":"Tamam","fr":"Terminé","ur":"ہو گیا","id":"Selesai","ms":"Selesai"],
-        "hourShort":["ar":"س","en":"h","tr":"sa","fr":"h","ur":"گھنٹہ","id":"j","ms":"j"],
-        "minShort":["ar":"د","en":"m","tr":"dk","fr":"min","ur":"منٹ","id":"mnt","ms":"mnt"],
-        "morningAdhkar":["ar":"أذكار الصباح","en":"Morning Adhkar","tr":"Sabah Zikirleri","fr":"Invocations du matin","ur":"صبح کے اذکار","id":"Zikir Pagi","ms":"Zikir Pagi"],
-        "eveningAdhkar":["ar":"أذكار المساء","en":"Evening Adhkar","tr":"Akşam Zikirleri","fr":"Invocations du soir","ur":"شام کے اذکار","id":"Zikir Petang","ms":"Zikir Petang"],
-        "sleepAdhkar":["ar":"أذكار النوم","en":"Sleep Adhkar","tr":"Uyku Zikirleri","fr":"Invocations du sommeil","ur":"سونے کے اذکار","id":"Zikir Tidur","ms":"Zikir Tidur"],
-        "guide1":["ar":"توضأ وضوءًا كاملًا، ثم استقبل القبلة وانوِ الصلاة بقلبك.","en":"Make full wudu, face the Qibla and intend the prayer in your heart.","tr":"Tam abdest alın, kıbleye dönün ve kalbinizle niyet edin.","fr":"Faites vos ablutions, tournez-vous vers la Qibla et formulez l'intention.","ur":"مکمل وضو کریں، قبلہ رخ ہوں اور دل سے نیت کریں۔","id":"Berwudhu sempurna, hadap kiblat dan niatkan salat.","ms":"Berwuduk sempurna, hadap kiblat dan niatkan solat."],
-        "guide2":["ar":"كبّر تكبيرة الإحرام، واقرأ الفاتحة وما تيسّر من القرآن في كل ركعة.","en":"Say the opening takbir, recite Al-Fatiha and what you can of the Quran in each rak'ah.","tr":"İftitah tekbiri alın, her rekâtta Fatiha ve kolayınıza geleni okuyun.","fr":"Prononcez le takbir d'ouverture, récitez Al-Fatiha et ce que vous pouvez à chaque rak'a.","ur":"تکبیر تحریمہ کہیں، ہر رکعت میں فاتحہ اور جو میسر ہو پڑھیں۔","id":"Takbiratul ihram, baca Al-Fatihah dan ayat yang mudah di tiap rakaat.","ms":"Takbiratul ihram, baca Al-Fatihah dan ayat yang mudah pada setiap rakaat."],
-        "guide3":["ar":"اركع واسجد بطمأنينة، واجلس للتشهد في آخر الصلاة.","en":"Bow and prostrate with tranquility, and sit for tashahhud at the end.","tr":"Rükû ve secdeyi sükûnetle yapın, sonunda tahiyyata oturun.","fr":"Inclinez-vous et prosternez-vous avec sérénité, asseyez-vous pour le tachahhoud.","ur":"اطمینان سے رکوع و سجود کریں اور آخر میں تشہد کے لیے بیٹھیں۔","id":"Rukuk dan sujud dengan tenang, duduk tasyahud di akhir.","ms":"Rukuk dan sujud dengan tenang, duduk tahiyat di akhir."],
-        "guide4":["ar":"سلّم عن يمينك وشمالك، ثم اذكر الله بأذكار بعد الصلاة.","en":"Give salam to your right and left, then remember Allah with the after-prayer adhkar.","tr":"Sağa ve sola selam verin, sonra namaz sonrası zikirleri yapın.","fr":"Saluez à droite et à gauche, puis faites les invocations après la prière.","ur":"دائیں بائیں سلام پھیریں، پھر بعد نماز اذکار کریں۔","id":"Salam ke kanan dan kiri, lalu zikir setelah salat.","ms":"Salam ke kanan dan kiri, kemudian zikir selepas solat."],
-        "yourName":["ar":"اسمك (اختياري)","en":"Your name (optional)","tr":"Adınız (isteğe bağlı)","fr":"Votre nom (optionnel)","ur":"آپ کا نام (اختیاری)","id":"Nama Anda (opsional)","ms":"Nama anda (pilihan)"],
-    ]
-    static func t(_ key:String)->String{ table[key]?[lang] ?? table[key]?["ar"] ?? key }
-    static var isRTL: Bool { lang=="ar" || lang=="ur" }
-}
-
 // MARK: - الجذر
 
 struct ContentView: View {
@@ -2017,10 +1752,18 @@ struct SettingsView: View {
                             Text(L10n.t("interfaceChoose")).font(sakinaAppFont(13)).foregroundStyle(.secondary)
                         }
                         HStack(alignment: .top, spacing: 12) {
-                            interfaceCard(style: "simple", name: L10n.t("interfaceSimple"),
-                                          desc: L10n.t("interfaceSimpleDesc"))
-                            interfaceCard(style: "distinctive", name: L10n.t("interfaceDistinctive"),
-                                          desc: L10n.t("interfaceDistinctiveDesc"))
+                            InterfaceCardView(style: "simple", name: L10n.t("interfaceSimple"),
+                                              desc: L10n.t("interfaceSimpleDesc"),
+                                              selected: interfaceStyle != "distinctive",
+                                              nextName: interfaceNextName, clock: interfaceClock) {
+                                chooseInterface("simple", L10n.t("interfaceSimple"))
+                            }
+                            InterfaceCardView(style: "distinctive", name: L10n.t("interfaceDistinctive"),
+                                              desc: L10n.t("interfaceDistinctiveDesc"),
+                                              selected: interfaceStyle == "distinctive",
+                                              nextName: interfaceNextName, clock: interfaceClock) {
+                                chooseInterface("distinctive", L10n.t("interfaceDistinctive"))
+                            }
                         }
                         if !interfaceNote.isEmpty {
                             Text(interfaceNote).font(sakinaAppFont(13, .semibold))
@@ -2089,138 +1832,32 @@ struct SettingsView: View {
         }
     }
 
-    /// بطاقة اختيار واجهة بمعاينة مصغّرة حية ببيانات الصلاة القادمة الحقيقية.
-    @ViewBuilder func interfaceCard(style: String, name: String, desc: String) -> some View {
-        let selected = (style == "distinctive") == (interfaceStyle == "distinctive")
+
+    var interfaceNext: (Prayer, Date) {
         let city = SakinaCity.named(cityName)
         var calc = PrayerCalculator(latitude: city.lat, longitude: city.lon,
                                     method: CalculationMethod(rawValue: methodRaw) ?? .egyptian,
                                     madhab: AsrMadhab(rawValue: madhabRaw) ?? .standard)
-        let _ = { calc.timeZone = TimeZone(identifier: city.tz) ?? .current }()
-        let next = calc.nextAndPrevious(at: Date()).next
-        let clock: String = {
-            let f = DateFormatter()
-            f.locale = Locale(identifier: "en_US_POSIX")
-            f.dateFormat = "h:mm"
-            f.timeZone = TimeZone(identifier: city.tz)
-            return f.string(from: next.1)
-        }()
-        Button {
-            if selected {
-                interfaceNote = L10n.t("alreadyUsed")
-            } else {
-                interfaceStyle = style
-                haptic(hapticsOn)
-                interfaceNote = "\(L10n.t("switchedTo")) \(name)"
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                ZStack(alignment: .topTrailing) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(L10n.t("homeTab")).font(sakinaAppFont(15, .bold)).foregroundStyle(.primary)
-                        Rectangle().fill(SakinaTheme.gold).frame(width: 34, height: 3)
-                        if style == "simple" {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(L10n.t("nextPrayer")).font(sakinaAppFont(10)).foregroundStyle(.secondary)
-                                Text(prayerName(next.0)).font(sakinaAppFont(13, .semibold)).foregroundStyle(.primary)
-                                Text(clock).font(sakinaAppFont(25, .bold))
-                                    .foregroundStyle(Color(red: 0.04, green: 0.42, blue: 0.31))
-                                    .environment(\.layoutDirection, .leftToRight)
-                                Text(L10n.t("remaining")).font(sakinaAppFont(10, .semibold))
-                                    .foregroundStyle(Color(red: 0.03, green: 0.31, blue: 0.24))
-                                    .padding(.horizontal, 8).padding(.vertical, 3)
-                                    .background(Color(red: 0.87, green: 0.95, blue: 0.91)).clipShape(Capsule())
-                            }
-                            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 14))
-                            HStack(spacing: 8) {
-                                ForEach([Color(red: 0.91, green: 0.90, blue: 0.98), Color(red: 0.98, green: 0.94, blue: 0.84),
-                                         Color(red: 0.87, green: 0.95, blue: 0.91), Color(red: 0.98, green: 0.91, blue: 0.89)], id: \.self) { c in
-                                    Circle().fill(scheme == .dark ? Color(red: 0.09, green: 0.14, blue: 0.11) : c)
-                                        .frame(width: 26, height: 26)
-                                }
-                            }
-                        } else {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(L10n.t("nextPrayer")).font(sakinaAppFont(10))
-                                    .foregroundStyle(Color(red: 0.75, green: 0.89, blue: 0.83))
-                                HStack(spacing: 6) {
-                                    Text(prayerName(next.0)).font(sakinaAppFont(13, .semibold)).foregroundStyle(.white)
-                                    Text(clock).font(sakinaAppFont(21, .bold)).foregroundStyle(.white)
-                                        .environment(\.layoutDirection, .leftToRight)
-                                }
-                                Text(L10n.t("remaining")).font(sakinaAppFont(10, .bold))
-                                    .foregroundStyle(Color(red: 0.17, green: 0.12, blue: 0.02))
-                                    .padding(.horizontal, 8).padding(.vertical, 3)
-                                    .background(LinearGradient(colors: [Color(red: 0.89, green: 0.70, blue: 0.31),
-                                                                         Color(red: 0.79, green: 0.59, blue: 0.18)],
-                                                                startPoint: .leading, endPoint: .trailing))
-                                    .clipShape(Capsule())
-                            }
-                            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(LinearGradient(colors: [Color(red: 0.04, green: 0.42, blue: 0.31),
-                                                                 Color(red: 0.016, green: 0.24, blue: 0.17)],
-                                                        startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                            VStack(spacing: 8) {
-                                HStack(spacing: 8) {
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .fill(LinearGradient(colors: [Color(red: 0.04, green: 0.42, blue: 0.31),
-                                                                       Color(red: 0.016, green: 0.24, blue: 0.17)],
-                                                              startPoint: .topLeading, endPoint: .bottomTrailing))
-                                        .frame(height: 34)
-                                    RoundedRectangle(cornerRadius: 10).fill(SakinaTheme.card(scheme))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(SakinaTheme.cardBorder(scheme), lineWidth: 1))
-                                        .frame(height: 34)
-                                }
-                                HStack(spacing: 8) {
-                                    RoundedRectangle(cornerRadius: 10).fill(SakinaTheme.card(scheme))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(SakinaTheme.cardBorder(scheme), lineWidth: 1))
-                                        .frame(height: 34)
-                                    RoundedRectangle(cornerRadius: 10).fill(SakinaTheme.card(scheme))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(SakinaTheme.cardBorder(scheme), lineWidth: 1))
-                                        .frame(height: 34)
-                                }
-                            }
-                        }
-                    }
-                    .padding(12).frame(maxWidth: .infinity, minHeight: 190, alignment: .topLeading)
-                    .background(style == "simple"
-                                ? (scheme == .dark ? Color(red: 0.04, green: 0.06, blue: 0.05)
-                                   : Color(red: 0.973, green: 0.969, blue: 0.953))
-                                : (scheme == .dark ? Color(red: 0.027, green: 0.102, blue: 0.075)
-                                   : Color(red: 0.98, green: 0.965, blue: 0.925)))
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    if selected {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
-                            .frame(width: 28, height: 28)
-                            .background(Color(red: 0.04, green: 0.42, blue: 0.31))
-                            .clipShape(Circle())
-                            .padding(8)
-                    }
-                }
-                Text(name).font(sakinaAppFont(16, .bold)).foregroundStyle(.primary)
-                Text(desc).font(sakinaAppFont(12)).foregroundStyle(.secondary)
-                Text(selected ? L10n.t("usedNow") : L10n.t("tapToTry"))
-                    .font(sakinaAppFont(11, .bold))
-                    .foregroundStyle(selected ? Color(red: 0.03, green: 0.31, blue: 0.24) : .secondary)
-                    .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(selected ? Color(red: 0.87, green: 0.95, blue: 0.91)
-                                : (scheme == .dark ? Color(red: 0.05, green: 0.16, blue: 0.13)
-                                   : Color(red: 0.93, green: 0.96, blue: 0.94)))
-                    .clipShape(Capsule())
-            }
-            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 24))
-            .overlay(RoundedRectangle(cornerRadius: 24)
-                .stroke(selected ? Color(red: 0.04, green: 0.42, blue: 0.31) : SakinaTheme.cardBorder(scheme),
-                        lineWidth: 2))
-            .contentShape(Rectangle())
+        calc.timeZone = TimeZone(identifier: city.tz) ?? .current
+        calc.minuteAdjustment = minuteAdjustment
+        return calc.nextAndPrevious(at: Date()).next
+    }
+    var interfaceNextName: String { prayerName(interfaceNext.0) }
+    var interfaceClock: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "h:mm"
+        f.timeZone = TimeZone(identifier: SakinaCity.named(cityName).tz)
+        return f.string(from: interfaceNext.1)
+    }
+    func chooseInterface(_ style: String, _ name: String) {
+        if (style == "distinctive") == (interfaceStyle == "distinctive") {
+            interfaceNote = L10n.t("alreadyUsed")
+        } else {
+            interfaceStyle = style
+            haptic(hapticsOn)
+            interfaceNote = "\(L10n.t("switchedTo")) \(name)"
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
     @ViewBuilder func settingsRow<Dest: View>(_ icon: String, _ title: String, _ subtitle: String,
