@@ -195,6 +195,7 @@ enum L10n {
         "asr":["ar":"العصر","en":"Asr","tr":"İkindi","fr":"Asr","ur":"عصر","id":"Asar","ms":"Asar"],
         "maghrib":["ar":"المغرب","en":"Maghrib","tr":"Akşam","fr":"Maghrib","ur":"مغرب","id":"Magrib","ms":"Maghrib"],
         "isha":["ar":"العشاء","en":"Isha","tr":"Yatsı","fr":"Isha","ur":"عشاء","id":"Isya","ms":"Isyak"],
+        "nextBadge":["ar":"القادمة","en":"Next","tr":"Sonraki","fr":"Prochaine","ur":"اگلی","id":"Berikutnya","ms":"Seterusnya"],
     ]
     static func t(_ key:String)->String{ table[key]?[lang] ?? table[key]?["ar"] ?? key }
     static var isRTL: Bool { lang=="ar" || lang=="ur" }
@@ -328,18 +329,44 @@ struct PrayerView: View {
                     .background(SakinaTheme.emerald).clipShape(RoundedRectangle(cornerRadius: 24))
 
                     ForEach(today.ordered, id: \.prayer) { entry in
-                        HStack {
-                            Image(systemName: entry.prayer.systemImage)
-                                .foregroundStyle(entry.prayer == next.0 ? SakinaTheme.gold : SakinaTheme.emerald)
-                            Text(prayerName(entry.prayer)).font(.headline)
-                            if entry.prayer == .sunrise {
-                                Text(L10n.t("timeMark")).font(.caption).foregroundStyle(.secondary)
+                        let isNext = entry.prayer == next.0
+                        VStack(spacing: 8) {
+                            HStack {
+                                Image(systemName: isNext ? "moon.fill" : entry.prayer.systemImage)
+                                    .foregroundStyle(isNext ? SakinaTheme.gold : SakinaTheme.emerald)
+                                Text(prayerName(entry.prayer)).font(.headline)
+                                    .foregroundStyle(isNext ? .white : .primary)
+                                if entry.prayer == .sunrise {
+                                    Text(L10n.t("timeMark")).font(.caption).foregroundStyle(.secondary)
+                                }
+                                if isNext {
+                                    Text(L10n.t("nextBadge")).font(.caption.bold())
+                                        .foregroundStyle(Color(red: 0.25, green: 0.18, blue: 0.02))
+                                        .padding(.horizontal, 10).padding(.vertical, 3)
+                                        .background(SakinaTheme.gold).clipShape(Capsule())
+                                }
+                                Spacer()
+                                Text(timeString(entry.time)).font(.headline)
+                                    .foregroundStyle(isNext ? .white : .primary)
                             }
-                            Spacer()
-                            Text(timeString(entry.time)).font(.headline)
-                                .foregroundStyle(entry.prayer == next.0 ? SakinaTheme.gold : .primary)
+                            if isNext {
+                                GeometryReader { geo in
+                                    let total = max(1, next.1.timeIntervalSince(previousPrayerTime(at: now)))
+                                    let fraction = min(1, max(0, now.timeIntervalSince(previousPrayerTime(at: now)) / total))
+                                    ZStack(alignment: .leading) {
+                                        Rectangle().fill(Color.white.opacity(0.3)).frame(height: 2)
+                                        Rectangle().fill(SakinaTheme.gold).frame(width: geo.size.width * fraction, height: 2)
+                                    }
+                                }
+                                .frame(height: 2)
+                                .environment(\.layoutDirection, .leftToRight)
+                            }
                         }
-                        .padding().background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 16))
+                        .padding()
+                        .background(isNext ? SakinaTheme.emerald : SakinaTheme.card(scheme))
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16)
+                            .stroke(isNext ? SakinaTheme.gold : Color.clear, lineWidth: 1.5))
                     }
 
                     QiblaView(calc: calc, cityName: city.name)
