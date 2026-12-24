@@ -339,6 +339,7 @@ func scheduleSakinaNotifications() {
 
 struct ContentView: View {
     @StateObject private var store = QuranStore()
+    @StateObject private var toasts = ToastCenter()
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("language") private var language = "ar"
     @AppStorage("fontFamily") private var fontFamily = "serif"
@@ -368,8 +369,19 @@ struct ContentView: View {
                     .transition(.opacity)
                     .accessibilityAddTraits(.isModal)
             }
+            // إشعارات داخلية متراكبة فوق البار السفلي، لا تغطي الانترو.
+            if !showIntro {
+                VStack {
+                    Spacer()
+                    ToastOverlay()
+                        .padding(.bottom, 86)
+                }
+                .environmentObject(toasts)
+                .allowsHitTesting(!toasts.toasts.isEmpty)
+            }
         }
         .environmentObject(store)
+        .environmentObject(toasts)
         .onAppear {
             // أول تشغيل فقط: تثبيت لغة الجهاز المدعومة حتى لا يبدأ عربيًا دائمًا.
             if UserDefaults.standard.string(forKey: "language") == nil { language = L10n.lang }
@@ -733,9 +745,7 @@ struct CountdownView: View {
                     Rectangle().fill(SakinaTheme.goldOnEmerald.opacity(0.7)).frame(height: 1)
                 }
                 Text(L10n.t("remaining")).font(sakinaAppFont(12)).foregroundStyle(.white.opacity(0.8))
-                Text(String(format: "%02d : %02d : %02d", remaining / 3600, (remaining % 3600) / 60, remaining % 60))
-                    .font(sakinaAppFont(38,.light)).minimumScaleFactor(0.6).lineLimit(1)
-                    .foregroundStyle(.white)
+                RollingClock(seconds: remaining, size: 38, color: .white)
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Rectangle().fill(Color.white.opacity(0.25)).frame(height: 1.5)
@@ -1138,6 +1148,7 @@ struct ReaderView: View {
     @AppStorage("ayahBookmarks") private var bookmarksRaw = ""
     @AppStorage("haptics") private var hapticsOn = true
     @AppStorage("fontFamily") private var fontFamily = "serif"
+    @EnvironmentObject var toasts: ToastCenter
     @State private var selectedAyah: Int? = nil
     @State private var scrollWork: DispatchWorkItem? = nil
     @State private var didScroll = false
@@ -1151,11 +1162,17 @@ struct ReaderView: View {
         bookmarksRaw.split(separator: ",").contains("\(surah.n):\(idx)")
     }
     func toggleBookmark(_ idx: Int) {
+        let before = bookmarksRaw
         var set = Set(bookmarksRaw.split(separator: ",").map(String.init))
         let key = "\(surah.n):\(idx)"
-        if set.contains(key) { set.remove(key) } else { set.insert(key) }
+        let removing = set.contains(key)
+        if removing { set.remove(key) } else { set.insert(key) }
         bookmarksRaw = sortedBookmarkKeys(set.joined(separator: ",")).joined(separator: ",")
         haptic(hapticsOn)
+        toasts.show(L10n.t(removing ? "bookmarkRemoved" : "bookmarkAdded"),
+                    icon: removing ? "bookmark.slash.fill" : "bookmark.fill") {
+            bookmarksRaw = before
+        }
     }
 
     var body: some View {
@@ -1197,7 +1214,10 @@ struct ReaderView: View {
                         }
                         .contextMenu {
                             let reference = "\(ayah)\n﴿\(L10n.t("surah")) \(surah.displayName)\(L10n.isRTL ? "،" : ",") \(L10n.t("ayah")) \(localizedNumber(idx + 1))﴾"
-                            Button { UIPasteboard.general.string = reference } label: { Label(L10n.t("copyAyah"), systemImage: "doc.on.doc") }
+                            Button {
+                                UIPasteboard.general.string = reference
+                                toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
+                            } label: { Label(L10n.t("copyAyah"), systemImage: "doc.on.doc") }
                             ShareLink(item: reference) { Label(L10n.t("shareAyah"), systemImage: "square.and.arrow.up") }
                         }
                         Divider().opacity(0.4)
@@ -1262,6 +1282,7 @@ struct AdhkarView: View {
     @AppStorage("salawatOn") private var salawatOn = false
     @AppStorage("salawatCount") private var salawatCount = 0
     @AppStorage("adhkarDay") private var adhkarDay = ""
+    @EnvironmentObject var toasts: ToastCenter
 
     var counts: [String: Int] {
         var result: [String: Int] = [:]
@@ -1365,14 +1386,23 @@ struct AdhkarView: View {
                             VStack(spacing: 6) {
                                 Text(L10n.t("salawat")).font(sakinaAppFont(17,.semibold)).foregroundStyle(.primary)
                                 Text("اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ").foregroundStyle(.primary)
-                                Text(localizedNumber(salawatCount)).font(sakinaAppFont(28,.bold)).foregroundStyle(SakinaTheme.accentText(scheme))
+                                RollingNumber(value: salawatCount, size: 28, weight: .bold,
+                                              color: SakinaTheme.accentText(scheme))
                             }.padding().frame(maxWidth: .infinity)
                             .background(SakinaTheme.gold.opacity(0.15)).clipShape(RoundedRectangle(cornerRadius: 18))
                         }
                     }
                     if salawatOn {
-                        Button(L10n.t("reset")) { salawatCount = 0 }
-                            .foregroundStyle(.red).frame(minHeight: 44)
+                        Button(L10n.t("reset")) {
+                            let before = salawatCount
+                            salawatCount = 0
+                            if before > 0 {
+                                toasts.show(L10n.t("sectionResetDone"), icon: "arrow.counterclockwise") {
+                                    salawatCount = before
+                                }
+                            }
+                        }
+                        .foregroundStyle(.red).frame(minHeight: 44)
                     }
                     if category == "tasbeeh" {
                         TasbeehView()
@@ -1380,7 +1410,12 @@ struct AdhkarView: View {
                         ForEach(items) { item in
                             let count = counts[item.id] ?? 0
                             Button {
-                                if count < item.target { setCount(item.id, count + 1) }
+                                if count < item.target {
+                                    setCount(item.id, count + 1)
+                                    if count + 1 >= item.target {
+                                        toasts.show(L10n.t("dhikrDone"), icon: "checkmark.seal.fill")
+                                    }
+                                }
                                 haptic(hapticsOn)
                             } label: {
                                 VStack(spacing: 8) {
@@ -1388,8 +1423,17 @@ struct AdhkarView: View {
                                         .multilineTextAlignment(.center)
                                     ProgressView(value: Double(min(count, item.target)), total: Double(item.target))
                                         .tint(SakinaTheme.goldText(scheme))
-                                    Text(count >= item.target ? L10n.t("doneReset") : "\(localizedNumber(count)) / \(localizedNumber(item.target))")
-                                        .font(sakinaAppFont(12)).foregroundStyle(.secondary)
+                                    if count >= item.target {
+                                        Text(L10n.t("doneReset"))
+                                            .font(sakinaAppFont(12)).foregroundStyle(.secondary)
+                                    } else {
+                                        HStack(spacing: 4) {
+                                            RollingNumber(value: count, size: 13, weight: .semibold,
+                                                          color: .secondary)
+                                            Text("/ \(localizedNumber(item.target))")
+                                                .font(sakinaAppFont(12)).foregroundStyle(.secondary)
+                                        }
+                                    }
                                 }
                                 .padding().frame(maxWidth: .infinity)
                                 .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
@@ -1397,7 +1441,11 @@ struct AdhkarView: View {
                             }
                         }
                         Button(L10n.t("resetSection")) {
+                            let before = countsRaw
                             for item in items { setCount(item.id, 0) }
+                            toasts.show(L10n.t("sectionResetDone"), icon: "arrow.counterclockwise") {
+                                countsRaw = before
+                            }
                         }
                         .foregroundStyle(.red).frame(minHeight: 44)
                     }
@@ -1423,6 +1471,7 @@ struct TasbeehView: View {
     @AppStorage("tasbeehRounds") private var rounds = 0
     @AppStorage("tasbeehTotal") private var total = 0
     @State private var pendingPhrase: String? = nil
+    @EnvironmentObject var toasts: ToastCenter
     let phrases = ["سُبْحَانَ اللَّهِ", "الْحَمْدُ لِلَّهِ", "اللَّهُ أَكْبَرُ", "أَسْتَغْفِرُ اللَّهَ",
                    "اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ", "لَا إِلَهَ إِلَّا اللَّهُ", "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
                    "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ", "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ",
@@ -1452,6 +1501,7 @@ struct TasbeehView: View {
                 count += 1; total += 1
                 if target > 0 && count >= target { rounds += 1;
                     if hapticsOn { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+                    toasts.show(L10n.t("tasbeehDone"), icon: "checkmark.seal.fill")
                 } else { haptic(hapticsOn) }
             } label: {
                 ZStack {
@@ -1461,13 +1511,22 @@ struct TasbeehView: View {
                         .frame(width: 220, height: 220).rotationEffect(.degrees(-90))
                     VStack {
                         Text(phrase).font(sakinaAppFont(17,.semibold)).foregroundStyle(.primary)
-                        Text(localizedNumber(count)).font(sakinaAppFont(56,.bold)).foregroundStyle(SakinaTheme.accentText(scheme))
+                        RollingNumber(value: count, size: 56, weight: .bold,
+                                      color: SakinaTheme.accentText(scheme))
                         Text(target == 0 ? L10n.t("openTarget") : "\(L10n.t("of")) \(localizedNumber(target))").font(sakinaAppFont(12)).foregroundStyle(.secondary)
                         Text("\(L10n.t("rounds")): \(localizedNumber(rounds))").font(sakinaAppFont(12)).foregroundStyle(.secondary)
                     }
                 }
             }
-            Button(L10n.t("reset")) { count = 0; rounds = 0 }.foregroundStyle(.red).frame(minHeight: 44)
+            Button(L10n.t("reset")) {
+                let beforeCount = count; let beforeRounds = rounds
+                count = 0; rounds = 0
+                if beforeCount > 0 || beforeRounds > 0 {
+                    toasts.show(L10n.t("sectionResetDone"), icon: "arrow.counterclockwise") {
+                        count = beforeCount; rounds = beforeRounds
+                    }
+                }
+            }.foregroundStyle(.red).frame(minHeight: 44)
         }
         .padding().frame(maxWidth: .infinity)
         .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
@@ -1556,6 +1615,8 @@ struct SettingsView: View {
     @State private var storageNote = ""
     @State private var confirmClearCache = false
     @State private var confirmResetData = false
+    @EnvironmentObject var toasts: ToastCenter
+    @State private var iconTrigger = 0
 
     @ViewBuilder var prayerAlertToggles: some View {
         ForEach(Prayer.allCases.filter { $0.isPrayer }) { prayer in
@@ -1776,7 +1837,11 @@ struct SettingsView: View {
                     }
 
                     // أقسام الإعدادات — أيقونات ملونة متدرجة وعنوان فرعي كما في التصميم
+                    // قسم الحركات والمؤثرات تحت قسم الواجهة مباشرة.
                     VStack(spacing: 0) {
+                        settingsRow("gearshape.fill", L10n.t("motionSection"), L10n.t("motionSubtitle"),
+                                    [Color(red:0.05,green:0.68,blue:0.45), Color(red:0.02,green:0.50,blue:0.34)]) { MotionSettingsPage() }
+                        Divider().padding(.leading, 74)
                         settingsRow("Aa", L10n.t("fonts"), L10n.t("fontSubtitle"),
                                     [Color(red:0.35,green:0.55,blue:1.0), Color(red:0.20,green:0.30,blue:0.95)]) { fontsPage }
                         Divider().padding(.leading, 74)
@@ -1857,6 +1922,7 @@ struct SettingsView: View {
             interfaceStyle = style
             haptic(hapticsOn)
             interfaceNote = "\(L10n.t("switchedTo")) \(name)"
+            toasts.show("\(L10n.t("switchedTo")) \(name)", icon: "rectangle.on.rectangle.fill")
         }
     }
 
@@ -1864,17 +1930,7 @@ struct SettingsView: View {
                                                _ colors: [Color], @ViewBuilder dest: () -> Dest) -> some View {
         NavigationLink { dest() } label: {
             HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 46, height: 46)
-                        .shadow(color: colors.last?.opacity(0.35) ?? .clear, radius: 4, y: 2)
-                    if icon == "Aa" || icon == "i" {
-                        Text(icon).font(sakinaAppFont(icon == "Aa" ? 19 : 22, .bold)).foregroundStyle(.white)
-                    } else {
-                        Image(systemName: icon).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
-                    }
-                }
+                AnimatedSettingsIcon(icon: icon, colors: colors, trigger: iconTrigger)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(sakinaAppFont(17,.semibold)).foregroundStyle(.primary).lineLimit(2)
                     Text(subtitle).font(sakinaAppFont(12)).foregroundStyle(.secondary).lineLimit(2)
@@ -1886,6 +1942,7 @@ struct SettingsView: View {
             .padding(.horizontal, 14).padding(.vertical, 10)
             .contentShape(Rectangle())
         }
+        .simultaneousGesture(TapGesture().onEnded { iconTrigger += 1 })
     }
 
     /// صفحة مميزات المستخدم المسجل: تفتح من المربع تحت التسجيل مباشرة.
@@ -1947,7 +2004,15 @@ struct SettingsView: View {
                                     .foregroundStyle(.secondary).padding(14)
                             }
                         }
-                    Button(L10n.t("restore")) { restoreBackup() }
+                    Button(L10n.t("restore")) {
+                        let loading = toasts.showLoading(L10n.t("restoring"))
+                        restoreBackup()
+                        if restoreNote == "restored" {
+                            toasts.finish(loading, title: L10n.t("restored"))
+                        } else if let loading {
+                            toasts.dismiss(loading)
+                        }
+                    }
                         .font(sakinaAppFont(15,.semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 18).frame(minHeight: 44)
                         .background(SakinaTheme.emerald).clipShape(Capsule())

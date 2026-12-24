@@ -27,7 +27,7 @@ struct HomeView: View {
     @AppStorage("homeSteps") private var homeStepsRaw = ""
     @AppStorage("homeStepsDay") private var homeStepsDay = ""
     @State private var sheet: HomeSheet? = nil
-    @State private var toast = ""
+    @EnvironmentObject var toasts: ToastCenter
     @State private var momentIndex = 0
     @State private var now = Date()
 
@@ -116,8 +116,7 @@ struct HomeView: View {
         return (94, 6, "إِنَّ مَعَ الْعُسْرِ يُسْرًا")
     }
     func showToast(_ text: String) {
-        toast = text
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { if toast == text { toast = "" } }
+        toasts.show(text)
     }
     func toggleSalawatReminder() {
         let on = !(salawatOn && salawatReminder)
@@ -140,16 +139,6 @@ struct HomeView: View {
             .navigationTitle("").navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: Surah.self) { ReaderView(surah: $0, startAyah: nil) }
             .navigationDestination(for: AyahHit.self) { ReaderView(surah: $0.surah, startAyah: $0.ayahIndex) }
-            .overlay(alignment: .bottom) {
-                if !toast.isEmpty {
-                    Text(toast).font(sakinaAppFont(14, .semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 18).padding(.vertical, 10)
-                        .background(Color(red: 0.06, green: 0.14, blue: 0.11)).clipShape(Capsule())
-                        .padding(.bottom, 18)
-                        .transition(.opacity)
-                }
-            }
-            .animation(.easeInOut(duration: 0.25), value: toast)
             .sheet(item: $sheet) { s in sheetContent(s.id) }
             .onAppear { now = Date(); resetAdhkarIfNewDay(); rollStepsDay() }
             .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now = $0 }
