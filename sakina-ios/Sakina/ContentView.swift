@@ -438,7 +438,7 @@ struct PrayerView: View {
     var body: some View {
         let today = calc.times(on: now)
         let next = nextPrayer(at: now)
-        let prev = prev
+        let prev = previousPrayerTime(at: now)
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
