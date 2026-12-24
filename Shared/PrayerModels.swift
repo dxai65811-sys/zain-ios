@@ -53,6 +53,10 @@ enum CalculationMethod: String, CaseIterable, Identifiable, Codable {
     case dubai
     case kuwait
     case qatar
+    case turkey
+    case morocco
+    case malaysia
+    case indonesia
 
     var id: String { rawValue }
 
@@ -66,6 +70,10 @@ enum CalculationMethod: String, CaseIterable, Identifiable, Codable {
         case .dubai: return "الإمارات"
         case .kuwait: return "الكويت"
         case .qatar: return "قطر"
+        case .turkey: return "الشؤون الدينية التركية"
+        case .morocco: return "المغرب"
+        case .malaysia: return "ماليزيا JAKIM"
+        case .indonesia: return "إندونيسيا"
         }
     }
 
@@ -79,6 +87,9 @@ enum CalculationMethod: String, CaseIterable, Identifiable, Codable {
         case .dubai: return 18.2
         case .kuwait: return 18
         case .qatar: return 18
+        case .turkey: return 18
+        case .morocco: return 19
+        case .malaysia, .indonesia: return 20
         }
     }
 
@@ -92,6 +103,8 @@ enum CalculationMethod: String, CaseIterable, Identifiable, Codable {
         case .karachi: return 18
         case .dubai: return 18.2
         case .kuwait: return 17.5
+        case .turkey, .morocco: return 17
+        case .malaysia, .indonesia: return 18
         }
     }
 
