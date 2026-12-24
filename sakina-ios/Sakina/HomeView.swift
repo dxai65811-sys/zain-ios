@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 // MARK: - الرئيسية (واجهتان: البسيط / المميز — كما في موقع التجربة)
 
@@ -23,13 +24,25 @@ struct HomeView: View {
     @AppStorage("salawatReminder") private var salawatReminder = false
     @AppStorage("notificationsOn") private var notificationsOn = false
     @AppStorage("haptics") private var hapticsOn = true
-    @AppStorage("homeOrder") private var homeOrderRaw = "prayer,cards,hijri,quick,salawat,wird,verse,moment,progress"
+    @AppStorage("homeOrder") private var homeOrderRaw = "prayer,today,cards,hijri,quick,salawat,wird,verse,moment,progress"
     @AppStorage("homeSteps") private var homeStepsRaw = ""
     @AppStorage("homeStepsDay") private var homeStepsDay = ""
     @State private var sheet: HomeSheet? = nil
     @EnvironmentObject var toasts: ToastCenter
     @State private var momentIndex = 0
     @State private var now = Date()
+    @AppStorage("motionScroll") private var scrollMotionOn = true
+    @AppStorage("motionDrag") private var dragMotionOn = true
+    @AppStorage("motionReduceAll") private var reduceAll = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduce
+    @State private var arranging = false
+    @State private var draggedBlock: String? = nil
+    @State private var orderBeforeDrag: [String] = []
+    @State private var scrollOffset: CGFloat = 0
+    @State private var lastScrollOffset: CGFloat = 0
+    @State private var barHidden = false
+    @State private var navSurah: Surah? = nil
+    var scrollMotionActive: Bool { scrollMotionOn && !reduceAll && !systemReduce }
 
     var isSimple: Bool { interfaceStyle != "distinctive" }
     var city: SakinaCity { SakinaCity.named(cityName) }
@@ -126,19 +139,101 @@ struct HomeView: View {
     }
     var salawatActive: Bool { salawatOn && salawatReminder }
 
+    func handleSearchAction(_ action: QuickSearchAction) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            switch action {
+            case .tab(let tab): selectedTab = tab
+            case .sheet(let id): sheet = HomeSheet(id: id)
+            case .surah(let surah): navSurah = surah
+            case .adhkar(let category): sheet = HomeSheet(id: category)
+            }
+        }
+    }
+
+    var todayItems: [TodayCardItem] {
+        let today = calc.times(on: now)
+        let next = nextPrayer(at: now, today: today)
+        let v = verseOfDay
+        let surahName = store.surahs.first(where: { $0.n == v.surah })?.displayName ?? ""
+        let remaining = remainingAdhkar(AdhkarView.morning) + remainingAdhkar(AdhkarView.evening)
+        var items: [TodayCardItem] = [
+            TodayCardItem(id: "prayer", title: "\(L10n.t("carouselPrayer")): \(prayerName(next.0))",
+                          subtitle: "\(clockString(next.1)) — \(remainingText(next.1, now))",
+                          icon: "clock.fill", green: true),
+            TodayCardItem(id: "verse", title: L10n.t("carouselVerse"),
+                          subtitle: "﴿\(v.text)﴾ — \(surahName)",
+                          icon: "sparkle", green: false),
+            TodayCardItem(id: "adhkar", title: L10n.t("carouselAdhkar"),
+                          subtitle: "\(localizedNumber(remaining)) \(L10n.t("adhkarWord"))",
+                          icon: "moon.fill", green: false),
+            TodayCardItem(id: "calendar", title: L10n.t("carouselCalendar"),
+                          subtitle: hijriString(now, weekday: false),
+                          icon: "calendar", green: false),
+        ]
+        if lastSurah > 0, let last = store.surahs.first(where: { $0.n == lastSurah }) {
+            items.append(TodayCardItem(
+                id: "continue", title: L10n.t("carouselContinue"),
+                subtitle: "\(L10n.t("surah")) \(last.displayName) — \(L10n.t("ayah")) \(localizedNumber(lastAyah + 1))",
+                icon: "book.closed.fill", green: true))
+        }
+        return items
+    }
+
+    func todayCardAction(_ id: String) {
+        haptic(hapticsOn)
+        switch id {
+        case "prayer": selectedTab = 1
+        case "verse": navSurah = store.surahs.first(where: { $0.n == verseOfDay.surah })
+        case "adhkar": sheet = HomeSheet(id: "evening")
+        case "calendar": sheet = HomeSheet(id: "calendar")
+        case "continue":
+            if let last = store.surahs.first(where: { $0.n == lastSurah }) { navSurah = last }
+        default: break
+        }
+    }
+
+    var todayCarousel: some View {
+        TodayCarouselView(items: todayItems) { todayCardAction($0) }
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                Group {
-                    if isSimple { simpleHome } else { distinctiveHome }
+                VStack(spacing: 0) {
+                    ScrollOffsetReader(space: "homeScroll")
+                    Group {
+                        if isSimple { simpleHome } else { distinctiveHome }
+                    }
+                    .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 30)
+                    .frame(maxWidth: 700)
                 }
-                .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 30)
-                .frame(maxWidth: 700)
             }
+            .coordinateSpace(name: "homeScroll")
+            .onPreferenceChange(ScrollOffsetKey.self) { offset in
+                guard scrollMotionActive else { barHidden = false; return }
+                scrollOffset = offset
+                if offset > -60 {
+                    barHidden = false
+                } else if offset < lastScrollOffset - 14 {
+                    barHidden = true
+                } else if offset > lastScrollOffset + 14 {
+                    barHidden = false
+                }
+                lastScrollOffset = offset
+            }
+            .overlay(alignment: .top) {
+                if scrollMotionActive {
+                    ScrollProgressBar(progress: Double(min(1, max(0, -scrollOffset / 1400))))
+                        .padding(.horizontal, 18)
+                        .padding(.top, 2)
+                }
+            }
+            .toolbar(barHidden && scrollMotionActive ? .hidden : .visible, for: .tabBar)
             .background(homeBg)
             .navigationTitle("").navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: Surah.self) { ReaderView(surah: $0, startAyah: nil) }
             .navigationDestination(for: AyahHit.self) { ReaderView(surah: $0.surah, startAyah: $0.ayahIndex) }
+            .navigationDestination(item: $navSurah) { ReaderView(surah: $0, startAyah: nil) }
             .sheet(item: $sheet) { s in sheetContent(s.id) }
             .onAppear { now = Date(); resetAdhkarIfNewDay(); rollStepsDay() }
             .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now = $0 }
@@ -171,6 +266,19 @@ struct HomeView: View {
             .presentationDetents([.medium, .large])
         case "reorder":
             reorderSheet
+        case "search":
+            QuickSearchView { handleSearchAction($0) }
+                .presentationDetents([.large])
+        case "calendar":
+            NavigationStack {
+                SakinaCalendarView(timeZone: TimeZone(identifier: city.tz) ?? .current)
+            }
+            .presentationDetents([.large])
+        case "table":
+            NavigationStack {
+                PrayerTableView(calc: calc, city: city)
+            }
+            .presentationDetents([.large])
         case "all":
             VStack(alignment: .leading, spacing: 12) {
                 Text(L10n.t("allSections")).font(sakinaAppFont(21, .bold))
@@ -220,7 +328,8 @@ struct HomeView: View {
     }
 
     var blockNames: [(String, String)] {
-        [("prayer", L10n.t("prayerTimesTitle")), ("cards", "\(L10n.t("adhkar")) • \(L10n.t("qiblaWord"))"),
+        [("prayer", L10n.t("prayerTimesTitle")), ("today", L10n.t("todayCards")),
+         ("cards", "\(L10n.t("adhkar")) • \(L10n.t("qiblaWord"))"),
          ("hijri", hijriString(now, weekday: false)), ("quick", L10n.t("quickAccess")),
          ("salawat", L10n.t("salawat")), ("wird", L10n.t("dailyWird")),
          ("verse", L10n.t("verseOfDay")), ("moment", L10n.t("momentDhikr")),
@@ -233,312 +342,102 @@ struct HomeView: View {
         return order
     }
     var reorderSheet: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(L10n.t("customizeHome")).font(sakinaAppFont(21, .bold))
-            Text(L10n.t("reorderCardsSub")).font(sakinaAppFont(13)).foregroundStyle(.secondary)
-            ForEach(Array(orderedBlocks.enumerated()), id: \.element) { idx, block in
-                HStack(spacing: 10) {
-                    Text(blockNames.first(where: { $0.0 == block })?.1 ?? block)
-                        .font(sakinaAppFont(16, .semibold)).foregroundStyle(.primary)
-                    Spacer()
-                    Button { moveBlock(idx, -1) } label: {
-                        Image(systemName: "chevron.up").frame(width: 38, height: 38)
-                            .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 12))
-                    }.disabled(idx == 0)
-                    Button { moveBlock(idx, 1) } label: {
-                        Image(systemName: "chevron.down").frame(width: 38, height: 38)
-                            .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 12))
-                    }.disabled(idx == orderedBlocks.count - 1)
-                }
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 16))
-            }
-            Button(L10n.t("doneWord")) { sheet = nil }
-                .font(sakinaAppFont(16, .semibold)).foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .background(SakinaTheme.emerald).clipShape(RoundedRectangle(cornerRadius: 16))
-            Spacer()
-        }
-        .padding(18).background(homeBg)
-        .presentationDetents([.large])
-    }
-    func moveBlock(_ idx: Int, _ delta: Int) {
-        var order = orderedBlocks
-        let target = idx + delta
-        guard order.indices.contains(idx), order.indices.contains(target) else { return }
-        order.swapAt(idx, target)
-        homeOrderRaw = order.joined(separator: ",")
-        haptic(hapticsOn)
-        showToast(L10n.t("homeReordered"))
-    }
-
-    // MARK: البسيط
-    var simpleHome: some View {
-        let today = calc.times(on: now)
-        let next = nextPrayer(at: now, today: today)
-        let prev = previousPrayerTime(at: now, today: today)
-        return VStack(spacing: 18) {
-            HStack(alignment: .top) {
-                SectionTitle(title: L10n.t("homeTab"))
-                Spacer()
-                Text("س").font(sakinaAppFont(21, .bold)).foregroundStyle(.white)
-                    .frame(width: 46, height: 46)
-                    .background(LinearGradient(colors: [Color(red: 0.04, green: 0.54, blue: 0.41), Color(red: 0.02, green: 0.27, blue: 0.20)],
-                                               startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .clipShape(Circle())
-            }
-            // بطاقة الصلاة البيضاء
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let fraction = min(1, max(0, context.date.timeIntervalSince(prev) / max(1, next.1.timeIntervalSince(prev))))
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .top) {
-                        Text(L10n.t("nextPrayer")).font(sakinaAppFont(14)).foregroundStyle(.secondary)
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(city.displayName).font(sakinaAppFont(14)).foregroundStyle(.secondary)
-                            Text(hijriString(now, weekday: false)).font(sakinaAppFont(14)).foregroundStyle(.secondary)
-                        }
-                    }
-                    Text(prayerName(next.0)).font(sakinaAppFont(30, .bold))
-                    Text(clockString(next.1)).font(sakinaAppFont(54, .bold))
-                        .foregroundStyle(scheme == .dark ? Color(red: 0.56, green: 0.89, blue: 0.75) : Color(red: 0.04, green: 0.42, blue: 0.31))
-                        .environment(\.layoutDirection, .leftToRight)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    HStack(spacing: 12) {
-                        Text(remainingText(next.1, context.date))
-                            .font(sakinaAppFont(14, .semibold))
-                            .foregroundStyle(scheme == .dark ? Color(red: 0.56, green: 0.89, blue: 0.75) : Color(red: 0.03, green: 0.31, blue: 0.24))
-                            .padding(.horizontal, 14).padding(.vertical, 6)
-                            .background(scheme == .dark ? Color(red: 0.07, green: 0.24, blue: 0.18) : Color(red: 0.87, green: 0.95, blue: 0.91))
-                            .clipShape(Capsule())
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Color.secondary.opacity(0.18)).frame(height: 5)
-                                Capsule().fill(SakinaTheme.gold).frame(width: geo.size.width * fraction, height: 5)
-                            }
-                        }
-                        .frame(height: 5)
-                        .environment(\.layoutDirection, .leftToRight)
-                    }
-                }
-                .padding(22).frame(maxWidth: .infinity, alignment: .leading)
-                .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 28))
-                .overlay(RoundedRectangle(cornerRadius: 28).stroke(SakinaTheme.cardBorder(scheme), lineWidth: 1))
-                .shadow(color: scheme == .dark ? .clear : Color.black.opacity(0.05), radius: 14, y: 6)
-            }
-            // أربع دوائر
-            HStack(spacing: 8) {
-                simpleCircle(L10n.t("adhkar"), "moon.fill",
-                             Color(red: 0.91, green: 0.90, blue: 0.98), Color(red: 0.36, green: 0.29, blue: 0.77)) { sheet = HomeSheet(id: "evening") }
-                simpleCircle(L10n.t("qiblaWord"), "location.north.circle.fill",
-                             Color(red: 0.98, green: 0.94, blue: 0.84), Color(red: 0.66, green: 0.49, blue: 0.12)) { sheet = HomeSheet(id: "qibla") }
-                simpleCircle(L10n.t("mushaf"), "book.closed.fill",
-                             Color(red: 0.87, green: 0.95, blue: 0.91), Color(red: 0.04, green: 0.42, blue: 0.31)) { selectedTab = 2 }
-                simpleCircle(L10n.t("tasbeeh"), "sparkle",
-                             Color(red: 0.98, green: 0.91, blue: 0.89), Color(red: 0.75, green: 0.27, blue: 0.23)) {
-                    UserDefaults.standard.set("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", forKey: "tasbeehPhrase")
-                    sheet = HomeSheet(id: "tasbeeh")
-                }
-            }
-            // ثلاثة صفوف
-            continueRow
-            simpleRow(L10n.t("eveningAdhkar"),
-                      "\(L10n.t("remainingWord")) \(localizedNumber(remainingAdhkar(AdhkarView.evening))) \(L10n.t("adhkarWord"))",
-                      "moon.fill", SakinaTheme.accentText(scheme)) { sheet = HomeSheet(id: "evening") }
-            simpleRow(L10n.t("verseOfDay"), "﴿\(verseOfDay.text)﴾",
-                      "sparkle", SakinaTheme.goldText(scheme)) {
-                UIPasteboard.general.string = "﴿\(verseOfDay.text)﴾ — \(L10n.t("surah")) \(store.surahs.first(where: { $0.n == verseOfDay.surah })?.displayName ?? ""), \(L10n.t("ayah")) \(localizedNumber(verseOfDay.ayah))"
-                haptic(hapticsOn); showToast(L10n.t("verseCopied"))
-            }
-            // يومك ببساطة
+        NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                Text(L10n.t("yourDaySimple")).font(sakinaAppFont(23, .bold))
-                Text(L10n.t("threeSteps")).font(sakinaAppFont(14)).foregroundStyle(.secondary)
-                stepRow("prayer", "\(L10n.t("prayStep")) \(prayerName(next.0))",
-                        "\(remainingText(next.1, now)) — \(notificationsOn ? L10n.t("alertOn") : L10n.t("alertOff"))")
-                stepRow("wird", L10n.t("readWird"), wirdSubtitle)
-                stepRow("adhkar", L10n.t("eveningAdhkar"),
-                        "\(L10n.t("remainingWord")) \(localizedNumber(remainingAdhkar(AdhkarView.evening))) \(L10n.t("adhkarWord"))")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // الصلاة على النبي
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.t("salawat")).font(sakinaAppFont(20, .bold)).foregroundStyle(.white)
-                    Text(L10n.t("salawatHourlySub")).font(sakinaAppFont(14))
-                        .foregroundStyle(Color(red: 0.75, green: 0.89, blue: 0.83))
+                Text(L10n.t("reorderCardsSub")).font(sakinaAppFont(13)).foregroundStyle(.secondary)
+                Text(L10n.t("dragHint")).font(sakinaAppFont(13, .semibold))
+                    .foregroundStyle(SakinaTheme.goldText(scheme))
+                List {
+                    ForEach(orderedBlocks, id: \.self) { block in
+                if arranging && dragMotionOn && !reduceAll {
+                    distinctiveBlock(block)
+                        .overlay(alignment: .topTrailing) { DragHandleBadge().padding(10) }
+                        .opacity(draggedBlock == block ? 0.55 : 1)
+                        .scaleEffect(draggedBlock == block ? 0.98 : 1)
+                        .onDrag {
+                            orderBeforeDrag = orderedBlocks
+                            draggedBlock = block
+                            return NSItemProvider(object: block as NSString)
+                        }
+                        .onDrop(of: [.text], delegate: BlockDropDelegate(
+                            target: block,
+                            order: Binding(get: { orderedBlocks },
+                                           set: { homeOrderRaw = $0.joined(separator: ",") }),
+                            dragged: $draggedBlock,
+                            onDropFinished: {
+                                let before = orderBeforeDrag
+                                if !before.isEmpty && before != orderedBlocks {
+                                    haptic(hapticsOn)
+                                    toasts.show(L10n.t("cardMoved"), icon: "arrow.up.arrow.down") {
+                                        homeOrderRaw = before.joined(separator: ",")
+                                    }
+                                }
+                            }))
+                } else {
+                    distinctiveBlock(block)
+                        .revealOnScroll()
                 }
-                Spacer()
-                Button(salawatActive ? L10n.t("enabledWord") : L10n.t("enableIt")) { toggleSalawatReminder() }
-                    .font(sakinaAppFont(15, .bold))
-                    .foregroundStyle(Color(red: 0.17, green: 0.12, blue: 0.02))
-                    .padding(.horizontal, 20).frame(minHeight: 44)
-                    .background(goldGrad).clipShape(Capsule())
             }
-            .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-            .background(emeraldGrad).clipShape(RoundedRectangle(cornerRadius: 26))
-            // رتّب رئيسيتك
-            Button { sheet = HomeSheet(id: "reorder") } label: {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(L10n.t("reorderHome")).font(sakinaAppFont(17, .semibold)).foregroundStyle(.primary)
-                        Text(L10n.t("chooseFirst")).font(sakinaAppFont(13)).foregroundStyle(.secondary)
+            if arranging {
+                            DragHandleBadge().padding(10)
+                        }
                     }
-                    Spacer()
-                    Image(systemName: "square.grid.2x2.fill").font(.system(size: 20))
-                        .foregroundStyle(SakinaTheme.goldText(scheme))
-                }
-                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-        }
-    }
-    func simpleCircle(_ label: String, _ icon: String, _ bg: Color, _ fg: Color, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 25)).foregroundStyle(fg)
-                    .frame(width: 64, height: 64)
-                    .background(scheme == .dark ? Color(red: 0.09, green: 0.14, blue: 0.11) : bg)
-                    .clipShape(Circle())
-                Text(label).font(sakinaAppFont(14, .semibold)).foregroundStyle(.primary)
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.plain)
-    }
-    func simpleRow(_ title: String, _ subtitle: String, _ icon: String, _ fg: Color, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: icon).font(.system(size: 20)).foregroundStyle(fg)
-                    .frame(width: 50, height: 50)
-                    .background(scheme == .dark ? Color(red: 0.05, green: 0.16, blue: 0.13) : Color(red: 0.93, green: 0.96, blue: 0.94))
-                    .clipShape(Circle())
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(sakinaAppFont(17, .semibold)).foregroundStyle(.primary)
-                    Text(subtitle).font(sakinaAppFont(14)).foregroundStyle(.secondary).lineLimit(2)
-                }
-                Spacer()
-                Image(systemName: sakinaChevron).foregroundStyle(.secondary)
-            }
-            .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-            .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 24))
-            .overlay(RoundedRectangle(cornerRadius: 24).stroke(SakinaTheme.cardBorder(scheme), lineWidth: 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-    @ViewBuilder var continueRow: some View {
-        if lastSurah > 0, let last = store.surahs.first(where: { $0.n == lastSurah }) {
-            NavigationLink(value: AyahHit(surah: last, ayahIndex: min(lastAyah, max(0, last.displayAyahs.count - 1)),
-                                          text: last.displayAyahs.indices.contains(lastAyah) ? last.displayAyahs[lastAyah] : "")) {
-                HStack(spacing: 12) {
-                    Image(systemName: "book.closed.fill").font(.system(size: 20))
-                        .foregroundStyle(SakinaTheme.accentText(scheme))
-                        .frame(width: 50, height: 50)
-                        .background(scheme == .dark ? Color(red: 0.05, green: 0.16, blue: 0.13) : Color(red: 0.93, green: 0.96, blue: 0.94))
-                        .clipShape(Circle())
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(L10n.t("continueReading")).font(sakinaAppFont(17, .semibold)).foregroundStyle(.primary)
-                        Text("\(L10n.t("surah")) \(last.displayName) — \(L10n.t("ayah")) \(localizedNumber(lastAyah + 1))")
-                            .font(sakinaAppFont(14)).foregroundStyle(.secondary)
+                    .opacity(draggedBlock == block ? 0.55 : 1)
+                    .scaleEffect(draggedBlock == block ? 0.98 : 1)
+                    .onDrag {
+                        guard arranging, dragMotionOn, !reduceAll else {
+                            return NSItemProvider(object: "" as NSString)
+                        }
+                        orderBeforeDrag = orderedBlocks
+                        draggedBlock = block
+                        return NSItemProvider(object: block as NSString)
                     }
-                    Spacer()
-                    Image(systemName: sakinaChevron).foregroundStyle(.secondary)
-                }
-                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 24))
-                .overlay(RoundedRectangle(cornerRadius: 24).stroke(SakinaTheme.cardBorder(scheme), lineWidth: 1))
+                    .onDrop(of: [.text], delegate: BlockDropDelegate(
+                        target: block,
+                        order: Binding(get: { orderedBlocks },
+                                       set: { homeOrderRaw = $0.joined(separator: ",") }),
+                        dragged: $draggedBlock,
+                        onDropFinished: {
+                            let before = orderBeforeDrag
+                            if !before.isEmpty && before != orderedBlocks {
+                                haptic(hapticsOn)
+                                toasts.show(L10n.t("cardMoved"), icon: "arrow.up.arrow.down") {
+                                    homeOrderRaw = before.joined(separator: ",")
+                                }
+                            }
+                        }))
             }
-            .buttonStyle(.plain)
-        } else {
-            simpleRow(L10n.t("continueReading"), L10n.t("mushaf"), "book.closed.fill", SakinaTheme.accentText(scheme)) { selectedTab = 2 }
-        }
-    }
-    var wirdSubtitle: String {
-        if lastSurah > 0, let last = store.surahs.first(where: { $0.n == lastSurah }) {
-            return "\(L10n.t("surah")) \(last.displayName) — \(L10n.t("ayah")) \(localizedNumber(lastAyah + 1))"
-        }
-        return L10n.t("mushaf")
-    }
-    func rollStepsDay() {
-        var cal = Calendar.current
-        cal.timeZone = TimeZone(identifier: city.tz) ?? .current
-        let c = cal.dateComponents([.year, .month, .day], from: Date())
-        let key = "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
-        if homeStepsDay != key { homeStepsDay = key; homeStepsRaw = "" }
-    }
-    func stepRow(_ id: String, _ title: String, _ subtitle: String) -> some View {
-        let done = homeStepsRaw.split(separator: ",").map(String.init).contains(id)
-        return Button {
-            var set = Set(homeStepsRaw.split(separator: ",").map(String.init).filter { !$0.isEmpty })
-            if done { set.remove(id) } else { set.insert(id) }
-            homeStepsRaw = set.sorted().joined(separator: ",")
-            haptic(hapticsOn)
-            showToast(done ? L10n.t("stepUndone") : L10n.t("stepDone"))
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: done ? "checkmark" : "circle")
-                    .font(.system(size: done ? 18 : 22, weight: .bold))
-                    .foregroundStyle(done ? .white : Color.secondary.opacity(0.5))
-                    .frame(width: 48, height: 48)
-                    .background(done ? Color(red: 0.04, green: 0.42, blue: 0.31) : Color.clear)
-                    .overlay(Circle().stroke(done ? Color.clear : Color.secondary.opacity(0.35), lineWidth: 1.5))
-                    .clipShape(Circle())
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(sakinaAppFont(17, .semibold))
-                        .foregroundStyle(done ? .secondary : .primary)
-                    Text(subtitle).font(sakinaAppFont(13)).foregroundStyle(.secondary)
-                }
-                Spacer()
+            if arranging {
+                Text(L10n.t("dragHint"))
+                    .font(sakinaAppFont(13, .semibold))
+                    .foregroundStyle(SakinaTheme.goldText(scheme))
             }
-            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 24))
-            .overlay(RoundedRectangle(cornerRadius: 24).stroke(SakinaTheme.cardBorder(scheme), lineWidth: 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: المميز
-    var greeting: String {
-        var cal = Calendar.current
-        cal.timeZone = TimeZone(identifier: city.tz) ?? .current
-        let h = cal.component(.hour, from: now)
-        if h < 5 { return L10n.t("calmNight") }
-        if h < 12 { return L10n.t("goodMorning") }
-        if h < 18 { return L10n.t("goodDay") }
-        return L10n.t("goodEvening")
-    }
-    var distinctiveHome: some View {
-        VStack(spacing: 16) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(greeting).font(sakinaAppFont(27, .bold))
-                    Text("\(gregorianString(now)) — \(hijriString(now, weekday: false))")
-                        .font(sakinaAppFont(13)).foregroundStyle(.secondary)
+            Button {
+                if dragMotionOn && !reduceAll {
+                    withAnimation { arranging.toggle() }
+                    haptic(hapticsOn)
+                } else {
+                    sheet = HomeSheet(id: "reorder")
                 }
-                Spacer()
-                HStack(spacing: 7) {
-                    Circle().fill(SakinaTheme.gold).frame(width: 9, height: 9)
-                        .shadow(color: SakinaTheme.gold.opacity(0.6), radius: 4)
-                    Text(city.displayName).font(sakinaAppFont(14, .semibold))
-                }
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(SakinaTheme.card(scheme)).clipShape(Capsule())
-                .overlay(Capsule().stroke(SakinaTheme.cardBorder(scheme), lineWidth: 1))
-            }
-            ForEach(orderedBlocks, id: \.self) { block in
-                distinctiveBlock(block)
-            }
-            Button { sheet = HomeSheet(id: "reorder") } label: {
+            } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "gearshape.fill").font(.system(size: 18))
+                    Image(systemName: arranging ? "checkmark.circle.fill" : "gearshape.fill")
+                        .font(.system(size: 18))
                         .foregroundStyle(SakinaTheme.goldText(scheme))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(L10n.t("customizeHome")).font(sakinaAppFont(17, .semibold)).foregroundStyle(.primary)
+                        Text(arranging ? L10n.t("arrangeDone") : L10n.t("customizeHome"))
+                            .font(sakinaAppFont(17, .semibold)).foregroundStyle(.primary)
                         Text(L10n.t("reorderCardsSub")).font(sakinaAppFont(13)).foregroundStyle(.secondary)
                     }
                     Spacer()
+                    if !arranging {
+                        Button { sheet = HomeSheet(id: "reorder") } label: {
+                            Image(systemName: "list.bullet")
+                                .foregroundStyle(SakinaTheme.accentText(scheme))
+                                .frame(width: 40, height: 40)
+                        }
+                        .accessibilityLabel(L10n.t("arrangeMode"))
+                    }
                 }
                 .padding(18).frame(maxWidth: .infinity, alignment: .leading)
                 .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 22))
@@ -552,6 +451,7 @@ struct HomeView: View {
     @ViewBuilder func distinctiveBlock(_ block: String) -> some View {
         switch block {
         case "prayer": heroPrayer
+        case "today": todayCarousel
         case "cards": adhkarQiblaGrid
         case "hijri": hijriCard
         case "quick": quickAccess
@@ -701,6 +601,10 @@ struct HomeView: View {
         .background(LinearGradient(colors: [Color(red: 0.11, green: 0.14, blue: 0.25), Color(red: 0.05, green: 0.08, blue: 0.16)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing))
         .clipShape(RoundedRectangle(cornerRadius: 22))
+        .contentShape(Rectangle())
+        .onTapGesture { sheet = HomeSheet(id: "calendar") }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(L10n.t("calendar"))
     }
     var quickAccess: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -915,6 +819,10 @@ struct HomeView: View {
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
         .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(SakinaTheme.cardBorder(scheme), lineWidth: 1))
+        .contentShape(Rectangle())
+        .onTapGesture { sheet = HomeSheet(id: "table") }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(L10n.t("tableTitle"))
     }
     func progressRow(_ label: String, _ value: String, _ fraction: Double) -> some View {
         VStack(spacing: 6) {

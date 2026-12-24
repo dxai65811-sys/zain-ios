@@ -21,6 +21,18 @@ enum MotionPrefs {
     static var iconsEnabled: Bool {
         !reduceAll && (UserDefaults.standard.object(forKey: "motionIcons") as? Bool ?? true)
     }
+    static var carouselEnabled: Bool {
+        !reduceAll && (UserDefaults.standard.object(forKey: "motionCarousel") as? Bool ?? true)
+    }
+    static var dragEnabled: Bool {
+        !reduceAll && (UserDefaults.standard.object(forKey: "motionDrag") as? Bool ?? true)
+    }
+    static var scrollEnabled: Bool {
+        !reduceAll && (UserDefaults.standard.object(forKey: "motionScroll") as? Bool ?? true)
+    }
+    static var floatingEnabled: Bool {
+        !reduceAll && (UserDefaults.standard.object(forKey: "motionFloating") as? Bool ?? true)
+    }
 }
 
 /// خانة رقم واحدة متدحرجة. القيمة 0...9 بأرقام لغة الواجهة.

@@ -13,9 +13,17 @@ struct MotionSettingsPage: View {
     @AppStorage("motionToasts") private var toastsOn = true
     @AppStorage("motionRolling") private var rollingOn = true
     @AppStorage("motionIcons") private var iconsOn = true
+    @AppStorage("motionCarousel") private var carouselOn = true
+    @AppStorage("motionDrag") private var dragOn = true
+    @AppStorage("motionScroll") private var scrollOn = true
+    @AppStorage("motionFloating") private var floatingOn = true
     @AppStorage("haptics") private var hapticsOn = true
     @State private var demoNumber = 33
     @State private var iconTrigger = 0
+    @State private var demoPage = 0
+    @State private var demoOrder = ["morningAdhkar", "eveningAdhkar", "sleepAdhkar"]
+    @State private var demoProgress = 0.0
+    @State private var showDemoTooltip = false
 
     var body: some View {
         Form {
@@ -102,6 +110,112 @@ struct MotionSettingsPage: View {
                         Spacer()
                     }
                     .padding(.vertical, 4)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    motionRow(
+                        icon: "rectangle.stack.fill",
+                        colors: [Color(red: 0.05, green: 0.62, blue: 0.72),
+                                 Color(red: 0.02, green: 0.42, blue: 0.58)],
+                        title: L10n.t("motionCarousel"),
+                        desc: L10n.t("motionCarouselDesc"),
+                        isOn: $carouselOn
+                    ) {
+                        if carouselOn {
+                            withAnimation { demoPage = (demoPage + 1) % 3 }
+                        }
+                        haptic(hapticsOn)
+                    }
+                    TabView(selection: $demoPage) {
+                        ForEach(Array(demoOrder.enumerated()), id: \.element) { index, key in
+                            Text(L10n.t(key))
+                                .font(sakinaAppFont(16, .bold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 64)
+                                .background(LinearGradient(
+                                    colors: [Color(red: 0.04, green: 0.42, blue: 0.31),
+                                             Color(red: 0.016, green: 0.24, blue: 0.17)],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                                .padding(.horizontal, 2)
+                                .tag(index)
+                        }
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .always))
+                    .frame(height: 84)
+                    .disabled(!carouselOn)
+                    .opacity(carouselOn ? 1 : 0.5)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    motionRow(
+                        icon: "arrow.up.arrow.down",
+                        colors: [Color(red: 0.92, green: 0.52, blue: 0.08),
+                                 Color(red: 0.82, green: 0.34, blue: 0.04)],
+                        title: L10n.t("motionDrag"),
+                        desc: L10n.t("motionDragDesc"),
+                        isOn: $dragOn
+                    ) {
+                        if dragOn {
+                            let before = demoOrder
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                                demoOrder.move(fromOffsets: IndexSet(integer: 0), toOffset: 2)
+                            }
+                            toasts.show(L10n.t("cardMoved"), icon: "arrow.up.arrow.down") {
+                                withAnimation { demoOrder = before }
+                            }
+                        }
+                        haptic(hapticsOn)
+                    }
+                    ForEach(demoOrder, id: \.self) { key in
+                        HStack(spacing: 10) {
+                            Image(systemName: "line.3.horizontal")
+                                .foregroundStyle(SakinaTheme.goldText(scheme))
+                            Text(L10n.t(key)).font(sakinaAppFont(15, .semibold))
+                            Spacer()
+                        }
+                        .padding(.horizontal, 12).frame(minHeight: 40)
+                        .background(SakinaTheme.bg(scheme))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    .opacity(dragOn ? 1 : 0.5)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    motionRow(
+                        icon: "scroll.fill",
+                        colors: [Color(red: 0.35, green: 0.55, blue: 1.0),
+                                 Color(red: 0.20, green: 0.30, blue: 0.95)],
+                        title: L10n.t("motionScroll"),
+                        desc: L10n.t("motionScrollDesc"),
+                        isOn: $scrollOn
+                    ) {
+                        if scrollOn {
+                            demoProgress = 0
+                            withAnimation(.easeInOut(duration: 1.1)) { demoProgress = 1 }
+                        }
+                        haptic(hapticsOn)
+                    }
+                    ScrollProgressBar(progress: scrollOn ? demoProgress : 0)
+                        .padding(.vertical, 6)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    motionRow(
+                        icon: "bubble.left.fill",
+                        colors: [Color(red: 1.0, green: 0.35, blue: 0.45),
+                                 Color(red: 0.90, green: 0.15, blue: 0.35)],
+                        title: L10n.t("motionFloating"),
+                        desc: L10n.t("motionFloatingDesc"),
+                        isOn: $floatingOn
+                    ) {
+                        if floatingOn { showDemoTooltip = true }
+                        haptic(hapticsOn)
+                    }
+                    .popover(isPresented: $showDemoTooltip) {
+                        Text(L10n.t("motionFloatingDesc"))
+                            .font(sakinaAppFont(15))
+                            .padding(16)
+                            .frame(width: 260)
+                            .presentationCompactAdaptation(.popover)
+                    }
                 }
             }
             .listRowBackground(SakinaTheme.card(scheme))

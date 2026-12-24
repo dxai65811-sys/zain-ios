@@ -602,6 +602,8 @@ struct SectionTitle: View {
 
 struct PrayerView: View {
     @Environment(\.colorScheme) private var scheme
+    @EnvironmentObject var toasts: ToastCenter
+    @AppStorage("haptics") private var hapticsOn = true
     @AppStorage("language") private var language = "ar"
     @AppStorage("cityName") private var cityName = "القاهرة"
     @AppStorage("method") private var methodRaw = "egyptian"
@@ -671,7 +673,16 @@ struct PrayerView: View {
                         Text(prayerName(next.0)).font(sakinaAppFont(27,.bold)).foregroundStyle(.white)
                         Text(timeString(next.1)).font(sakinaAppFont(20)).foregroundStyle(SakinaTheme.goldOnEmerald)
                         CountdownView(target: next.1, previous: prev)
-                        Text(city.displayName).font(sakinaAppFont(12)).foregroundStyle(.white.opacity(0.8))
+                        CityFloatingMenu(currentName: cityName) { selected in
+                            cityName = selected.name
+                            if !UserDefaults.standard.bool(forKey: "methodManual") {
+                                methodRaw = selected.method
+                            }
+                            scheduleSakinaNotifications()
+                            haptic(hapticsOn)
+                            toasts.show("\(L10n.t("cityChanged")) \(selected.displayName)",
+                                        icon: "mappin.circle.fill")
+                        }
                     }
                     .padding(15).frame(maxWidth: .infinity)
                     .background(SakinaTheme.emerald).clipShape(RoundedRectangle(cornerRadius: 22))
@@ -720,6 +731,54 @@ struct PrayerView: View {
                     }
 
                     QiblaView(calc: calc, city: city)
+
+                    NavigationLink { PrayerTableView(calc: calc, city: city) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "tablecells.fill")
+                                .foregroundStyle(SakinaTheme.accentText(scheme))
+                                .frame(width: 44, height: 44)
+                                .background(scheme == .dark ? Color(red: 0.05, green: 0.16, blue: 0.13)
+                                            : Color(red: 0.93, green: 0.96, blue: 0.94))
+                                .clipShape(Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.t("tableTitle")).font(sakinaAppFont(16,.semibold))
+                                    .foregroundStyle(.primary)
+                                Text(L10n.t("tableSub")).font(sakinaAppFont(12)).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: sakinaChevron).foregroundStyle(.secondary)
+                        }
+                        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
+                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(SakinaTheme.cardBorder(scheme), lineWidth: 1))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    NavigationLink {
+                        SakinaCalendarView(timeZone: TimeZone(identifier: city.tz) ?? .current)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "calendar")
+                                .foregroundStyle(SakinaTheme.goldText(scheme))
+                                .frame(width: 44, height: 44)
+                                .background(scheme == .dark ? Color(red: 0.05, green: 0.16, blue: 0.13)
+                                            : Color(red: 0.93, green: 0.96, blue: 0.94))
+                                .clipShape(Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.t("calendar")).font(sakinaAppFont(16,.semibold))
+                                    .foregroundStyle(.primary)
+                                Text(L10n.t("calendarSub")).font(sakinaAppFont(12)).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: sakinaChevron).foregroundStyle(.secondary)
+                        }
+                        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
+                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(SakinaTheme.cardBorder(scheme), lineWidth: 1))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding().frame(maxWidth: 700)
             }
@@ -1757,6 +1816,12 @@ struct SettingsView: View {
                                 .padding(10)
                                 .background(SakinaTheme.bg(scheme))
                                 .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
+                        if appleUserID.isEmpty || appleUserID == "local" {
+                            LocalAccountConfirmView {
+                                if appleUserID.isEmpty { appleUserID = "local" }
+                                signInError = ""
+                            }
                         }
                     }
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading)
