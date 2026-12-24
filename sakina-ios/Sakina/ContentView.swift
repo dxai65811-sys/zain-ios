@@ -607,21 +607,10 @@ struct ContentView: View {
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("language") private var language = "ar"
     @AppStorage("fontFamily") private var fontFamily = "serif"
-    @AppStorage("introSeenBuild") private var introSeenBuild = ""
     @AppStorage("interfaceStyle") private var interfaceStyle = "simple"
     @State private var selectedTab = 0
-    @State private var showIntro: Bool
-    private var currentBuild: String {
-        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-        let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
-        return "\(v)-\(b)"
-    }
-    init() {
-        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-        let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
-        // يُحسب قبل أول رسم فلا يظهر التطبيق لحظة قبل الانترو.
-        _showIntro = State(initialValue: UserDefaults.standard.string(forKey: "introSeenBuild") != "\(v)-\(b)")
-    }
+    // الانترو يظهر دائمًا مع كل فتح بارد، قبل أول رسم فلا يظهر التطبيق لحظة قبله.
+    @State private var showIntro = true
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var deviceScheme
     private var effectiveScheme: ColorScheme {
@@ -640,7 +629,7 @@ struct ContentView: View {
             .font(sakinaAppFont(17))
             .accessibilityHidden(showIntro)
             if showIntro {
-                IntroView { introSeenBuild = currentBuild; withAnimation { showIntro = false } }
+                IntroView { withAnimation { showIntro = false } }
                     .transition(.opacity)
                     .accessibilityAddTraits(.isModal)
             }
@@ -650,8 +639,6 @@ struct ContentView: View {
             // أول تشغيل فقط: تثبيت لغة الجهاز المدعومة حتى لا يبدأ عربيًا دائمًا.
             if UserDefaults.standard.string(forKey: "language") == nil { language = L10n.lang }
             UserDefaults.standard.set([language], forKey: "AppleLanguages")
-            // الانترو مرة واحدة لكل إصدار، لا مع كل تشغيل.
-            if introSeenBuild != currentBuild { showIntro = true; introSeenBuild = currentBuild }
             resetAdhkarIfNewDay(); scheduleSakinaNotifications(); applySakinaChromeFont()
         }
         .onChange(of: fontFamily) { _, _ in applySakinaChromeFont() }
