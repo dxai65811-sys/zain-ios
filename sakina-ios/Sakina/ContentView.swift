@@ -354,6 +354,10 @@ struct CountdownView: View {
             let remaining = max(0, Int(target.timeIntervalSince(context.date)))
             Text("\(L10n.t("remaining")) \(remaining / 3600):\(String(format: "%02d", (remaining % 3600) / 60)):\(String(format: "%02d", remaining % 60))")
                 .font(.headline.monospacedDigit()).foregroundStyle(.white)
+                .padding(.horizontal, 18).padding(.vertical, 8)
+                .background(Color.white.opacity(0.18))
+                .overlay(Capsule().stroke(SakinaTheme.gold.opacity(0.7), lineWidth: 1))
+                .clipShape(Capsule())
         }
     }
 }
