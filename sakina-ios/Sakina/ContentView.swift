@@ -537,24 +537,23 @@ struct IntroView: View {
                     Circle().fill(LinearGradient(colors:[Color(red:1.0,green:0.86,blue:0.55),
                                                           Color(red:0.95,green:0.72,blue:0.32)],
                                                  startPoint:.top, endPoint:.bottom))
-                        .frame(width: 190, height: 190)
+                        .frame(width: 208, height: 208)
                         .shadow(color: SakinaTheme.gold.opacity(0.55), radius: 34)
                     Image("SakinaIcon")
                         .resizable().scaledToFill()
-                        .frame(width: 128, height: 128)
-                        .clipShape(RoundedRectangle(cornerRadius: 30))
-                        .overlay(RoundedRectangle(cornerRadius: 30)
+                        .frame(width: 188, height: 188)
+                        .clipShape(RoundedRectangle(cornerRadius: 44))
+                        .overlay(RoundedRectangle(cornerRadius: 44)
                             .stroke(SakinaTheme.gold.opacity(0.7), lineWidth: 1.5))
                         .shadow(color: Color.black.opacity(0.25), radius: 12, y: 6)
-                        .offset(y: 18)
                 }
                 .offset(y: rise ? 0 : 56)
                 .opacity(rise ? 1 : 0)
 
                 HStack(spacing: 8) {
-                    Rectangle().fill(SakinaTheme.gold).frame(width: 120, height: 1.5)
-                    Image(systemName:"diamond.fill").font(.system(size:8)).foregroundStyle(SakinaTheme.gold)
-                    Rectangle().fill(SakinaTheme.gold).frame(width: 120, height: 1.5)
+                    Rectangle().fill(SakinaTheme.gold).frame(width: 128, height: 1.5)
+                    Image(systemName:"diamond.fill").font(.system(size:9)).foregroundStyle(SakinaTheme.gold)
+                    Rectangle().fill(SakinaTheme.gold).frame(width: 128, height: 1.5)
                 }.opacity(textIn ? 1 : 0)
 
                 VStack(spacing: 8) {
@@ -594,33 +593,41 @@ struct IntroView: View {
     }
 
     private var mosqueSilhouette: some View {
-        ZStack(alignment: .bottom) {
-            Rectangle().fill(silhouette).frame(height: 118)
-            HStack(alignment: .bottom, spacing: 0) {
-                minaret
-                Circle().fill(silhouette).frame(width: 118, height: 118).offset(y: 42)
-                ZStack(alignment: .bottom) {
-                    Circle().fill(silhouette).frame(width: 168, height: 168).offset(y: 58)
-                    VStack(spacing: 2) {
-                        Circle().fill(SakinaTheme.gold).frame(width: 11, height: 11)
-                        Rectangle().fill(silhouette).frame(width: 4, height: 22)
-                    }.offset(y: -158)
+        // أفق المسجد بنسب المعاينة المعتمدة: قبة وسطى كبيرة بقمة ذهبية متصلة،
+        // قبتان جانبيتان، ومئذنتان طويلتان بمدبب وشرفة، وقاعدة صلبة أسفل.
+        GeometryReader { geo in
+            let w = geo.size.width
+            let baseTop: CGFloat = 162
+            ZStack(alignment: .topLeading) {
+                // القاعدة
+                Rectangle().fill(silhouette)
+                    .frame(width: w, height: 250 - baseTop)
+                    .position(x: w / 2, y: (250 + baseTop) / 2)
+                // القباب (مراكزها على خط القاعدة فتظهر أنصاف دوائر)
+                Circle().fill(silhouette).frame(width: 102, height: 102)
+                    .position(x: w * 0.23, y: baseTop)
+                Circle().fill(silhouette).frame(width: 102, height: 102)
+                    .position(x: w * 0.77, y: baseTop)
+                Circle().fill(silhouette).frame(width: 150, height: 150)
+                    .position(x: w / 2, y: baseTop)
+                // المئذنتان
+                ForEach([w * 0.09, w * 0.91], id: \.self) { cx in
+                    TriangleShape().fill(silhouette).frame(width: 27, height: 40)
+                        .position(x: cx, y: 60)
+                    Rectangle().fill(silhouette).frame(width: 14, height: 84)
+                        .position(x: cx, y: 120)
+                    Rectangle().fill(silhouette).frame(width: 29, height: 9)
+                        .position(x: cx, y: 112)
                 }
-                Circle().fill(silhouette).frame(width: 118, height: 118).offset(y: 42)
-                minaret
+                // ساق القمة متصلة بقمة القبة الوسطى وكرة ذهبية فوقها
+                Rectangle().fill(silhouette).frame(width: 3.5, height: 20)
+                    .position(x: w / 2, y: baseTop - 75 - 9)
+                Circle().fill(SakinaTheme.gold).frame(width: 13, height: 13)
+                    .position(x: w / 2, y: baseTop - 75 - 24)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 18)
         }
-        .frame(height: 238)
+        .frame(height: 250)
         .clipped()
-    }
-    private var minaret: some View {
-        VStack(spacing: 0) {
-            TriangleShape().fill(silhouette).frame(width: 30, height: 44)
-            Rectangle().fill(silhouette).frame(width: 15, height: 128)
-            Rectangle().fill(silhouette).frame(width: 30, height: 12).offset(y: -58)
-        }
     }
     private var starPoints: [(CGFloat,CGFloat,CGFloat)] {
         [(0.14,0.14,3),(0.26,0.20,2.5),(0.76,0.16,3),(0.86,0.26,2.5),(0.10,0.34,2.5),
