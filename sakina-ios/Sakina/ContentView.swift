@@ -1070,18 +1070,6 @@ struct SettingsView: View {
                         Button(L10n.t("signOut"), role: .destructive) { appleUserID = ""; appleName = "" }
                     }
                 }
-                Section(L10n.t("perksTitle")) {
-                    let unlocked = !appleUserID.isEmpty
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label(L10n.t("perkSync"), systemImage: unlocked ? "bookmark.fill" : "lock.fill")
-                        Label(L10n.t("perkStats"), systemImage: unlocked ? "chart.bar.fill" : "lock.fill")
-                        Label(L10n.t("perkEarly"), systemImage: unlocked ? "sparkles" : "lock.fill")
-                        Text(unlocked ? L10n.t("perkUnlocked") : L10n.t("perkLocked"))
-                            .font(.caption.bold()).foregroundStyle(unlocked ? SakinaTheme.emerald : .secondary)
-                    }
-                    .foregroundStyle(unlocked ? .primary : .secondary)
-                    .opacity(unlocked ? 1 : 0.65)
-                }
                 Section(L10n.t("about")) {
                     Text("سكينة — مصحف وأذكار ومواقيت صلاة").font(.headline)
                     Text("الحقوق محفوظة للمبرمج علاء عبد السلام").foregroundStyle(.secondary)
