@@ -703,7 +703,7 @@ struct MushafView: View {
                 .padding().frame(maxWidth: 700)
             }
             .background(SakinaTheme.bg(scheme))
-            .navigationTitle("سكينة")
+            .navigationTitle(L10n.t("mushaf"))
             .searchable(text: $query, prompt: L10n.t("searchPrompt"))
             .navigationDestination(for: Surah.self) { ReaderView(surah: $0, startAyah: nil) }
             .navigationDestination(for: AyahHit.self) { ReaderView(surah: $0.surah, startAyah: $0.ayahIndex) }
