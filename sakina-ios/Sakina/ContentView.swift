@@ -9,7 +9,7 @@ import AuthenticationServices
 struct Surah: Codable, Identifiable, Hashable {
     let n: Int; let name: String; let en: String; let type: String; let ayahs: [String]
     var id: Int { n }
-    var typeAr: String { type == "Meccan" ? "مكية" : "مدنية" }
+    var typeAr: String { L10n.t(type == "Meccan" ? "meccan" : "medinan") }
     /// الآيات بعد فصل البسملة عن الآية الأولى (عدا الفاتحة والتوبة).
     var displayAyahs: [String] {
         guard n != 1, n != 9, let first = ayahs.first else { return ayahs }
@@ -104,6 +104,7 @@ enum SakinaTheme {
     }
 }
 
+func prayerName(_ p: Prayer) -> String { L10n.t(p.rawValue) }
 func haptic(_ enabled: Bool) {
     if enabled { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
 }
@@ -122,6 +123,78 @@ enum L10n {
         "fonts":["ar":"الخطوط","en":"Fonts","tr":"Yazı Tipleri","fr":"Polices","ur":"فونٹس","id":"Font","ms":"Fon"],
         "storage":["ar":"التخزين","en":"Storage","tr":"Depolama","fr":"Stockage","ur":"اسٹوریج","id":"Penyimpanan","ms":"Storan"],
         "about":["ar":"حول","en":"About","tr":"Hakkında","fr":"À propos","ur":"بارے میں","id":"Tentang","ms":"Perihal"],
+        "prayerTimesTitle":["ar":"مواقيت الصلاة","en":"Prayer Times","tr":"Namaz Vakitleri","fr":"Horaires de prière","ur":"نماز کے اوقات","id":"Jadwal Salat","ms":"Waktu Solat"],
+        "remaining":["ar":"متبقي","en":"Remaining","tr":"Kalan","fr":"Restant","ur":"باقی","id":"Tersisa","ms":"Baki"],
+        "timeMark":["ar":"(علامة وقت)","en":"(time mark)","tr":"(vakit işareti)","fr":"(repère)","ur":"(وقت کی علامت)","id":"(penanda waktu)","ms":"(penanda masa)"],
+        "qiblaFrom":["ar":"اتجاه القبلة من","en":"Qibla direction from","tr":"Kıble yönü:","fr":"Direction de la Qibla depuis","ur":"قبلہ کی سمت","id":"Arah kiblat dari","ms":"Arah kiblat dari"],
+        "fromNorth":["ar":"من الشمال","en":"from north","tr":"kuzeyden","fr":"du nord","ur":"شمال سے","id":"dari utara","ms":"dari utara"],
+        "distKaaba":["ar":"المسافة إلى الكعبة","en":"distance to Kaaba","tr":"Kâbe'ye mesafe","fr":"distance à la Kaaba","ur":"کعبہ کا فاصلہ","id":"jarak ke Kaaba","ms":"jarak ke Kaabah"],
+        "km":["ar":"كم","en":"km","tr":"km","fr":"km","ur":"کلومیٹر","id":"km","ms":"km"],
+        "calibrate":["ar":"حرّك الهاتف لمعايرة البوصلة","en":"Move phone to calibrate compass","tr":"Pusulayı kalibre etmek için telefonu hareket ettirin","fr":"Bougez le téléphone pour calibrer la boussole","ur":"کمپاس کے لیے فون حرکت دیں","id":"Gerakkan ponsel untuk kalibrasi kompas","ms":"Gerakkan telefon untuk kalibrasi kompas"],
+        "continueReading":["ar":"أكمل القراءة","en":"Continue Reading","tr":"Okumaya Devam Et","fr":"Continuer la lecture","ur":"تلاوت جاری رکھیں","id":"Lanjut Membaca","ms":"Sambung Bacaan"],
+        "surah":["ar":"سورة","en":"Surah","tr":"Sure","fr":"Sourate","ur":"سورہ","id":"Surah","ms":"Surah"],
+        "ayah":["ar":"الآية","en":"Ayah","tr":"Ayet","fr":"Verset","ur":"آیت","id":"Ayat","ms":"Ayat"],
+        "ayahs":["ar":"آية","en":"ayahs","tr":"ayet","fr":"versets","ur":"آیات","id":"ayat","ms":"ayat"],
+        "meccan":["ar":"مكية","en":"Meccan","tr":"Mekki","fr":"Mecquoise","ur":"مکی","id":"Makkiyah","ms":"Makkiyah"],
+        "medinan":["ar":"مدنية","en":"Medinan","tr":"Medeni","fr":"Médinoise","ur":"مدنی","id":"Madaniyah","ms":"Madaniyah"],
+        "bookmarks":["ar":"العلامات المرجعية","en":"Bookmarks","tr":"Yer İmleri","fr":"Signets","ur":"بک مارکس","id":"Markah","ms":"Penanda Buku"],
+        "noBookmarks":["ar":"لا توجد علامات مرجعية بعد","en":"No bookmarks yet","tr":"Henüz yer imi yok","fr":"Aucun signet","ur":"ابھی کوئی بک مارک نہیں","id":"Belum ada markah","ms":"Tiada penanda lagi"],
+        "searchPrompt":["ar":"ابحث عن سورة أو آية","en":"Search surah or ayah","tr":"Sure veya ayet ara","fr":"Rechercher une sourate ou un verset","ur":"سورہ یا آیت تلاش کریں","id":"Cari surah atau ayat","ms":"Cari surah atau ayat"],
+        "ayahResults":["ar":"نتائج داخل الآيات","en":"Results in ayahs","tr":"Ayetlerde sonuçlar","fr":"Résultats dans les versets","ur":"آیات میں نتائج","id":"Hasil dalam ayat","ms":"Hasil dalam ayat"],
+        "noResults":["ar":"لا توجد نتائج","en":"No results","tr":"Sonuç yok","fr":"Aucun résultat","ur":"کوئی نتیجہ نہیں","id":"Tidak ada hasil","ms":"Tiada hasil"],
+        "loadingQuran":["ar":"جارٍ تحميل المصحف…","en":"Loading Quran…","tr":"Kur'an yükleniyor…","fr":"Chargement du Coran…","ur":"قرآن لوڈ ہو رہا ہے…","id":"Memuat Al-Qur'an…","ms":"Memuat Al-Quran…"],
+        "loadFailed":["ar":"تعذّر تحميل بيانات المصحف","en":"Could not load Quran data","tr":"Kur'an verisi yüklenemedi","fr":"Impossible de charger le Coran","ur":"قرآن کا ڈیٹا لوڈ نہ ہو سکا","id":"Gagal memuat data Al-Qur'an","ms":"Gagal memuat data Al-Quran"],
+        "biggerFont":["ar":"تكبير الخط","en":"Increase font","tr":"Yazıyı büyüt","fr":"Agrandir la police","ur":"فونٹ بڑا کریں","id":"Perbesar font","ms":"Besarkan fon"],
+        "smallerFont":["ar":"تصغير الخط","en":"Decrease font","tr":"Yazıyı küçült","fr":"Réduire la police","ur":"فونٹ چھوٹا کریں","id":"Perkecil font","ms":"Kecilkan fon"],
+        "morning":["ar":"الصباح","en":"Morning","tr":"Sabah","fr":"Matin","ur":"صبح","id":"Pagi","ms":"Pagi"],
+        "evening":["ar":"المساء","en":"Evening","tr":"Akşam","fr":"Soir","ur":"شام","id":"Petang","ms":"Petang"],
+        "afterPrayer":["ar":"بعد الصلاة","en":"After Prayer","tr":"Namaz Sonrası","fr":"Après la prière","ur":"نماز کے بعد","id":"Setelah Salat","ms":"Selepas Solat"],
+        "tasbeeh":["ar":"السبحة","en":"Tasbeeh","tr":"Tesbih","fr":"Tasbih","ur":"تسبیح","id":"Tasbih","ms":"Tasbih"],
+        "sleep":["ar":"النوم","en":"Sleep","tr":"Uyku","fr":"Sommeil","ur":"سونے","id":"Tidur","ms":"Tidur"],
+        "waking":["ar":"الاستيقاظ","en":"Waking","tr":"Uyanma","fr":"Réveil","ur":"جاگنے","id":"Bangun","ms":"Bangun"],
+        "home":["ar":"المنزل","en":"Home","tr":"Ev","fr":"Maison","ur":"گھر","id":"Rumah","ms":"Rumah"],
+        "mosque":["ar":"المسجد","en":"Mosque","tr":"Cami","fr":"Mosquée","ur":"مسجد","id":"Masjid","ms":"Masjid"],
+        "doneReset":["ar":"تم ✓ اضغط للتصفير","en":"Done ✓ tap to reset","tr":"Bitti ✓ sıfırlamak için dokun","fr":"Terminé ✓ touchez pour réinitialiser","ur":"مکمل ✓ ری سیٹ کے لیے دبائیں","id":"Selesai ✓ ketuk untuk reset","ms":"Selesai ✓ ketik untuk reset"],
+        "resetSection":["ar":"تصفير عدّادات هذا القسم","en":"Reset this section counters","tr":"Bu bölümün sayaçlarını sıfırla","fr":"Réinitialiser cette section","ur":"اس حصے کے کاؤنٹر ری سیٹ کریں","id":"Reset penghitung bagian ini","ms":"Reset pembilang bahagian ini"],
+        "reset":["ar":"تصفير","en":"Reset","tr":"Sıfırla","fr":"Réinitialiser","ur":"ری سیٹ","id":"Reset","ms":"Reset"],
+        "of":["ar":"من","en":"of","tr":"/","fr":"sur","ur":"از","id":"dari","ms":"daripada"],
+        "target":["ar":"الهدف","en":"Target","tr":"Hedef","fr":"Objectif","ur":"ہدف","id":"Target","ms":"Sasaran"],
+        "dhikr":["ar":"الذكر","en":"Dhikr","tr":"Zikir","fr":"Dhikr","ur":"ذکر","id":"Zikir","ms":"Zikir"],
+        "salawat":["ar":"الصلاة على النبي ﷺ","en":"Salawat upon the Prophet ﷺ","tr":"Peygamber'e Salavat ﷺ","fr":"Prière sur le Prophète ﷺ","ur":"نبی ﷺ پر درود","id":"Salawat kepada Nabi ﷺ","ms":"Selawat ke atas Nabi ﷺ"],
+        "mode":["ar":"الوضع","en":"Mode","tr":"Mod","fr":"Mode","ur":"موڈ","id":"Mode","ms":"Mod"],
+        "systemMode":["ar":"حسب الجهاز","en":"System","tr":"Sistem","fr":"Système","ur":"سسٹم","id":"Sistem","ms":"Sistem"],
+        "light":["ar":"فاتح","en":"Light","tr":"Açık","fr":"Clair","ur":"روشن","id":"Terang","ms":"Cerah"],
+        "dark":["ar":"داكن","en":"Dark","tr":"Koyu","fr":"Sombre","ur":"تاریک","id":"Gelap","ms":"Gelap"],
+        "haptics":["ar":"الاهتزاز عند العدّ واللمس","en":"Haptics on count and tap","tr":"Sayım ve dokunmada titreşim","fr":"Vibration au comptage","ur":"گننے پر وائبریشن","id":"Getaran saat menghitung","ms":"Getaran semasa mengira"],
+        "reading":["ar":"القراءة","en":"Reading","tr":"Okuma","fr":"Lecture","ur":"تلاوت","id":"Membaca","ms":"Bacaan"],
+        "fontSize":["ar":"حجم خط المصحف","en":"Quran font size","tr":"Kur'an yazı boyutu","fr":"Taille de police du Coran","ur":"قرآن فونٹ سائز","id":"Ukuran font Al-Qur'an","ms":"Saiz fon Al-Quran"],
+        "city":["ar":"المدينة","en":"City","tr":"Şehir","fr":"Ville","ur":"شہر","id":"Kota","ms":"Bandar"],
+        "method":["ar":"طريقة الحساب","en":"Calculation method","tr":"Hesaplama yöntemi","fr":"Méthode de calcul","ur":"حساب کا طریقہ","id":"Metode perhitungan","ms":"Kaedah pengiraan"],
+        "madhab":["ar":"مذهب العصر","en":"Asr madhab","tr":"İkindi mezhebi","fr":"École pour Asr","ur":"عصر کا مذہب","id":"Mazhab Asar","ms":"Mazhab Asar"],
+        "prayerAlerts":["ar":"تنبيهات الصلاة","en":"Prayer alerts","tr":"Namaz bildirimleri","fr":"Alertes de prière","ur":"نماز کی اطلاعات","id":"Pengingat salat","ms":"Peringatan solat"],
+        "alarm":["ar":"منبه الصلاة","en":"Prayer Alarm","tr":"Namaz Alarmı","fr":"Alarme de prière","ur":"نماز کا الارم","id":"Alarm Salat","ms":"Penggera Solat"],
+        "alertBefore":["ar":"التنبيه قبل الصلاة","en":"Alert before prayer","tr":"Namazdan önce uyar","fr":"Alerte avant la prière","ur":"نماز سے پہلے اطلاع","id":"Pengingat sebelum salat","ms":"Peringatan sebelum solat"],
+        "atTime":["ar":"عند الوقت","en":"At time","tr":"Vaktinde","fr":"À l'heure","ur":"وقت پر","id":"Tepat waktu","ms":"Tepat masa"],
+        "minBefore":["ar":"دقائق قبل","en":"minutes before","tr":"dakika önce","fr":"minutes avant","ur":"منٹ پہلے","id":"menit sebelum","ms":"minit sebelum"],
+        "alertSound":["ar":"صوت التنبيه","en":"Alert sound","tr":"Uyarı sesi","fr":"Son d'alerte","ur":"اطلاع کی آواز","id":"Suara pengingat","ms":"Bunyi peringatan"],
+        "alertFor":["ar":"تنبيه","en":"Alert for","tr":"Bildirim:","fr":"Alerte pour","ur":"اطلاع","id":"Pengingat","ms":"Peringatan"],
+        "showSalawat":["ar":"إظهار قسم الصلاة على النبي في الأذكار","en":"Show salawat section in Adhkar","tr":"Zikirlerde salavat bölümünü göster","fr":"Afficher la section salawat","ur":"اذکار میں درود کا حصہ دکھائیں","id":"Tampilkan bagian salawat di Zikir","ms":"Tunjuk bahagian selawat dalam Zikir"],
+        "salawatNote":["ar":"اختياري، ويظهر عدّاد خاص في قسم الأذكار عند تفعيله.","en":"Optional; shows a counter in Adhkar when enabled.","tr":"İsteğe bağlı; etkinleştirilince Zikirlerde sayaç gösterir.","fr":"Optionnel; affiche un compteur dans les invocations.","ur":"اختیاری؛ فعال کرنے پر اذکار میں کاؤنٹر دکھتا ہے۔","id":"Opsional; menampilkan penghitung di Zikir.","ms":"Pilihan; menunjukkan pembilang dalam Zikir."],
+        "internalData":["ar":"بيانات التطبيق الداخلية","en":"Internal app data","tr":"Uygulama verisi","fr":"Données internes","ur":"اندرونی ڈیٹا","id":"Data internal aplikasi","ms":"Data dalaman aplikasi"],
+        "cache":["ar":"الذاكرة المؤقتة (الكاش)","en":"Cache","tr":"Önbellek","fr":"Cache","ur":"کیش","id":"Cache","ms":"Cache"],
+        "clearCache":["ar":"مسح الذاكرة المؤقتة","en":"Clear cache","tr":"Önbelleği temizle","fr":"Vider le cache","ur":"کیش صاف کریں","id":"Hapus cache","ms":"Kosongkan cache"],
+        "cacheCleared":["ar":"تم مسح الذاكرة المؤقتة","en":"Cache cleared","tr":"Önbellek temizlendi","fr":"Cache vidé","ur":"کیش صاف ہو گیا","id":"Cache dihapus","ms":"Cache dikosongkan"],
+        "appleAccount":["ar":"حساب Apple","en":"Apple Account","tr":"Apple Hesabı","fr":"Compte Apple","ur":"ایپل اکاؤنٹ","id":"Akun Apple","ms":"Akaun Apple"],
+        "signedIn":["ar":"مسجل الدخول","en":"Signed in","tr":"Giriş yapıldı","fr":"Connecté","ur":"سائن ان","id":"Masuk","ms":"Log masuk"],
+        "signOut":["ar":"تسجيل الخروج","en":"Sign Out","tr":"Çıkış Yap","fr":"Se déconnecter","ur":"سائن آؤٹ","id":"Keluar","ms":"Log keluar"],
+        "quranFont":["ar":"خط المصحف","en":"Quran font","tr":"Kur'an yazı tipi","fr":"Police du Coran","ur":"قرآن فونٹ","id":"Font Al-Qur'an","ms":"Fon Al-Quran"],
+        "version":["ar":"الإصدار","en":"Version","tr":"Sürüm","fr":"Version","ur":"ورژن","id":"Versi","ms":"Versi"],
+        "fajr":["ar":"الفجر","en":"Fajr","tr":"İmsak","fr":"Fajr","ur":"فجر","id":"Subuh","ms":"Subuh"],
+        "sunrise":["ar":"الشروق","en":"Sunrise","tr":"Güneş","fr":"Lever du soleil","ur":"طلوع آفتاب","id":"Terbit","ms":"Syuruk"],
+        "dhuhr":["ar":"الظهر","en":"Dhuhr","tr":"Öğle","fr":"Dhuhr","ur":"ظہر","id":"Dzuhur","ms":"Zohor"],
+        "asr":["ar":"العصر","en":"Asr","tr":"İkindi","fr":"Asr","ur":"عصر","id":"Asar","ms":"Asar"],
+        "maghrib":["ar":"المغرب","en":"Maghrib","tr":"Akşam","fr":"Maghrib","ur":"مغرب","id":"Magrib","ms":"Maghrib"],
+        "isha":["ar":"العشاء","en":"Isha","tr":"Yatsı","fr":"Isha","ur":"عشاء","id":"Isya","ms":"Isyak"],
     ]
     static func t(_ key:String)->String{ table[key]?[lang] ?? table[key]?["ar"] ?? key }
     static var isRTL: Bool { lang=="ar" || lang=="ur" }
@@ -226,7 +299,7 @@ struct PrayerView: View {
                         Text(Self.hijriFormatter.string(from: now) + " هـ")
                             .font(.caption).foregroundStyle(.white.opacity(0.85))
                         Text(L10n.t("nextPrayer")).font(.caption).foregroundStyle(.white.opacity(0.8))
-                        Text(next.0.name).font(.largeTitle.bold()).foregroundStyle(.white)
+                        Text(prayerName(next.0)).font(.largeTitle.bold()).foregroundStyle(.white)
                         Text(timeString(next.1)).font(.title3).foregroundStyle(SakinaTheme.gold)
                         CountdownView(target: next.1)
                         Text(city.name).font(.caption).foregroundStyle(.white.opacity(0.8))
@@ -238,9 +311,9 @@ struct PrayerView: View {
                         HStack {
                             Image(systemName: entry.prayer.systemImage)
                                 .foregroundStyle(entry.prayer == next.0 ? SakinaTheme.gold : SakinaTheme.emerald)
-                            Text(entry.prayer.name).font(.headline)
+                            Text(prayerName(entry.prayer)).font(.headline)
                             if entry.prayer == .sunrise {
-                                Text("(علامة وقت)").font(.caption).foregroundStyle(.secondary)
+                                Text(L10n.t("timeMark")).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Text(timeString(entry.time)).font(.headline)
@@ -254,7 +327,7 @@ struct PrayerView: View {
                 .padding().frame(maxWidth: 700)
             }
             .background(SakinaTheme.bg(scheme))
-            .navigationTitle("مواقيت الصلاة")
+            .navigationTitle(L10n.t("prayerTimesTitle"))
             .onReceive(tick) { now = $0 }
         }
     }
@@ -265,7 +338,7 @@ struct CountdownView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let remaining = max(0, Int(target.timeIntervalSince(context.date)))
-            Text("متبقي \(remaining / 3600):\(String(format: "%02d", (remaining % 3600) / 60)):\(String(format: "%02d", remaining % 60))")
+            Text("\(L10n.t("remaining")) \(remaining / 3600):\(String(format: "%02d", (remaining % 3600) / 60)):\(String(format: "%02d", remaining % 60))")
                 .font(.headline.monospacedDigit()).foregroundStyle(.white)
         }
     }
@@ -295,7 +368,7 @@ struct QiblaView: View {
     @StateObject private var headingManager = HeadingManager()
     var body: some View {
         VStack(spacing: 10) {
-            Text("اتجاه القبلة من \(cityName)").font(.headline)
+            Text("\(L10n.t("qiblaFrom")) \(cityName)").font(.headline)
             ZStack {
                 Circle().stroke(SakinaTheme.gold.opacity(0.4), lineWidth: 2).frame(width: 150, height: 150)
                 Image(systemName: "location.north.fill")
@@ -306,7 +379,7 @@ struct QiblaView: View {
             Text("\(Int(calc.qiblaBearing.rounded()))° من الشمال • المسافة إلى الكعبة \(Int(calc.distanceToKaabaKm.rounded())) كم")
                 .font(.caption).foregroundStyle(.secondary)
             if headingManager.heading == nil {
-                Text("حرّك الهاتف لمعايرة البوصلة").font(.caption2).foregroundStyle(.secondary)
+                Text(L10n.t("calibrate")).font(.caption2).foregroundStyle(.secondary)
             }
         }
         .padding().frame(maxWidth: .infinity)
@@ -358,11 +431,11 @@ struct MushafView: View {
             ScrollView {
                 LazyVStack(spacing: 10) {
                     if store.loading {
-                        ProgressView("جارٍ تحميل المصحف…").padding(.top, 60)
+                        ProgressView(L10n.t("loadingQuran")).padding(.top, 60)
                     } else if store.loadFailed {
                         VStack(spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                            Text("تعذّر تحميل بيانات المصحف").font(.headline)
+                            Text(L10n.t("loadFailed")).font(.headline)
                         }.padding(.top, 60)
                     } else {
                         if query.isEmpty, lastSurah > 0,
@@ -371,7 +444,7 @@ struct MushafView: View {
                                                           text: last.displayAyahs.indices.contains(lastAyah) ? last.displayAyahs[lastAyah] : "")) {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text("أكمل القراءة").font(.caption).foregroundStyle(.white.opacity(0.8))
+                                        Text(L10n.t("continueReading")).font(.caption).foregroundStyle(.white.opacity(0.8))
                                         Text("سورة \(last.name) • الآية \(lastAyah + 1)").font(.title3.bold()).foregroundStyle(.white)
                                     }
                                     Spacer()
@@ -410,7 +483,7 @@ struct MushafView: View {
                             }
                         }
                         if !ayahHits.isEmpty {
-                            Text("نتائج داخل الآيات").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                            Text(L10n.t("ayahResults")).font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
                             ForEach(ayahHits) { hit in
                                 NavigationLink(value: hit) {
                                     VStack(alignment: .leading, spacing: 4) {
@@ -424,7 +497,7 @@ struct MushafView: View {
                             }
                         }
                         if filtered.isEmpty && ayahHits.isEmpty {
-                            Text("لا توجد نتائج").foregroundStyle(.secondary).padding()
+                            Text(L10n.t("noResults")).foregroundStyle(.secondary).padding()
                         }
                     }
                 }
@@ -432,7 +505,7 @@ struct MushafView: View {
             }
             .background(SakinaTheme.bg(scheme))
             .navigationTitle("سكينة")
-            .searchable(text: $query, prompt: "ابحث عن سورة أو آية")
+            .searchable(text: $query, prompt: L10n.t("searchPrompt"))
             .navigationDestination(for: Surah.self) { ReaderView(surah: $0, startAyah: nil) }
             .navigationDestination(for: AyahHit.self) { ReaderView(surah: $0.surah, startAyah: $0.ayahIndex) }
         }
@@ -456,11 +529,11 @@ struct BookmarksView: View {
                         .padding(12).background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 16))
                     }
                 }
-                if hits.isEmpty { Text("لا توجد علامات مرجعية بعد").foregroundStyle(.secondary).padding() }
+                if hits.isEmpty { Text(L10n.t("noBookmarks")).foregroundStyle(.secondary).padding() }
             }.padding().frame(maxWidth: 700)
         }
         .background(SakinaTheme.bg(scheme))
-        .navigationTitle("العلامات المرجعية")
+        .navigationTitle(L10n.t("bookmarks"))
     }
 }
 
@@ -480,6 +553,14 @@ struct ReaderView: View {
         switch fontFamily {
         case "geeza": return .custom("GeezaPro", size: size)
         case "damascus": return .custom("Damascus", size: size)
+        case "baghdad": return .custom("Baghdad", size: size)
+        case "alnile": return .custom("AlNile", size: size)
+        case "decotype": return .custom("DecotypeNaskh", size: size)
+        case "diwankufi": return .custom("DiwanKufi", size: size)
+        case "farah": return .custom("Farah", size: size)
+        case "mishafi": return .custom("Mishafi", size: size)
+        case "nadeem": return .custom("Nadeem", size: size)
+        case "sana": return .custom("Sana", size: size)
         case "rounded": return .system(size: size, design: .rounded)
         default: return .system(size: size, design: .serif)
         }
@@ -544,8 +625,8 @@ struct ReaderView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
-                        Button("تكبير الخط") { fontSize = min(40, fontSize + 2) }
-                        Button("تصغير الخط") { fontSize = max(18, fontSize - 2) }
+                        Button(L10n.t("biggerFont")) { fontSize = min(40, fontSize + 2) }
+                        Button(L10n.t("smallerFont")) { fontSize = max(18, fontSize - 2) }
                     } label: { Image(systemName: "textformat.size") }
                 }
             }
@@ -613,10 +694,37 @@ struct AdhkarView: View {
         DhikrItem(id: "p5", text: "اللَّهُ أَكْبَرُ", target: 33),
         DhikrItem(id: "p6", text: "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ", target: 1),
     ]
+    static let sleep: [DhikrItem] = [
+        DhikrItem(id: "s1", text: "بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا", target: 1),
+        DhikrItem(id: "s2", text: "اللَّهُمَّ قِنِي عَذَابَكَ يَوْمَ تَبْعَثُ عِبَادَكَ", target: 3),
+        DhikrItem(id: "s3", text: "سُبْحَانَ اللَّهِ", target: 33),
+        DhikrItem(id: "s4", text: "الْحَمْدُ لِلَّهِ", target: 33),
+        DhikrItem(id: "s5", text: "اللَّهُ أَكْبَرُ", target: 34),
+        DhikrItem(id: "s6", text: "اللَّهُمَّ أَسْلَمْتُ نَفْسِي إِلَيْكَ، وَفَوَّضْتُ أَمْرِي إِلَيْكَ", target: 1),
+    ]
+    static let waking: [DhikrItem] = [
+        DhikrItem(id: "w1", text: "الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ", target: 1),
+        DhikrItem(id: "w2", text: "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ", target: 10),
+        DhikrItem(id: "w3", text: "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", target: 100),
+    ]
+    static let home: [DhikrItem] = [
+        DhikrItem(id: "h1", text: "بِسْمِ اللَّهِ وَلَجْنَا، وَبِسْمِ اللَّهِ خَرَجْنَا، وَعَلَى رَبِّنَا تَوَكَّلْنَا", target: 1),
+        DhikrItem(id: "h2", text: "بِسْمِ اللَّهِ، تَوَكَّلْتُ عَلَى اللَّهِ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ", target: 1),
+        DhikrItem(id: "h3", text: "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ أَنْ أَضِلَّ أَوْ أُضَلَّ", target: 1),
+    ]
+    static let mosque: [DhikrItem] = [
+        DhikrItem(id: "q1", text: "اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ", target: 1),
+        DhikrItem(id: "q2", text: "أَعُوذُ بِاللَّهِ الْعَظِيمِ، وَبِوَجْهِهِ الْكَرِيمِ، وَسُلْطَانِهِ الْقَدِيمِ، مِنَ الشَّيْطَانِ الرَّجِيمِ", target: 1),
+        DhikrItem(id: "q3", text: "اللَّهُمَّ إِنِّي أَسْأَلُكَ مِنْ فَضْلِكَ", target: 1),
+    ]
     var items: [DhikrItem] {
         switch category {
         case "evening": return Self.evening
         case "prayer": return Self.afterPrayer
+        case "sleep": return Self.sleep
+        case "waking": return Self.waking
+        case "home": return Self.home
+        case "mosque": return Self.mosque
         default: return Self.morning
         }
     }
@@ -625,18 +733,25 @@ struct AdhkarView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 12) {
-                    Picker("القسم", selection: $category) {
-                        Text("الصباح").tag("morning")
-                        Text("المساء").tag("evening")
-                        Text("بعد الصلاة").tag("prayer")
-                        Text("السبحة").tag("tasbeeh")
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach([("morning", L10n.t("morning")), ("evening", L10n.t("evening")),
+                                     ("prayer", L10n.t("afterPrayer")), ("sleep", L10n.t("sleep")),
+                                     ("waking", L10n.t("waking")), ("home", L10n.t("home")),
+                                     ("mosque", L10n.t("mosque")), ("tasbeeh", L10n.t("tasbeeh"))], id: \.0) { key, label in
+                                Button(label) { category = key }
+                                    .padding(.horizontal, 14).padding(.vertical, 8)
+                                    .background(category == key ? SakinaTheme.emerald : SakinaTheme.card(scheme))
+                                    .foregroundStyle(category == key ? .white : .primary)
+                                    .clipShape(Capsule())
+                            }
+                        }
                     }
-                    .pickerStyle(.segmented)
 
                     if salawatOn {
                         Button { salawatCount += 1; haptic(hapticsOn) } label: {
                             VStack(spacing: 6) {
-                                Text("الصلاة على النبي ﷺ").font(.headline).foregroundStyle(.primary)
+                                Text(L10n.t("salawat")).font(.headline).foregroundStyle(.primary)
                                 Text("اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ").foregroundStyle(.primary)
                                 Text("\(salawatCount)").font(.title.bold()).foregroundStyle(SakinaTheme.emerald)
                             }.padding().frame(maxWidth: .infinity)
@@ -657,14 +772,14 @@ struct AdhkarView: View {
                                         .multilineTextAlignment(.center)
                                     ProgressView(value: Double(min(count, item.target)), total: Double(item.target))
                                         .tint(SakinaTheme.gold)
-                                    Text(count >= item.target ? "تم ✓ اضغط للتصفير" : "\(count) / \(item.target)")
+                                    Text(count >= item.target ? L10n.t("doneReset") : "\(count) / \(item.target)")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 .padding().frame(maxWidth: .infinity)
                                 .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
                             }
                         }
-                        Button("تصفير عدّادات هذا القسم") {
+                        Button(L10n.t("resetSection")) {
                             for item in items { setCount(item.id, 0) }
                         }
                         .foregroundStyle(.red)
@@ -673,7 +788,7 @@ struct AdhkarView: View {
                 .padding().frame(maxWidth: 700)
             }
             .background(SakinaTheme.bg(scheme))
-            .navigationTitle("الأذكار")
+            .navigationTitle(L10n.t("adhkar"))
         }
     }
 }
@@ -688,11 +803,11 @@ struct TasbeehView: View {
                    "اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ", "لَا إِلَهَ إِلَّا اللَّهُ"]
     var body: some View {
         VStack(spacing: 18) {
-            Picker("الذكر", selection: $phrase) {
+            Picker(L10n.t("dhikr"), selection: $phrase) {
                 ForEach(phrases, id: \.self) { Text($0).tag($0) }
             }
             .pickerStyle(.menu)
-            Picker("الهدف", selection: $target) {
+            Picker(L10n.t("target"), selection: $target) {
                 Text("33").tag(33); Text("99").tag(99); Text("100").tag(100); Text("500").tag(500)
             }
             .pickerStyle(.segmented)
@@ -710,11 +825,11 @@ struct TasbeehView: View {
                     VStack {
                         Text(phrase).font(.headline).foregroundStyle(.primary)
                         Text("\(count)").font(.system(size: 56, weight: .bold)).foregroundStyle(SakinaTheme.emerald)
-                        Text("من \(target)").font(.caption).foregroundStyle(.secondary)
+                        Text("\(L10n.t("of")) \(target)").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
-            Button("تصفير") { count = 0 }.foregroundStyle(.red)
+            Button(L10n.t("reset")) { count = 0 }.foregroundStyle(.red)
         }
         .padding().frame(maxWidth: .infinity)
         .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
@@ -745,46 +860,62 @@ struct SettingsView: View {
     @State private var docsSize = ""
     @State private var storageNote = ""
 
+    var previewFont: Font {
+        switch fontFamily {
+        case "geeza": return .custom("GeezaPro", size: 24)
+        case "damascus": return .custom("Damascus", size: 24)
+        case "baghdad": return .custom("Baghdad", size: 24)
+        case "alnile": return .custom("AlNile", size: 24)
+        case "decotype": return .custom("DecotypeNaskh", size: 24)
+        case "diwankufi": return .custom("DiwanKufi", size: 24)
+        case "farah": return .custom("Farah", size: 24)
+        case "mishafi": return .custom("Mishafi", size: 24)
+        case "nadeem": return .custom("Nadeem", size: 24)
+        case "sana": return .custom("Sana", size: 24)
+        case "rounded": return .system(size: 24, design: .rounded)
+        default: return .system(size: 24, design: .serif)
+        }
+    }
     var version: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
         let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
-        return "الإصدار \(v) (\(b))"
+        return "\(L10n.t("version")) \(v) (\(b))"
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("المظهر") {
-                    Picker("الوضع", selection: $appearance) {
-                        Text("حسب الجهاز").tag("system")
-                        Text("فاتح").tag("light")
-                        Text("داكن").tag("dark")
+                Section(L10n.t("appearance")) {
+                    Picker(L10n.t("mode"), selection: $appearance) {
+                        Text(L10n.t("systemMode")).tag("system")
+                        Text(L10n.t("light")).tag("light")
+                        Text(L10n.t("dark")).tag("dark")
                     }
-                    Toggle("الاهتزاز عند العدّ واللمس", isOn: $hapticsOn)
+                    Toggle(L10n.t("haptics"), isOn: $hapticsOn)
                 }
-                Section("القراءة") {
+                Section(L10n.t("reading")) {
                     VStack(alignment: .leading) {
-                        Text("حجم خط المصحف: \(Int(fontSize))")
+                        Text("\(L10n.t("fontSize")): \(Int(fontSize))")
                         Slider(value: $fontSize, in: 18...40, step: 1).tint(SakinaTheme.emerald)
                     }
                 }
-                Section("مواقيت الصلاة") {
-                    Picker("المدينة", selection: $cityName) {
+                Section(L10n.t("prayerTimesTitle")) {
+                    Picker(L10n.t("city"), selection: $cityName) {
                         ForEach(SakinaCity.all) { Text($0.name).tag($0.name) }
                     }
                     .onChange(of: cityName) { _, new in
                         methodRaw = SakinaCity.named(new).method
                         if notificationsOn { scheduleNotifications() }
                     }
-                    Picker("طريقة الحساب", selection: $methodRaw) {
+                    Picker(L10n.t("method"), selection: $methodRaw) {
                         ForEach(CalculationMethod.allCases) { Text($0.name).tag($0.rawValue) }
                     }
                     .onChange(of: methodRaw) { _, _ in if notificationsOn { scheduleNotifications() } }
-                    Picker("مذهب العصر", selection: $madhabRaw) {
+                    Picker(L10n.t("madhab"), selection: $madhabRaw) {
                         ForEach(AsrMadhab.allCases) { Text($0.name).tag($0.rawValue) }
                     }
                     .onChange(of: madhabRaw) { _, _ in if notificationsOn { scheduleNotifications() } }
-                    Toggle("تنبيهات الصلاة", isOn: $notificationsOn)
+                    Toggle(L10n.t("prayerAlerts"), isOn: $notificationsOn)
                         .onChange(of: notificationsOn) { _, on in
                             if on { requestAndSchedule() }
                             else {
@@ -804,21 +935,25 @@ struct SettingsView: View {
                     Text("تُترجم واجهة التطبيق الرئيسية، وتبقى آيات القرآن والأذكار بالعربية.").font(.caption).foregroundStyle(.secondary)
                 }
                 Section(L10n.t("fonts")) {
-                    Picker("خط المصحف", selection: $fontFamily) {
-                        Text("نسخ كلاسيكي").tag("serif"); Text("جيزة").tag("geeza")
-                        Text("دمشق").tag("damascus"); Text("مستدير").tag("rounded")
+                    Picker(L10n.t("quranFont"), selection: $fontFamily) {
+                        Text("عثماني / نسخ كلاسيكي").tag("serif"); Text("جيزة (Naskh)").tag("geeza")
+                        Text("دمشق").tag("damascus"); Text("بغداد").tag("baghdad")
+                        Text("النيل").tag("alnile"); Text("ديكو نسخ").tag("decotype")
+                        Text("ديوان كوفي").tag("diwankufi"); Text("فرح").tag("farah")
+                        Text("مصحفي").tag("mishafi"); Text("نديم").tag("nadeem")
+                        Text("سناء").tag("sana"); Text("مستدير").tag("rounded")
                     }
-                    Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ").font(.title3)
+                    Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ").font(previewFont)
                 }
-                Section("منبه الصلاة") {
-                    Picker("التنبيه قبل الصلاة", selection: $alarmAdvance) {
-                        Text("عند الوقت").tag(0); Text("قبل 5 دقائق").tag(5)
-                        Text("قبل 10 دقائق").tag(10); Text("قبل 15 دقيقة").tag(15)
+                Section(L10n.t("alarm")) {
+                    Picker(L10n.t("alertBefore"), selection: $alarmAdvance) {
+                        Text(L10n.t("atTime")).tag(0); Text("5 \(L10n.t("minBefore"))").tag(5)
+                        Text("10 \(L10n.t("minBefore"))").tag(10); Text("15 \(L10n.t("minBefore"))").tag(15)
                     }.onChange(of: alarmAdvance) { _, _ in if notificationsOn { scheduleNotifications() } }
-                    Toggle("صوت التنبيه", isOn: $alarmSound)
+                    Toggle(L10n.t("alertSound"), isOn: $alarmSound)
                         .onChange(of: alarmSound) { _, _ in if notificationsOn { scheduleNotifications() } }
                     ForEach(Prayer.allCases.filter { $0.isPrayer }) { prayer in
-                        Toggle("تنبيه \(prayer.name)", isOn: Binding(
+                        Toggle("\(L10n.t("alertFor")) \(prayerName(prayer))", isOn: Binding(
                             get: { !disabledPrayers.split(separator: ",").contains(prayer.rawValue) },
                             set: { on in
                                 var set = Set(disabledPrayers.split(separator: ",").map(String.init))
@@ -828,17 +963,17 @@ struct SettingsView: View {
                             }))
                     }
                 }
-                Section("الصلاة على النبي ﷺ") {
-                    Toggle("إظهار قسم الصلاة على النبي في الأذكار", isOn: $salawatOn)
-                    Text("اختياري، ويظهر عدّاد خاص في قسم الأذكار عند تفعيله.").font(.caption).foregroundStyle(.secondary)
+                Section(L10n.t("salawat")) {
+                    Toggle(L10n.t("showSalawat"), isOn: $salawatOn)
+                    Text(L10n.t("salawatNote")).font(.caption).foregroundStyle(.secondary)
                 }
                 Section(L10n.t("storage")) {
-                    LabeledContent("بيانات التطبيق الداخلية", value: docsSize)
-                    LabeledContent("الذاكرة المؤقتة (الكاش)", value: cacheSize)
-                    Button("مسح الذاكرة المؤقتة") { clearCache() }
+                    LabeledContent(L10n.t("internalData"), value: docsSize)
+                    LabeledContent(L10n.t("cache"), value: cacheSize)
+                    Button(L10n.t("clearCache")) { clearCache() }
                     if !storageNote.isEmpty { Text(storageNote).font(.caption).foregroundStyle(.secondary) }
                 }
-                Section("حساب Apple") {
+                Section(L10n.t("appleAccount")) {
                     if appleUserID.isEmpty {
                         SignInWithAppleButton(.signIn) { request in
                             request.requestedScopes = [.fullName, .email]
@@ -854,8 +989,8 @@ struct SettingsView: View {
                         .frame(height: 44)
                         Text("تسجيل الدخول اختياري ويحفظ حالتك على الجهاز فقط. عند التثبيت بالتوقيع الجانبي قد يحتاج التوقيع تفعيل قدرة Sign in with Apple.").font(.caption).foregroundStyle(.secondary)
                     } else {
-                        LabeledContent("مسجل الدخول", value: appleName.isEmpty ? "Apple ID" : appleName)
-                        Button("تسجيل الخروج", role: .destructive) { appleUserID = ""; appleName = "" }
+                        LabeledContent(L10n.t("signedIn"), value: appleName.isEmpty ? "Apple ID" : appleName)
+                        Button(L10n.t("signOut"), role: .destructive) { appleUserID = ""; appleName = "" }
                     }
                 }
                 Section(L10n.t("about")) {
@@ -928,7 +1063,7 @@ struct SettingsView: View {
             for item in items { try? FileManager.default.removeItem(at: item) }
         }
         URLCache.shared.removeAllCachedResponses()
-        storageNote = "تم مسح الذاكرة المؤقتة"
+        storageNote = L10n.t("cacheCleared")
         refreshStorage()
     }
 }
