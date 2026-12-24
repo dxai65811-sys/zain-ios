@@ -287,6 +287,12 @@ struct PrayerView: View {
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: date) ?? date
         return (.fajr, calc.times(on: tomorrow).time(for: .fajr))
     }
+    func previousPrayerTime(at date: Date) -> Date {
+        let today = calc.times(on: date)
+        if let prev = today.ordered.last(where: { $0.prayer.isPrayer && $0.time <= date }) { return prev.time }
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: date) ?? date
+        return calc.times(on: yesterday).time(for: .isha)
+    }
     static let hijriFormatter: DateFormatter = {
         let f = DateFormatter()
         f.calendar = Calendar(identifier: .islamicUmmAlQura)
@@ -315,7 +321,7 @@ struct PrayerView: View {
                         Text(L10n.t("nextPrayer")).font(.caption).foregroundStyle(.white.opacity(0.8))
                         Text(prayerName(next.0)).font(.largeTitle.bold()).foregroundStyle(.white)
                         Text(timeString(next.1)).font(.title3).foregroundStyle(SakinaTheme.gold)
-                        CountdownView(target: next.1)
+                        CountdownView(target: next.1, previous: previousPrayerTime(at: now))
                         Text(city.name).font(.caption).foregroundStyle(.white.opacity(0.8))
                     }
                     .padding(24).frame(maxWidth: .infinity)
@@ -349,15 +355,33 @@ struct PrayerView: View {
 
 struct CountdownView: View {
     let target: Date
+    let previous: Date
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let remaining = max(0, Int(target.timeIntervalSince(context.date)))
-            Text("\(L10n.t("remaining")) \(remaining / 3600):\(String(format: "%02d", (remaining % 3600) / 60)):\(String(format: "%02d", remaining % 60))")
-                .font(.headline.monospacedDigit()).foregroundStyle(.white)
-                .padding(.horizontal, 18).padding(.vertical, 8)
-                .background(Color.white.opacity(0.18))
-                .overlay(Capsule().stroke(SakinaTheme.gold.opacity(0.7), lineWidth: 1))
-                .clipShape(Capsule())
+            let total = max(1, target.timeIntervalSince(previous))
+            let fraction = min(1, max(0, context.date.timeIntervalSince(previous) / total))
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    Rectangle().fill(SakinaTheme.gold.opacity(0.7)).frame(height: 1)
+                    Image(systemName: "diamond.fill").font(.system(size: 7)).foregroundStyle(SakinaTheme.gold)
+                    Rectangle().fill(SakinaTheme.gold.opacity(0.7)).frame(height: 1)
+                }
+                Text(L10n.t("remaining")).font(.caption).foregroundStyle(.white.opacity(0.8))
+                Text(String(format: "%02d : %02d : %02d", remaining / 3600, (remaining % 3600) / 60, remaining % 60))
+                    .font(.system(size: 44, weight: .light, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.white)
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Rectangle().fill(Color.white.opacity(0.25)).frame(height: 1.5)
+                        Rectangle().fill(SakinaTheme.gold).frame(width: geo.size.width * fraction, height: 1.5)
+                        Circle().fill(SakinaTheme.gold).frame(width: 7, height: 7)
+                            .offset(x: geo.size.width * fraction - 3.5)
+                    }
+                }
+                .frame(height: 8)
+                .environment(\.layoutDirection, .leftToRight)
+            }
         }
     }
 }
