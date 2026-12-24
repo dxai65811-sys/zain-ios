@@ -229,19 +229,33 @@ struct ContentView: View {
 
 struct IntroView: View {
     let done: () -> Void
+    @Environment(\.colorScheme) private var scheme
     @State private var finished = false
+    @State private var opacity = 0.0
+    @State private var progress = 0.0
     var body: some View {
         ZStack {
-            Color(red: 0.03, green: 0.10, blue: 0.08).ignoresSafeArea()
-            VStack(spacing: 14) {
-                Image(systemName: "moon.stars.fill").font(.system(size: 64)).foregroundStyle(SakinaTheme.gold)
-                Text("سكينة").font(.system(size: 44, weight: .bold, design: .serif)).foregroundStyle(.white)
-                Text("مصحف وأذكار ومواقيت صلاة").foregroundStyle(.white.opacity(0.75))
+            (scheme == .dark ? Color(red: 0.02, green: 0.08, blue: 0.06) : Color(red: 0.98, green: 0.96, blue: 0.90))
+                .ignoresSafeArea()
+            VStack(spacing: 16) {
+                Image(scheme == .dark ? "IntroDark" : "IntroLight")
+                    .resizable().scaledToFit()
+                    .frame(maxWidth: 340, maxHeight: 460)
+                    .clipShape(RoundedRectangle(cornerRadius: 28))
+                    .opacity(opacity)
+                Text("سكينة").font(.system(size: 40, weight: .bold, design: .serif))
+                    .foregroundStyle(scheme == .dark ? .white : SakinaTheme.emerald)
+                ProgressView(value: progress).tint(SakinaTheme.gold).frame(width: 180)
                 Text("الحقوق محفوظة للمبرمج علاء عبد السلام").font(.caption).foregroundStyle(SakinaTheme.gold)
             }
+            .padding()
         }
         .onTapGesture { finish() }
-        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { finish() } }
+        .onAppear {
+            withAnimation(.easeIn(duration: 0.8)) { opacity = 1 }
+            withAnimation(.linear(duration: 1.8)) { progress = 1 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { finish() }
+        }
     }
     func finish() { if !finished { finished = true; done() } }
 }
@@ -848,7 +862,6 @@ struct SettingsView: View {
     @AppStorage("haptics") private var hapticsOn = true
     @AppStorage("notificationsOn") private var notificationsOn = false
     @State private var notificationNote = ""
-    @AppStorage("language") private var language = "ar"
     @AppStorage("fontFamily") private var fontFamily = "serif"
     @AppStorage("salawatOn") private var salawatOn = false
     @AppStorage("alarmAdvance") private var alarmAdvance = 0
@@ -860,6 +873,18 @@ struct SettingsView: View {
     @State private var docsSize = ""
     @State private var storageNote = ""
 
+    @ViewBuilder var prayerAlertToggles: some View {
+        ForEach(Prayer.allCases.filter { $0.isPrayer }) { prayer in
+            Toggle("\(L10n.t("alertFor")) \(prayerName(prayer))", isOn: Binding<Bool>(
+                get: { !disabledPrayers.split(separator: ",").map(String.init).contains(prayer.rawValue) },
+                set: { on in
+                    var set = Set(disabledPrayers.split(separator: ",").map(String.init))
+                    if on { set.remove(prayer.rawValue) } else { set.insert(prayer.rawValue) }
+                    disabledPrayers = set.sorted().joined(separator: ",")
+                    if notificationsOn { scheduleNotifications() }
+                }))
+        }
+    }
     var previewFont: Font {
         switch fontFamily {
         case "geeza": return .custom("GeezaPro", size: 24)
@@ -952,16 +977,7 @@ struct SettingsView: View {
                     }.onChange(of: alarmAdvance) { _, _ in if notificationsOn { scheduleNotifications() } }
                     Toggle(L10n.t("alertSound"), isOn: $alarmSound)
                         .onChange(of: alarmSound) { _, _ in if notificationsOn { scheduleNotifications() } }
-                    ForEach(Prayer.allCases.filter { $0.isPrayer }) { prayer in
-                        Toggle("\(L10n.t("alertFor")) \(prayerName(prayer))", isOn: Binding(
-                            get: { !disabledPrayers.split(separator: ",").contains(prayer.rawValue) },
-                            set: { on in
-                                var set = Set(disabledPrayers.split(separator: ",").map(String.init))
-                                if on { set.remove(prayer.rawValue) } else { set.insert(prayer.rawValue) }
-                                disabledPrayers = set.sorted().joined(separator: ",")
-                                if notificationsOn { scheduleNotifications() }
-                            }))
-                    }
+                    prayerAlertToggles
                 }
                 Section(L10n.t("salawat")) {
                     Toggle(L10n.t("showSalawat"), isOn: $salawatOn)
@@ -1030,7 +1046,7 @@ struct SettingsView: View {
         for dayOffset in 0..<7 {
             guard let day = Calendar.current.date(byAdding: .day, value: dayOffset, to: Date()) else { continue }
             let times = calc.times(on: day)
-            for entry in times.ordered where entry.prayer.isPrayer && !disabledPrayers.split(separator: ",").contains(entry.prayer.rawValue) && entry.time.addingTimeInterval(TimeInterval(-alarmAdvance * 60)) > Date() && scheduled < 60 {
+            for entry in times.ordered where entry.prayer.isPrayer && !disabledPrayers.split(separator: ",").map(String.init).contains(entry.prayer.rawValue) && entry.time.addingTimeInterval(TimeInterval(-alarmAdvance * 60)) > Date() && scheduled < 60 {
                 let content = UNMutableNotificationContent()
                 content.title = "حان وقت صلاة \(entry.prayer.name)"
                 content.body = "مواقيت \(city.name)"
