@@ -2,6 +2,7 @@
 set -uo pipefail
 brew install xcodegen || true
 python3 -c "import base64,pathlib; pathlib.Path('sakina-ios/Sakina/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png').write_bytes(base64.b64decode(pathlib.Path('sakina-ios/ci/AppIcon-1024.png.b64').read_text()))"
+python3 -c "import base64,pathlib; pathlib.Path('sakina-ios/Sakina/Assets.xcassets/AppIcon.appiconset/AppIcon-dark-1024.png').write_bytes(base64.b64decode(pathlib.Path('sakina-ios/ci/AppIcon-dark-1024.png.b64').read_text()))"
 cp noor-ios/Noor/quran.json sakina-ios/Sakina/quran.json
 cp Shared/PrayerModels.swift Shared/PrayerCalculator.swift sakina-ios/Sakina/
 ls -lh sakina-ios/Sakina/
