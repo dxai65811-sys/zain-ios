@@ -366,6 +366,26 @@ struct IntroView: View {
     func finish() { if !finished { finished = true; done() } }
 }
 
+
+struct SectionTitle: View {
+    let title: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top, spacing: 6) {
+                Text(title).font(sakinaAppFont(34, .bold))
+                Image(systemName: "diamond.fill").font(.system(size: 9))
+                    .foregroundStyle(SakinaTheme.gold).padding(.top, 8)
+            }
+            HStack(spacing: 0) {
+                Rectangle().fill(SakinaTheme.gold).frame(width: 64, height: 2.5)
+                Circle().fill(SakinaTheme.gold).frame(width: 7, height: 7)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, 6)
+    }
+}
+
 // MARK: - المواقيت
 
 struct PrayerView: View {
@@ -422,6 +442,7 @@ struct PrayerView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
+                    SectionTitle(title: L10n.t("prayerTimes"))
                     VStack(spacing: 6) {
                         Text(hijriString(now) + (L10n.lang=="ar" ? " هـ" : ""))
                             .font(sakinaAppFont(12)).foregroundStyle(.white.opacity(0.85))
@@ -480,7 +501,7 @@ struct PrayerView: View {
                 .padding().frame(maxWidth: 700)
             }
             .background(SakinaTheme.bg(scheme))
-            .navigationTitle(L10n.t("prayerTimesTitle"))
+            .navigationTitle("").navigationBarTitleDisplayMode(.inline)
             .onReceive(tick) { now = $0 }
         }
     }
@@ -624,6 +645,7 @@ struct MushafView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 10) {
+                    SectionTitle(title: L10n.t("mushaf"))
                     if store.loading {
                         ProgressView(L10n.t("loadingQuran")).padding(.top, 60)
                     } else if store.loadFailed {
@@ -703,7 +725,7 @@ struct MushafView: View {
                 .padding().frame(maxWidth: 700)
             }
             .background(SakinaTheme.bg(scheme))
-            .navigationTitle(L10n.t("mushaf"))
+            .navigationTitle("").navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, prompt: L10n.t("searchPrompt"))
             .navigationDestination(for: Surah.self) { ReaderView(surah: $0, startAyah: nil) }
             .navigationDestination(for: AyahHit.self) { ReaderView(surah: $0.surah, startAyah: $0.ayahIndex) }
@@ -949,6 +971,7 @@ struct AdhkarView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 12) {
+                    SectionTitle(title: L10n.t("adhkar"))
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach([("morning", L10n.t("morning")), ("evening", L10n.t("evening")),
@@ -1004,7 +1027,7 @@ struct AdhkarView: View {
                 .padding().frame(maxWidth: 700)
             }
             .background(SakinaTheme.bg(scheme))
-            .navigationTitle(L10n.t("adhkar"))
+            .navigationTitle("").navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
                 let today = f.string(from: Date())
@@ -1123,6 +1146,7 @@ struct SettingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
+                    SectionTitle(title: L10n.t("settings"))
                     // حساب سكينة فوق خالص
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 12) {
@@ -1217,7 +1241,7 @@ struct SettingsView: View {
                 .padding().frame(maxWidth: 700)
             }
             .background(SakinaTheme.bg(scheme))
-            .navigationTitle(L10n.t("settings"))
+            .navigationTitle("").navigationBarTitleDisplayMode(.inline)
             .onAppear { refreshStorage() }
         }
     }
