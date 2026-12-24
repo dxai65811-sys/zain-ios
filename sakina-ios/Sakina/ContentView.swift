@@ -49,6 +49,8 @@ final class QuranStore: ObservableObject {
     @Published var surahs: [Surah] = []
     @Published var loadFailed = false
     @Published var loading = true
+    @Published var normalizedAyahs: [Int:[String]] = [:]
+    @Published var normalizedNames: [Int:String] = [:]
     init() {
         DispatchQueue.global(qos: .userInitiated).async {
             var decoded: [Surah]? = nil
@@ -56,9 +58,11 @@ final class QuranStore: ObservableObject {
                let data = try? Data(contentsOf: url) {
                 decoded = try? JSONDecoder().decode([Surah].self, from: data)
             }
+            var normA: [Int:[String]] = [:]; var normN: [Int:String] = [:]
+            if let decoded { for surah in decoded { normA[surah.n]=surah.displayAyahs.map(normalizeArabic); normN[surah.n]=normalizeArabic(surah.name) } }
             DispatchQueue.main.async {
                 self.loading = false
-                if let decoded, decoded.count == 114 { self.surahs = decoded }
+                if let decoded, decoded.count == 114 { self.surahs = decoded; self.normalizedAyahs = normA; self.normalizedNames = normN }
                 else { self.loadFailed = true }
             }
         }
@@ -68,33 +72,37 @@ final class QuranStore: ObservableObject {
 // MARK: - المدن والمواقيت
 
 struct SakinaCity: Identifiable, Hashable {
-    let name: String; let lat: Double; let lon: Double; let tz: String; let method: String
+    let name: String; let nameEn: String; let lat: Double; let lon: Double; let tz: String; let method: String
+    var displayName: String { (L10n.lang=="ar"||L10n.lang=="ur") ? name : nameEn }
     var id: String { name }
     static let all: [SakinaCity] = [
-        SakinaCity(name: "القاهرة", lat: 30.0444, lon: 31.2357, tz: "Africa/Cairo", method: "egyptian"),
-        SakinaCity(name: "الجيزة", lat: 30.0131, lon: 31.2089, tz: "Africa/Cairo", method: "egyptian"),
-        SakinaCity(name: "الإسكندرية", lat: 31.2001, lon: 29.9187, tz: "Africa/Cairo", method: "egyptian"),
-        SakinaCity(name: "المنصورة", lat: 31.0409, lon: 31.3785, tz: "Africa/Cairo", method: "egyptian"),
-        SakinaCity(name: "طنطا", lat: 30.7865, lon: 31.0004, tz: "Africa/Cairo", method: "egyptian"),
-        SakinaCity(name: "أسيوط", lat: 27.1809, lon: 31.1837, tz: "Africa/Cairo", method: "egyptian"),
-        SakinaCity(name: "الأقصر", lat: 25.6872, lon: 32.6396, tz: "Africa/Cairo", method: "egyptian"),
-        SakinaCity(name: "أسوان", lat: 24.0889, lon: 32.8998, tz: "Africa/Cairo", method: "egyptian"),
-        SakinaCity(name: "مكة المكرمة", lat: 21.4225, lon: 39.8262, tz: "Asia/Riyadh", method: "ummAlQura"),
-        SakinaCity(name: "المدينة المنورة", lat: 24.4672, lon: 39.6111, tz: "Asia/Riyadh", method: "ummAlQura"),
-        SakinaCity(name: "الرياض", lat: 24.7136, lon: 46.6753, tz: "Asia/Riyadh", method: "ummAlQura"),
-        SakinaCity(name: "جدة", lat: 21.4858, lon: 39.1925, tz: "Asia/Riyadh", method: "ummAlQura"),
-        SakinaCity(name: "دبي", lat: 25.2048, lon: 55.2708, tz: "Asia/Dubai", method: "dubai"),
-        SakinaCity(name: "أبوظبي", lat: 24.4539, lon: 54.3773, tz: "Asia/Dubai", method: "dubai"),
-        SakinaCity(name: "الكويت", lat: 29.3759, lon: 47.9774, tz: "Asia/Kuwait", method: "kuwait"),
-        SakinaCity(name: "الدوحة", lat: 25.2854, lon: 51.5310, tz: "Asia/Qatar", method: "qatar"),
-        SakinaCity(name: "عمّان", lat: 31.9454, lon: 35.9284, tz: "Asia/Amman", method: "muslimWorldLeague"),
-        SakinaCity(name: "القدس", lat: 31.7683, lon: 35.2137, tz: "Asia/Jerusalem", method: "muslimWorldLeague"),
+        SakinaCity(name: "القاهرة", nameEn: "Cairo", lat: 30.0444, lon: 31.2357, tz: "Africa/Cairo", method: "egyptian"),
+        SakinaCity(name: "الجيزة", nameEn: "Giza", lat: 30.0131, lon: 31.2089, tz: "Africa/Cairo", method: "egyptian"),
+        SakinaCity(name: "الإسكندرية", nameEn: "Alexandria", lat: 31.2001, lon: 29.9187, tz: "Africa/Cairo", method: "egyptian"),
+        SakinaCity(name: "المنصورة", nameEn: "Mansoura", lat: 31.0409, lon: 31.3785, tz: "Africa/Cairo", method: "egyptian"),
+        SakinaCity(name: "طنطا", nameEn: "Tanta", lat: 30.7865, lon: 31.0004, tz: "Africa/Cairo", method: "egyptian"),
+        SakinaCity(name: "أسيوط", nameEn: "Assiut", lat: 27.1809, lon: 31.1837, tz: "Africa/Cairo", method: "egyptian"),
+        SakinaCity(name: "الأقصر", nameEn: "Luxor", lat: 25.6872, lon: 32.6396, tz: "Africa/Cairo", method: "egyptian"),
+        SakinaCity(name: "أسوان", nameEn: "Aswan", lat: 24.0889, lon: 32.8998, tz: "Africa/Cairo", method: "egyptian"),
+        SakinaCity(name: "مكة المكرمة", nameEn: "Makkah", lat: 21.4225, lon: 39.8262, tz: "Asia/Riyadh", method: "ummAlQura"),
+        SakinaCity(name: "المدينة المنورة", nameEn: "Madinah", lat: 24.4672, lon: 39.6111, tz: "Asia/Riyadh", method: "ummAlQura"),
+        SakinaCity(name: "الرياض", nameEn: "Riyadh", lat: 24.7136, lon: 46.6753, tz: "Asia/Riyadh", method: "ummAlQura"),
+        SakinaCity(name: "جدة", nameEn: "Jeddah", lat: 21.4858, lon: 39.1925, tz: "Asia/Riyadh", method: "ummAlQura"),
+        SakinaCity(name: "دبي", nameEn: "Dubai", lat: 25.2048, lon: 55.2708, tz: "Asia/Dubai", method: "dubai"),
+        SakinaCity(name: "أبوظبي", nameEn: "Abu Dhabi", lat: 24.4539, lon: 54.3773, tz: "Asia/Dubai", method: "dubai"),
+        SakinaCity(name: "الكويت", nameEn: "Kuwait City", lat: 29.3759, lon: 47.9774, tz: "Asia/Kuwait", method: "kuwait"),
+        SakinaCity(name: "الدوحة", nameEn: "Doha", lat: 25.2854, lon: 51.5310, tz: "Asia/Qatar", method: "qatar"),
+        SakinaCity(name: "عمّان", nameEn: "Amman", lat: 31.9454, lon: 35.9284, tz: "Asia/Amman", method: "muslimWorldLeague"),
+        SakinaCity(name: "القدس", nameEn: "Jerusalem", lat: 31.7683, lon: 35.2137, tz: "Asia/Jerusalem", method: "muslimWorldLeague"),
     ]
     static func named(_ name: String) -> SakinaCity { all.first(where: { $0.name == name }) ?? all[0] }
 }
 
 enum SakinaTheme {
     static let emerald = Color(red: 0.05, green: 0.42, blue: 0.34)
+    static let brightEmerald = Color(red: 0.25, green: 0.85, blue: 0.68)
+    static func accentText(_ scheme: ColorScheme) -> Color { scheme == .dark ? brightEmerald : emerald }
+    static func goldText(_ scheme: ColorScheme) -> Color { scheme == .dark ? Color(red: 0.95, green: 0.80, blue: 0.42) : Color(red: 0.55, green: 0.42, blue: 0.10) }
     static let gold = Color(red: 0.78, green: 0.62, blue: 0.25)
     static func bg(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(red: 0.04, green: 0.07, blue: 0.06) : Color(red: 0.98, green: 0.96, blue: 0.90)
@@ -107,6 +115,51 @@ enum SakinaTheme {
 func prayerName(_ p: Prayer) -> String { L10n.t(p.rawValue) }
 func haptic(_ enabled: Bool) {
     if enabled { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+}
+
+func scheduleSakinaNotifications() {
+    let d = UserDefaults.standard
+    guard d.bool(forKey: "notificationsOn") else { return }
+    let city = SakinaCity.named(d.string(forKey: "cityName") ?? "القاهرة")
+    var calc = PrayerCalculator(latitude: city.lat, longitude: city.lon,
+        method: CalculationMethod(rawValue: d.string(forKey: "method") ?? city.method) ?? .egyptian,
+        madhab: AsrMadhab(rawValue: d.string(forKey: "madhab") ?? "standard") ?? .standard)
+    let cityTZ = TimeZone(identifier: city.tz) ?? .current
+    calc.timeZone = cityTZ
+    let advance = d.integer(forKey: "alarmAdvance")
+    let sound = d.object(forKey: "alarmSound") as? Bool ?? true
+    let disabled = Set((d.string(forKey: "disabledPrayers") ?? "").split(separator: ",").map(String.init))
+    let center = UNUserNotificationCenter.current()
+    center.getPendingNotificationRequests { requests in
+        let ids = requests.map(\.identifier).filter { $0.hasPrefix("sakina-prayer-") }
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+        var cal = Calendar.current; cal.timeZone = cityTZ
+        var scheduled = 0
+        for dayOffset in 0..<14 {
+            guard let day = Calendar.current.date(byAdding: .day, value: dayOffset, to: Date()) else { continue }
+            for entry in calc.times(on: day).ordered where entry.prayer.isPrayer && !disabled.contains(entry.prayer.rawValue) {
+                let fire = entry.time.addingTimeInterval(TimeInterval(-advance * 60))
+                guard fire > Date(), scheduled < 60 else { continue }
+                let content = UNMutableNotificationContent()
+                content.title = "\(L10n.t(advance > 0 ? "prayerSoon" : "prayerNow")) \(prayerName(entry.prayer))"
+                content.body = city.displayName
+                content.sound = sound ? .default : nil
+                var comps = cal.dateComponents([.year,.month,.day,.hour,.minute], from: fire)
+                comps.timeZone = cityTZ
+                center.add(UNNotificationRequest(identifier: "sakina-prayer-\(dayOffset)-\(entry.prayer.rawValue)",
+                    content: content, trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
+                scheduled += 1
+            }
+        }
+    }
+    // تذكير الصلاة على النبي كل ساعة إن فُعّل
+    center.removePendingNotificationRequests(withIdentifiers: ["sakina-salawat"])
+    if d.bool(forKey: "salawatReminder") {
+        let c = UNMutableNotificationContent()
+        c.title = L10n.t("salawat"); c.body = "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ"; c.sound = .default
+        center.add(UNNotificationRequest(identifier: "sakina-salawat", content: c,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3600, repeats: true)))
+    }
 }
 
 // MARK: - اللغات
@@ -202,6 +255,36 @@ enum L10n {
         "perkEarly":["ar":"مميزات جديدة قبل الجميع","en":"New features before everyone","tr":"Yeni özellikler herkesten önce","fr":"Nouveautés en avant-première","ur":"نئی سہولتیں سب سے پہلے","id":"Fitur baru lebih dulu","ms":"Ciri baharu lebih awal"],
         "perkLocked":["ar":"سجّل الدخول لفتح المميزات","en":"Sign in to unlock perks","tr":"Avantajlar için giriş yapın","fr":"Connectez-vous pour débloquer","ur":"سہولتیں کھولنے کے لیے سائن ان کریں","id":"Masuk untuk membuka keuntungan","ms":"Log masuk untuk membuka kelebihan"],
         "perkUnlocked":["ar":"المميزات مفعّلة على حسابك","en":"Perks active on your account","tr":"Avantajlar hesabınızda aktif","fr":"Avantages actifs sur votre compte","ur":"سہولتیں فعال ہیں","id":"Keuntungan aktif di akun Anda","ms":"Kelebihan aktif pada akaun anda"],
+        "skip":["ar":"تخطي","en":"Skip","tr":"Atla","fr":"Passer","ur":"چھوڑیں","id":"Lewati","ms":"Langkau"],
+        "moreResults":["ar":"توجد نتائج أخرى، ضيّق البحث","en":"More results exist, refine search","tr":"Daha fazla sonuç var","fr":"Plus de résultats, affinez","ur":"مزید نتائج ہیں","id":"Ada hasil lain, persempit pencarian","ms":"Ada hasil lain, sempitkan carian"],
+        "deleteBookmark":["ar":"حذف العلامة","en":"Delete bookmark","tr":"Yer imini sil","fr":"Supprimer le signet","ur":"بک مارک حذف کریں","id":"Hapus markah","ms":"Padam penanda"],
+        "copyAyah":["ar":"نسخ الآية","en":"Copy ayah","tr":"Ayeti kopyala","fr":"Copier le verset","ur":"آیت کاپی کریں","id":"Salin ayat","ms":"Salin ayat"],
+        "shareAyah":["ar":"مشاركة الآية","en":"Share ayah","tr":"Ayeti paylaş","fr":"Partager le verset","ur":"آیت شیئر کریں","id":"Bagikan ayat","ms":"Kongsi ayat"],
+        "accountCard":["ar":"حساب سكينة","en":"Sakina Account","tr":"Sakina Hesabı","fr":"Compte Sakina","ur":"سکینہ اکاؤنٹ","id":"Akun Sakina","ms":"Akaun Sakina"],
+        "optionalSignIn":["ar":"اختياري — التطبيق يعمل كاملًا بدون تسجيل","en":"Optional — app works fully without signing in","tr":"İsteğe bağlı — uygulama girişsiz tam çalışır","fr":"Optionnel — l'app fonctionne sans connexion","ur":"اختیاری — ایپ بغیر سائن ان مکمل چلتی ہے","id":"Opsional — aplikasi berfungsi penuh tanpa masuk","ms":"Pilihan — aplikasi berfungsi penuh tanpa log masuk"],
+        "signInFailed":["ar":"تعذّر تسجيل الدخول، حاول مرة أخرى","en":"Sign-in failed, try again","tr":"Giriş başarısız, tekrar deneyin","fr":"Échec de connexion, réessayez","ur":"سائن ان ناکام، دوبارہ کوشش کریں","id":"Gagal masuk, coba lagi","ms":"Log masuk gagal, cuba lagi"],
+        "salawatReminder":["ar":"تذكير كل ساعة بالصلاة على النبي","en":"Hourly salawat reminder","tr":"Saatlik salavat hatırlatması","fr":"Rappel horaire de salawat","ur":"ہر گھنٹے درود کی یاددہانی","id":"Pengingat salawat tiap jam","ms":"Peringatan selawat setiap jam"],
+        "aboutTagline":["ar":"طمأنينة في كل لحظة","en":"Tranquility in every moment","tr":"Her an huzur","fr":"Sérénité à chaque instant","ur":"ہر لمحے سکون","id":"Ketenangan di setiap saat","ms":"Ketenangan setiap saat"],
+        "aboutDesc":["ar":"مصحف كريم وأذكار ومواقيت صلاة في تطبيق واحد هادئ","en":"Quran, adhkar and prayer times in one calm app","tr":"Kur'an, zikir ve namaz vakitleri tek uygulamada","fr":"Coran, invocations et horaires dans une app calme","ur":"قرآن، اذکار اور نماز کے اوقات ایک ایپ میں","id":"Al-Qur'an, zikir, dan jadwal salat dalam satu aplikasi","ms":"Al-Quran, zikir dan waktu solat dalam satu aplikasi"],
+        "surahs114":["ar":"المصحف الكريم — 114 سورة","en":"Holy Quran — 114 surahs","tr":"Kur'an-ı Kerim — 114 sure","fr":"Saint Coran — 114 sourates","ur":"قرآن کریم — 114 سورتیں","id":"Al-Qur'an — 114 surah","ms":"Al-Quran — 114 surah"],
+        "locationCity":["ar":"الموقع والمواقيت","en":"Location & Prayer Times","tr":"Konum ve Vakitler","fr":"Lieu et horaires","ur":"مقام اور اوقات","id":"Lokasi & Jadwal Salat","ms":"Lokasi & Waktu Solat"],
+        "fontNote":["ar":"خطوط عربية من نظام آيفون، والمعاينة توضح الشكل الفعلي على جهازك","en":"Arabic system fonts; preview shows actual look on your device","tr":"Sistem Arapça yazı tipleri; önizleme gerçek görünümü gösterir","fr":"Polices arabes système; aperçu réel sur votre appareil","ur":"سسٹم عربی فونٹس؛ پیش نظارہ اصل شکل دکھاتا ہے","id":"Font Arab sistem; pratinjau menunjukkan tampilan sebenarnya","ms":"Fon Arab sistem; pratonton menunjukkan rupa sebenar"],
+        "langNote":["ar":"تُترجم واجهة التطبيق، وتبقى آيات القرآن والأذكار بالعربية","en":"Interface translates; Quran and adhkar stay Arabic","tr":"Arayüz çevrilir; Kur'an ve zikir Arapça kalır","fr":"Interface traduite; Coran et invocations en arabe","ur":"انٹرفیس ترجمہ ہوتا ہے؛ قرآن اور اذکار عربی رہتے ہیں","id":"Antarmuka diterjemahkan; Al-Qur'an dan zikir tetap Arab","ms":"Antara muka diterjemah; Al-Quran dan zikir kekal Arab"],
+        "notifOn":["ar":"التنبيهات مفعّلة للصلوات الخمس","en":"Alerts enabled for five prayers","tr":"Beş namaz için bildirim açık","fr":"Alertes activées pour les cinq prières","ur":"پانچ نمازوں کی اطلاعات فعال ہیں","id":"Pengingat aktif untuk lima salat","ms":"Peringatan aktif untuk lima solat"],
+        "notifOff":["ar":"تم إيقاف التنبيهات","en":"Alerts turned off","tr":"Bildirimler kapatıldı","fr":"Alertes désactivées","ur":"اطلاعات بند ہیں","id":"Pengingat dimatikan","ms":"Peringatan dimatikan"],
+        "notifDenied":["ar":"لم يتم السماح بالتنبيهات من إعدادات الجهاز","en":"Notifications not allowed in device settings","tr":"Cihaz ayarlarında bildirime izin yok","fr":"Notifications non autorisées","ur":"ڈیوائس ترتیبات میں اجازت نہیں","id":"Notifikasi tidak diizinkan","ms":"Pemberitahuan tidak dibenarkan"],
+        "prayerSoon":["ar":"اقترب وقت صلاة","en":"Prayer time approaching:","tr":"Namaz vakti yaklaşıyor:","fr":"Heure de prière proche :","ur":"نماز کا وقت قریب ہے:","id":"Waktu salat mendekat:","ms":"Waktu solat menghampiri:"],
+        "prayerNow":["ar":"حان وقت صلاة","en":"Prayer time:","tr":"Namaz vakti:","fr":"Heure de prière :","ur":"نماز کا وقت:","id":"Waktu salat:","ms":"Waktu solat:"],
+        "method_egyptian":["ar":"الهيئة المصرية","en":"Egyptian Authority","tr":"Mısır","fr":"Autorité égyptienne","ur":"مصری اتھارٹی","id":"Otoritas Mesir","ms":"Pihak Berkuasa Mesir"],
+        "method_ummAlQura":["ar":"أم القرى","en":"Umm al-Qura","tr":"Ümmülkura","fr":"Oumm al-Qoura","ur":"ام القریٰ","id":"Ummul Qura","ms":"Ummul Qura"],
+        "method_muslimWorldLeague":["ar":"رابطة العالم الإسلامي","en":"Muslim World League","tr":"Dünya İslam Birliği","fr":"Ligue islamique mondiale","ur":"رابطہ عالم اسلامی","id":"Liga Muslim Dunia","ms":"Liga Muslim Sedunia"],
+        "method_isna":["ar":"أمريكا الشمالية ISNA","en":"ISNA North America","tr":"ISNA Kuzey Amerika","fr":"ISNA Amérique du Nord","ur":"ISNA شمالی امریکہ","id":"ISNA Amerika Utara","ms":"ISNA Amerika Utara"],
+        "method_karachi":["ar":"كراتشي","en":"Karachi","tr":"Karaçi","fr":"Karachi","ur":"کراچی","id":"Karachi","ms":"Karachi"],
+        "method_dubai":["ar":"دبي","en":"Dubai","tr":"Dubai","fr":"Dubaï","ur":"دبئی","id":"Dubai","ms":"Dubai"],
+        "method_kuwait":["ar":"الكويت","en":"Kuwait","tr":"Kuveyt","fr":"Koweït","ur":"کویت","id":"Kuwait","ms":"Kuwait"],
+        "method_qatar":["ar":"قطر","en":"Qatar","tr":"Katar","fr":"Qatar","ur":"قطر","id":"Qatar","ms":"Qatar"],
+        "madhab_standard":["ar":"الجمهور (شافعي/مالكي/حنبلي)","en":"Standard (Shafi'i/Maliki/Hanbali)","tr":"Standart","fr":"Standard","ur":"جمہور","id":"Standar","ms":"Standard"],
+        "madhab_hanafi":["ar":"حنفي","en":"Hanafi","tr":"Hanefi","fr":"Hanafite","ur":"حنفی","id":"Hanafi","ms":"Hanafi"],
     ]
     static func t(_ key:String)->String{ table[key]?[lang] ?? table[key]?["ar"] ?? key }
     static var isRTL: Bool { lang=="ar" || lang=="ur" }
@@ -229,6 +312,7 @@ struct ContentView: View {
             }
         }
         .environmentObject(store)
+        .onAppear { scheduleSakinaNotifications() }
         .environment(\.layoutDirection, (language=="ar"||language=="ur") ? .rightToLeft : .leftToRight)
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
     }
@@ -238,30 +322,26 @@ struct IntroView: View {
     let done: () -> Void
     @Environment(\.colorScheme) private var scheme
     @State private var finished = false
+    @State private var scale = 1.08
     @State private var opacity = 0.0
-    @State private var progress = 0.0
     var body: some View {
         ZStack {
-            (scheme == .dark ? Color(red: 0.02, green: 0.08, blue: 0.06) : Color(red: 0.98, green: 0.96, blue: 0.90))
-                .ignoresSafeArea()
-            VStack(spacing: 16) {
-                Image(scheme == .dark ? "IntroDark" : "IntroLight")
-                    .resizable().scaledToFit()
-                    .frame(maxWidth: 340, maxHeight: 460)
-                    .clipShape(RoundedRectangle(cornerRadius: 28))
-                    .opacity(opacity)
-                Text("سكينة").font(.system(size: 40, weight: .bold, design: .serif))
-                    .foregroundStyle(scheme == .dark ? .white : SakinaTheme.emerald)
-                ProgressView(value: progress).tint(SakinaTheme.gold).frame(width: 180)
-                Text("الحقوق محفوظة للمبرمج علاء عبد السلام").font(.caption).foregroundStyle(SakinaTheme.gold)
+            Image(scheme == .dark ? "IntroDark" : "IntroLight")
+                .resizable().scaledToFill().ignoresSafeArea()
+                .scaleEffect(scale).opacity(opacity)
+            VStack {
+                Spacer()
+                Button(L10n.t("skip")) { finish() }
+                    .font(.subheadline.bold()).foregroundStyle(.white)
+                    .padding(.horizontal, 22).padding(.vertical, 9)
+                    .background(Color.black.opacity(0.35)).clipShape(Capsule())
+                    .padding(.bottom, 44)
             }
-            .padding()
         }
         .onTapGesture { finish() }
         .onAppear {
-            withAnimation(.easeIn(duration: 0.8)) { opacity = 1 }
-            withAnimation(.linear(duration: 1.8)) { progress = 1 }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { finish() }
+            withAnimation(.easeOut(duration: 1.4)) { opacity = 1; scale = 1.0 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { finish() }
         }
     }
     func finish() { if !finished { finished = true; done() } }
@@ -275,7 +355,7 @@ struct PrayerView: View {
     @AppStorage("method") private var methodRaw = "egyptian"
     @AppStorage("madhab") private var madhabRaw = "standard"
     @State private var now = Date()
-    private let tick = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
+    private let tick = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
 
     var city: SakinaCity { SakinaCity.named(cityName) }
     var calc: PrayerCalculator {
@@ -300,18 +380,18 @@ struct PrayerView: View {
         let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: date) ?? date
         return calc.times(on: yesterday).time(for: .isha)
     }
-    static let hijriFormatter: DateFormatter = {
+    func hijriString(_ date: Date) -> String {
         let f = DateFormatter()
         f.calendar = Calendar(identifier: .islamicUmmAlQura)
-        f.locale = Locale(identifier: "ar")
+        f.locale = Locale(identifier: L10n.lang)
+        f.timeZone = TimeZone(identifier: city.tz)
         f.dateFormat = "EEEE، d MMMM yyyy"
-        return f
-    }()
-    static let timeFormatter: DateFormatter = {
-        let f = DateFormatter(); f.locale = Locale(identifier: "ar_EG"); f.timeStyle = .short; return f
-    }()
+        return f.string(from: date)
+    }
     func timeString(_ date: Date) -> String {
-        let f = Self.timeFormatter
+        let f = DateFormatter()
+        f.locale = Locale(identifier: L10n.lang == "ar" ? "ar_EG" : L10n.lang)
+        f.timeStyle = .short
         f.timeZone = TimeZone(identifier: city.tz)
         return f.string(from: date)
     }
@@ -319,23 +399,24 @@ struct PrayerView: View {
     var body: some View {
         let today = calc.times(on: now)
         let next = nextPrayer(at: now)
+        let prev = prev
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
                     VStack(spacing: 6) {
-                        Text(Self.hijriFormatter.string(from: now) + " هـ")
+                        Text(hijriString(now) + (L10n.lang=="ar" ? " هـ" : ""))
                             .font(.caption).foregroundStyle(.white.opacity(0.85))
                         Text(L10n.t("nextPrayer")).font(.caption).foregroundStyle(.white.opacity(0.8))
                         Text(prayerName(next.0)).font(.largeTitle.bold()).foregroundStyle(.white)
                         Text(timeString(next.1)).font(.title3).foregroundStyle(SakinaTheme.gold)
-                        CountdownView(target: next.1, previous: previousPrayerTime(at: now))
-                        Text(city.name).font(.caption).foregroundStyle(.white.opacity(0.8))
+                        CountdownView(target: next.1, previous: prev)
+                        Text(city.displayName).font(.caption).foregroundStyle(.white.opacity(0.8))
                     }
                     .padding(24).frame(maxWidth: .infinity)
                     .background(SakinaTheme.emerald).clipShape(RoundedRectangle(cornerRadius: 24))
 
                     ForEach(today.ordered, id: \.prayer) { entry in
-                        let isNext = entry.prayer == next.0
+                        let isNext = entry.prayer == next.0 && abs(entry.time.timeIntervalSince(next.1)) < 60
                         VStack(spacing: 8) {
                             HStack {
                                 Image(systemName: isNext ? "moon.fill" : entry.prayer.systemImage)
@@ -357,8 +438,8 @@ struct PrayerView: View {
                             }
                             if isNext {
                                 GeometryReader { geo in
-                                    let total = max(1, next.1.timeIntervalSince(previousPrayerTime(at: now)))
-                                    let fraction = min(1, max(0, now.timeIntervalSince(previousPrayerTime(at: now)) / total))
+                                    let total = max(1, next.1.timeIntervalSince(prev))
+                                    let fraction = min(1, max(0, now.timeIntervalSince(prev) / total))
                                     ZStack(alignment: .leading) {
                                         Rectangle().fill(Color.white.opacity(0.3)).frame(height: 2)
                                         Rectangle().fill(SakinaTheme.gold).frame(width: geo.size.width * fraction, height: 2)
@@ -375,7 +456,7 @@ struct PrayerView: View {
                             .stroke(isNext ? SakinaTheme.gold : Color.clear, lineWidth: 1.5))
                     }
 
-                    QiblaView(calc: calc, cityName: city.name)
+                    QiblaView(calc: calc, city: city)
                 }
                 .padding().frame(maxWidth: 700)
             }
@@ -402,7 +483,7 @@ struct CountdownView: View {
                 }
                 Text(L10n.t("remaining")).font(.caption).foregroundStyle(.white.opacity(0.8))
                 Text(String(format: "%02d : %02d : %02d", remaining / 3600, (remaining % 3600) / 60, remaining % 60))
-                    .font(.system(size: 44, weight: .light, design: .rounded).monospacedDigit())
+                    .font(.system(size: 44, weight: .light, design: .rounded).monospacedDigit()).minimumScaleFactor(0.6).lineLimit(1)
                     .foregroundStyle(.white)
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
@@ -423,35 +504,52 @@ struct CountdownView: View {
 
 final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var heading: Double? = nil
+    @Published var coordinate: CLLocationCoordinate2D? = nil
     private let manager = CLLocationManager()
     override init() {
-        super.init()
-        manager.delegate = self
+        super.init(); manager.delegate = self
+        manager.requestWhenInUseAuthorization()
         if CLLocationManager.headingAvailable() { manager.startUpdatingHeading() }
+        manager.startUpdatingLocation()
     }
+    func stop() { manager.stopUpdatingHeading(); manager.stopUpdatingLocation() }
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
         let value = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
-        if let old = heading, abs(old - value) < 1 { return }
-        heading = value
+        if let old = heading {
+            var diff = value - old
+            if diff > 180 { diff -= 360 }; if diff < -180 { diff += 360 }
+            if abs(diff) < 0.5 { return }
+            heading = old + diff * 0.35
+        } else { heading = value }
+    }
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        coordinate = locations.last?.coordinate
     }
 }
 
 struct QiblaView: View {
     let calc: PrayerCalculator
-    let cityName: String
+    let city: SakinaCity
     @Environment(\.colorScheme) private var scheme
     @StateObject private var headingManager = HeadingManager()
+    var effectiveCalc: PrayerCalculator {
+        guard let c = headingManager.coordinate else { return calc }
+        var copy = PrayerCalculator(latitude: c.latitude, longitude: c.longitude, method: calc.method, madhab: calc.madhab); copy.timeZone = calc.timeZone; return copy
+    }
     var body: some View {
+        let ec = effectiveCalc
         VStack(spacing: 10) {
-            Text("\(L10n.t("qiblaFrom")) \(cityName)").font(.headline)
+            Text("\(L10n.t("qiblaFrom")) \(headingManager.coordinate == nil ? city.displayName : "")").font(.headline)
             ZStack {
                 Circle().stroke(SakinaTheme.gold.opacity(0.4), lineWidth: 2).frame(width: 150, height: 150)
+                Text("N").font(.caption.bold()).foregroundStyle(.secondary)
+                    .offset(y: -62).rotationEffect(.degrees(-(headingManager.heading ?? 0)))
                 Image(systemName: "location.north.fill")
-                    .font(.system(size: 44)).foregroundStyle(SakinaTheme.emerald)
-                    .rotationEffect(.degrees(calc.qiblaBearing - (headingManager.heading ?? 0)))
-                Text("ش").font(.caption.bold()).offset(y: -62)
+                    .font(.system(size: 44)).foregroundStyle(SakinaTheme.accentText(scheme))
+                    .rotationEffect(.degrees(ec.qiblaBearing - (headingManager.heading ?? 0)))
+                    .animation(.easeOut(duration: 0.25), value: headingManager.heading ?? 0)
             }
-            Text("\(Int(calc.qiblaBearing.rounded()))° من الشمال • المسافة إلى الكعبة \(Int(calc.distanceToKaabaKm.rounded())) كم")
+            Text("\(Int(ec.qiblaBearing.rounded()))° \(L10n.t("fromNorth")) • \(L10n.t("distKaaba")) \(Int(ec.distanceToKaabaKm.rounded())) \(L10n.t("km"))")
                 .font(.caption).foregroundStyle(.secondary)
             if headingManager.heading == nil {
                 Text(L10n.t("calibrate")).font(.caption2).foregroundStyle(.secondary)
@@ -459,6 +557,7 @@ struct QiblaView: View {
         }
         .padding().frame(maxWidth: .infinity)
         .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+        .onDisappear { headingManager.stop() }
     }
 }
 
@@ -476,7 +575,7 @@ struct MushafView: View {
         let q = normalizeArabic(query.trimmingCharacters(in: .whitespaces))
         if q.isEmpty { return store.surahs }
         return store.surahs.filter {
-            normalizeArabic($0.name).contains(q) || $0.en.lowercased().contains(q) || String($0.n) == q
+            (store.normalizedNames[$0.n] ?? "").contains(q) || $0.en.lowercased().contains(q) || String($0.n) == q
         }
     }
     var ayahHits: [AyahHit] {
@@ -484,7 +583,8 @@ struct MushafView: View {
         guard q.count >= 3 else { return [] }
         var hits: [AyahHit] = []
         for surah in store.surahs {
-            for (idx, ayah) in surah.displayAyahs.enumerated() where normalizeArabic(ayah).contains(q) {
+            let norm = store.normalizedAyahs[surah.n] ?? []
+            for (idx, ayah) in surah.displayAyahs.enumerated() where idx < norm.count && norm[idx].contains(q) {
                 hits.append(AyahHit(surah: surah, ayahIndex: idx, text: ayah))
                 if hits.count >= 50 { return hits }
             }
@@ -520,7 +620,7 @@ struct MushafView: View {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(L10n.t("continueReading")).font(.caption).foregroundStyle(.white.opacity(0.8))
-                                        Text("سورة \(last.name) • الآية \(lastAyah + 1)").font(.title3.bold()).foregroundStyle(.white)
+                                        Text("\(L10n.t("surah")) \(last.name) • \(L10n.t("ayah")) \(lastAyah + 1)").font(.title3.bold()).foregroundStyle(.white)
                                     }
                                     Spacer()
                                     Image(systemName: "play.circle.fill").font(.largeTitle).foregroundStyle(SakinaTheme.gold)
@@ -534,7 +634,7 @@ struct MushafView: View {
                             } label: {
                                 HStack {
                                     Image(systemName: "bookmark.fill").foregroundStyle(SakinaTheme.gold)
-                                    Text("العلامات المرجعية (\(bookmarkHits.count))").font(.headline).foregroundStyle(.primary)
+                                    Text("\(L10n.t("bookmarks")) (\(bookmarkHits.count))").font(.headline).foregroundStyle(.primary)
                                     Spacer()
                                     Image(systemName: "chevron.left").font(.caption).foregroundStyle(.secondary)
                                 }
@@ -544,12 +644,14 @@ struct MushafView: View {
                         ForEach(filtered) { surah in
                             NavigationLink(value: surah) {
                                 HStack(spacing: 12) {
-                                    Text("\(surah.n)").font(.subheadline.bold()).foregroundStyle(SakinaTheme.emerald)
+                                    Text("\(surah.n)").font(.subheadline.bold())
+                                        .foregroundStyle(scheme == .dark ? Color(red:0.10,green:0.08,blue:0.02) : .white)
                                         .frame(width: 42, height: 42)
-                                        .background(SakinaTheme.gold.opacity(0.18)).clipShape(RoundedRectangle(cornerRadius: 12))
+                                        .background(scheme == .dark ? SakinaTheme.goldText(scheme) : SakinaTheme.emerald)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12))
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text("سورة \(surah.name)").font(.headline).foregroundStyle(.primary)
-                                        Text("\(surah.ayahs.count) آية • \(surah.typeAr)").font(.caption).foregroundStyle(.secondary)
+                                        Text("\(L10n.t("surah")) \(surah.name)").font(.headline).foregroundStyle(scheme == .dark ? .white : SakinaTheme.emerald)
+                                        Text("\(surah.ayahs.count) \(L10n.t("ayahs")) • \(surah.typeAr)").font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
                                     Image(systemName: "chevron.left").font(.caption).foregroundStyle(.secondary)
@@ -562,14 +664,17 @@ struct MushafView: View {
                             ForEach(ayahHits) { hit in
                                 NavigationLink(value: hit) {
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text("سورة \(hit.surah.name) • الآية \(hit.ayahIndex + 1)")
-                                            .font(.caption.bold()).foregroundStyle(SakinaTheme.emerald)
+                                        Text("\(L10n.t("surah")) \(hit.surah.name) • \(L10n.t("ayah")) \(hit.ayahIndex + 1)")
+                                            .font(.caption.bold()).foregroundStyle(SakinaTheme.accentText(scheme))
                                         Text(hit.text).font(.body).foregroundStyle(.primary).lineLimit(2)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(12).background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 16))
                                 }
                             }
+                        }
+                        if ayahHits.count >= 50 {
+                            Text(L10n.t("moreResults")).font(.caption).foregroundStyle(.secondary)
                         }
                         if filtered.isEmpty && ayahHits.isEmpty {
                             Text(L10n.t("noResults")).foregroundStyle(.secondary).padding()
@@ -589,6 +694,7 @@ struct MushafView: View {
 
 struct BookmarksView: View {
     let hits: [AyahHit]
+    @AppStorage("ayahBookmarks") private var bookmarksRaw = ""
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         ScrollView {
@@ -596,12 +702,19 @@ struct BookmarksView: View {
                 ForEach(hits) { hit in
                     NavigationLink(value: hit) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("سورة \(hit.surah.name) • الآية \(hit.ayahIndex + 1)")
-                                .font(.caption.bold()).foregroundStyle(SakinaTheme.emerald)
+                            Text("\(L10n.t("surah")) \(hit.surah.name) • \(L10n.t("ayah")) \(hit.ayahIndex + 1)")
+                                .font(.caption.bold()).foregroundStyle(SakinaTheme.accentText(scheme))
                             Text(hit.text).foregroundStyle(.primary).lineLimit(3)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(12).background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 16))
+                    }
+                    .contextMenu {
+                        Button(role: .destructive) {
+                            var set = Set(bookmarksRaw.split(separator: ",").map(String.init))
+                            set.remove("\(hit.surah.n):\(hit.ayahIndex)")
+                            bookmarksRaw = set.sorted().joined(separator: ",")
+                        } label: { Label(L10n.t("deleteBookmark"), systemImage: "trash") }
                     }
                 }
                 if hits.isEmpty { Text(L10n.t("noBookmarks")).foregroundStyle(.secondary).padding() }
@@ -656,8 +769,8 @@ struct ReaderView: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     VStack(spacing: 6) {
-                        Text("سورة \(surah.name)").font(.title.bold()).foregroundStyle(SakinaTheme.emerald)
-                        Text("\(surah.ayahs.count) آية • \(surah.typeAr)").font(.caption).foregroundStyle(.secondary)
+                        Text("\(L10n.t("surah")) \(surah.name)").font(.title.bold()).foregroundStyle(SakinaTheme.emerald)
+                        Text("\(surah.ayahs.count) \(L10n.t("ayahs")) • \(surah.typeAr)").font(.caption).foregroundStyle(.secondary)
                         if surah.showsBasmala {
                             Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ")
                                 .font(readerFont(fontSize)).padding(.top, 10)
@@ -669,8 +782,10 @@ struct ReaderView: View {
                         HStack(alignment: .top, spacing: 8) {
                             Button { toggleBookmark(idx) } label: {
                                 Image(systemName: isBookmarked(idx) ? "bookmark.fill" : "bookmark")
-                                    .foregroundStyle(isBookmarked(idx) ? SakinaTheme.gold : .secondary)
+                                    .foregroundStyle(isBookmarked(idx) ? SakinaTheme.goldText(scheme) : .secondary)
+                                    .frame(width: 36, height: 36)
                             }
+                            .accessibilityLabel(L10n.t("bookmarks"))
                             Text("\(ayah) ﴿\(idx + 1)﴾")
                                 .font(readerFont(fontSize))
                                 .lineSpacing(12)
@@ -686,6 +801,11 @@ struct ReaderView: View {
                             lastSurah = surah.n; lastAyah = idx
                             haptic(hapticsOn)
                         }
+                        .onAppear { if startAyah == nil || idx >= (startAyah ?? 0) { lastSurah = surah.n; lastAyah = idx } }
+                        .contextMenu {
+                            Button { UIPasteboard.general.string = ayah } label: { Label(L10n.t("copyAyah"), systemImage: "doc.on.doc") }
+                            ShareLink(item: ayah) { Label(L10n.t("shareAyah"), systemImage: "square.and.arrow.up") }
+                        }
                         Divider().opacity(0.4)
                     }
                 }
@@ -696,7 +816,7 @@ struct ReaderView: View {
                 .padding().frame(maxWidth: 700)
             }
             .background(SakinaTheme.bg(scheme))
-            .navigationTitle("سورة \(surah.name)").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("\(L10n.t("surah")) \(surah.name)").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
@@ -706,6 +826,7 @@ struct ReaderView: View {
                 }
             }
             .onAppear {
+                lastSurah = surah.n; if startAyah == nil { lastAyah = 0 }
                 if let startAyah {
                     lastSurah = surah.n; lastAyah = startAyah
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -730,6 +851,7 @@ struct AdhkarView: View {
     @State private var category = "morning"
     @AppStorage("salawatOn") private var salawatOn = false
     @AppStorage("salawatCount") private var salawatCount = 0
+    @AppStorage("adhkarDay") private var adhkarDay = ""
 
     var counts: [String: Int] {
         var result: [String: Int] = [:]
@@ -828,7 +950,7 @@ struct AdhkarView: View {
                             VStack(spacing: 6) {
                                 Text(L10n.t("salawat")).font(.headline).foregroundStyle(.primary)
                                 Text("اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ").foregroundStyle(.primary)
-                                Text("\(salawatCount)").font(.title.bold()).foregroundStyle(SakinaTheme.emerald)
+                                Text("\(salawatCount)").font(.title.bold()).foregroundStyle(SakinaTheme.accentText(scheme))
                             }.padding().frame(maxWidth: .infinity)
                             .background(SakinaTheme.gold.opacity(0.15)).clipShape(RoundedRectangle(cornerRadius: 18))
                         }
@@ -864,6 +986,11 @@ struct AdhkarView: View {
             }
             .background(SakinaTheme.bg(scheme))
             .navigationTitle(L10n.t("adhkar"))
+            .onAppear {
+                let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+                let today = f.string(from: Date())
+                if adhkarDay != today { adhkarDay = today; countsRaw = ""; salawatCount = 0 }
+            }
         }
     }
 }
@@ -882,14 +1009,16 @@ struct TasbeehView: View {
                 ForEach(phrases, id: \.self) { Text($0).tag($0) }
             }
             .pickerStyle(.menu)
+            .onChange(of: phrase) { _, _ in count = 0 }
             Picker(L10n.t("target"), selection: $target) {
                 Text("33").tag(33); Text("99").tag(99); Text("100").tag(100); Text("500").tag(500)
             }
             .pickerStyle(.segmented)
             Button {
+                guard count < target else { return }
                 count += 1
                 if count >= target {
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    if hapticsOn { UINotificationFeedbackGenerator().notificationOccurred(.success) }
                 } else { haptic(hapticsOn) }
             } label: {
                 ZStack {
@@ -899,7 +1028,7 @@ struct TasbeehView: View {
                         .frame(width: 220, height: 220).rotationEffect(.degrees(-90))
                     VStack {
                         Text(phrase).font(.headline).foregroundStyle(.primary)
-                        Text("\(count)").font(.system(size: 56, weight: .bold)).foregroundStyle(SakinaTheme.emerald)
+                        Text("\(count)").font(.system(size: 56, weight: .bold)).foregroundStyle(SakinaTheme.accentText(scheme))
                         Text("\(L10n.t("of")) \(target)").font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -930,6 +1059,9 @@ struct SettingsView: View {
     @AppStorage("disabledPrayers") private var disabledPrayers = ""
     @AppStorage("appleUserID") private var appleUserID = ""
     @AppStorage("appleName") private var appleName = ""
+    @AppStorage("salawatReminder") private var salawatReminder = false
+    @State private var signInError = ""
+    @Environment(\.colorScheme) private var scheme
     @State private var cacheSize = ""
     @State private var docsSize = ""
     @State private var storageNote = ""
@@ -970,115 +1102,266 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section(L10n.t("appearance")) {
-                    Picker(L10n.t("mode"), selection: $appearance) {
-                        Text(L10n.t("systemMode")).tag("system")
-                        Text(L10n.t("light")).tag("light")
-                        Text(L10n.t("dark")).tag("dark")
-                    }
-                    Toggle(L10n.t("haptics"), isOn: $hapticsOn)
-                }
-                Section(L10n.t("reading")) {
-                    VStack(alignment: .leading) {
-                        Text("\(L10n.t("fontSize")): \(Int(fontSize))")
-                        Slider(value: $fontSize, in: 18...40, step: 1).tint(SakinaTheme.emerald)
-                    }
-                }
-                Section(L10n.t("prayerTimesTitle")) {
-                    Picker(L10n.t("city"), selection: $cityName) {
-                        ForEach(SakinaCity.all) { Text($0.name).tag($0.name) }
-                    }
-                    .onChange(of: cityName) { _, new in
-                        methodRaw = SakinaCity.named(new).method
-                        if notificationsOn { scheduleNotifications() }
-                    }
-                    Picker(L10n.t("method"), selection: $methodRaw) {
-                        ForEach(CalculationMethod.allCases) { Text($0.name).tag($0.rawValue) }
-                    }
-                    .onChange(of: methodRaw) { _, _ in if notificationsOn { scheduleNotifications() } }
-                    Picker(L10n.t("madhab"), selection: $madhabRaw) {
-                        ForEach(AsrMadhab.allCases) { Text($0.name).tag($0.rawValue) }
-                    }
-                    .onChange(of: madhabRaw) { _, _ in if notificationsOn { scheduleNotifications() } }
-                    Toggle(L10n.t("prayerAlerts"), isOn: $notificationsOn)
-                        .onChange(of: notificationsOn) { _, on in
-                            if on { requestAndSchedule() }
-                            else {
-                                UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
-                                notificationNote = "تم إيقاف التنبيهات"
+            ScrollView {
+                VStack(spacing: 14) {
+                    // حساب سكينة فوق خالص
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                Circle().fill(SakinaTheme.emerald).frame(width: 48, height: 48)
+                                Text("س").font(.title.bold()).foregroundStyle(.white)
                             }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.t("accountCard")).font(.headline)
+                                Text(appleUserID.isEmpty ? L10n.t("optionalSignIn") : "\(L10n.t("signedIn")): \(appleName.isEmpty ? "Apple ID" : appleName)")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
                         }
-                    if !notificationNote.isEmpty {
-                        Text(notificationNote).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                Section(L10n.t("language")) {
-                    Picker(L10n.t("language"), selection: $language) {
-                        Text("العربية").tag("ar"); Text("English").tag("en"); Text("Türkçe").tag("tr")
-                        Text("Français").tag("fr"); Text("اردو").tag("ur"); Text("Bahasa Indonesia").tag("id"); Text("Bahasa Melayu").tag("ms")
-                    }
-                    Text("تُترجم واجهة التطبيق الرئيسية، وتبقى آيات القرآن والأذكار بالعربية.").font(.caption).foregroundStyle(.secondary)
-                }
-                Section(L10n.t("fonts")) {
-                    Picker(L10n.t("quranFont"), selection: $fontFamily) {
-                        Text("عثماني / نسخ كلاسيكي").tag("serif"); Text("جيزة (Naskh)").tag("geeza")
-                        Text("دمشق").tag("damascus"); Text("بغداد").tag("baghdad")
-                        Text("النيل").tag("alnile"); Text("ديكو نسخ").tag("decotype")
-                        Text("ديوان كوفي").tag("diwankufi"); Text("فرح").tag("farah")
-                        Text("مصحفي").tag("mishafi"); Text("نديم").tag("nadeem")
-                        Text("سناء").tag("sana"); Text("مستدير").tag("rounded")
-                    }
-                    Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ").font(previewFont)
-                }
-                Section(L10n.t("alarm")) {
-                    Picker(L10n.t("alertBefore"), selection: $alarmAdvance) {
-                        Text(L10n.t("atTime")).tag(0); Text("5 \(L10n.t("minBefore"))").tag(5)
-                        Text("10 \(L10n.t("minBefore"))").tag(10); Text("15 \(L10n.t("minBefore"))").tag(15)
-                    }.onChange(of: alarmAdvance) { _, _ in if notificationsOn { scheduleNotifications() } }
-                    Toggle(L10n.t("alertSound"), isOn: $alarmSound)
-                        .onChange(of: alarmSound) { _, _ in if notificationsOn { scheduleNotifications() } }
-                    prayerAlertToggles
-                }
-                Section(L10n.t("salawat")) {
-                    Toggle(L10n.t("showSalawat"), isOn: $salawatOn)
-                    Text(L10n.t("salawatNote")).font(.caption).foregroundStyle(.secondary)
-                }
-                Section(L10n.t("storage")) {
-                    LabeledContent(L10n.t("internalData"), value: docsSize)
-                    LabeledContent(L10n.t("cache"), value: cacheSize)
-                    Button(L10n.t("clearCache")) { clearCache() }
-                    if !storageNote.isEmpty { Text(storageNote).font(.caption).foregroundStyle(.secondary) }
-                }
-                Section(L10n.t("appleAccount")) {
-                    if appleUserID.isEmpty {
-                        SignInWithAppleButton(.signIn) { request in
-                            request.requestedScopes = [.fullName, .email]
-                        } onCompletion: { result in
-                            if case .success(let auth) = result,
-                               let cred = auth.credential as? ASAuthorizationAppleIDCredential {
-                                appleUserID = cred.user
-                                if let name = cred.fullName {
-                                    appleName = [name.givenName, name.familyName].compactMap { $0 }.joined(separator: " ")
+                        if appleUserID.isEmpty {
+                            SignInWithAppleButton(.signIn) { request in
+                                request.requestedScopes = [.fullName, .email]
+                            } onCompletion: { result in
+                                switch result {
+                                case .success(let auth):
+                                    if let cred = auth.credential as? ASAuthorizationAppleIDCredential {
+                                        appleUserID = cred.user
+                                        if let name = cred.fullName {
+                                            let full = [name.givenName, name.familyName].compactMap { $0 }.joined(separator: " ")
+                                            if !full.isEmpty { appleName = full }
+                                        }
+                                        signInError = ""
+                                    }
+                                case .failure:
+                                    signInError = L10n.t("signInFailed")
                                 }
                             }
+                            .frame(height: 46)
+                            if !signInError.isEmpty { Text(signInError).font(.caption).foregroundStyle(.red) }
+                        } else {
+                            Button(L10n.t("signOut"), role: .destructive) { appleUserID = ""; appleName = "" }
                         }
-                        .frame(height: 44)
-                        Text("تسجيل الدخول اختياري ويحفظ حالتك على الجهاز فقط. عند التثبيت بالتوقيع الجانبي قد يحتاج التوقيع تفعيل قدرة Sign in with Apple.").font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        LabeledContent(L10n.t("signedIn"), value: appleName.isEmpty ? "Apple ID" : appleName)
-                        Button(L10n.t("signOut"), role: .destructive) { appleUserID = ""; appleName = "" }
                     }
+                    .padding().frame(maxWidth: .infinity, alignment: .leading)
+                    .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+
+                    // مربع المميزات تحت التسجيل على طول
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text(L10n.t("perksTitle")).font(.headline)
+                            Spacer()
+                            if !appleUserID.isEmpty {
+                                Text(L10n.t("perkUnlocked")).font(.caption.bold())
+                                    .foregroundStyle(SakinaTheme.accentText(scheme))
+                            }
+                        }
+                        ForEach(["perkSync","perkStats","perkEarly"], id: \.self) { key in
+                            HStack(spacing: 10) {
+                                Image(systemName: appleUserID.isEmpty ? "lock.fill" : "checkmark.circle.fill")
+                                    .foregroundStyle(appleUserID.isEmpty ? .secondary : SakinaTheme.accentText(scheme))
+                                Text(L10n.t(key)).font(.subheadline)
+                                    .foregroundStyle(appleUserID.isEmpty ? .secondary : .primary)
+                            }
+                        }
+                        if appleUserID.isEmpty {
+                            Text(L10n.t("perkLocked")).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding().frame(maxWidth: .infinity, alignment: .leading)
+                    .background(SakinaTheme.gold.opacity(scheme == .dark ? 0.14 : 0.10))
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(SakinaTheme.gold, lineWidth: 1.5))
+
+                    // أقسام الإعدادات
+                    VStack(spacing: 0) {
+                        settingsRow("textformat", L10n.t("fonts")) { fontsPage }
+                        Divider().padding(.leading, 56)
+                        settingsRow("globe", L10n.t("language")) { languagePage }
+                        Divider().padding(.leading, 56)
+                        settingsRow("bell.fill", L10n.t("alarm")) { alarmPage }
+                        Divider().padding(.leading, 56)
+                        settingsRow("internaldrive.fill", L10n.t("storage")) { storagePage }
+                        Divider().padding(.leading, 56)
+                        settingsRow("sparkles", L10n.t("salawat")) { salawatPage }
+                        Divider().padding(.leading, 56)
+                        settingsRow("circle.lefthalf.filled", L10n.t("appearance")) { appearancePage }
+                        Divider().padding(.leading, 56)
+                        settingsRow("location.fill", L10n.t("locationCity")) { locationPage }
+                        Divider().padding(.leading, 56)
+                        settingsRow("info.circle.fill", "\(L10n.t("about")) — \(version)") { aboutPage }
+                    }
+                    .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+
+                    Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
+                        .font(.caption).foregroundStyle(SakinaTheme.goldText(scheme))
                 }
-                Section(L10n.t("about")) {
-                    Text("سكينة — مصحف وأذكار ومواقيت صلاة").font(.headline)
-                    Text("الحقوق محفوظة للمبرمج علاء عبد السلام").foregroundStyle(.secondary)
-                    Text(version).foregroundStyle(.secondary)
-                }
+                .padding().frame(maxWidth: 700)
             }
+            .background(SakinaTheme.bg(scheme))
             .navigationTitle(L10n.t("settings"))
             .onAppear { refreshStorage() }
         }
+    }
+
+    @ViewBuilder func settingsRow<Dest: View>(_ icon: String, _ title: String, @ViewBuilder dest: () -> Dest) -> some View {
+        NavigationLink { dest() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon).foregroundStyle(.white)
+                    .frame(width: 34, height: 34).background(SakinaTheme.emerald)
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                Text(title).font(.body).foregroundStyle(.primary).lineLimit(1)
+                Spacer()
+                Image(systemName: "chevron.left").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 11)
+        }
+    }
+
+    var fontsPage: some View {
+        Form {
+            Section(L10n.t("fonts")) {
+                Picker(L10n.t("quranFont"), selection: $fontFamily) {
+                    Text("نسخ كلاسيكي").tag("serif"); Text("Geeza Pro").tag("geeza")
+                    Text("Damascus").tag("damascus"); Text("Baghdad").tag("baghdad")
+                    Text("Al Nile").tag("alnile"); Text("Decotype Naskh").tag("decotype")
+                    Text("Diwan Kufi").tag("diwankufi"); Text("Farah").tag("farah")
+                    Text("Mishafi").tag("mishafi"); Text("Nadeem").tag("nadeem")
+                    Text("Sana").tag("sana"); Text("Rounded").tag("rounded")
+                }
+                Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ").font(previewFont)
+                Text(L10n.t("fontNote")).font(.caption).foregroundStyle(.secondary)
+            }
+            Section(L10n.t("reading")) {
+                VStack(alignment: .leading) {
+                    Text("\(L10n.t("fontSize")): \(Int(fontSize))")
+                    Slider(value: $fontSize, in: 18...40, step: 1).tint(SakinaTheme.emerald)
+                }
+            }
+        }.navigationTitle(L10n.t("fonts"))
+    }
+    var languagePage: some View {
+        Form {
+            Section(L10n.t("language")) {
+                Picker(L10n.t("language"), selection: $language) {
+                    Text("العربية").tag("ar"); Text("English").tag("en"); Text("Türkçe").tag("tr")
+                    Text("Français").tag("fr"); Text("اردو").tag("ur"); Text("Bahasa Indonesia").tag("id"); Text("Bahasa Melayu").tag("ms")
+                }.pickerStyle(.inline)
+                Text(L10n.t("langNote")).font(.caption).foregroundStyle(.secondary)
+            }
+        }.navigationTitle(L10n.t("language"))
+    }
+    var alarmPage: some View {
+        Form {
+            Section(L10n.t("alarm")) {
+                Toggle(L10n.t("prayerAlerts"), isOn: $notificationsOn)
+                    .onChange(of: notificationsOn) { _, on in
+                        if on { requestAndSchedule() }
+                        else {
+                            UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+                            notificationNote = L10n.t("notifOff")
+                        }
+                    }
+                Picker(L10n.t("alertBefore"), selection: $alarmAdvance) {
+                    Text(L10n.t("atTime")).tag(0); Text("5 \(L10n.t("minBefore"))").tag(5)
+                    Text("10 \(L10n.t("minBefore"))").tag(10); Text("15 \(L10n.t("minBefore"))").tag(15)
+                }.onChange(of: alarmAdvance) { _, _ in scheduleNotifications() }
+                Toggle(L10n.t("alertSound"), isOn: $alarmSound)
+                    .onChange(of: alarmSound) { _, _ in scheduleNotifications() }
+                prayerAlertToggles
+                if !notificationNote.isEmpty { Text(notificationNote).font(.caption).foregroundStyle(.secondary) }
+            }
+        }.navigationTitle(L10n.t("alarm"))
+    }
+    var storagePage: some View {
+        Form {
+            Section(L10n.t("storage")) {
+                LabeledContent(L10n.t("internalData"), value: docsSize)
+                LabeledContent(L10n.t("cache"), value: cacheSize)
+                Button(L10n.t("clearCache")) { clearCache() }
+                if !storageNote.isEmpty { Text(storageNote).font(.caption).foregroundStyle(.secondary) }
+            }
+        }.navigationTitle(L10n.t("storage")).onAppear { refreshStorage() }
+    }
+    var salawatPage: some View {
+        Form {
+            Section(L10n.t("salawat")) {
+                Toggle(L10n.t("showSalawat"), isOn: $salawatOn)
+                Toggle(L10n.t("salawatReminder"), isOn: $salawatReminder)
+                    .onChange(of: salawatReminder) { _, on in
+                        if on && !notificationsOn { notificationsOn = true; requestAndSchedule() }
+                        else { scheduleNotifications() }
+                    }
+                Text(L10n.t("salawatNote")).font(.caption).foregroundStyle(.secondary)
+            }
+        }.navigationTitle(L10n.t("salawat"))
+    }
+    var appearancePage: some View {
+        Form {
+            Section(L10n.t("appearance")) {
+                Picker(L10n.t("mode"), selection: $appearance) {
+                    Text(L10n.t("systemMode")).tag("system")
+                    Text(L10n.t("light")).tag("light")
+                    Text(L10n.t("dark")).tag("dark")
+                }.pickerStyle(.inline)
+                Toggle(L10n.t("haptics"), isOn: $hapticsOn)
+            }
+        }.navigationTitle(L10n.t("appearance"))
+    }
+    var locationPage: some View {
+        Form {
+            Section(L10n.t("prayerTimesTitle")) {
+                Picker(L10n.t("city"), selection: $cityName) {
+                    ForEach(SakinaCity.all) { Text($0.displayName).tag($0.name) }
+                }
+                .onChange(of: cityName) { _, new in
+                    methodRaw = SakinaCity.named(new).method
+                    scheduleNotifications()
+                }
+                Picker(L10n.t("method"), selection: $methodRaw) {
+                    ForEach(CalculationMethod.allCases) { Text(L10n.t("method_\($0.rawValue)")).tag($0.rawValue) }
+                }
+                .onChange(of: methodRaw) { _, _ in scheduleNotifications() }
+                Picker(L10n.t("madhab"), selection: $madhabRaw) {
+                    ForEach(AsrMadhab.allCases) { Text(L10n.t("madhab_\($0.rawValue)")).tag($0.rawValue) }
+                }
+                .onChange(of: madhabRaw) { _, _ in scheduleNotifications() }
+            }
+        }.navigationTitle(L10n.t("locationCity"))
+    }
+    var aboutPage: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                VStack(spacing: 8) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 26).fill(SakinaTheme.emerald).frame(width: 96, height: 96)
+                        Text("س").font(.system(size: 52, weight: .bold, design: .serif)).foregroundStyle(SakinaTheme.goldText(.dark))
+                    }
+                    Text("سكينة").font(.largeTitle.bold())
+                    Text(L10n.t("aboutTagline")).foregroundStyle(.secondary)
+                    Text(version).font(.caption.bold()).foregroundStyle(.white)
+                        .padding(.horizontal, 14).padding(.vertical, 5)
+                        .background(SakinaTheme.emerald).clipShape(Capsule())
+                }
+                .padding(24).frame(maxWidth: .infinity)
+                .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 24))
+                VStack(alignment: .leading, spacing: 12) {
+                    Label(L10n.t("surahs114"), systemImage: "book.closed.fill")
+                    Label(L10n.t("prayerTimesTitle"), systemImage: "clock.fill")
+                    Label(L10n.t("adhkar"), systemImage: "sparkles")
+                    Text(L10n.t("aboutDesc")).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .padding().frame(maxWidth: .infinity, alignment: .leading)
+                .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+                Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
+                    .font(.headline).foregroundStyle(SakinaTheme.goldText(scheme))
+                    .padding().frame(maxWidth: .infinity)
+                    .background(SakinaTheme.gold.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius: 20))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(SakinaTheme.gold, lineWidth: 1))
+            }
+            .padding().frame(maxWidth: 700)
+        }
+        .background(SakinaTheme.bg(scheme))
+        .navigationTitle(L10n.t("about"))
     }
 
     func requestAndSchedule() {
@@ -1086,41 +1369,16 @@ struct SettingsView: View {
             DispatchQueue.main.async {
                 if granted {
                     scheduleNotifications()
-                    notificationNote = "التنبيهات مفعّلة للصلوات الخمس"
+                    notificationNote = L10n.t("notifOn")
                 } else {
                     notificationsOn = false
-                    notificationNote = "لم يتم السماح بالتنبيهات من إعدادات الجهاز"
+                    notificationNote = L10n.t("notifDenied")
                 }
             }
         }
     }
 
-    func scheduleNotifications() {
-        let city = SakinaCity.named(cityName)
-        var calc = PrayerCalculator(latitude: city.lat, longitude: city.lon,
-                                    method: CalculationMethod(rawValue: methodRaw) ?? .egyptian,
-                                    madhab: AsrMadhab(rawValue: madhabRaw) ?? .standard)
-        calc.timeZone = TimeZone(identifier: city.tz) ?? .current
-        let center = UNUserNotificationCenter.current()
-        center.removeAllPendingNotificationRequests()
-        var scheduled = 0
-        for dayOffset in 0..<7 {
-            guard let day = Calendar.current.date(byAdding: .day, value: dayOffset, to: Date()) else { continue }
-            let times = calc.times(on: day)
-            for entry in times.ordered where entry.prayer.isPrayer && !disabledPrayers.split(separator: ",").map(String.init).contains(entry.prayer.rawValue) && entry.time.addingTimeInterval(TimeInterval(-alarmAdvance * 60)) > Date() && scheduled < 60 {
-                let content = UNMutableNotificationContent()
-                content.title = "حان وقت صلاة \(entry.prayer.name)"
-                content.body = "مواقيت \(city.name)"
-                content.sound = alarmSound ? .default : nil
-                var comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: entry.time.addingTimeInterval(TimeInterval(-alarmAdvance * 60)))
-                comps.timeZone = TimeZone(identifier: city.tz)
-                let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
-                center.add(UNNotificationRequest(identifier: "sakina-\(dayOffset)-\(entry.prayer.rawValue)",
-                                                 content: content, trigger: trigger))
-                scheduled += 1
-            }
-        }
-    }
+    func scheduleNotifications() { scheduleSakinaNotifications() }
 
     func dirSize(_ url: URL?) -> String {
         guard let url, let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) else { return "0 KB" }
@@ -1132,7 +1390,9 @@ struct SettingsView: View {
     }
     func refreshStorage() {
         cacheSize = dirSize(FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first)
-        docsSize = dirSize(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first)
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        let lib = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first
+        docsSize = dirSize(docs) + " + " + dirSize(lib)
     }
     func clearCache() {
         if let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
