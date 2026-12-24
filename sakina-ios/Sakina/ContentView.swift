@@ -453,96 +453,150 @@ struct IntroView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var finished = false
-    @State private var arcTrim: CGFloat = 0
-    @State private var inPlace = false
+    @State private var rise = false
+    @State private var textIn = false
+    @State private var sceneIn = false
     @State private var progress: CGFloat = 0
     private var isDark: Bool { scheme == .dark }
-    private var bg: Color { isDark ? Color(red:0.02,green:0.13,blue:0.10) : Color(red:0.98,green:0.96,blue:0.90) }
-    private var gold: Color { SakinaTheme.goldText(scheme) }
-    private var titleColor: Color { isDark ? gold : SakinaTheme.emerald }
-    private var subColor: Color { isDark ? Color.white.opacity(0.85) : Color(red:0.35,green:0.32,blue:0.22) }
+    private var bg: Color { isDark ? Color(red:0.02,green:0.13,blue:0.10) : Color(red:0.98,green:0.94,blue:0.84) }
+    private var silhouette: Color { isDark ? Color(red:0.01,green:0.06,blue:0.05) : Color(red:0.03,green:0.32,blue:0.26) }
+    private var titleColor: Color { isDark ? SakinaTheme.goldText(.dark) : SakinaTheme.emerald }
+    private var subColor: Color { isDark ? Color.white.opacity(0.88) : Color(red:0.45,green:0.36,blue:0.18) }
 
     var body: some View {
         ZStack {
             bg.ignoresSafeArea()
-            GeometryReader { geo in
-                ForEach(Array(starPoints.enumerated()), id: \.offset) { idx, pt in
-                    Circle().fill(gold.opacity(idx % 2 == 0 ? 0.9 : 0.5))
-                        .frame(width: pt.2, height: pt.2)
-                        .position(x: geo.size.width * pt.0, y: geo.size.height * pt.1)
-                        .opacity(inPlace ? 1 : 0)
-                }
-            }.ignoresSafeArea()
-
-            VStack(spacing: 18) {
-                Spacer()
-                ZStack {
-                    RoundedRectangle(cornerRadius: 150).stroke(SakinaTheme.gold, lineWidth: 2)
-                        .frame(width: 250, height: 470)
-                    RoundedRectangle(cornerRadius: 138).stroke(SakinaTheme.gold.opacity(0.55), lineWidth: 1.2)
-                        .frame(width: 226, height: 446)
-                    VStack(spacing: 14) {
-                        ZStack {
-                            Circle().trim(from: 0.08, to: 0.08 + 0.84 * arcTrim)
-                                .stroke(SakinaTheme.gold, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                                .frame(width: 150, height: 150).rotationEffect(.degrees(115))
-                            Circle().fill(SakinaTheme.gold).frame(width: 11, height: 11)
-                                .offset(x: 34, y: -68).opacity(arcTrim > 0.7 ? 1 : 0)
-                            ZStack {
-                                Circle().fill(LinearGradient(colors:[gold, SakinaTheme.gold], startPoint:.topLeading, endPoint:.bottomTrailing))
-                                    .frame(width: 92, height: 92)
-                                Circle().fill(bg).frame(width: 78, height: 78).offset(x: 26, y: -10)
-                                Image(systemName: "sparkle").font(.system(size: 16))
-                                    .foregroundStyle(gold).offset(x: 44, y: -38)
-                            }
-                        }
-                        Text("سكينة").font(sakinaAppFont(56,.bold)).foregroundStyle(titleColor)
-                        HStack(spacing: 8) {
-                            Rectangle().fill(SakinaTheme.gold).frame(width: 58, height: 1.5)
-                            Image(systemName: "diamond.fill").font(.system(size: 7)).foregroundStyle(SakinaTheme.gold)
-                            Rectangle().fill(SakinaTheme.gold).frame(width: 58, height: 1.5)
-                        }
-                        Text(L10n.t("aboutTagline")).font(sakinaAppFont(18)).foregroundStyle(subColor)
-                        Text(L10n.t("introFeatures")).font(sakinaAppFont(14))
-                            .foregroundStyle(isDark ? Color.white.opacity(0.55) : .secondary)
+            RadialGradient(colors:[SakinaTheme.gold.opacity(isDark ? 0.30 : 0.35), .clear],
+                           center: UnitPoint(x:0.5,y:0.34), startRadius: 10, endRadius: 300)
+                .ignoresSafeArea().opacity(rise ? 1 : 0)
+            if isDark {
+                GeometryReader { geo in
+                    ForEach(Array(starPoints.enumerated()), id:\.offset) { idx, pt in
+                        Circle().fill(Color.white.opacity(idx % 2 == 0 ? 0.85 : 0.45))
+                            .frame(width: pt.2, height: pt.2)
+                            .position(x: geo.size.width*pt.0, y: geo.size.height*pt.1)
+                            .opacity(textIn ? 1 : 0)
                     }
-                    .padding(.vertical, 34)
-                }
-                .opacity(inPlace ? 1 : 0)
-                .offset(y: inPlace ? 0 : 16)
+                }.ignoresSafeArea()
+            }
 
-                VStack(spacing: 10) {
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(isDark ? Color.white.opacity(0.85) : SakinaTheme.gold.opacity(0.25))
-                            .frame(width: 230, height: 7)
-                        Capsule().fill(SakinaTheme.gold).frame(width: 230 * progress, height: 7)
-                    }.environment(\.layoutDirection, .leftToRight)
-                    Text(L10n.t("pleaseWait")).font(sakinaAppFont(14)).foregroundStyle(subColor)
-                    Button(L10n.t("skip")) { finish() }
-                        .font(sakinaAppFont(16,.semibold))
-                        .foregroundStyle(isDark ? .white : SakinaTheme.emerald)
-                        .padding(.horizontal, 34).padding(.vertical, 10)
-                        .overlay(Capsule().stroke(SakinaTheme.gold, lineWidth: 1.2))
+            VStack(spacing: 14) {
+                Spacer().frame(height: 70)
+                // قرص الشمس يشرق وأيقونة التطبيق فوقه (بدل حرف س)
+                ZStack {
+                    Circle().fill(LinearGradient(colors:[Color(red:1.0,green:0.86,blue:0.55),
+                                                          Color(red:0.95,green:0.72,blue:0.32)],
+                                                 startPoint:.top, endPoint:.bottom))
+                        .frame(width: 190, height: 190)
+                        .shadow(color: SakinaTheme.gold.opacity(0.55), radius: 34)
+                    Image("SakinaIcon")
+                        .resizable().scaledToFill()
+                        .frame(width: 128, height: 128)
+                        .clipShape(RoundedRectangle(cornerRadius: 30))
+                        .overlay(RoundedRectangle(cornerRadius: 30)
+                            .stroke(SakinaTheme.gold.opacity(0.7), lineWidth: 1.5))
+                        .shadow(color: Color.black.opacity(0.25), radius: 12, y: 6)
+                        .offset(y: 18)
                 }
+                .offset(y: rise ? 0 : 56)
+                .opacity(rise ? 1 : 0)
+
+                HStack(spacing: 8) {
+                    Rectangle().fill(SakinaTheme.gold).frame(width: 120, height: 1.5)
+                    Image(systemName:"diamond.fill").font(.system(size:8)).foregroundStyle(SakinaTheme.gold)
+                    Rectangle().fill(SakinaTheme.gold).frame(width: 120, height: 1.5)
+                }.opacity(textIn ? 1 : 0)
+
+                VStack(spacing: 8) {
+                    Text("سكينة").font(sakinaAppFont(56,.bold)).foregroundStyle(titleColor)
+                    Text(L10n.t("aboutTagline")).font(sakinaAppFont(18)).foregroundStyle(subColor)
+                    Text(L10n.t("introFeatures")).font(sakinaAppFont(14))
+                        .foregroundStyle(isDark ? Color.white.opacity(0.6) : .secondary)
+                }
+                .opacity(textIn ? 1 : 0)
+                .offset(y: textIn ? 0 : 14)
                 Spacer()
-            }.padding(.horizontal, 24)
+            }
+
+            // أفق المسجد: قباب ومئذنتان مرسومة بالكود
+            VStack {
+                Spacer()
+                ZStack(alignment: .bottom) {
+                    mosqueSilhouette
+                    VStack(spacing: 10) {
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.85)).frame(width: 200, height: 6)
+                            Capsule().fill(SakinaTheme.gold).frame(width: 200*progress, height: 6)
+                        }.environment(\.layoutDirection, .leftToRight)
+                        Button(L10n.t("skip")) { finish() }
+                            .font(sakinaAppFont(16,.semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 34).padding(.vertical, 9)
+                            .overlay(Capsule().stroke(SakinaTheme.gold.opacity(0.8), lineWidth: 1.2))
+                    }
+                    .padding(.bottom, 34)
+                }
+                .offset(y: sceneIn ? 0 : 60)
+                .opacity(sceneIn ? 1 : 0)
+            }.ignoresSafeArea(edges: .bottom)
         }
         .contentShape(Rectangle()).onTapGesture { finish() }
         .onAppear { start() }
     }
+
+    private var mosqueSilhouette: some View {
+        ZStack(alignment: .bottom) {
+            Rectangle().fill(silhouette).frame(height: 118)
+            HStack(alignment: .bottom, spacing: 0) {
+                minaret
+                Circle().fill(silhouette).frame(width: 118, height: 118).offset(y: 42)
+                ZStack(alignment: .bottom) {
+                    Circle().fill(silhouette).frame(width: 168, height: 168).offset(y: 58)
+                    VStack(spacing: 2) {
+                        Circle().fill(SakinaTheme.gold).frame(width: 11, height: 11)
+                        Rectangle().fill(silhouette).frame(width: 4, height: 22)
+                    }.offset(y: -158)
+                }
+                Circle().fill(silhouette).frame(width: 118, height: 118).offset(y: 42)
+                minaret
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 18)
+        }
+        .frame(height: 238)
+        .clipped()
+    }
+    private var minaret: some View {
+        VStack(spacing: 0) {
+            TriangleShape().fill(silhouette).frame(width: 30, height: 44)
+            Rectangle().fill(silhouette).frame(width: 15, height: 128)
+            Rectangle().fill(silhouette).frame(width: 30, height: 12).offset(y: -58)
+        }
+    }
     private var starPoints: [(CGFloat,CGFloat,CGFloat)] {
-        [(0.14,0.16,4),(0.24,0.22,3),(0.78,0.18,4),(0.86,0.28,3),(0.10,0.38,3),(0.90,0.44,4),
-         (0.16,0.58,3),(0.84,0.62,3),(0.30,0.12,3),(0.64,0.10,4),(0.72,0.70,3),(0.22,0.72,3)]
+        [(0.14,0.14,3),(0.26,0.20,2.5),(0.76,0.16,3),(0.86,0.26,2.5),(0.10,0.34,2.5),
+         (0.90,0.40,3),(0.20,0.44,2.5),(0.82,0.48,2.5),(0.34,0.10,2.5),(0.62,0.08,3)]
     }
     func start() {
-        if reduceMotion { arcTrim = 1; inPlace = true; progress = 1
+        if reduceMotion { rise = true; textIn = true; sceneIn = true; progress = 1
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { finish() }; return }
-        withAnimation(.easeOut(duration: 0.7)) { inPlace = true }
-        withAnimation(.easeInOut(duration: 1.4).delay(0.15)) { arcTrim = 1 }
+        withAnimation(.easeOut(duration: 0.9)) { rise = true }
+        withAnimation(.easeOut(duration: 0.7).delay(0.45)) { textIn = true }
+        withAnimation(.easeOut(duration: 0.8).delay(0.65)) { sceneIn = true }
         withAnimation(.linear(duration: 2.0)) { progress = 1 }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.1) { finish() }
     }
     func finish() { if !finished { finished = true; done() } }
+}
+
+struct TriangleShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
 }
 
 struct SectionTitle: View {
