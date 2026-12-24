@@ -9,6 +9,8 @@ struct PrayerCalculator {
     let method: CalculationMethod
     let madhab: AsrMadhab
     var timeZone: TimeZone = .current
+    /// تعديل يدوي بالدقائق يختاره المستخدم (0 = بدون تعديل).
+    var minuteAdjustment: Int = 0
 
     func times(on date: Date, calendar: Calendar = .current) -> DayPrayerTimes {
         var cal = calendar
@@ -43,7 +45,14 @@ struct PrayerCalculator {
         }
 
         if method.ishaAngle == nil, let maghrib = hours[.maghrib] {
-            hours[.isha] = maghrib + method.ishaMinutesAfterMaghrib / 60
+            var minutes = method.ishaMinutesAfterMaghrib
+            // أم القرى: العشاء بعد المغرب بساعتين في رمضان بدل 90 دقيقة.
+            if method == .ummAlQura {
+                var hijri = Calendar(identifier: .islamicUmmAlQura)
+                hijri.timeZone = timeZone
+                if hijri.component(.month, from: date) == 9 { minutes = 120 }
+            }
+            hours[.isha] = maghrib + minutes / 60
         }
 
         // تعديل خطوط العرض العالية (قاعدة الزاوية): لو الشفق لا يكتمل.
@@ -54,7 +63,7 @@ struct PrayerCalculator {
         for prayer in Prayer.allCases {
             guard let value = hours[prayer] else { continue }
             let localHours = fixHour(value + tzOffset - longitude / 15)
-            result[prayer] = roundedToMinute(startOfDay.addingTimeInterval(localHours * 3600))
+            result[prayer] = roundedToMinute(startOfDay.addingTimeInterval(localHours * 3600 + Double(minuteAdjustment) * 60))
         }
 
         return DayPrayerTimes(date: startOfDay, times: result)

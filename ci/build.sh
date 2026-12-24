@@ -6,6 +6,9 @@ python3 -c "import base64,pathlib; pathlib.Path('sakina-ios/Sakina/Assets.xcasse
 python3 -c "import base64,pathlib; pathlib.Path('sakina-ios/Sakina/Assets.xcassets/SakinaIcon.imageset/icon-light.png').write_bytes(base64.b64decode(pathlib.Path('sakina-ios/ci/AppIcon-1024.png.b64').read_text()))"
 python3 -c "import base64,pathlib; pathlib.Path('sakina-ios/Sakina/Assets.xcassets/SakinaIcon.imageset/icon-dark.png').write_bytes(base64.b64decode(pathlib.Path('sakina-ios/ci/AppIcon-dark-1024.png.b64').read_text()))"
 cp noor-ios/Noor/quran.json sakina-ios/Sakina/quran.json
+# أيقونة الانترو لا تحتاج 1024؛ تصغيرها يخفف حجم التطبيق
+sips -z 512 512 sakina-ios/Sakina/Assets.xcassets/SakinaIcon.imageset/icon-light.png >/dev/null 2>&1 || true
+sips -z 512 512 sakina-ios/Sakina/Assets.xcassets/SakinaIcon.imageset/icon-dark.png >/dev/null 2>&1 || true
 cp Shared/PrayerModels.swift Shared/PrayerCalculator.swift sakina-ios/Sakina/
 ls -lh sakina-ios/Sakina/
 (cd sakina-ios && xcodegen generate && xcodebuild -project Sakina.xcodeproj -scheme Sakina -configuration Release -destination 'generic/platform=iOS' -archivePath build/Sakina.xcarchive archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO) > sakina-build.log 2>&1
