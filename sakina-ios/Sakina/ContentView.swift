@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import CoreLocation
 import UserNotifications
+import AuthenticationServices
 
 // MARK: - بيانات القرآن
 
@@ -107,19 +108,39 @@ func haptic(_ enabled: Bool) {
     if enabled { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
 }
 
+// MARK: - اللغات
+enum L10n {
+    static var lang: String { UserDefaults.standard.string(forKey: "language") ?? "ar" }
+    static let table: [String:[String:String]] = [
+        "prayerTimes":["ar":"المواقيت","en":"Prayer Times","tr":"Namaz Vakitleri","fr":"Horaires de prière","ur":"نماز کے اوقات","id":"Jadwal Salat","ms":"Waktu Solat"],
+        "mushaf":["ar":"المصحف","en":"Quran","tr":"Kur'an","fr":"Coran","ur":"قرآن","id":"Al-Qur'an","ms":"Al-Quran"],
+        "adhkar":["ar":"الأذكار","en":"Adhkar","tr":"Zikirler","fr":"Invocations","ur":"اذکار","id":"Zikir","ms":"Zikir"],
+        "settings":["ar":"الإعدادات","en":"Settings","tr":"Ayarlar","fr":"Réglages","ur":"ترتیبات","id":"Pengaturan","ms":"Tetapan"],
+        "nextPrayer":["ar":"الصلاة القادمة","en":"Next Prayer","tr":"Sonraki Namaz","fr":"Prochaine prière","ur":"اگلی نماز","id":"Salat Berikutnya","ms":"Solat Seterusnya"],
+        "appearance":["ar":"المظهر","en":"Appearance","tr":"Görünüm","fr":"Apparence","ur":"ظاہری شکل","id":"Tampilan","ms":"Penampilan"],
+        "language":["ar":"اللغة","en":"Language","tr":"Dil","fr":"Langue","ur":"زبان","id":"Bahasa","ms":"Bahasa"],
+        "fonts":["ar":"الخطوط","en":"Fonts","tr":"Yazı Tipleri","fr":"Polices","ur":"فونٹس","id":"Font","ms":"Fon"],
+        "storage":["ar":"التخزين","en":"Storage","tr":"Depolama","fr":"Stockage","ur":"اسٹوریج","id":"Penyimpanan","ms":"Storan"],
+        "about":["ar":"حول","en":"About","tr":"Hakkında","fr":"À propos","ur":"بارے میں","id":"Tentang","ms":"Perihal"],
+    ]
+    static func t(_ key:String)->String{ table[key]?[lang] ?? table[key]?["ar"] ?? key }
+    static var isRTL: Bool { lang=="ar" || lang=="ur" }
+}
+
 // MARK: - الجذر
 
 struct ContentView: View {
     @StateObject private var store = QuranStore()
     @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("language") private var language = "ar"
     @State private var showIntro = true
     var body: some View {
         ZStack {
             TabView {
-                PrayerView().tabItem { Label("المواقيت", systemImage: "clock.fill") }
-                MushafView().tabItem { Label("المصحف", systemImage: "book.closed.fill") }
-                AdhkarView().tabItem { Label("الأذكار", systemImage: "sparkles") }
-                SettingsView().tabItem { Label("الإعدادات", systemImage: "gearshape.fill") }
+                PrayerView().tabItem { Label(L10n.t("prayerTimes"), systemImage: "clock.fill") }
+                MushafView().tabItem { Label(L10n.t("mushaf"), systemImage: "book.closed.fill") }
+                AdhkarView().tabItem { Label(L10n.t("adhkar"), systemImage: "sparkles") }
+                SettingsView().tabItem { Label(L10n.t("settings"), systemImage: "gearshape.fill") }
             }
             .tint(SakinaTheme.emerald)
             if showIntro {
@@ -128,7 +149,7 @@ struct ContentView: View {
             }
         }
         .environmentObject(store)
-        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.layoutDirection, (language=="ar"||language=="ur") ? .rightToLeft : .leftToRight)
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
     }
 }
@@ -204,7 +225,7 @@ struct PrayerView: View {
                     VStack(spacing: 6) {
                         Text(Self.hijriFormatter.string(from: now) + " هـ")
                             .font(.caption).foregroundStyle(.white.opacity(0.85))
-                        Text("الصلاة القادمة").font(.caption).foregroundStyle(.white.opacity(0.8))
+                        Text(L10n.t("nextPrayer")).font(.caption).foregroundStyle(.white.opacity(0.8))
                         Text(next.0.name).font(.largeTitle.bold()).foregroundStyle(.white)
                         Text(timeString(next.1)).font(.title3).foregroundStyle(SakinaTheme.gold)
                         CountdownView(target: next.1)
@@ -452,8 +473,17 @@ struct ReaderView: View {
     @AppStorage("lastAyah") private var lastAyah = 0
     @AppStorage("ayahBookmarks") private var bookmarksRaw = ""
     @AppStorage("haptics") private var hapticsOn = true
+    @AppStorage("fontFamily") private var fontFamily = "serif"
     @State private var selectedAyah: Int? = nil
 
+    func readerFont(_ size: Double) -> Font {
+        switch fontFamily {
+        case "geeza": return .custom("GeezaPro", size: size)
+        case "damascus": return .custom("Damascus", size: size)
+        case "rounded": return .system(size: size, design: .rounded)
+        default: return .system(size: size, design: .serif)
+        }
+    }
     func isBookmarked(_ idx: Int) -> Bool {
         bookmarksRaw.split(separator: ",").contains("\(surah.n):\(idx)")
     }
@@ -474,7 +504,7 @@ struct ReaderView: View {
                         Text("\(surah.ayahs.count) آية • \(surah.typeAr)").font(.caption).foregroundStyle(.secondary)
                         if surah.showsBasmala {
                             Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ")
-                                .font(.system(size: fontSize, design: .serif)).padding(.top, 10)
+                                .font(readerFont(fontSize)).padding(.top, 10)
                         }
                     }
                     .padding(.bottom, 14)
@@ -486,7 +516,7 @@ struct ReaderView: View {
                                     .foregroundStyle(isBookmarked(idx) ? SakinaTheme.gold : .secondary)
                             }
                             Text("\(ayah) ﴿\(idx + 1)﴾")
-                                .font(.system(size: fontSize, design: .serif))
+                                .font(readerFont(fontSize))
                                 .lineSpacing(12)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                         }
@@ -542,6 +572,8 @@ struct AdhkarView: View {
     @AppStorage("dhikrCounts") private var countsRaw = ""
     @AppStorage("haptics") private var hapticsOn = true
     @State private var category = "morning"
+    @AppStorage("salawatOn") private var salawatOn = false
+    @AppStorage("salawatCount") private var salawatCount = 0
 
     var counts: [String: Int] {
         var result: [String: Int] = [:]
@@ -601,6 +633,16 @@ struct AdhkarView: View {
                     }
                     .pickerStyle(.segmented)
 
+                    if salawatOn {
+                        Button { salawatCount += 1; haptic(hapticsOn) } label: {
+                            VStack(spacing: 6) {
+                                Text("الصلاة على النبي ﷺ").font(.headline).foregroundStyle(.primary)
+                                Text("اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ").foregroundStyle(.primary)
+                                Text("\(salawatCount)").font(.title.bold()).foregroundStyle(SakinaTheme.emerald)
+                            }.padding().frame(maxWidth: .infinity)
+                            .background(SakinaTheme.gold.opacity(0.15)).clipShape(RoundedRectangle(cornerRadius: 18))
+                        }
+                    }
                     if category == "tasbeeh" {
                         TasbeehView()
                     } else {
@@ -687,9 +729,21 @@ struct SettingsView: View {
     @AppStorage("method") private var methodRaw = "egyptian"
     @AppStorage("madhab") private var madhabRaw = "standard"
     @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("language") private var language = "ar"
     @AppStorage("haptics") private var hapticsOn = true
     @AppStorage("notificationsOn") private var notificationsOn = false
     @State private var notificationNote = ""
+    @AppStorage("language") private var language = "ar"
+    @AppStorage("fontFamily") private var fontFamily = "serif"
+    @AppStorage("salawatOn") private var salawatOn = false
+    @AppStorage("alarmAdvance") private var alarmAdvance = 0
+    @AppStorage("alarmSound") private var alarmSound = true
+    @AppStorage("disabledPrayers") private var disabledPrayers = ""
+    @AppStorage("appleUserID") private var appleUserID = ""
+    @AppStorage("appleName") private var appleName = ""
+    @State private var cacheSize = ""
+    @State private var docsSize = ""
+    @State private var storageNote = ""
 
     var version: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
@@ -742,13 +796,76 @@ struct SettingsView: View {
                         Text(notificationNote).font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                Section("حول") {
+                Section(L10n.t("language")) {
+                    Picker(L10n.t("language"), selection: $language) {
+                        Text("العربية").tag("ar"); Text("English").tag("en"); Text("Türkçe").tag("tr")
+                        Text("Français").tag("fr"); Text("اردو").tag("ur"); Text("Bahasa Indonesia").tag("id"); Text("Bahasa Melayu").tag("ms")
+                    }
+                    Text("تُترجم واجهة التطبيق الرئيسية، وتبقى آيات القرآن والأذكار بالعربية.").font(.caption).foregroundStyle(.secondary)
+                }
+                Section(L10n.t("fonts")) {
+                    Picker("خط المصحف", selection: $fontFamily) {
+                        Text("نسخ كلاسيكي").tag("serif"); Text("جيزة").tag("geeza")
+                        Text("دمشق").tag("damascus"); Text("مستدير").tag("rounded")
+                    }
+                    Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ").font(.title3)
+                }
+                Section("منبه الصلاة") {
+                    Picker("التنبيه قبل الصلاة", selection: $alarmAdvance) {
+                        Text("عند الوقت").tag(0); Text("قبل 5 دقائق").tag(5)
+                        Text("قبل 10 دقائق").tag(10); Text("قبل 15 دقيقة").tag(15)
+                    }.onChange(of: alarmAdvance) { _, _ in if notificationsOn { scheduleNotifications() } }
+                    Toggle("صوت التنبيه", isOn: $alarmSound)
+                        .onChange(of: alarmSound) { _, _ in if notificationsOn { scheduleNotifications() } }
+                    ForEach(Prayer.allCases.filter { $0.isPrayer }) { prayer in
+                        Toggle("تنبيه \(prayer.name)", isOn: Binding(
+                            get: { !disabledPrayers.split(separator: ",").contains(prayer.rawValue) },
+                            set: { on in
+                                var set = Set(disabledPrayers.split(separator: ",").map(String.init))
+                                if on { set.remove(prayer.rawValue) } else { set.insert(prayer.rawValue) }
+                                disabledPrayers = set.sorted().joined(separator: ",")
+                                if notificationsOn { scheduleNotifications() }
+                            }))
+                    }
+                }
+                Section("الصلاة على النبي ﷺ") {
+                    Toggle("إظهار قسم الصلاة على النبي في الأذكار", isOn: $salawatOn)
+                    Text("اختياري، ويظهر عدّاد خاص في قسم الأذكار عند تفعيله.").font(.caption).foregroundStyle(.secondary)
+                }
+                Section(L10n.t("storage")) {
+                    LabeledContent("بيانات التطبيق الداخلية", value: docsSize)
+                    LabeledContent("الذاكرة المؤقتة (الكاش)", value: cacheSize)
+                    Button("مسح الذاكرة المؤقتة") { clearCache() }
+                    if !storageNote.isEmpty { Text(storageNote).font(.caption).foregroundStyle(.secondary) }
+                }
+                Section("حساب Apple") {
+                    if appleUserID.isEmpty {
+                        SignInWithAppleButton(.signIn) { request in
+                            request.requestedScopes = [.fullName, .email]
+                        } onCompletion: { result in
+                            if case .success(let auth) = result,
+                               let cred = auth.credential as? ASAuthorizationAppleIDCredential {
+                                appleUserID = cred.user
+                                if let name = cred.fullName {
+                                    appleName = [name.givenName, name.familyName].compactMap { $0 }.joined(separator: " ")
+                                }
+                            }
+                        }
+                        .frame(height: 44)
+                        Text("تسجيل الدخول اختياري ويحفظ حالتك على الجهاز فقط. عند التثبيت بالتوقيع الجانبي قد يحتاج التوقيع تفعيل قدرة Sign in with Apple.").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        LabeledContent("مسجل الدخول", value: appleName.isEmpty ? "Apple ID" : appleName)
+                        Button("تسجيل الخروج", role: .destructive) { appleUserID = ""; appleName = "" }
+                    }
+                }
+                Section(L10n.t("about")) {
                     Text("سكينة — مصحف وأذكار ومواقيت صلاة").font(.headline)
                     Text("الحقوق محفوظة للمبرمج علاء عبد السلام").foregroundStyle(.secondary)
                     Text(version).foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("الإعدادات")
+            .navigationTitle(L10n.t("settings"))
+            .onAppear { refreshStorage() }
         }
     }
 
@@ -778,12 +895,12 @@ struct SettingsView: View {
         for dayOffset in 0..<7 {
             guard let day = Calendar.current.date(byAdding: .day, value: dayOffset, to: Date()) else { continue }
             let times = calc.times(on: day)
-            for entry in times.ordered where entry.prayer.isPrayer && entry.time > Date() && scheduled < 60 {
+            for entry in times.ordered where entry.prayer.isPrayer && !disabledPrayers.split(separator: ",").contains(entry.prayer.rawValue) && entry.time.addingTimeInterval(TimeInterval(-alarmAdvance * 60)) > Date() && scheduled < 60 {
                 let content = UNMutableNotificationContent()
                 content.title = "حان وقت صلاة \(entry.prayer.name)"
                 content.body = "مواقيت \(city.name)"
-                content.sound = .default
-                var comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: entry.time)
+                content.sound = alarmSound ? .default : nil
+                var comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: entry.time.addingTimeInterval(TimeInterval(-alarmAdvance * 60)))
                 comps.timeZone = TimeZone(identifier: city.tz)
                 let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
                 center.add(UNNotificationRequest(identifier: "sakina-\(dayOffset)-\(entry.prayer.rawValue)",
@@ -791,5 +908,27 @@ struct SettingsView: View {
                 scheduled += 1
             }
         }
+    }
+
+    func dirSize(_ url: URL?) -> String {
+        guard let url, let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) else { return "0 KB" }
+        var total: Int64 = 0
+        for case let file as URL in enumerator {
+            total += Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
+    }
+    func refreshStorage() {
+        cacheSize = dirSize(FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first)
+        docsSize = dirSize(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first)
+    }
+    func clearCache() {
+        if let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
+           let items = try? FileManager.default.contentsOfDirectory(at: caches, includingPropertiesForKeys: nil) {
+            for item in items { try? FileManager.default.removeItem(at: item) }
+        }
+        URLCache.shared.removeAllCachedResponses()
+        storageNote = "تم مسح الذاكرة المؤقتة"
+        refreshStorage()
     }
 }
