@@ -447,12 +447,12 @@ struct PrayerView: View {
                         Text(hijriString(now) + (L10n.lang=="ar" ? " هـ" : ""))
                             .font(sakinaAppFont(12)).foregroundStyle(.white.opacity(0.85))
                         Text(L10n.t("nextPrayer")).font(sakinaAppFont(12)).foregroundStyle(.white.opacity(0.8))
-                        Text(prayerName(next.0)).font(sakinaAppFont(34,.bold)).foregroundStyle(.white)
+                        Text(prayerName(next.0)).font(sakinaAppFont(30,.bold)).foregroundStyle(.white)
                         Text(timeString(next.1)).font(sakinaAppFont(20)).foregroundStyle(SakinaTheme.gold)
                         CountdownView(target: next.1, previous: prev)
                         Text(city.displayName).font(sakinaAppFont(12)).foregroundStyle(.white.opacity(0.8))
                     }
-                    .padding(24).frame(maxWidth: .infinity)
+                    .padding(18).frame(maxWidth: .infinity)
                     .background(SakinaTheme.emerald).clipShape(RoundedRectangle(cornerRadius: 24))
 
                     ForEach(today.ordered, id: \.prayer) { entry in
@@ -489,7 +489,7 @@ struct PrayerView: View {
                                 .environment(\.layoutDirection, .leftToRight)
                             }
                         }
-                        .padding()
+                        .padding(12)
                         .background(isNext ? SakinaTheme.emerald : SakinaTheme.card(scheme))
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                         .overlay(RoundedRectangle(cornerRadius: 16)
@@ -523,7 +523,7 @@ struct CountdownView: View {
                 }
                 Text(L10n.t("remaining")).font(sakinaAppFont(12)).foregroundStyle(.white.opacity(0.8))
                 Text(String(format: "%02d : %02d : %02d", remaining / 3600, (remaining % 3600) / 60, remaining % 60))
-                    .font(.system(size: 44, weight: .light, design: .rounded).monospacedDigit()).minimumScaleFactor(0.6).lineLimit(1)
+                    .font(.system(size: 38, weight: .light, design: .rounded).monospacedDigit()).minimumScaleFactor(0.6).lineLimit(1)
                     .foregroundStyle(.white)
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
@@ -581,9 +581,9 @@ struct QiblaView: View {
         VStack(spacing: 10) {
             Text("\(L10n.t("qiblaFrom")) \(headingManager.coordinate == nil ? city.displayName : "")").font(sakinaAppFont(17,.semibold))
             ZStack {
-                Circle().stroke(SakinaTheme.gold.opacity(0.4), lineWidth: 2).frame(width: 150, height: 150)
+                Circle().stroke(SakinaTheme.gold.opacity(0.4), lineWidth: 2).frame(width: 130, height: 130)
                 Text("N").font(sakinaAppFont(12,.bold)).foregroundStyle(.secondary)
-                    .offset(y: -62).rotationEffect(.degrees(-(headingManager.heading ?? 0)))
+                    .offset(y: -54).rotationEffect(.degrees(-(headingManager.heading ?? 0)))
                 Image(systemName: "location.north.fill")
                     .font(.system(size: 44)).foregroundStyle(SakinaTheme.accentText(scheme))
                     .rotationEffect(.degrees(ec.qiblaBearing - (headingManager.heading ?? 0)))
