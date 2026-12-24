@@ -337,35 +337,157 @@ struct ContentView: View {
     }
 }
 
+struct MihrabShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let w = rect.width, h = rect.height
+        path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + h * 0.38))
+        path.addCurve(to: CGPoint(x: rect.midX, y: rect.minY),
+                      control1: CGPoint(x: rect.minX, y: rect.minY + h * 0.14),
+                      control2: CGPoint(x: rect.minX + w * 0.22, y: rect.minY + h * 0.10))
+        path.addCurve(to: CGPoint(x: rect.maxX, y: rect.minY + h * 0.38),
+                      control1: CGPoint(x: rect.maxX - w * 0.22, y: rect.minY + h * 0.10),
+                      control2: CGPoint(x: rect.maxX, y: rect.minY + h * 0.14))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
 struct IntroView: View {
     let done: () -> Void
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var finished = false
-    @State private var scale = 1.08
-    @State private var opacity = 0.0
+    @State private var ringTrim: CGFloat = 0
+    @State private var crescentIn = false
+    @State private var textIn = false
+    @State private var progress: CGFloat = 0
+
+    private var isDark: Bool { scheme == .dark }
+    private var bgTop: Color { isDark ? Color(red: 0.02, green: 0.10, blue: 0.08) : Color(red: 0.99, green: 0.97, blue: 0.91) }
+    private var bgBottom: Color { isDark ? Color(red: 0.01, green: 0.04, blue: 0.03) : Color(red: 0.93, green: 0.89, blue: 0.76) }
+    private var titleColor: Color { isDark ? SakinaTheme.goldText(.dark) : SakinaTheme.emerald }
+    private var subColor: Color { isDark ? Color.white.opacity(0.75) : Color(red: 0.35, green: 0.32, blue: 0.22) }
+
     var body: some View {
         ZStack {
-            Image(scheme == .dark ? "IntroDark" : "IntroLight")
-                .resizable().scaledToFill().ignoresSafeArea()
-                .scaleEffect(scale).opacity(opacity)
-            VStack {
-                Spacer()
-                Button(L10n.t("skip")) { finish() }
-                    .font(sakinaAppFont(15,.bold)).foregroundStyle(.white)
-                    .padding(.horizontal, 22).padding(.vertical, 9)
-                    .background(Color.black.opacity(0.35)).clipShape(Capsule())
-                    .padding(.bottom, 44)
+            LinearGradient(colors: [bgTop, bgBottom], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+
+            // نجوم مرسومة بالكود
+            GeometryReader { geo in
+                ForEach(Array(starPoints.enumerated()), id: \.offset) { _, pt in
+                    Image(systemName: "sparkle")
+                        .font(.system(size: pt.2))
+                        .foregroundStyle(SakinaTheme.gold.opacity(isDark ? 0.8 : 0.55))
+                        .position(x: geo.size.width * pt.0, y: geo.size.height * pt.1)
+                        .opacity(textIn ? 1 : 0)
+                }
             }
+            .ignoresSafeArea()
+
+            VStack(spacing: 18) {
+                Spacer()
+
+                ZStack {
+                    MihrabShape()
+                        .fill(isDark ? SakinaTheme.emerald.opacity(0.35) : Color.white.opacity(0.55))
+                        .frame(width: 190, height: 250)
+                    MihrabShape()
+                        .stroke(SakinaTheme.gold, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .frame(width: 190, height: 250)
+                    MihrabShape()
+                        .stroke(SakinaTheme.gold.opacity(0.45), lineWidth: 1)
+                        .frame(width: 172, height: 232)
+                        .offset(y: 6)
+
+                    // هلال مرسوم بدائرتين
+                    ZStack {
+                        Circle().fill(SakinaTheme.goldText(scheme)).frame(width: 74, height: 74)
+                        Circle().fill(isDark ? Color(red: 0.03, green: 0.13, blue: 0.10) : Color(red: 0.98, green: 0.95, blue: 0.86))
+                            .frame(width: 62, height: 62)
+                            .offset(x: 20, y: -8)
+                        Image(systemName: "sparkle")
+                            .font(.system(size: 16))
+                            .foregroundStyle(SakinaTheme.goldText(scheme))
+                            .offset(x: 34, y: -30)
+                    }
+                    .offset(y: crescentIn ? -18 : 26)
+                    .opacity(crescentIn ? 1 : 0)
+
+                    // حلقة ذهبية تُرسم حول الهلال
+                    Circle()
+                        .trim(from: 0, to: ringTrim)
+                        .stroke(SakinaTheme.gold, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .frame(width: 118, height: 118)
+                        .rotationEffect(.degrees(-90))
+                        .offset(y: -18)
+                }
+
+                VStack(spacing: 8) {
+                    Text("سكينة")
+                        .font(sakinaAppFont(52, .bold))
+                        .foregroundStyle(titleColor)
+                    HStack(spacing: 8) {
+                        Rectangle().fill(SakinaTheme.gold).frame(width: 42, height: 1.5)
+                        Image(systemName: "diamond.fill").font(.system(size: 7)).foregroundStyle(SakinaTheme.gold)
+                        Rectangle().fill(SakinaTheme.gold).frame(width: 42, height: 1.5)
+                    }
+                    Text(L10n.t("aboutTagline"))
+                        .font(sakinaAppFont(16))
+                        .foregroundStyle(subColor)
+                }
+                .opacity(textIn ? 1 : 0)
+                .offset(y: textIn ? 0 : 14)
+
+                // شريط تقدم حقيقي لمدة الانترو
+                ZStack(alignment: .leading) {
+                    Capsule().fill(SakinaTheme.gold.opacity(0.25)).frame(width: 150, height: 3)
+                    Capsule().fill(SakinaTheme.gold).frame(width: 150 * progress, height: 3)
+                }
+                .environment(\.layoutDirection, .leftToRight)
+                .opacity(textIn ? 1 : 0)
+
+                Spacer()
+
+                Button(L10n.t("skip")) { finish() }
+                    .font(sakinaAppFont(15, .bold))
+                    .foregroundStyle(isDark ? .white : SakinaTheme.emerald)
+                    .padding(.horizontal, 24).padding(.vertical, 9)
+                    .background((isDark ? Color.white.opacity(0.12) : SakinaTheme.emerald.opacity(0.10)))
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(SakinaTheme.gold.opacity(0.6), lineWidth: 1))
+                    .padding(.bottom, 36)
+            }
+            .padding(.horizontal, 24)
         }
+        .contentShape(Rectangle())
         .onTapGesture { finish() }
-        .onAppear {
-            withAnimation(.easeOut(duration: 1.4)) { opacity = 1; scale = 1.0 }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { finish() }
+        .onAppear { start() }
+    }
+
+    private var starPoints: [(CGFloat, CGFloat, CGFloat)] {
+        [(0.12, 0.10, 10), (0.85, 0.08, 12), (0.22, 0.20, 8), (0.78, 0.22, 9),
+         (0.08, 0.34, 8), (0.92, 0.36, 10), (0.16, 0.62, 9), (0.88, 0.64, 8),
+         (0.30, 0.06, 8), (0.66, 0.14, 8)]
+    }
+
+    func start() {
+        if reduceMotion {
+            ringTrim = 1; crescentIn = true; textIn = true; progress = 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { finish() }
+            return
         }
+        withAnimation(.easeOut(duration: 0.9)) { crescentIn = true }
+        withAnimation(.easeInOut(duration: 1.3).delay(0.15)) { ringTrim = 1 }
+        withAnimation(.easeOut(duration: 0.7).delay(0.45)) { textIn = true }
+        withAnimation(.linear(duration: 2.0)) { progress = 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.1) { finish() }
     }
     func finish() { if !finished { finished = true; done() } }
 }
-
 
 struct SectionTitle: View {
     let title: String
@@ -441,27 +563,27 @@ struct PrayerView: View {
         let prev = previousPrayerTime(at: now)
         NavigationStack {
             ScrollView {
-                VStack(spacing: 14) {
+                VStack(spacing: 11) {
                     SectionTitle(title: L10n.t("prayerTimes"))
                     VStack(spacing: 6) {
                         Text(hijriString(now) + (L10n.lang=="ar" ? " هـ" : ""))
                             .font(sakinaAppFont(12)).foregroundStyle(.white.opacity(0.85))
                         Text(L10n.t("nextPrayer")).font(sakinaAppFont(12)).foregroundStyle(.white.opacity(0.8))
-                        Text(prayerName(next.0)).font(sakinaAppFont(30,.bold)).foregroundStyle(.white)
+                        Text(prayerName(next.0)).font(sakinaAppFont(27,.bold)).foregroundStyle(.white)
                         Text(timeString(next.1)).font(sakinaAppFont(20)).foregroundStyle(SakinaTheme.gold)
                         CountdownView(target: next.1, previous: prev)
                         Text(city.displayName).font(sakinaAppFont(12)).foregroundStyle(.white.opacity(0.8))
                     }
-                    .padding(18).frame(maxWidth: .infinity)
-                    .background(SakinaTheme.emerald).clipShape(RoundedRectangle(cornerRadius: 24))
+                    .padding(15).frame(maxWidth: .infinity)
+                    .background(SakinaTheme.emerald).clipShape(RoundedRectangle(cornerRadius: 22))
 
                     ForEach(today.ordered, id: \.prayer) { entry in
                         let isNext = entry.prayer == next.0 && abs(entry.time.timeIntervalSince(next.1)) < 60
-                        VStack(spacing: 8) {
+                        VStack(spacing: 6) {
                             HStack {
                                 Image(systemName: isNext ? "moon.fill" : entry.prayer.systemImage)
                                     .foregroundStyle(isNext ? SakinaTheme.gold : SakinaTheme.emerald)
-                                Text(prayerName(entry.prayer)).font(sakinaAppFont(17,.semibold))
+                                Text(prayerName(entry.prayer)).font(sakinaAppFont(16,.semibold))
                                     .foregroundStyle(isNext ? .white : .primary)
                                 if entry.prayer == .sunrise {
                                     Text(L10n.t("timeMark")).font(sakinaAppFont(12)).foregroundStyle(.secondary)
@@ -473,7 +595,7 @@ struct PrayerView: View {
                                         .background(SakinaTheme.gold).clipShape(Capsule())
                                 }
                                 Spacer()
-                                Text(timeString(entry.time)).font(sakinaAppFont(17,.semibold))
+                                Text(timeString(entry.time)).font(sakinaAppFont(16,.semibold))
                                     .foregroundStyle(isNext ? .white : .primary)
                             }
                             if isNext {
@@ -489,10 +611,10 @@ struct PrayerView: View {
                                 .environment(\.layoutDirection, .leftToRight)
                             }
                         }
-                        .padding(12)
+                        .padding(.horizontal, 12).padding(.vertical, 9)
                         .background(isNext ? SakinaTheme.emerald : SakinaTheme.card(scheme))
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14)
                             .stroke(isNext ? SakinaTheme.gold : Color.clear, lineWidth: 1.5))
                     }
 
