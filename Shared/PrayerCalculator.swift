@@ -62,7 +62,8 @@ struct PrayerCalculator {
         var result: [Prayer: Date] = [:]
         for prayer in Prayer.allCases {
             guard let value = hours[prayer] else { continue }
-            let localHours = fixHour(value + tzOffset - longitude / 15)
+            // لا لفّ حول منتصف الليل: عشاء 25:00 يعني 1:00 فجر الغد، لا فجر اليوم.
+            let localHours = value + tzOffset - longitude / 15
             result[prayer] = roundedToMinute(startOfDay.addingTimeInterval(localHours * 3600 + Double(minuteAdjustment) * 60))
         }
 
@@ -72,8 +73,8 @@ struct PrayerCalculator {
     /// الصلاة القادمة والسابقة بالنسبة للحظة معينة.
     func nextAndPrevious(at now: Date) -> (next: (Prayer, Date), previous: (Prayer, Date)?) {
         let today = times(on: now)
-        for (prayer, time) in today.ordered where time > now {
-            let previous = today.ordered.last(where: { $0.time <= now })
+        for (prayer, time) in today.ordered where prayer.isPrayer && time > now {
+            let previous = today.ordered.last(where: { $0.prayer.isPrayer && $0.time <= now })
             return ((prayer, time), previous)
         }
         // بعد العشاء: القادمة فجر الغد.

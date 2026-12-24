@@ -8,7 +8,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "3.1"
-    CURRENT_PROJECT_VERSION: "21"
+    CURRENT_PROJECT_VERSION: "22"
 targets:
   Sakina:
     type: application
@@ -23,6 +23,8 @@ targets:
       path: Sakina/Info.plist
       properties:
         CFBundleDisplayName: سكينة
+        CFBundleDevelopmentRegion: ar
+        CFBundleLocalizations: [ar, en, tr, fr, ur, id, ms]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen:
