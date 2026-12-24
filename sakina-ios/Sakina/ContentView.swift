@@ -382,6 +382,16 @@ enum L10n {
         "statsAdhkar":["ar":"ذكر مكتمل اليوم","en":"adhkar completed today","tr":"bugün tamamlanan zikir","fr":"invocations terminées aujourd'hui","ur":"آج مکمل اذکار","id":"zikir selesai hari ini","ms":"zikir selesai hari ini"],
         "statsTasbeeh":["ar":"عدّة السبحة الحالية","en":"current tasbeeh count","tr":"mevcut tesbih sayısı","fr":"compteur tasbih actuel","ur":"موجودہ تسبیح گنتی","id":"hitungan tasbih saat ini","ms":"kiraan tasbih semasa"],
         "hello":["ar":"أهلًا","en":"Hello","tr":"Merhaba","fr":"Bonjour","ur":"السلام علیکم","id":"Halo","ms":"Helo"],
+        "pleaseWait":["ar":"يرجى الانتظار","en":"Please wait","tr":"Lütfen bekleyin","fr":"Veuillez patienter","ur":"براہ کرم انتظار کریں","id":"Mohon tunggu","ms":"Sila tunggu"],
+        "introFeatures":["ar":"قرآن - مواقيت - أذكار","en":"Quran - Prayer - Adhkar","tr":"Kur'an - Namaz - Zikir","fr":"Coran - Prière - Invocations","ur":"قرآن - نماز - اذکار","id":"Al-Qur'an - Salat - Zikir","ms":"Al-Quran - Solat - Zikir"],
+        "accountSubtitle":["ar":"اختياري - مميزات محلية","en":"Optional - local perks","tr":"İsteğe bağlı - yerel avantajlar","fr":"Optionnel - avantages locaux","ur":"اختیاری - مقامی سہولتیں","id":"Opsional - keuntungan lokal","ms":"Pilihan - kelebihan tempatan"],
+        "fontSubtitle":["ar":"يغيّر خط التطبيق بالكامل","en":"Changes the whole app font","tr":"Tüm uygulama yazısını değiştirir","fr":"Change toute la police de l'app","ur":"پورے ایپ کا فونٹ بدلتا ہے","id":"Mengubah font seluruh aplikasi","ms":"Menukar fon seluruh aplikasi"],
+        "alarmSubtitle":["ar":"تنبيه قبل كل صلاة","en":"Alert before each prayer","tr":"Her namazdan önce uyarı","fr":"Alerte avant chaque prière","ur":"ہر نماز سے پہلے اطلاع","id":"Pengingat sebelum tiap salat","ms":"Peringatan sebelum setiap solat"],
+        "storageSubtitle":["ar":"داخلي ومؤقت","en":"Internal and cache","tr":"Dahili ve önbellek","fr":"Interne et cache","ur":"اندرونی اور کیش","id":"Internal dan cache","ms":"Dalaman dan cache"],
+        "salawatSubtitle":["ar":"تذكير اختياري","en":"Optional reminder","tr":"İsteğe bağlı hatırlatma","fr":"Rappel optionnel","ur":"اختیاری یاددہانی","id":"Pengingat opsional","ms":"Peringatan pilihan"],
+        "localAccount":["ar":"تفعيل حساب محلي على الجهاز","en":"Activate a local on-device account","tr":"Cihazda yerel hesap etkinleştir","fr":"Activer un compte local","ur":"آلے پر مقامی اکاؤنٹ فعال کریں","id":"Aktifkan akun lokal di perangkat","ms":"Aktifkan akaun tempatan"],
+        "signInUnavailable":["ar":"تسجيل Apple غير متاح في هذه النسخة المثبتة جانبيًا؛ فعّل الحساب المحلي بدلًا منه","en":"Apple sign-in is unavailable in this sideloaded build; use the local account instead","tr":"Apple girişi bu sürümde kullanılamıyor; yerel hesabı kullanın","fr":"Connexion Apple indisponible dans cette version; utilisez le compte local","ur":"اس نسخے میں Apple سائن ان دستیاب نہیں؛ مقامی اکاؤنٹ استعمال کریں","id":"Masuk Apple tidak tersedia di versi ini; gunakan akun lokal","ms":"Log masuk Apple tidak tersedia; guna akaun tempatan"],
+        "yourName":["ar":"اسمك (اختياري)","en":"Your name (optional)","tr":"Adınız (isteğe bağlı)","fr":"Votre nom (optionnel)","ur":"آپ کا نام (اختیاری)","id":"Nama Anda (opsional)","ms":"Nama anda (pilihan)"],
     ]
     static func t(_ key:String)->String{ table[key]?[lang] ?? table[key]?["ar"] ?? key }
     static var isRTL: Bool { lang=="ar" || lang=="ur" }
@@ -443,183 +453,92 @@ struct IntroView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var finished = false
-    @State private var ringTrim: CGFloat = 0
-    @State private var archIn = false
-    @State private var crescentIn = false
-    @State private var textIn = false
-    @State private var lanternSwing = false
+    @State private var arcTrim: CGFloat = 0
+    @State private var inPlace = false
     @State private var progress: CGFloat = 0
-
     private var isDark: Bool { scheme == .dark }
-    private var bgTop: Color { isDark ? Color(red: 0.03, green: 0.14, blue: 0.11) : Color(red: 0.99, green: 0.97, blue: 0.90) }
-    private var bgBottom: Color { isDark ? Color(red: 0.01, green: 0.04, blue: 0.03) : Color(red: 0.92, green: 0.87, blue: 0.72) }
-    private var titleColor: Color { isDark ? SakinaTheme.goldText(.dark) : SakinaTheme.emerald }
-    private var subColor: Color { isDark ? Color.white.opacity(0.78) : Color(red: 0.35, green: 0.32, blue: 0.22) }
-    private var archFill: Color { isDark ? Color(red: 0.04, green: 0.20, blue: 0.16) : Color.white.opacity(0.62) }
-    private var crescentCut: Color { isDark ? Color(red: 0.04, green: 0.20, blue: 0.16) : Color(red: 0.99, green: 0.96, blue: 0.88) }
+    private var bg: Color { isDark ? Color(red:0.02,green:0.13,blue:0.10) : Color(red:0.98,green:0.96,blue:0.90) }
+    private var gold: Color { SakinaTheme.goldText(scheme) }
+    private var titleColor: Color { isDark ? gold : SakinaTheme.emerald }
+    private var subColor: Color { isDark ? Color.white.opacity(0.85) : Color(red:0.35,green:0.32,blue:0.22) }
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [bgTop, bgBottom], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-            // توهّج مركزي ناعم خلف المحراب
-            RadialGradient(colors: [SakinaTheme.gold.opacity(isDark ? 0.28 : 0.22), .clear],
-                           center: .center, startRadius: 10, endRadius: 330)
-                .ignoresSafeArea()
-                .opacity(archIn ? 1 : 0)
-
+            bg.ignoresSafeArea()
             GeometryReader { geo in
                 ForEach(Array(starPoints.enumerated()), id: \.offset) { idx, pt in
-                    Image(systemName: idx % 3 == 0 ? "sparkle" : "star.fill")
-                        .font(.system(size: pt.2))
-                        .foregroundStyle(SakinaTheme.gold.opacity(isDark ? 0.85 : 0.55))
+                    Circle().fill(gold.opacity(idx % 2 == 0 ? 0.9 : 0.5))
+                        .frame(width: pt.2, height: pt.2)
                         .position(x: geo.size.width * pt.0, y: geo.size.height * pt.1)
-                        .opacity(textIn ? (idx % 2 == 0 ? 1 : 0.55) : 0)
+                        .opacity(inPlace ? 1 : 0)
                 }
-            }
-            .ignoresSafeArea()
+            }.ignoresSafeArea()
 
-            VStack(spacing: 16) {
+            VStack(spacing: 18) {
                 Spacer()
-
                 ZStack {
-                    // ثلاث طبقات محراب متداخلة
-                    MihrabShape().fill(archFill).frame(width: 238, height: 318)
-                    MihrabShape().stroke(SakinaTheme.gold, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
-                        .frame(width: 238, height: 318)
-                    MihrabShape().stroke(SakinaTheme.gold.opacity(0.55), lineWidth: 1.2)
-                        .frame(width: 216, height: 296).offset(y: 8)
-                    MihrabShape().stroke(SakinaTheme.emerald.opacity(isDark ? 0.0 : 0.35), lineWidth: 1)
-                        .frame(width: 194, height: 274).offset(y: 16)
-
-                    // فوانيس معلّقة تتأرجح بهدوء
-                    lantern.offset(x: -82, y: -96)
-                        .rotationEffect(.degrees(lanternSwing ? 4 : -4), anchor: .top)
-                    lantern.offset(x: 82, y: -96)
-                        .rotationEffect(.degrees(lanternSwing ? -4 : 4), anchor: .top)
-
-                    // قرص زجاجي فيه الهلال
-                    ZStack {
-                        Circle().fill(isDark ? Color.white.opacity(0.08) : Color.white.opacity(0.55))
-                            .frame(width: 132, height: 132)
-                        Circle().stroke(SakinaTheme.gold.opacity(0.5), lineWidth: 1)
-                            .frame(width: 132, height: 132)
+                    RoundedRectangle(cornerRadius: 150).stroke(SakinaTheme.gold, lineWidth: 2)
+                        .frame(width: 250, height: 470)
+                    RoundedRectangle(cornerRadius: 138).stroke(SakinaTheme.gold.opacity(0.55), lineWidth: 1.2)
+                        .frame(width: 226, height: 446)
+                    VStack(spacing: 14) {
                         ZStack {
-                            Circle().fill(LinearGradient(colors: [SakinaTheme.goldText(scheme), SakinaTheme.gold],
-                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .frame(width: 80, height: 80)
-                            Circle().fill(crescentCut).frame(width: 66, height: 66).offset(x: 22, y: -9)
-                            Image(systemName: "sparkle").font(.system(size: 18))
-                                .foregroundStyle(SakinaTheme.goldText(scheme)).offset(x: 38, y: -34)
+                            Circle().trim(from: 0.08, to: 0.08 + 0.84 * arcTrim)
+                                .stroke(SakinaTheme.gold, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                                .frame(width: 150, height: 150).rotationEffect(.degrees(115))
+                            Circle().fill(SakinaTheme.gold).frame(width: 11, height: 11)
+                                .offset(x: 34, y: -68).opacity(arcTrim > 0.7 ? 1 : 0)
+                            ZStack {
+                                Circle().fill(LinearGradient(colors:[gold, SakinaTheme.gold], startPoint:.topLeading, endPoint:.bottomTrailing))
+                                    .frame(width: 92, height: 92)
+                                Circle().fill(bg).frame(width: 78, height: 78).offset(x: 26, y: -10)
+                                Image(systemName: "sparkle").font(.system(size: 16))
+                                    .foregroundStyle(gold).offset(x: 44, y: -38)
+                            }
                         }
-                        Circle().trim(from: 0, to: ringTrim)
-                            .stroke(SakinaTheme.gold, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                            .frame(width: 146, height: 146).rotationEffect(.degrees(-90))
+                        Text("سكينة").font(sakinaAppFont(56,.bold)).foregroundStyle(titleColor)
+                        HStack(spacing: 8) {
+                            Rectangle().fill(SakinaTheme.gold).frame(width: 58, height: 1.5)
+                            Image(systemName: "diamond.fill").font(.system(size: 7)).foregroundStyle(SakinaTheme.gold)
+                            Rectangle().fill(SakinaTheme.gold).frame(width: 58, height: 1.5)
+                        }
+                        Text(L10n.t("aboutTagline")).font(sakinaAppFont(18)).foregroundStyle(subColor)
+                        Text(L10n.t("introFeatures")).font(sakinaAppFont(14))
+                            .foregroundStyle(isDark ? Color.white.opacity(0.55) : .secondary)
                     }
-                    .offset(y: crescentIn ? -52 : -16)
-                    .opacity(crescentIn ? 1 : 0)
-                    .scaleEffect(crescentIn ? 1 : 0.9)
-
-                    // مصحف مفتوح مرسوم بالكود أسفل الهلال
-                    openBook.offset(y: 96).opacity(textIn ? 1 : 0)
+                    .padding(.vertical, 34)
                 }
-                .opacity(archIn ? 1 : 0)
-                .offset(y: archIn ? 0 : 18)
+                .opacity(inPlace ? 1 : 0)
+                .offset(y: inPlace ? 0 : 16)
 
-                VStack(spacing: 8) {
-                    Text("سكينة").font(sakinaAppFont(54, .bold)).foregroundStyle(titleColor)
-                    HStack(spacing: 8) {
-                        Rectangle().fill(LinearGradient(colors: [.clear, SakinaTheme.gold], startPoint: .leading, endPoint: .trailing))
-                            .frame(width: 52, height: 1.5)
-                        Image(systemName: "diamond.fill").font(.system(size: 7)).foregroundStyle(SakinaTheme.gold)
-                        Rectangle().fill(LinearGradient(colors: [SakinaTheme.gold, .clear], startPoint: .leading, endPoint: .trailing))
-                            .frame(width: 52, height: 1.5)
-                    }
-                    Text(L10n.t("aboutTagline")).font(sakinaAppFont(16)).foregroundStyle(subColor)
+                VStack(spacing: 10) {
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(isDark ? Color.white.opacity(0.85) : SakinaTheme.gold.opacity(0.25))
+                            .frame(width: 230, height: 7)
+                        Capsule().fill(SakinaTheme.gold).frame(width: 230 * progress, height: 7)
+                    }.environment(\.layoutDirection, .leftToRight)
+                    Text(L10n.t("pleaseWait")).font(sakinaAppFont(14)).foregroundStyle(subColor)
+                    Button(L10n.t("skip")) { finish() }
+                        .font(sakinaAppFont(16,.semibold))
+                        .foregroundStyle(isDark ? .white : SakinaTheme.emerald)
+                        .padding(.horizontal, 34).padding(.vertical, 10)
+                        .overlay(Capsule().stroke(SakinaTheme.gold, lineWidth: 1.2))
                 }
-                .opacity(textIn ? 1 : 0)
-                .offset(y: textIn ? 0 : 14)
-
-                ZStack(alignment: .leading) {
-                    Capsule().fill(SakinaTheme.gold.opacity(0.25)).frame(width: 150, height: 3)
-                    Capsule().fill(SakinaTheme.gold).frame(width: 150 * progress, height: 3)
-                }
-                .environment(\.layoutDirection, .leftToRight)
-                .opacity(textIn ? 1 : 0)
-
                 Spacer()
-
-                Button(L10n.t("skip")) { finish() }
-                    .font(sakinaAppFont(15, .bold))
-                    .foregroundStyle(isDark ? .white : SakinaTheme.emerald)
-                    .padding(.horizontal, 24).padding(.vertical, 9)
-                    .background(isDark ? Color.white.opacity(0.12) : SakinaTheme.emerald.opacity(0.10))
-                    .clipShape(Capsule())
-                    .overlay(Capsule().stroke(SakinaTheme.gold.opacity(0.6), lineWidth: 1))
-                    .padding(.bottom, 36)
-            }
-            .padding(.horizontal, 24)
+            }.padding(.horizontal, 24)
         }
-        .contentShape(Rectangle())
-        .onTapGesture { finish() }
+        .contentShape(Rectangle()).onTapGesture { finish() }
         .onAppear { start() }
     }
-
-    private var lantern: some View {
-        VStack(spacing: 0) {
-            Rectangle().fill(SakinaTheme.gold.opacity(0.7)).frame(width: 1.2, height: 34)
-            ZStack {
-                RoundedRectangle(cornerRadius: 7)
-                    .fill(SakinaTheme.gold.opacity(isDark ? 0.30 : 0.22))
-                    .frame(width: 24, height: 34)
-                RoundedRectangle(cornerRadius: 7)
-                    .stroke(SakinaTheme.gold, lineWidth: 1.4)
-                    .frame(width: 24, height: 34)
-                Circle().fill(SakinaTheme.goldText(scheme)).frame(width: 9, height: 9)
-                    .shadow(color: SakinaTheme.gold.opacity(0.8), radius: 6)
-            }
-            Image(systemName: "diamond.fill").font(.system(size: 6))
-                .foregroundStyle(SakinaTheme.gold).padding(.top, 3)
-        }
+    private var starPoints: [(CGFloat,CGFloat,CGFloat)] {
+        [(0.14,0.16,4),(0.24,0.22,3),(0.78,0.18,4),(0.86,0.28,3),(0.10,0.38,3),(0.90,0.44,4),
+         (0.16,0.58,3),(0.84,0.62,3),(0.30,0.12,3),(0.64,0.10,4),(0.72,0.70,3),(0.22,0.72,3)]
     }
-
-    private var openBook: some View {
-        HStack(spacing: 2) {
-            page(rotation: 5)
-            page(rotation: -5)
-        }
-        .shadow(color: Color.black.opacity(isDark ? 0.35 : 0.15), radius: 8, y: 4)
-    }
-    private func page(rotation: Double) -> some View {
-        VStack(spacing: 5) {
-            ForEach(0..<4, id: \.self) { _ in
-                Capsule().fill(SakinaTheme.emerald.opacity(isDark ? 0.55 : 0.35)).frame(width: 44, height: 3)
-            }
-        }
-        .padding(.vertical, 12).padding(.horizontal, 10)
-        .background(isDark ? Color(red: 0.96, green: 0.92, blue: 0.80) : Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(SakinaTheme.gold, lineWidth: 1.2))
-        .rotationEffect(.degrees(rotation))
-    }
-
-    private var starPoints: [(CGFloat, CGFloat, CGFloat)] {
-        [(0.10, 0.09, 10), (0.87, 0.07, 12), (0.20, 0.18, 8), (0.80, 0.20, 9),
-         (0.07, 0.34, 8), (0.93, 0.36, 10), (0.14, 0.64, 9), (0.89, 0.66, 8),
-         (0.30, 0.05, 8), (0.66, 0.12, 8), (0.50, 0.04, 7), (0.24, 0.80, 7)]
-    }
-
     func start() {
-        if reduceMotion {
-            ringTrim = 1; archIn = true; crescentIn = true; textIn = true; progress = 1
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { finish() }
-            return
-        }
-        withAnimation(.easeOut(duration: 0.7)) { archIn = true }
-        withAnimation(.easeOut(duration: 0.9).delay(0.1)) { crescentIn = true }
-        withAnimation(.easeInOut(duration: 1.3).delay(0.2)) { ringTrim = 1 }
-        withAnimation(.easeOut(duration: 0.7).delay(0.5)) { textIn = true }
-        withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { lanternSwing = true }
+        if reduceMotion { arcTrim = 1; inPlace = true; progress = 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { finish() }; return }
+        withAnimation(.easeOut(duration: 0.7)) { inPlace = true }
+        withAnimation(.easeInOut(duration: 1.4).delay(0.15)) { arcTrim = 1 }
         withAnimation(.linear(duration: 2.0)) { progress = 1 }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.1) { finish() }
     }
@@ -1411,6 +1330,41 @@ struct TasbeehView: View {
     }
 }
 
+// MARK: - تسجيل Apple
+/// منسّق يدوي حتى يكون الزر كبسولة كما في التصميم، ومعالجة خطأ صادقة:
+/// الإلغاء صامت، وأي فشل آخر (شائع في التثبيت الجانبي) يعرض بديلًا محليًا.
+final class AppleSignInCoordinator: NSObject, ObservableObject,
+    ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    var onSuccess: ((String, String) -> Void)? = nil
+    var onFailure: (() -> Void)? = nil
+    func signIn() {
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        request.requestedScopes = [.fullName, .email]
+        let controller = ASAuthorizationController(authorizationRequests: [request])
+        controller.delegate = self
+        controller.presentationContextProvider = self
+        controller.performRequests()
+    }
+    func authorizationController(controller: ASAuthorizationController,
+                                 didCompleteWithAuthorization authorization: ASAuthorization) {
+        if let cred = authorization.credential as? ASAuthorizationAppleIDCredential {
+            var name = ""
+            if let full = cred.fullName {
+                name = [full.givenName, full.familyName].compactMap { $0 }.joined(separator: " ")
+            }
+            onSuccess?(cred.user, name)
+        } else { onFailure?() }
+    }
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        if let authError = error as? ASAuthorizationError, authError.code == .canceled { return }
+        onFailure?()
+    }
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }.first ?? ASPresentationAnchor()
+    }
+}
+
 // MARK: - الإعدادات
 
 struct SettingsView: View {
@@ -1432,6 +1386,7 @@ struct SettingsView: View {
     @AppStorage("appleName") private var appleName = ""
     @AppStorage("salawatReminder") private var salawatReminder = false
     @State private var signInError = ""
+    @StateObject private var appleSignIn = AppleSignInCoordinator()
     @Environment(\.colorScheme) private var scheme
     @AppStorage("ayahBookmarks") private var bookmarksRaw = ""
     @AppStorage("lastSurah") private var lastSurah = 0
@@ -1480,53 +1435,109 @@ struct SettingsView: View {
         return "\(L10n.t("version")) \(v) (\(b))"
     }
 
+    var languageDisplayName: String {
+        switch language {
+        case "en": return "English"; case "tr": return "Türkçe"; case "fr": return "Français"
+        case "ur": return "اردو"; case "id": return "Bahasa Indonesia"; case "ms": return "Bahasa Melayu"
+        default: return "العربية"
+        }
+    }
+    var appearanceDisplayName: String {
+        appearance == "light" ? L10n.t("light") : appearance == "dark" ? L10n.t("dark") : L10n.t("systemMode")
+    }
+    var locationSubtitle: String {
+        "\(SakinaCity.named(cityName).displayName) - \(L10n.t("method_\(methodRaw)"))"
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
                     SectionTitle(title: L10n.t("settings"))
-                    // حساب سكينة فوق خالص
+                    // حساب سكينة فوق خالص — كما في التصميم: أيقونة س + عنوان + كبسولة Apple
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 12) {
                             ZStack {
-                                Circle().fill(SakinaTheme.emerald).frame(width: 48, height: 48)
-                                Text("س").font(sakinaAppFont(28,.bold)).foregroundStyle(.white)
+                                RoundedRectangle(cornerRadius: 13)
+                                    .fill(LinearGradient(colors:[Color(red:0.16,green:0.16,blue:0.18), Color.black],
+                                                         startPoint:.topLeading, endPoint:.bottomTrailing))
+                                    .frame(width: 52, height: 52)
+                                Text("س").font(sakinaAppFont(30,.bold))
+                                    .foregroundStyle(SakinaTheme.goldText(.dark))
                             }
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(L10n.t("accountCard")).font(sakinaAppFont(17,.semibold))
-                                Text(appleUserID.isEmpty ? L10n.t("optionalSignIn") : "\(L10n.t("signedIn")): \(appleName.isEmpty ? "Apple ID" : appleName)")
+                                Text(L10n.t("accountCard")).font(sakinaAppFont(18,.bold))
+                                Text(appleUserID.isEmpty ? L10n.t("accountSubtitle")
+                                     : "\(L10n.t("signedIn")): \(appleName.isEmpty ? (appleUserID == "local" ? L10n.t("localAccount") : "Apple ID") : appleName)")
                                     .font(sakinaAppFont(12)).foregroundStyle(.secondary)
                             }
                             Spacer()
-                        }
-                        if appleUserID.isEmpty {
-                            SignInWithAppleButton(.signIn) { request in
-                                request.requestedScopes = [.fullName, .email]
-                            } onCompletion: { result in
-                                switch result {
-                                case .success(let auth):
-                                    if let cred = auth.credential as? ASAuthorizationAppleIDCredential {
-                                        appleUserID = cred.user
-                                        if let name = cred.fullName {
-                                            let full = [name.givenName, name.familyName].compactMap { $0 }.joined(separator: " ")
-                                            if !full.isEmpty { appleName = full }
-                                        }
-                                        signInError = ""
+                            if appleUserID.isEmpty {
+                                Button { appleSignIn.signIn() } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "apple.logo")
+                                        Text("Apple").font(.system(size: 16, weight: .semibold))
                                     }
-                                case .failure:
-                                    signInError = L10n.t("signInFailed")
+                                    .foregroundStyle(scheme == .dark ? .black : .white)
+                                    .padding(.horizontal, 20).padding(.vertical, 10)
+                                    .background(scheme == .dark ? Color.white : Color.black)
+                                    .clipShape(Capsule())
                                 }
+                            } else {
+                                Button(L10n.t("signOut"), role: .destructive) { appleUserID = ""; appleName = "" }
+                                    .font(sakinaAppFont(14,.semibold))
                             }
-                            .frame(height: 46)
-                            if !signInError.isEmpty { Text(signInError).font(sakinaAppFont(12)).foregroundStyle(.red) }
-                        } else {
-                            Button(L10n.t("signOut"), role: .destructive) { appleUserID = ""; appleName = "" }
+                        }
+                        if !signInError.isEmpty && appleUserID.isEmpty {
+                            Text(signInError).font(sakinaAppFont(12)).foregroundStyle(.red)
+                            Button(L10n.t("localAccount")) {
+                                appleUserID = "local"; signInError = ""
+                            }
+                            .font(sakinaAppFont(15,.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 18).padding(.vertical, 10)
+                            .background(SakinaTheme.emerald).clipShape(Capsule())
+                        }
+                        if appleUserID == "local" {
+                            TextField(L10n.t("yourName"), text: $appleName)
+                                .font(sakinaAppFont(15))
+                                .padding(10)
+                                .background(SakinaTheme.bg(scheme))
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
                         }
                     }
-                    .padding().frame(maxWidth: .infinity, alignment: .leading)
-                    .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 24))
 
-                    // مربع المميزات تحت التسجيل على طول
+                    // أقسام الإعدادات — أيقونات ملونة متدرجة وعنوان فرعي كما في التصميم
+                    VStack(spacing: 0) {
+                        settingsRow("Aa", L10n.t("fonts"), L10n.t("fontSubtitle"),
+                                    [Color(red:0.35,green:0.55,blue:1.0), Color(red:0.20,green:0.30,blue:0.95)]) { fontsPage }
+                        Divider().padding(.leading, 74)
+                        settingsRow("globe", L10n.t("language"), languageDisplayName,
+                                    [Color(red:0.15,green:0.80,blue:0.85), Color(red:0.05,green:0.55,blue:0.70)]) { languagePage }
+                        Divider().padding(.leading, 74)
+                        settingsRow("bell.fill", L10n.t("alarm"), L10n.t("alarmSubtitle"),
+                                    [Color(red:1.0,green:0.65,blue:0.25), Color(red:0.95,green:0.45,blue:0.10)]) { alarmPage }
+                        Divider().padding(.leading, 74)
+                        settingsRow("square.grid.3x3.fill", L10n.t("storage"), L10n.t("storageSubtitle"),
+                                    [Color(red:0.75,green:0.45,blue:1.0), Color(red:0.55,green:0.25,blue:0.95)]) { storagePage }
+                        Divider().padding(.leading, 74)
+                        settingsRow("moon.fill", L10n.t("salawat"), L10n.t("salawatSubtitle"),
+                                    [Color(red:0.15,green:0.85,blue:0.60), Color(red:0.03,green:0.65,blue:0.45)]) { salawatPage }
+                        Divider().padding(.leading, 74)
+                        settingsRow("circle.lefthalf.filled", L10n.t("appearance"), appearanceDisplayName,
+                                    [Color(red:0.30,green:0.32,blue:0.55), Color(red:0.10,green:0.10,blue:0.30)]) { appearancePage }
+                        Divider().padding(.leading, 74)
+                        settingsRow("scope", L10n.t("locationCity"), locationSubtitle,
+                                    [Color(red:1.0,green:0.35,blue:0.45), Color(red:0.90,green:0.15,blue:0.35)]) { locationPage }
+                        Divider().padding(.leading, 74)
+                        settingsRow("i", L10n.t("about"), version,
+                                    [Color(red:1.0,green:0.80,blue:0.30), Color(red:0.95,green:0.65,blue:0.10)]) { aboutPage }
+                    }
+                    .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 24))
+
+                    // مربع مميزات المستخدم المسجل
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text(L10n.t("perksTitle")).font(sakinaAppFont(17,.semibold))
@@ -1564,26 +1575,6 @@ struct SettingsView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 20))
                     .overlay(RoundedRectangle(cornerRadius: 20).stroke(SakinaTheme.gold, lineWidth: 1.5))
 
-                    // أقسام الإعدادات
-                    VStack(spacing: 0) {
-                        settingsRow("textformat", L10n.t("fonts"), [Color(red:0.62,green:0.36,blue:0.95), Color(red:0.45,green:0.20,blue:0.85)]) { fontsPage }
-                        Divider().padding(.leading, 56)
-                        settingsRow("globe", L10n.t("language"), [Color(red:0.20,green:0.55,blue:1.0), Color(red:0.05,green:0.35,blue:0.90)]) { languagePage }
-                        Divider().padding(.leading, 56)
-                        settingsRow("bell.fill", L10n.t("alarm"), [Color(red:1.0,green:0.45,blue:0.25), Color(red:0.92,green:0.20,blue:0.20)]) { alarmPage }
-                        Divider().padding(.leading, 56)
-                        settingsRow("internaldrive.fill", L10n.t("storage"), [Color(red:0.55,green:0.58,blue:0.62), Color(red:0.32,green:0.34,blue:0.38)]) { storagePage }
-                        Divider().padding(.leading, 56)
-                        settingsRow("sparkles", L10n.t("salawat"), [Color(red:0.10,green:0.75,blue:0.60), Color(red:0.03,green:0.50,blue:0.42)]) { salawatPage }
-                        Divider().padding(.leading, 56)
-                        settingsRow("circle.lefthalf.filled", L10n.t("appearance"), [Color(red:0.35,green:0.38,blue:0.95), Color(red:0.12,green:0.12,blue:0.45)]) { appearancePage }
-                        Divider().padding(.leading, 56)
-                        settingsRow("location.fill", L10n.t("locationCity"), [Color(red:0.25,green:0.85,blue:0.45), Color(red:0.05,green:0.62,blue:0.30)]) { locationPage }
-                        Divider().padding(.leading, 56)
-                        settingsRow("info.circle.fill", "\(L10n.t("about")) — \(version)", [Color(red:0.95,green:0.75,blue:0.30), Color(red:0.78,green:0.55,blue:0.12)]) { aboutPage }
-                    }
-                    .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
-
                     Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
                         .font(sakinaAppFont(12)).foregroundStyle(SakinaTheme.goldText(scheme))
                 }
@@ -1591,23 +1582,50 @@ struct SettingsView: View {
             }
             .background(SakinaTheme.bg(scheme))
             .navigationTitle("").navigationBarTitleDisplayMode(.inline)
-            .onAppear { refreshStorage() }
+            .onAppear {
+                refreshStorage()
+                appleSignIn.onSuccess = { user, name in
+                    appleUserID = user
+                    if !name.isEmpty { appleName = name }
+                    signInError = ""
+                }
+                appleSignIn.onFailure = { signInError = L10n.t("signInUnavailable") }
+                if !appleUserID.isEmpty && appleUserID != "local" {
+                    ASAuthorizationAppleIDProvider().getCredentialState(forUserID: appleUserID) { state, _ in
+                        if state == .revoked || state == .notFound {
+                            DispatchQueue.main.async { appleUserID = ""; appleName = "" }
+                        }
+                    }
+                }
+            }
         }
     }
 
-    @ViewBuilder func settingsRow<Dest: View>(_ icon: String, _ title: String, _ colors: [Color], @ViewBuilder dest: () -> Dest) -> some View {
+    @ViewBuilder func settingsRow<Dest: View>(_ icon: String, _ title: String, _ subtitle: String,
+                                               _ colors: [Color], @ViewBuilder dest: () -> Dest) -> some View {
         NavigationLink { dest() } label: {
             HStack(spacing: 12) {
-                Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
-                    .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .clipShape(RoundedRectangle(cornerRadius: 9))
-                    .shadow(color: colors.last?.opacity(0.35) ?? .clear, radius: 3, y: 1)
-                Text(title).font(sakinaAppFont(17)).foregroundStyle(.primary).lineLimit(1)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: 46, height: 46)
+                        .shadow(color: colors.last?.opacity(0.35) ?? .clear, radius: 4, y: 2)
+                    if icon == "Aa" || icon == "i" {
+                        Text(icon).font(.system(size: icon == "Aa" ? 19 : 22, weight: .bold)).foregroundStyle(.white)
+                    } else {
+                        Image(systemName: icon).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(sakinaAppFont(17,.semibold)).foregroundStyle(.primary).lineLimit(1)
+                    Text(subtitle).font(sakinaAppFont(12)).foregroundStyle(.secondary).lineLimit(1)
+                }
                 Spacer()
-                Image(systemName: sakinaChevron).font(sakinaAppFont(12)).foregroundStyle(.secondary)
+                Image(systemName: sakinaChevron).font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 14).padding(.vertical, 11)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .contentShape(Rectangle())
         }
     }
 
