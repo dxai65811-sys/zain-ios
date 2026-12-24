@@ -117,6 +117,23 @@ func haptic(_ enabled: Bool) {
     if enabled { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
 }
 
+func sakinaAppFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+    switch UserDefaults.standard.string(forKey: "fontFamily") ?? "serif" {
+    case "geeza": return .custom("GeezaPro", size: size).weight(weight)
+    case "damascus": return .custom("Damascus", size: size).weight(weight)
+    case "baghdad": return .custom("Baghdad", size: size).weight(weight)
+    case "alnile": return .custom("AlNile", size: size).weight(weight)
+    case "decotype": return .custom("DecotypeNaskh", size: size).weight(weight)
+    case "diwankufi": return .custom("DiwanKufi", size: size).weight(weight)
+    case "farah": return .custom("Farah", size: size).weight(weight)
+    case "mishafi": return .custom("Mishafi", size: size).weight(weight)
+    case "nadeem": return .custom("Nadeem", size: size).weight(weight)
+    case "sana": return .custom("Sana", size: size).weight(weight)
+    case "rounded": return .system(size: size, weight: weight, design: .rounded)
+    default: return .system(size: size, weight: weight, design: .serif)
+    }
+}
+
 func scheduleSakinaNotifications() {
     let d = UserDefaults.standard
     guard d.bool(forKey: "notificationsOn") else { return }
@@ -296,6 +313,7 @@ struct ContentView: View {
     @StateObject private var store = QuranStore()
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("language") private var language = "ar"
+    @AppStorage("fontFamily") private var fontFamily = "serif"
     @State private var showIntro = true
     var body: some View {
         ZStack {
@@ -306,6 +324,7 @@ struct ContentView: View {
                 SettingsView().tabItem { Label(L10n.t("settings"), systemImage: "gearshape.fill") }
             }
             .tint(SakinaTheme.emerald)
+            .font(sakinaAppFont(17))
             if showIntro {
                 IntroView { withAnimation { showIntro = false } }
                     .transition(.opacity)
@@ -332,7 +351,7 @@ struct IntroView: View {
             VStack {
                 Spacer()
                 Button(L10n.t("skip")) { finish() }
-                    .font(.subheadline.bold()).foregroundStyle(.white)
+                    .font(sakinaAppFont(15,.bold)).foregroundStyle(.white)
                     .padding(.horizontal, 22).padding(.vertical, 9)
                     .background(Color.black.opacity(0.35)).clipShape(Capsule())
                     .padding(.bottom, 44)
@@ -405,12 +424,12 @@ struct PrayerView: View {
                 VStack(spacing: 14) {
                     VStack(spacing: 6) {
                         Text(hijriString(now) + (L10n.lang=="ar" ? " هـ" : ""))
-                            .font(.caption).foregroundStyle(.white.opacity(0.85))
-                        Text(L10n.t("nextPrayer")).font(.caption).foregroundStyle(.white.opacity(0.8))
-                        Text(prayerName(next.0)).font(.largeTitle.bold()).foregroundStyle(.white)
-                        Text(timeString(next.1)).font(.title3).foregroundStyle(SakinaTheme.gold)
+                            .font(sakinaAppFont(12)).foregroundStyle(.white.opacity(0.85))
+                        Text(L10n.t("nextPrayer")).font(sakinaAppFont(12)).foregroundStyle(.white.opacity(0.8))
+                        Text(prayerName(next.0)).font(sakinaAppFont(34,.bold)).foregroundStyle(.white)
+                        Text(timeString(next.1)).font(sakinaAppFont(20)).foregroundStyle(SakinaTheme.gold)
                         CountdownView(target: next.1, previous: prev)
-                        Text(city.displayName).font(.caption).foregroundStyle(.white.opacity(0.8))
+                        Text(city.displayName).font(sakinaAppFont(12)).foregroundStyle(.white.opacity(0.8))
                     }
                     .padding(24).frame(maxWidth: .infinity)
                     .background(SakinaTheme.emerald).clipShape(RoundedRectangle(cornerRadius: 24))
@@ -421,19 +440,19 @@ struct PrayerView: View {
                             HStack {
                                 Image(systemName: isNext ? "moon.fill" : entry.prayer.systemImage)
                                     .foregroundStyle(isNext ? SakinaTheme.gold : SakinaTheme.emerald)
-                                Text(prayerName(entry.prayer)).font(.headline)
+                                Text(prayerName(entry.prayer)).font(sakinaAppFont(17,.semibold))
                                     .foregroundStyle(isNext ? .white : .primary)
                                 if entry.prayer == .sunrise {
-                                    Text(L10n.t("timeMark")).font(.caption).foregroundStyle(.secondary)
+                                    Text(L10n.t("timeMark")).font(sakinaAppFont(12)).foregroundStyle(.secondary)
                                 }
                                 if isNext {
-                                    Text(L10n.t("nextBadge")).font(.caption.bold())
+                                    Text(L10n.t("nextBadge")).font(sakinaAppFont(12,.bold))
                                         .foregroundStyle(Color(red: 0.25, green: 0.18, blue: 0.02))
                                         .padding(.horizontal, 10).padding(.vertical, 3)
                                         .background(SakinaTheme.gold).clipShape(Capsule())
                                 }
                                 Spacer()
-                                Text(timeString(entry.time)).font(.headline)
+                                Text(timeString(entry.time)).font(sakinaAppFont(17,.semibold))
                                     .foregroundStyle(isNext ? .white : .primary)
                             }
                             if isNext {
@@ -481,7 +500,7 @@ struct CountdownView: View {
                     Image(systemName: "diamond.fill").font(.system(size: 7)).foregroundStyle(SakinaTheme.gold)
                     Rectangle().fill(SakinaTheme.gold.opacity(0.7)).frame(height: 1)
                 }
-                Text(L10n.t("remaining")).font(.caption).foregroundStyle(.white.opacity(0.8))
+                Text(L10n.t("remaining")).font(sakinaAppFont(12)).foregroundStyle(.white.opacity(0.8))
                 Text(String(format: "%02d : %02d : %02d", remaining / 3600, (remaining % 3600) / 60, remaining % 60))
                     .font(.system(size: 44, weight: .light, design: .rounded).monospacedDigit()).minimumScaleFactor(0.6).lineLimit(1)
                     .foregroundStyle(.white)
@@ -539,10 +558,10 @@ struct QiblaView: View {
     var body: some View {
         let ec = effectiveCalc
         VStack(spacing: 10) {
-            Text("\(L10n.t("qiblaFrom")) \(headingManager.coordinate == nil ? city.displayName : "")").font(.headline)
+            Text("\(L10n.t("qiblaFrom")) \(headingManager.coordinate == nil ? city.displayName : "")").font(sakinaAppFont(17,.semibold))
             ZStack {
                 Circle().stroke(SakinaTheme.gold.opacity(0.4), lineWidth: 2).frame(width: 150, height: 150)
-                Text("N").font(.caption.bold()).foregroundStyle(.secondary)
+                Text("N").font(sakinaAppFont(12,.bold)).foregroundStyle(.secondary)
                     .offset(y: -62).rotationEffect(.degrees(-(headingManager.heading ?? 0)))
                 Image(systemName: "location.north.fill")
                     .font(.system(size: 44)).foregroundStyle(SakinaTheme.accentText(scheme))
@@ -550,9 +569,9 @@ struct QiblaView: View {
                     .animation(.easeOut(duration: 0.25), value: headingManager.heading ?? 0)
             }
             Text("\(Int(ec.qiblaBearing.rounded()))° \(L10n.t("fromNorth")) • \(L10n.t("distKaaba")) \(Int(ec.distanceToKaabaKm.rounded())) \(L10n.t("km"))")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(sakinaAppFont(12)).foregroundStyle(.secondary)
             if headingManager.heading == nil {
-                Text(L10n.t("calibrate")).font(.caption2).foregroundStyle(.secondary)
+                Text(L10n.t("calibrate")).font(sakinaAppFont(11)).foregroundStyle(.secondary)
             }
         }
         .padding().frame(maxWidth: .infinity)
@@ -610,7 +629,7 @@ struct MushafView: View {
                     } else if store.loadFailed {
                         VStack(spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                            Text(L10n.t("loadFailed")).font(.headline)
+                            Text(L10n.t("loadFailed")).font(sakinaAppFont(17,.semibold))
                         }.padding(.top, 60)
                     } else {
                         if query.isEmpty, lastSurah > 0,
@@ -619,11 +638,11 @@ struct MushafView: View {
                                                           text: last.displayAyahs.indices.contains(lastAyah) ? last.displayAyahs[lastAyah] : "")) {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text(L10n.t("continueReading")).font(.caption).foregroundStyle(.white.opacity(0.8))
-                                        Text("\(L10n.t("surah")) \(last.name) • \(L10n.t("ayah")) \(lastAyah + 1)").font(.title3.bold()).foregroundStyle(.white)
+                                        Text(L10n.t("continueReading")).font(sakinaAppFont(12)).foregroundStyle(.white.opacity(0.8))
+                                        Text("\(L10n.t("surah")) \(last.name) • \(L10n.t("ayah")) \(lastAyah + 1)").font(sakinaAppFont(20,.bold)).foregroundStyle(.white)
                                     }
                                     Spacer()
-                                    Image(systemName: "play.circle.fill").font(.largeTitle).foregroundStyle(SakinaTheme.gold)
+                                    Image(systemName: "play.circle.fill").font(sakinaAppFont(34)).foregroundStyle(SakinaTheme.gold)
                                 }
                                 .padding().background(SakinaTheme.emerald).clipShape(RoundedRectangle(cornerRadius: 20))
                             }
@@ -634,9 +653,9 @@ struct MushafView: View {
                             } label: {
                                 HStack {
                                     Image(systemName: "bookmark.fill").foregroundStyle(SakinaTheme.gold)
-                                    Text("\(L10n.t("bookmarks")) (\(bookmarkHits.count))").font(.headline).foregroundStyle(.primary)
+                                    Text("\(L10n.t("bookmarks")) (\(bookmarkHits.count))").font(sakinaAppFont(17,.semibold)).foregroundStyle(.primary)
                                     Spacer()
-                                    Image(systemName: "chevron.left").font(.caption).foregroundStyle(.secondary)
+                                    Image(systemName: "chevron.left").font(sakinaAppFont(12)).foregroundStyle(.secondary)
                                 }
                                 .padding(12).background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 16))
                             }
@@ -644,29 +663,29 @@ struct MushafView: View {
                         ForEach(filtered) { surah in
                             NavigationLink(value: surah) {
                                 HStack(spacing: 12) {
-                                    Text("\(surah.n)").font(.subheadline.bold())
+                                    Text("\(surah.n)").font(sakinaAppFont(15,.bold))
                                         .foregroundStyle(scheme == .dark ? Color(red:0.10,green:0.08,blue:0.02) : .white)
                                         .frame(width: 42, height: 42)
                                         .background(scheme == .dark ? SakinaTheme.goldText(scheme) : SakinaTheme.emerald)
                                         .clipShape(RoundedRectangle(cornerRadius: 12))
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text("\(L10n.t("surah")) \(surah.name)").font(.headline).foregroundStyle(scheme == .dark ? .white : SakinaTheme.emerald)
-                                        Text("\(surah.ayahs.count) \(L10n.t("ayahs")) • \(surah.typeAr)").font(.caption).foregroundStyle(.secondary)
+                                        Text("\(L10n.t("surah")) \(surah.name)").font(sakinaAppFont(17,.semibold)).foregroundStyle(scheme == .dark ? .white : SakinaTheme.emerald)
+                                        Text("\(surah.ayahs.count) \(L10n.t("ayahs")) • \(surah.typeAr)").font(sakinaAppFont(12)).foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Image(systemName: "chevron.left").font(.caption).foregroundStyle(.secondary)
+                                    Image(systemName: "chevron.left").font(sakinaAppFont(12)).foregroundStyle(.secondary)
                                 }
                                 .padding(12).background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 16))
                             }
                         }
                         if !ayahHits.isEmpty {
-                            Text(L10n.t("ayahResults")).font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                            Text(L10n.t("ayahResults")).font(sakinaAppFont(17,.semibold)).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
                             ForEach(ayahHits) { hit in
                                 NavigationLink(value: hit) {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text("\(L10n.t("surah")) \(hit.surah.name) • \(L10n.t("ayah")) \(hit.ayahIndex + 1)")
-                                            .font(.caption.bold()).foregroundStyle(SakinaTheme.accentText(scheme))
-                                        Text(hit.text).font(.body).foregroundStyle(.primary).lineLimit(2)
+                                            .font(sakinaAppFont(12,.bold)).foregroundStyle(SakinaTheme.accentText(scheme))
+                                        Text(hit.text).font(sakinaAppFont(17)).foregroundStyle(.primary).lineLimit(2)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(12).background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 16))
@@ -674,7 +693,7 @@ struct MushafView: View {
                             }
                         }
                         if ayahHits.count >= 50 {
-                            Text(L10n.t("moreResults")).font(.caption).foregroundStyle(.secondary)
+                            Text(L10n.t("moreResults")).font(sakinaAppFont(12)).foregroundStyle(.secondary)
                         }
                         if filtered.isEmpty && ayahHits.isEmpty {
                             Text(L10n.t("noResults")).foregroundStyle(.secondary).padding()
@@ -703,7 +722,7 @@ struct BookmarksView: View {
                     NavigationLink(value: hit) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("\(L10n.t("surah")) \(hit.surah.name) • \(L10n.t("ayah")) \(hit.ayahIndex + 1)")
-                                .font(.caption.bold()).foregroundStyle(SakinaTheme.accentText(scheme))
+                                .font(sakinaAppFont(12,.bold)).foregroundStyle(SakinaTheme.accentText(scheme))
                             Text(hit.text).foregroundStyle(.primary).lineLimit(3)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -769,8 +788,8 @@ struct ReaderView: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     VStack(spacing: 6) {
-                        Text("\(L10n.t("surah")) \(surah.name)").font(.title.bold()).foregroundStyle(SakinaTheme.emerald)
-                        Text("\(surah.ayahs.count) \(L10n.t("ayahs")) • \(surah.typeAr)").font(.caption).foregroundStyle(.secondary)
+                        Text("\(L10n.t("surah")) \(surah.name)").font(sakinaAppFont(28,.bold)).foregroundStyle(SakinaTheme.emerald)
+                        Text("\(surah.ayahs.count) \(L10n.t("ayahs")) • \(surah.typeAr)").font(sakinaAppFont(12)).foregroundStyle(.secondary)
                         if surah.showsBasmala {
                             Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ")
                                 .font(readerFont(fontSize)).padding(.top, 10)
@@ -948,9 +967,9 @@ struct AdhkarView: View {
                     if salawatOn {
                         Button { salawatCount += 1; haptic(hapticsOn) } label: {
                             VStack(spacing: 6) {
-                                Text(L10n.t("salawat")).font(.headline).foregroundStyle(.primary)
+                                Text(L10n.t("salawat")).font(sakinaAppFont(17,.semibold)).foregroundStyle(.primary)
                                 Text("اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ").foregroundStyle(.primary)
-                                Text("\(salawatCount)").font(.title.bold()).foregroundStyle(SakinaTheme.accentText(scheme))
+                                Text("\(salawatCount)").font(sakinaAppFont(28,.bold)).foregroundStyle(SakinaTheme.accentText(scheme))
                             }.padding().frame(maxWidth: .infinity)
                             .background(SakinaTheme.gold.opacity(0.15)).clipShape(RoundedRectangle(cornerRadius: 18))
                         }
@@ -965,12 +984,12 @@ struct AdhkarView: View {
                                 haptic(hapticsOn)
                             } label: {
                                 VStack(spacing: 8) {
-                                    Text(item.text).font(.title3.bold()).foregroundStyle(.primary)
+                                    Text(item.text).font(sakinaAppFont(20,.bold)).foregroundStyle(.primary)
                                         .multilineTextAlignment(.center)
                                     ProgressView(value: Double(min(count, item.target)), total: Double(item.target))
                                         .tint(SakinaTheme.gold)
                                     Text(count >= item.target ? L10n.t("doneReset") : "\(count) / \(item.target)")
-                                        .font(.caption).foregroundStyle(.secondary)
+                                        .font(sakinaAppFont(12)).foregroundStyle(.secondary)
                                 }
                                 .padding().frame(maxWidth: .infinity)
                                 .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
@@ -1027,9 +1046,9 @@ struct TasbeehView: View {
                         .stroke(SakinaTheme.emerald, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                         .frame(width: 220, height: 220).rotationEffect(.degrees(-90))
                     VStack {
-                        Text(phrase).font(.headline).foregroundStyle(.primary)
+                        Text(phrase).font(sakinaAppFont(17,.semibold)).foregroundStyle(.primary)
                         Text("\(count)").font(.system(size: 56, weight: .bold)).foregroundStyle(SakinaTheme.accentText(scheme))
-                        Text("\(L10n.t("of")) \(target)").font(.caption).foregroundStyle(.secondary)
+                        Text("\(L10n.t("of")) \(target)").font(sakinaAppFont(12)).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -1109,12 +1128,12 @@ struct SettingsView: View {
                         HStack(spacing: 12) {
                             ZStack {
                                 Circle().fill(SakinaTheme.emerald).frame(width: 48, height: 48)
-                                Text("س").font(.title.bold()).foregroundStyle(.white)
+                                Text("س").font(sakinaAppFont(28,.bold)).foregroundStyle(.white)
                             }
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(L10n.t("accountCard")).font(.headline)
+                                Text(L10n.t("accountCard")).font(sakinaAppFont(17,.semibold))
                                 Text(appleUserID.isEmpty ? L10n.t("optionalSignIn") : "\(L10n.t("signedIn")): \(appleName.isEmpty ? "Apple ID" : appleName)")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(sakinaAppFont(12)).foregroundStyle(.secondary)
                             }
                             Spacer()
                         }
@@ -1137,7 +1156,7 @@ struct SettingsView: View {
                                 }
                             }
                             .frame(height: 46)
-                            if !signInError.isEmpty { Text(signInError).font(.caption).foregroundStyle(.red) }
+                            if !signInError.isEmpty { Text(signInError).font(sakinaAppFont(12)).foregroundStyle(.red) }
                         } else {
                             Button(L10n.t("signOut"), role: .destructive) { appleUserID = ""; appleName = "" }
                         }
@@ -1148,10 +1167,10 @@ struct SettingsView: View {
                     // مربع المميزات تحت التسجيل على طول
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text(L10n.t("perksTitle")).font(.headline)
+                            Text(L10n.t("perksTitle")).font(sakinaAppFont(17,.semibold))
                             Spacer()
                             if !appleUserID.isEmpty {
-                                Text(L10n.t("perkUnlocked")).font(.caption.bold())
+                                Text(L10n.t("perkUnlocked")).font(sakinaAppFont(12,.bold))
                                     .foregroundStyle(SakinaTheme.accentText(scheme))
                             }
                         }
@@ -1159,12 +1178,12 @@ struct SettingsView: View {
                             HStack(spacing: 10) {
                                 Image(systemName: appleUserID.isEmpty ? "lock.fill" : "checkmark.circle.fill")
                                     .foregroundStyle(appleUserID.isEmpty ? .secondary : SakinaTheme.accentText(scheme))
-                                Text(L10n.t(key)).font(.subheadline)
+                                Text(L10n.t(key)).font(sakinaAppFont(15))
                                     .foregroundStyle(appleUserID.isEmpty ? .secondary : .primary)
                             }
                         }
                         if appleUserID.isEmpty {
-                            Text(L10n.t("perkLocked")).font(.caption).foregroundStyle(.secondary)
+                            Text(L10n.t("perkLocked")).font(sakinaAppFont(12)).foregroundStyle(.secondary)
                         }
                     }
                     .padding().frame(maxWidth: .infinity, alignment: .leading)
@@ -1193,7 +1212,7 @@ struct SettingsView: View {
                     .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
 
                     Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
-                        .font(.caption).foregroundStyle(SakinaTheme.goldText(scheme))
+                        .font(sakinaAppFont(12)).foregroundStyle(SakinaTheme.goldText(scheme))
                 }
                 .padding().frame(maxWidth: 700)
             }
@@ -1209,9 +1228,9 @@ struct SettingsView: View {
                 Image(systemName: icon).foregroundStyle(.white)
                     .frame(width: 34, height: 34).background(SakinaTheme.emerald)
                     .clipShape(RoundedRectangle(cornerRadius: 9))
-                Text(title).font(.body).foregroundStyle(.primary).lineLimit(1)
+                Text(title).font(sakinaAppFont(17)).foregroundStyle(.primary).lineLimit(1)
                 Spacer()
-                Image(systemName: "chevron.left").font(.caption).foregroundStyle(.secondary)
+                Image(systemName: "chevron.left").font(sakinaAppFont(12)).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 14).padding(.vertical, 11)
         }
@@ -1229,7 +1248,7 @@ struct SettingsView: View {
                     Text("Sana").tag("sana"); Text("Rounded").tag("rounded")
                 }
                 Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ").font(previewFont)
-                Text(L10n.t("fontNote")).font(.caption).foregroundStyle(.secondary)
+                Text(L10n.t("fontNote")).font(sakinaAppFont(12)).foregroundStyle(.secondary)
             }
             Section(L10n.t("reading")) {
                 VStack(alignment: .leading) {
@@ -1246,7 +1265,7 @@ struct SettingsView: View {
                     Text("العربية").tag("ar"); Text("English").tag("en"); Text("Türkçe").tag("tr")
                     Text("Français").tag("fr"); Text("اردو").tag("ur"); Text("Bahasa Indonesia").tag("id"); Text("Bahasa Melayu").tag("ms")
                 }.pickerStyle(.inline)
-                Text(L10n.t("langNote")).font(.caption).foregroundStyle(.secondary)
+                Text(L10n.t("langNote")).font(sakinaAppFont(12)).foregroundStyle(.secondary)
             }
         }.navigationTitle(L10n.t("language"))
     }
@@ -1268,7 +1287,7 @@ struct SettingsView: View {
                 Toggle(L10n.t("alertSound"), isOn: $alarmSound)
                     .onChange(of: alarmSound) { _, _ in scheduleNotifications() }
                 prayerAlertToggles
-                if !notificationNote.isEmpty { Text(notificationNote).font(.caption).foregroundStyle(.secondary) }
+                if !notificationNote.isEmpty { Text(notificationNote).font(sakinaAppFont(12)).foregroundStyle(.secondary) }
             }
         }.navigationTitle(L10n.t("alarm"))
     }
@@ -1278,7 +1297,7 @@ struct SettingsView: View {
                 LabeledContent(L10n.t("internalData"), value: docsSize)
                 LabeledContent(L10n.t("cache"), value: cacheSize)
                 Button(L10n.t("clearCache")) { clearCache() }
-                if !storageNote.isEmpty { Text(storageNote).font(.caption).foregroundStyle(.secondary) }
+                if !storageNote.isEmpty { Text(storageNote).font(sakinaAppFont(12)).foregroundStyle(.secondary) }
             }
         }.navigationTitle(L10n.t("storage")).onAppear { refreshStorage() }
     }
@@ -1291,7 +1310,7 @@ struct SettingsView: View {
                         if on && !notificationsOn { notificationsOn = true; requestAndSchedule() }
                         else { scheduleNotifications() }
                     }
-                Text(L10n.t("salawatNote")).font(.caption).foregroundStyle(.secondary)
+                Text(L10n.t("salawatNote")).font(sakinaAppFont(12)).foregroundStyle(.secondary)
             }
         }.navigationTitle(L10n.t("salawat"))
     }
@@ -1336,9 +1355,9 @@ struct SettingsView: View {
                         RoundedRectangle(cornerRadius: 26).fill(SakinaTheme.emerald).frame(width: 96, height: 96)
                         Text("س").font(.system(size: 52, weight: .bold, design: .serif)).foregroundStyle(SakinaTheme.goldText(.dark))
                     }
-                    Text("سكينة").font(.largeTitle.bold())
+                    Text("سكينة").font(sakinaAppFont(34,.bold))
                     Text(L10n.t("aboutTagline")).foregroundStyle(.secondary)
-                    Text(version).font(.caption.bold()).foregroundStyle(.white)
+                    Text(version).font(sakinaAppFont(12,.bold)).foregroundStyle(.white)
                         .padding(.horizontal, 14).padding(.vertical, 5)
                         .background(SakinaTheme.emerald).clipShape(Capsule())
                 }
@@ -1348,12 +1367,12 @@ struct SettingsView: View {
                     Label(L10n.t("surahs114"), systemImage: "book.closed.fill")
                     Label(L10n.t("prayerTimesTitle"), systemImage: "clock.fill")
                     Label(L10n.t("adhkar"), systemImage: "sparkles")
-                    Text(L10n.t("aboutDesc")).font(.subheadline).foregroundStyle(.secondary)
+                    Text(L10n.t("aboutDesc")).font(sakinaAppFont(15)).foregroundStyle(.secondary)
                 }
                 .padding().frame(maxWidth: .infinity, alignment: .leading)
                 .background(SakinaTheme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
                 Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
-                    .font(.headline).foregroundStyle(SakinaTheme.goldText(scheme))
+                    .font(sakinaAppFont(17,.semibold)).foregroundStyle(SakinaTheme.goldText(scheme))
                     .padding().frame(maxWidth: .infinity)
                     .background(SakinaTheme.gold.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius: 20))
                     .overlay(RoundedRectangle(cornerRadius: 20).stroke(SakinaTheme.gold, lineWidth: 1))
