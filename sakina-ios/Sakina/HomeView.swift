@@ -42,6 +42,7 @@ struct HomeView: View {
     @State private var lastScrollOffset: CGFloat = 0
     @State private var barHidden = false
     @State private var navSurah: Surah? = nil
+    @State private var homeSegment = 0
     var scrollMotionActive: Bool { scrollMotionOn && !reduceAll && !systemReduce }
 
     var isSimple: Bool { interfaceStyle != "distinctive" }
@@ -194,6 +195,68 @@ struct HomeView: View {
 
     var todayCarousel: some View {
         TodayCarouselView(items: todayItems) { todayCardAction($0) }
+    }
+
+    // عناصر الرئيسية زي الموقع: شريط بحث سريع، بانر الإضافات، ومبدّل الأقسام.
+    var quickSearchBar: some View {
+        Button { sheet = HomeSheet(id: "search") } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(SakinaTheme.accentText(scheme))
+                Text(L10n.t("searchHint")).font(sakinaAppFont(15))
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.horizontal, 16).frame(minHeight: 52)
+            .background(SakinaTheme.card(scheme))
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(SakinaTheme.cardBorder(scheme), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.t("quickSearch"))
+    }
+
+    var additionsBanner: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L10n.t("bannerTitle")).font(sakinaAppFont(20, .bold)).foregroundStyle(.white)
+                Text(L10n.t("aboutTagline")).font(sakinaAppFont(14))
+                    .foregroundStyle(Color(red: 0.75, green: 0.89, blue: 0.83))
+            }
+            Spacer()
+            Button(L10n.t("startWord")) { sheet = HomeSheet(id: "all") }
+                .font(sakinaAppFont(15, .bold))
+                .foregroundStyle(Color(red: 0.17, green: 0.12, blue: 0.02))
+                .padding(.horizontal, 22).frame(minHeight: 44)
+                .background(goldGrad).clipShape(Capsule())
+        }
+        .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+        .background(emeraldGrad).clipShape(RoundedRectangle(cornerRadius: 26))
+    }
+
+    var homeSwitcher: some View {
+        HStack(spacing: 6) {
+            ForEach(Array([(L10n.t("todayWord"), 0), (L10n.t("prayerTimes"), 1),
+                           (L10n.t("adhkar"), 3)].enumerated()), id: \.offset) { index, item in
+                Button {
+                    homeSegment = index
+                    if item.1 != 0 { selectedTab = item.1 }
+                    haptic(hapticsOn)
+                } label: {
+                    Text(item.0).font(sakinaAppFont(15, .semibold))
+                        .foregroundStyle(homeSegment == index ? .white : .secondary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(homeSegment == index ? SakinaTheme.emerald : Color.clear)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(5)
+        .background(SakinaTheme.card(scheme))
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(SakinaTheme.cardBorder(scheme), lineWidth: 1))
     }
 
     var body: some View {
@@ -404,7 +467,11 @@ struct HomeView: View {
         let prev = previousPrayerTime(at: now, today: today)
         return VStack(spacing: 18) {
             HStack(alignment: .top) {
-                SectionTitle(title: L10n.t("homeTab"))
+                VStack(alignment: .leading, spacing: 4) {
+                    SectionTitle(title: L10n.t("homeTab"))
+                    Text(L10n.t("aboutTagline")).font(sakinaAppFont(14))
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button { sheet = HomeSheet(id: "calendar") } label: {
                     Image(systemName: "calendar")
@@ -432,6 +499,9 @@ struct HomeView: View {
                                                startPoint: .topLeading, endPoint: .bottomTrailing))
                     .clipShape(Circle())
             }
+            quickSearchBar
+            additionsBanner
+            homeSwitcher
             // بطاقة الصلاة البيضاء
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let fraction = min(1, max(0, context.date.timeIntervalSince(prev) / max(1, next.1.timeIntervalSince(prev))))
@@ -699,6 +769,9 @@ struct HomeView: View {
                                 icon: "mappin.circle.fill")
                 }
             }
+            quickSearchBar
+            additionsBanner
+            homeSwitcher
             ForEach(orderedBlocks, id: \.self) { block in
                 if arranging && dragMotionOn && !reduceAll {
                     distinctiveBlock(block)
