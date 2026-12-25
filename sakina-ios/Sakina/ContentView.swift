@@ -1884,40 +1884,13 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
 
-                    // قسم الواجهة — بطاقتا معاينة حية كما في موقع التجربة
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text(L10n.t("interface")).font(sakinaAppFont(19, .bold))
-                            Spacer()
-                            Text(L10n.t("interfaceChoose")).font(sakinaAppFont(13)).foregroundStyle(.secondary)
-                        }
-                        HStack(alignment: .top, spacing: 12) {
-                            InterfaceCardView(style: "simple", name: L10n.t("interfaceSimple"),
-                                              desc: L10n.t("interfaceSimpleDesc"),
-                                              selected: interfaceStyle != "distinctive",
-                                              nextName: interfaceNextName, clock: interfaceClock) {
-                                chooseInterface("simple", L10n.t("interfaceSimple"))
-                            }
-                            InterfaceCardView(style: "distinctive", name: L10n.t("interfaceDistinctive"),
-                                              desc: L10n.t("interfaceDistinctiveDesc"),
-                                              selected: interfaceStyle == "distinctive",
-                                              nextName: interfaceNextName, clock: interfaceClock) {
-                                chooseInterface("distinctive", L10n.t("interfaceDistinctive"))
-                            }
-                        }
-                        if !interfaceNote.isEmpty {
-                            Text(interfaceNote).font(sakinaAppFont(13, .semibold))
-                                .foregroundStyle(SakinaTheme.accentText(scheme))
-                        }
-                        Button(L10n.t("tryInHome")) { selectedTab = 0 }
-                            .font(sakinaAppFont(16, .semibold)).foregroundStyle(.white)
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .background(SakinaTheme.emerald).clipShape(RoundedRectangle(cornerRadius: 16))
-                    }
-
                     // أقسام الإعدادات — أيقونات ملونة متدرجة وعنوان فرعي كما في التصميم
                     // قسم الحركات والمؤثرات تحت قسم الواجهة مباشرة.
                     VStack(spacing: 0) {
+                        settingsRow("rectangle.on.rectangle.fill", L10n.t("interface"),
+                                    interfaceStyle == "distinctive" ? L10n.t("interfaceDistinctive") : L10n.t("interfaceSimple"),
+                                    [Color(red:0.04,green:0.42,blue:0.31), Color(red:0.88,green:0.62,blue:0.06)]) { interfacePage }
+                        Divider().padding(.leading, 74)
                         settingsRow("gearshape.fill", L10n.t("motionSection"), L10n.t("motionSubtitle"),
                                     [Color(red:0.05,green:0.68,blue:0.45), Color(red:0.02,green:0.50,blue:0.34)]) { MotionSettingsPage() }
                         Divider().padding(.leading, 74)
@@ -2022,6 +1995,40 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .simultaneousGesture(TapGesture().onEnded { iconTrigger += 1 })
+    }
+
+    /// صفحة الواجهة المستقلة: بطاقتا معاينة حية «البسيط» و«المميز».
+    var interfacePage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(L10n.t("interfaceChoose")).font(sakinaAppFont(14)).foregroundStyle(.secondary)
+                HStack(alignment: .top, spacing: 12) {
+                    InterfaceCardView(style: "simple", name: L10n.t("interfaceSimple"),
+                                      desc: L10n.t("interfaceSimpleDesc"),
+                                      selected: interfaceStyle != "distinctive",
+                                      nextName: interfaceNextName, clock: interfaceClock) {
+                        chooseInterface("simple", L10n.t("interfaceSimple"))
+                    }
+                    InterfaceCardView(style: "distinctive", name: L10n.t("interfaceDistinctive"),
+                                      desc: L10n.t("interfaceDistinctiveDesc"),
+                                      selected: interfaceStyle == "distinctive",
+                                      nextName: interfaceNextName, clock: interfaceClock) {
+                        chooseInterface("distinctive", L10n.t("interfaceDistinctive"))
+                    }
+                }
+                if !interfaceNote.isEmpty {
+                    Text(interfaceNote).font(sakinaAppFont(13, .semibold))
+                        .foregroundStyle(SakinaTheme.accentText(scheme))
+                }
+                Button(L10n.t("tryInHome")) { selectedTab = 0 }
+                    .font(sakinaAppFont(16, .semibold)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(SakinaTheme.emerald).clipShape(RoundedRectangle(cornerRadius: 16))
+            }
+            .padding().frame(maxWidth: 700)
+        }
+        .background(SakinaTheme.bg(scheme))
+        .navigationTitle(L10n.t("interface"))
     }
 
     /// صفحة مميزات المستخدم المسجل: تفتح من المربع تحت التسجيل مباشرة.
@@ -2437,6 +2444,10 @@ struct SettingsView: View {
                     Label(L10n.t("surahs114"), systemImage: "book.closed.fill")
                     Label(L10n.t("prayerTimesTitle"), systemImage: "clock.fill")
                     Label(L10n.t("adhkar"), systemImage: "sparkles")
+                    Label(L10n.t("calendar"), systemImage: "calendar")
+                    Label(L10n.t("interface"), systemImage: "rectangle.on.rectangle.fill")
+                    Label(L10n.t("motionSection"), systemImage: "wand.and.stars")
+                    Label(L10n.t("language"), systemImage: "globe")
                     Text(L10n.t("aboutDesc")).font(sakinaAppFont(15)).foregroundStyle(.secondary)
                 }
                 .padding().frame(maxWidth: .infinity, alignment: .leading)
