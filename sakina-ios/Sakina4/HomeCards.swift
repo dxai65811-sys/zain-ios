@@ -1,0 +1,219 @@
+import SwiftUI
+import UIKit
+import UserNotifications
+
+/// Real, computed home data shared by both interfaces. No placeholder values:
+/// every number below comes from the prayer calculator, the Hijri calendar,
+/// or counters the user actually advanced on this device.
+enum HomeData {
+    static var greeting: String {
+        let h = Calendar.current.component(.hour, from: Date())
+        if h < 12 { return L10n.t("goodMorning") }
+        if h < 18 { return L10n.t("goodDay") }
+        return L10n.t("goodEvening")
+    }
+
+    /// Duha (sunrise + 20 min), Islamic midnight and last third of the night,
+    /// computed from today's Maghrib and tomorrow's Fajr.
+    static func nightMarks() -> (duha: Date, midnight: Date, lastThird: Date) {
+        let calc = Prefs.calculator
+        let today = calc.times(on: Date())
+        let tomorrow = calc.times(on: Date().addingTimeInterval(86400))
+        let maghrib = today.time(for: .maghrib)
+        let fajr = tomorrow.time(for: .fajr)
+        let night = max(0, fajr.timeIntervalSince(maghrib))
+        return (today.time(for: .sunrise).addingTimeInterval(20 * 60),
+                maghrib.addingTimeInterval(night / 2),
+                maghrib.addingTimeInterval(night * 2 / 3))
+    }
+
+    static func prayersPassed() -> Int {
+        Prefs.calculator.times(on: Date()).ordered
+            .filter { $0.prayer.isPrayer && $0.time <= Date() }.count
+    }
+
+    static var todayKey: String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date())
+    }
+
+    /// Wird pages read today (goal 4), reset when the day changes.
+    static var wirdPages: Int {
+        UserDefaults.standard.string(forKey: "wirdDate") == todayKey
+            ? UserDefaults.standard.integer(forKey: "wirdPages") : 0
+    }
+
+    static func addWirdPage() {
+        UserDefaults.standard.set(todayKey, forKey: "wirdDate")
+        UserDefaults.standard.set(min(4, wirdPages + 1), forKey: "wirdPages")
+    }
+
+    /// Morning + evening adhkar completion from the real tap counters.
+    static func adhkarProgress() -> (done: Int, total: Int) {
+        let raw = UserDefaults.standard.string(forKey: "dhikrCounts") ?? ""
+        var counts: [String: Int] = [:]
+        for part in raw.split(separator: ",") {
+            let pieces = part.split(separator: ":")
+            if pieces.count == 2, let v = Int(pieces[1]) { counts[String(pieces[0])] = v }
+        }
+        let items = AdhkarData.items(for: "morning") + AdhkarData.items(for: "evening")
+        let done = items.reduce(0) { $0 + min(counts[$1.id] ?? 0, $1.target) }
+        let total = items.reduce(0) { $0 + $1.target }
+        return (done, max(1, total))
+    }
+
+    static func hijriDay(_ date: Date = Date()) -> Int {
+        Calendar(identifier: .islamicUmmAlQura).component(.day, from: date)
+    }
+
+    /// Days until the next white day (13th) when not inside 13–15.
+    static func daysToWhiteDays() -> Int {
+        let day = hijriDay()
+        if (13...15).contains(day) { return 0 }
+        if day < 13 { return 13 - day }
+        // Next month: approximate with the real calendar by scanning forward.
+        for offset in 1...32 {
+            if hijriDay(Date().addingTimeInterval(Double(offset) * 86400)) == 13 { return offset }
+        }
+        return 0
+    }
+
+    static let verses: [(String, String)] = [
+        ("﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾", "الشرح ٦"),
+        ("﴿أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ﴾", "الرعد ٢٨"),
+        ("﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾", "طه ١١٤"),
+        ("﴿إِنَّ اللَّهَ مَعَ الصَّابِرِينَ﴾", "البقرة ١٥٣"),
+        ("﴿فَاذْكُرُونِي أَذْكُرْكُمْ﴾", "البقرة ١٥٢"),
+        ("﴿وَمَن يَتَّقِ اللَّهَ يَجْعَل لَّهُ مَخْرَجًا﴾", "الطلاق ٢"),
+        ("﴿إِنَّ اللَّهَ مَعَ الصَّابِرِينَ﴾", "البقرة ١٥٣")
+    ]
+
+    static var verseOfDay: (String, String) {
+        let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
+        return verses[day % verses.count]
+    }
+
+    static let dhikrs: [String] = [
+        "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ",
+        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
+        "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ",
+        "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ",
+        "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ"
+    ]
+}
+
+/// Hourly salawat reminder, scheduled for real through UserNotifications.
+enum SalawatReminder {
+    static let id = "salawat-hourly"
+    static func setEnabled(_ on: Bool) {
+        let center = UNUserNotificationCenter.current()
+        if !on {
+            center.removePendingNotificationRequests(withIdentifiers: [id])
+            return
+        }
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "سكينة"
+            content.body = "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ"
+            content.sound = .default
+            var comps = DateComponents(); comps.minute = 0
+            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
+            center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        }
+    }
+}
+
+/// Press animation + haptic for tappable cards (Dx's standing requirement).
+struct PressStyle: ButtonStyle {
+    @AppStorage("haptics") private var hapticsOn = true
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, pressed in
+                if pressed { haptic(hapticsOn) }
+            }
+    }
+}
+
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}
+
+/// «كل المميزات» — every real section of the app, tappable to its tab.
+struct FeaturesSheet: View {
+    @Binding var tab: Int
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    feature("clock.fill", L10n.t("prayerTimes"), Prefs.city.name, 1)
+                    feature("book.fill", L10n.t("mushaf"), L10n.t("surahs114"), 2)
+                    feature("sparkles", L10n.t("adhkar"), L10n.t("morningAdhkar"), 3)
+                    feature("circle.grid.cross.fill", L10n.t("tasbeeh"), "", 3)
+                    feature("location.north.fill", L10n.t("qiblaWord"), L10n.t("kaabaDirection"), 1)
+                    feature("moon.stars.fill", "رمضان", "", 0)
+                    feature("gearshape.fill", L10n.t("settings"), L10n.t("interface"), 4)
+                }
+                .padding(16)
+            }
+            .background(Theme.bg(scheme, distinctive: false))
+            .navigationTitle(L10n.t("allFeatures"))
+            .toolbar { Button(L10n.t("doneWord")) { dismiss() } }
+        }
+    }
+    func feature(_ icon: String, _ title: String, _ sub: String, _ target: Int) -> some View {
+        Button { tab = target; dismiss() } label: {
+            HStack(spacing: 12) {
+                GradientIcon(symbol: icon, colors: [Theme.emerald, Theme.gold], size: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline).foregroundStyle(.primary)
+                    if !sub.isEmpty { Text(sub).font(.subheadline).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                Image(systemName: "chevron.left").foregroundStyle(.secondary)
+            }
+            .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
+        }
+        .buttonStyle(PressStyle())
+    }
+}
+
+/// «تعليم الصلاة» — the five prayers with today's real times.
+struct LearnPrayerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    ForEach(Prefs.calculator.times(on: Date()).ordered, id: \.prayer) { entry in
+                        HStack(spacing: 12) {
+                            GradientIcon(symbol: entry.prayer.systemImage,
+                                         colors: [Theme.emerald, .teal], size: 40)
+                            Text(entry.prayer.name).font(.headline)
+                            Spacer()
+                            Text(Fmt.time(entry.time)).font(.headline.monospacedDigit())
+                                .foregroundStyle(Theme.emerald)
+                        }
+                        .padding(14).background(Theme.card(scheme))
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                    }
+                    Text("\(Prefs.city.name) • \(Fmt.hijri(Date()))")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                .padding(16)
+            }
+            .background(Theme.bg(scheme, distinctive: false))
+            .navigationTitle(L10n.t("learnPrayer"))
+            .toolbar { Button(L10n.t("doneWord")) { dismiss() } }
+        }
+    }
+}

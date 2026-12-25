@@ -1,5 +1,11 @@
 import SwiftUI
+import UIKit
 
+/// Home in the two website interfaces, genuinely different in structure:
+/// «المميز» rich cards (greeting, hero + night marks, adhkar/qibla/mosques
+/// grid, white days, quick access, salawat, wird, verse, moment dhikr,
+/// progress) and «البسيط» calm (title, اليوم/المواقيت/الأذكار segments,
+/// hero with alert buttons, icon row, start reading, «يومك ببساطة» steps).
 struct HomeView: View {
     @Binding var tab: Int
     @Environment(\.colorScheme) private var scheme
@@ -7,14 +13,27 @@ struct HomeView: View {
     @AppStorage("homeOrder") private var orderRaw = "next,carousel,ramadan,quick,verse,progress"
     @AppStorage("motionCarousel") private var carouselMotion = true
     @AppStorage("motionReduceAll") private var reduceAll = false
+    @AppStorage("salawatOn") private var salawatOn = false
+    @AppStorage("notifOn") private var notifOn = false
+    @AppStorage("haptics") private var hapticsOn = true
     @EnvironmentObject var toasts: ToastCenter
     @State private var showCalendar = false
     @State private var showSearch = false
     @State private var showRamadan = false
+    @State private var showQibla = false
+    @State private var showFeatures = false
+    @State private var showLearn = false
     @State private var arranging = false
     @State private var carouselIndex = 0
+    @State private var segment = 0
+    @State private var dhikrIndex = 0
+    @State private var dhikrCount = 0
+    @State private var shareItems: [Any] = []
+    @State private var showShare = false
+    @State private var refresh = 0
 
     var distinctive: Bool { interface == "distinctive" }
+
     /// Sanitised against values stored by older Sakina versions on the same
     /// device: unknown/duplicate card ids are dropped, never trusted.
     var order: [String] {
@@ -29,11 +48,7 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 16) {
-                    header
-                    ForEach(order, id: \.self) { card in
-                        cardView(card)
-                    }
-                    arrangeButton
+                    if distinctive { distinctiveHome } else { simpleHome }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 28)
             }
@@ -42,66 +57,586 @@ struct HomeView: View {
             .sheet(isPresented: $showCalendar) { CalendarSheet() }
             .sheet(isPresented: $showSearch) { QuickSearchSheet(tab: $tab) }
             .sheet(isPresented: $showRamadan) { RamadanView() }
+            .sheet(isPresented: $showQibla) { QiblaSheet() }
+            .sheet(isPresented: $showFeatures) { FeaturesSheet(tab: $tab) }
+            .sheet(isPresented: $showLearn) { LearnPrayerSheet() }
+            .sheet(isPresented: $showShare) { ShareSheet(items: shareItems) }
         }
+    }
+
+    // MARK: - «المميز» rich interface
+
+    @ViewBuilder var distinctiveHome: some View {
+        header
+        heroCard(compact: false)
+        todayCarousel
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+            gridCard("sunrise.fill", L10n.t("morningAdhkar"), L10n.t("startYourDay"), [.orange, .pink]) { tab = 3 }
+            gridCard("moon.fill", L10n.t("sleepAdhkar"), L10n.t("itsTime"), [.indigo, .purple]) { tab = 3 }
+            gridCard("location.north.fill", L10n.t("qiblaWord"), L10n.t("kaabaDirection"), [Theme.emerald, .teal]) { showQibla = true }
+            gridCard("building.columns.fill", L10n.t("nearbyMosques"), L10n.t("nearestToYou"), [Theme.gold, .orange]) { openMosques() }
+        }
+        whiteDaysCard
+        ramadanCard
+        quickAccess
+        salawatCard
+        wirdCard
+        verseCard
+        momentDhikrCard
+        progressCard
+        customizeCard
+        closingLine
     }
 
     var header: some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("سكينة").font(.largeTitle.bold())
-                    .foregroundStyle(distinctive ? Theme.gold : .primary)
-                Text(Fmt.hijri(Date())).font(.subheadline).foregroundStyle(.secondary)
+                Text(HomeData.greeting).font(.title2.bold())
+                Text("\(Prefs.city.name) • \(Fmt.hijri(Date()))")
+                    .font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer()
-            Button { showCalendar = true } label: {
-                GradientIcon(symbol: "calendar", colors: [Theme.emerald, Theme.emeraldDeep], size: 40)
-            }.accessibilityLabel(L10n.t("calendar"))
-            Button { showSearch = true } label: {
-                GradientIcon(symbol: "magnifyingglass", colors: [Theme.gold, Theme.goldLight], size: 40)
-            }.accessibilityLabel(L10n.t("quickSearch"))
+            roundButton("calendar", L10n.t("calendar")) { showCalendar = true }
+            roundButton("magnifyingglass", L10n.t("quickSearch")) { showSearch = true }
         }
         .padding(.top, 8)
     }
 
-    @ViewBuilder func cardView(_ card: String) -> some View {
-        switch card {
-        case "next": nextPrayerCard
-        case "carousel": todayCarousel
-        case "ramadan": ramadanCard
-        case "quick": quickAccess
-        case "verse": verseCard
-        default: progressCard
+    func roundButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Theme.emerald)
+                .frame(width: 44, height: 44)
+                .background(Theme.card(scheme)).clipShape(Circle())
+                .overlay(Circle().stroke(Theme.gold.opacity(0.35), lineWidth: 1))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(label)
+    }
+
+    func gridCard(_ icon: String, _ title: String, _ sub: String, _ colors: [Color],
+                  action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                GradientIcon(symbol: icon, colors: colors, size: 44)
+                Text(title).font(.headline).foregroundStyle(.primary)
+                Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14).background(Theme.card(scheme))
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    var whiteDaysCard: some View {
+        let day = HomeData.hijriDay()
+        let inside = (13...15).contains(day)
+        let left = HomeData.daysToWhiteDays()
+        return Button { showCalendar = true } label: {
+            HStack(spacing: 12) {
+                GradientIcon(symbol: "moon.stars.fill", colors: [Theme.gold, Theme.goldLight], size: 46)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.t("whiteDays")).font(.headline).foregroundStyle(.primary)
+                    Text(inside ? "\(day) / ١٣–١٥" : "\(L10n.t("remainingWord")) \(left)")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.left").foregroundStyle(.secondary)
+            }
+            .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    var quickAccess: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SectionTitle(title: L10n.t("quickAccess"))
+                Text(L10n.t("quickAccessSub")).font(.caption).foregroundStyle(.secondary)
+            }
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()),
+                                GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                quickItem("hands.sparkles.fill", L10n.t("duas"), [.pink, .orange]) { tab = 3 }
+                quickItem("book.closed.fill", L10n.t("khatma"), [.indigo, .purple]) { tab = 2 }
+                quickItem("figure.stand", L10n.t("learnPrayer"), [Theme.emerald, .teal]) { showLearn = true }
+                quickItem("square.grid.2x2.fill", L10n.t("allSections"), [Theme.gold, .orange]) { showFeatures = true }
+            }
         }
     }
 
-    var nextPrayerCard: some View {
+    func quickItem(_ symbol: String, _ title: String, _ colors: [Color], action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                GradientIcon(symbol: symbol, colors: colors, size: 48)
+                Text(title).font(.caption.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+            }
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    var salawatCard: some View {
+        HStack(spacing: 12) {
+            GradientIcon(symbol: "heart.fill", colors: [.pink, Theme.gold], size: 46)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.t("salawat")).font(.headline)
+                Text(L10n.t("salawatHourlySub")).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(salawatOn ? L10n.t("enabledWord") : L10n.t("enableReminder")) {
+                salawatOn.toggle()
+                SalawatReminder.setEnabled(salawatOn)
+                toasts.show(salawatOn ? L10n.t("reminderOn") : L10n.t("alertOff"), icon: "heart.fill")
+            }
+            .font(.subheadline.bold())
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(salawatOn ? Theme.emerald : Theme.gold)
+            .foregroundStyle(.white).clipShape(Capsule())
+            .buttonStyle(PressStyle())
+        }
+        .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+    }
+
+    var wirdCard: some View {
+        let pages = HomeData.wirdPages
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SectionTitle(title: L10n.t("dailyWird"))
+                Text("\(pages) / 4").font(.headline.monospacedDigit()).foregroundStyle(Theme.emerald)
+            }
+            ProgressView(value: Double(pages), total: 4).tint(Theme.gold)
+            HStack(spacing: 10) {
+                Button { tab = 2 } label: {
+                    Label(L10n.t("continueReading"), systemImage: "book.fill")
+                        .frame(maxWidth: .infinity).padding(.vertical, 11)
+                        .background(Theme.emerald).foregroundStyle(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(PressStyle())
+                Button {
+                    HomeData.addWirdPage(); refresh += 1; haptic(hapticsOn)
+                } label: {
+                    Text("+1").font(.headline)
+                        .frame(width: 64).padding(.vertical, 11)
+                        .background(Theme.gold.opacity(0.18)).foregroundStyle(Theme.gold)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(L10n.t("wirdWord"))
+            }
+        }
+        .padding(16).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+        .id(refresh)
+    }
+
+    var verseCard: some View {
+        VStack(spacing: 10) {
+            SectionTitle(title: L10n.t("verseOfDay"))
+            Text(HomeData.verseOfDay.0).font(.title3.bold()).multilineTextAlignment(.center)
+            Text(HomeData.verseOfDay.1).font(.subheadline).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                verseButton("doc.on.doc.fill", L10n.t("copyWord")) {
+                    UIPasteboard.general.string = "\(HomeData.verseOfDay.0) — \(HomeData.verseOfDay.1)"
+                    toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
+                }
+                verseButton("square.and.arrow.up.fill", L10n.t("shareWord")) {
+                    shareItems = ["\(HomeData.verseOfDay.0) — \(HomeData.verseOfDay.1)"]
+                    showShare = true
+                }
+                verseButton("photo.fill", L10n.t("discover")) { shareVerseImage() }
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity).background(Theme.card(scheme))
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+    }
+
+    func verseButton(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon).font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity).padding(.vertical, 10)
+                .background(Theme.emerald.opacity(0.12)).foregroundStyle(Theme.emerald)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    func shareVerseImage() {
+        let card = VStack(spacing: 12) {
+            Text("سكينة").font(.title2.bold()).foregroundStyle(Theme.goldLight)
+            Text(HomeData.verseOfDay.0).font(.title.bold()).foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+            Text(HomeData.verseOfDay.1).foregroundStyle(.white.opacity(0.8))
+        }
+        .padding(28).frame(width: 360)
+        .background(LinearGradient(colors: [Theme.emerald, Theme.emeraldDeep],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing))
+        let renderer = ImageRenderer(content: card)
+        renderer.scale = 3
+        if let image = renderer.uiImage {
+            shareItems = [image]
+            showShare = true
+        }
+    }
+
+    var momentDhikrCard: some View {
+        VStack(spacing: 10) {
+            HStack {
+                SectionTitle(title: L10n.t("momentDhikr"))
+                Text("100 \(L10n.t("timesWord"))").font(.caption.bold()).foregroundStyle(Theme.gold)
+            }
+            Text(HomeData.dhikrs[dhikrIndex % HomeData.dhikrs.count])
+                .font(.title3.bold()).multilineTextAlignment(.center)
+            RollingNumber(value: dhikrCount, size: 34).foregroundStyle(Theme.emerald)
+            HStack(spacing: 10) {
+                Button {
+                    dhikrCount = min(100, dhikrCount + 1); haptic(hapticsOn)
+                    if dhikrCount == 100 { toasts.show(L10n.t("dhikrDone"), icon: "checkmark.seal.fill") }
+                } label: {
+                    Text(L10n.t("startCounting")).font(.headline)
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(Theme.emerald).foregroundStyle(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(PressStyle())
+                Button {
+                    dhikrIndex += 1; dhikrCount = 0
+                } label: {
+                    Text(L10n.t("anotherDhikr")).font(.subheadline.bold())
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                        .background(Theme.gold.opacity(0.18)).foregroundStyle(Theme.gold)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(PressStyle())
+            }
+        }
+        .padding(16).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+    }
+
+    var progressCard: some View {
+        let adhkar = HomeData.adhkarProgress()
+        let percent = adhkar.total > 0 ? adhkar.done * 100 / adhkar.total : 0
+        return VStack(spacing: 12) {
+            SectionTitle(title: L10n.t("todayProgress"))
+            HStack {
+                stat("\(HomeData.prayersPassed()) / 5", L10n.t("prayersWord"))
+                Spacer()
+                stat("\(HomeData.wirdPages) / 4", L10n.t("wirdWord"))
+                Spacer()
+                stat("\(percent)٪", L10n.t("adhkarWord"))
+            }
+            ProgressView(value: Double(percent), total: 100).tint(Theme.gold)
+        }
+        .padding(16).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+    }
+
+    func stat(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.headline.monospacedDigit()).foregroundStyle(Theme.emerald)
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    var customizeCard: some View {
+        VStack(spacing: 8) {
+            Button { arranging.toggle() } label: {
+                HStack(spacing: 12) {
+                    GradientIcon(symbol: "arrow.up.arrow.down", colors: [.gray, .black], size: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.t("customizeHome")).font(.headline).foregroundStyle(.primary)
+                        Text(L10n.t("reorderCardsSub")).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: arranging ? "chevron.up" : "chevron.left")
+                        .foregroundStyle(.secondary)
+                }
+                .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+            }
+            .buttonStyle(PressStyle())
+            if arranging {
+                ForEach(order, id: \.self) { card in
+                    HStack {
+                        Text(cardName(card)).font(.subheadline)
+                        Spacer()
+                        Button { move(card, -1) } label: { Image(systemName: "chevron.up") }
+                            .frame(width: 44, height: 44)
+                        Button { move(card, 1) } label: { Image(systemName: "chevron.down") }
+                            .frame(width: 44, height: 44)
+                    }
+                    .padding(.horizontal, 10).background(Theme.card(scheme))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                Text(L10n.t("dragHint")).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    var closingLine: some View {
+        Text("سكينة — طمأنينة في كل لحظة")
+            .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity).padding(.top, 4)
+    }
+
+    // MARK: - «البسيط» calm interface
+
+    @ViewBuilder var simpleHome: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.t("homeTab")).font(.largeTitle.bold()).foregroundStyle(Theme.emerald)
+                Text("طمأنينة في كل لحظة").font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text("س").font(.title3.bold()).foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(LinearGradient(colors: [Theme.emerald, Theme.gold],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing))
+                .clipShape(Circle())
+            roundButton("calendar", L10n.t("calendar")) { showCalendar = true }
+            roundButton("magnifyingglass", L10n.t("quickSearch")) { showSearch = true }
+        }
+        .padding(.top, 8)
+        Picker("", selection: $segment) {
+            Text(L10n.t("todayWord")).tag(0)
+            Text(L10n.t("prayerTimes")).tag(1)
+            Text(L10n.t("adhkar")).tag(2)
+        }
+        .pickerStyle(.segmented)
+        if segment == 1 {
+            simpleTimes
+        } else if segment == 2 {
+            simpleAdhkar
+        } else {
+            heroCard(compact: true)
+            iconRow
+            ramadanCard
+            startReadingCard
+            eveningAdhkarCard
+            verseCard
+            yourDayCard
+            salawatCard
+            customizeCard
+            closingLine
+        }
+    }
+
+    var simpleTimes: some View {
+        let next = Prefs.calculator.nextAndPrevious(at: Date()).next
+        return VStack(spacing: 10) {
+            ForEach(Prefs.calculator.times(on: Date()).ordered, id: \.prayer) { entry in
+                HStack(spacing: 12) {
+                    GradientIcon(symbol: entry.prayer.systemImage,
+                                 colors: entry.prayer == next.0 ? [Theme.gold, .orange] : [Theme.emerald, .teal],
+                                 size: 40)
+                    Text(entry.prayer.name).font(.headline)
+                    if entry.prayer == next.0 {
+                        Text(L10n.t("nextBadge")).font(.caption.bold())
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Theme.gold.opacity(0.2)).foregroundStyle(Theme.gold)
+                            .clipShape(Capsule())
+                    }
+                    Spacer()
+                    Text(Fmt.time(entry.time)).font(.headline.monospacedDigit())
+                }
+                .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
+            }
+        }
+    }
+
+    var simpleAdhkar: some View {
+        VStack(spacing: 10) {
+            adhkarRow("sunrise.fill", L10n.t("morningAdhkar"), [.orange, .pink])
+            adhkarRow("sunset.fill", L10n.t("eveningAdhkar"), [.indigo, .purple])
+            adhkarRow("circle.grid.cross.fill", L10n.t("tasbeeh"), [Theme.emerald, .teal])
+            adhkarRow("heart.fill", L10n.t("salawat"), [.pink, Theme.gold])
+        }
+    }
+
+    func adhkarRow(_ icon: String, _ title: String, _ colors: [Color]) -> some View {
+        Button { tab = 3 } label: {
+            HStack(spacing: 12) {
+                GradientIcon(symbol: icon, colors: colors, size: 44)
+                Text(title).font(.headline).foregroundStyle(.primary)
+                Spacer()
+                Image(systemName: "chevron.left").foregroundStyle(.secondary)
+            }
+            .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    var iconRow: some View {
+        HStack(spacing: 12) {
+            quickItem("sparkles", L10n.t("adhkar"), [.orange, .pink]) { tab = 3 }
+            Spacer()
+            quickItem("location.north.fill", L10n.t("qiblaWord"), [Theme.emerald, .teal]) { showQibla = true }
+            Spacer()
+            quickItem("book.fill", L10n.t("mushaf"), [.indigo, .purple]) { tab = 2 }
+            Spacer()
+            quickItem("circle.grid.cross.fill", L10n.t("tasbeeh"), [Theme.gold, .orange]) { tab = 3 }
+        }
+        .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+    }
+
+    var startReadingCard: some View {
+        let pages = HomeData.wirdPages
+        return Button { tab = 2 } label: {
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle().stroke(Theme.emerald.opacity(0.15), lineWidth: 7)
+                    Circle().trim(from: 0, to: Double(pages) / 4)
+                        .stroke(Theme.gold, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Text("\(pages * 25)٪").font(.caption.bold()).foregroundStyle(Theme.emerald)
+                }
+                .frame(width: 62, height: 62)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.t("continueReading")).font(.headline).foregroundStyle(.primary)
+                    Text("\(L10n.t("dailyWird")): \(pages) / 4").font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.left").foregroundStyle(.secondary)
+            }
+            .padding(16).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    var eveningAdhkarCard: some View {
+        let adhkar = HomeData.adhkarProgress()
+        let percent = adhkar.total > 0 ? adhkar.done * 100 / adhkar.total : 0
+        let evening = Calendar.current.component(.hour, from: Date()) >= 15
+        return Button { tab = 3 } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(evening ? L10n.t("eveningAdhkar") : L10n.t("morningAdhkar"))
+                        .font(.headline).foregroundStyle(.primary)
+                    Spacer()
+                    Text("\(percent)٪").font(.headline.monospacedDigit()).foregroundStyle(Theme.emerald)
+                }
+                ProgressView(value: Double(percent), total: 100).tint(Theme.gold)
+            }
+            .padding(16).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    var yourDayCard: some View {
+        let next = Prefs.calculator.nextAndPrevious(at: Date()).next
+        return VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(title: L10n.t("yourDaySimple"))
+            Text(L10n.t("threeSteps")).font(.caption).foregroundStyle(.secondary)
+            stepRow("pray", "\(L10n.t("prayStep")) \(next.0.name)", Fmt.time(next.1))
+            stepRow("wird", L10n.t("readWird"), "\(HomeData.wirdPages) / 4")
+            stepRow("adhkar", L10n.t("eveningAdhkar"), "\(HomeData.adhkarProgress().done)")
+        }
+        .padding(16).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+    }
+
+    func stepRow(_ id: String, _ title: String, _ detail: String) -> some View {
+        let key = "step-\(HomeData.todayKey)-\(id)"
+        let done = UserDefaults.standard.bool(forKey: key)
+        return Button {
+            UserDefaults.standard.set(!done, forKey: key)
+            refresh += 1; haptic(hapticsOn)
+            if !done { toasts.show(L10n.t("stepDone"), icon: "checkmark.circle.fill") }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                    .font(.title3).foregroundStyle(done ? Theme.emerald : .secondary)
+                Text(title).font(.headline)
+                    .foregroundStyle(done ? .secondary : .primary)
+                    .strikethrough(done)
+                Spacer()
+                Text(detail).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .frame(minHeight: 44)
+        }
+        .buttonStyle(PressStyle())
+        .id("\(id)-\(refresh)")
+    }
+
+    // MARK: - Shared hero + carousel + ramadan
+
+    func heroCard(compact: Bool) -> some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let calc = Prefs.calculator
             let next = calc.nextAndPrevious(at: context.date).next
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.t("nextPrayer")).font(.subheadline).foregroundStyle(.white.opacity(0.85))
-                    Text(next.0.name).font(.title.bold()).foregroundStyle(.white)
-                    Text(Fmt.time(next.1)).font(.headline).foregroundStyle(Theme.goldLight)
-                    Text("\(L10n.t("remaining")) \(Fmt.countdown(next.1.timeIntervalSince(context.date)))")
-                        .font(.subheadline.monospacedDigit()).foregroundStyle(.white)
+            let marks = HomeData.nightMarks()
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("\(L10n.t("nextPrayer")) • \(Prefs.city.name)")
+                        .font(.subheadline).foregroundStyle(.white.opacity(0.85))
+                    Spacer()
+                    TripleCrescent()
                 }
-                Spacer()
-                TripleCrescent()
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(next.0.name).font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
+                    Text(Fmt.time(next.1)).font(.system(size: 30, weight: .bold))
+                        .foregroundStyle(Theme.goldLight)
+                    Spacer()
+                    Text("\(L10n.t("remainingWord")) \(Fmt.countdown(next.1.timeIntervalSince(context.date)))")
+                        .font(.subheadline.bold().monospacedDigit())
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(LinearGradient(colors: [Theme.goldLight, Theme.gold],
+                                                   startPoint: .leading, endPoint: .trailing))
+                        .foregroundStyle(Color(red: 0.17, green: 0.12, blue: 0.02))
+                        .clipShape(Capsule())
+                }
+                if compact {
+                    HStack(spacing: 10) {
+                        Button {
+                            notifOn.toggle()
+                            if notifOn { NotificationHelper.requestAndSchedule() }
+                            toasts.show(notifOn ? L10n.t("alertOn") : L10n.t("alertOff"), icon: "bell.fill")
+                        } label: {
+                            Label(notifOn ? L10n.t("alertOn") : L10n.t("enableReminder"),
+                                  systemImage: "bell.fill")
+                                .font(.subheadline.bold())
+                                .frame(maxWidth: .infinity).padding(.vertical, 11)
+                                .background(.white.opacity(0.16)).foregroundStyle(.white)
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                        }
+                        .buttonStyle(PressStyle())
+                        Button { tab = 1 } label: {
+                            Text(L10n.t("prayerTimes")).font(.subheadline.bold())
+                                .frame(maxWidth: .infinity).padding(.vertical, 11)
+                                .background(Theme.gold).foregroundStyle(.white)
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                } else {
+                    Divider().background(.white.opacity(0.25))
+                    HStack {
+                        mark(L10n.t("duha"), marks.duha)
+                        Spacer()
+                        mark(L10n.t("midnight"), marks.midnight)
+                        Spacer()
+                        mark(L10n.t("lastThird"), marks.lastThird)
+                    }
+                }
             }
             .padding(18)
-            .background(LinearGradient(colors: distinctive ? [Color.black, Theme.emeraldDeep] : [Theme.emerald, Theme.emeraldDeep],
+            .background(LinearGradient(colors: [Color(red: 0.04, green: 0.42, blue: 0.31),
+                                                Color(red: 0.02, green: 0.24, blue: 0.17)],
                                        startPoint: .topLeading, endPoint: .bottomTrailing))
-            .clipShape(RoundedRectangle(cornerRadius: distinctive ? 26 : 20))
-            .overlay(RoundedRectangle(cornerRadius: distinctive ? 26 : 20).stroke(Theme.gold.opacity(distinctive ? 0.7 : 0), lineWidth: 1.5))
+            .clipShape(RoundedRectangle(cornerRadius: 26))
+            .overlay(RoundedRectangle(cornerRadius: 26).stroke(Theme.gold.opacity(0.45), lineWidth: 1))
             .onTapGesture { tab = 1 }
+        }
+    }
+
+    func mark(_ title: String, _ date: Date) -> some View {
+        VStack(spacing: 2) {
+            Text(title).font(.caption).foregroundStyle(.white.opacity(0.8))
+            Text(Fmt.time(date)).font(.subheadline.bold().monospacedDigit()).foregroundStyle(.white)
         }
     }
 
     var todayCarousel: some View {
         let items: [(String, String, String)] = [
             ("clock.fill", L10n.t("carouselPrayer"), Prefs.city.name),
-            ("book.fill", L10n.t("carouselVerse"), verseOfDay.0),
+            ("book.fill", L10n.t("carouselVerse"), HomeData.verseOfDay.0),
             ("sparkles", L10n.t("carouselAdhkar"), L10n.t("morningAdhkar")),
             ("bookmark.fill", L10n.t("carouselContinue"), continueLabel),
             ("calendar", L10n.t("carouselCalendar"), Fmt.hijri(Date()))
@@ -131,6 +666,15 @@ struct HomeView: View {
                 }
             }
         }
+        .task(id: carouselMotion && !reduceAll) {
+            guard carouselMotion && !reduceAll else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                withAnimation(.easeInOut(duration: 0.45)) {
+                    carouselIndex = (carouselIndex + 1) % items.count
+                }
+            }
+        }
     }
 
     var ramadanCard: some View {
@@ -144,55 +688,9 @@ struct HomeView: View {
                 Spacer()
                 Image(systemName: "chevron.left").foregroundStyle(.secondary)
             }
-            .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
+            .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
         }
-    }
-
-    var quickAccess: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: L10n.t("quickAccess"))
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                quickItem("book.fill", L10n.t("mushaf"), [.indigo, .purple]) { tab = 2 }
-                quickItem("sparkles", L10n.t("adhkar"), [.orange, .pink]) { tab = 3 }
-                quickItem("clock.fill", L10n.t("prayerTimes"), [Theme.emerald, .teal]) { tab = 1 }
-                quickItem("moon.stars.fill", "رمضان", [Theme.emeraldDeep, Theme.gold]) { showRamadan = true }
-                quickItem("calendar", L10n.t("calendar"), [.blue, .cyan]) { showCalendar = true }
-                quickItem("magnifyingglass", L10n.t("quickSearch"), [.gray, .black]) { showSearch = true }
-                quickItem("location.north.fill", L10n.t("qiblaWord"), [.red, .orange]) { tab = 1 }
-                quickItem("gearshape.fill", L10n.t("settings"), [.purple, .indigo]) { tab = 4 }
-            }
-        }
-    }
-
-    func quickItem(_ symbol: String, _ title: String, _ colors: [Color], action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                GradientIcon(symbol: symbol, colors: colors, size: 48)
-                Text(title).font(.caption.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
-            }
-        }
-    }
-
-    var verseOfDay: (String, String) {
-        let verses = [
-            ("﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾", "الشرح ٦"),
-            ("﴿أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ﴾", "الرعد ٢٨"),
-            ("﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾", "طه ١١٤"),
-            ("﴿إِنَّ اللَّهَ مَعَ الصَّابِرِينَ﴾", "البقرة ١٥٣"),
-            ("﴿فَاذْكُرُونِي أَذْكُرْكُمْ﴾", "البقرة ١٥٢")
-        ]
-        let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
-        return verses[day % verses.count]
-    }
-
-    var verseCard: some View {
-        VStack(spacing: 8) {
-            SectionTitle(title: L10n.t("verseOfDay"))
-            Text(verseOfDay.0).font(.title3.bold()).multilineTextAlignment(.center)
-            Text(verseOfDay.1).font(.subheadline).foregroundStyle(.secondary)
-        }
-        .padding(16).frame(maxWidth: .infinity).background(Theme.card(scheme))
-        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .buttonStyle(PressStyle())
     }
 
     var continueLabel: String {
@@ -200,45 +698,9 @@ struct HomeView: View {
         return surah > 0 ? "\(L10n.t("surah")) \(surah)" : L10n.t("mushaf")
     }
 
-    var progressCard: some View {
-        let bookmarks = UserDefaults.standard.string(forKey: "bookmarks")?.split(separator: ",").count ?? 0
-        let tasbeeh = UserDefaults.standard.integer(forKey: "tasbeehTotal")
-        return VStack(spacing: 10) {
-            SectionTitle(title: L10n.t("todayProgress"))
-            HStack {
-                stat("\(bookmarks)", L10n.t("bookmarks"))
-                Spacer()
-                stat("\(tasbeeh)", L10n.t("tasbeeh"))
-                Spacer()
-                stat(Prefs.city.name, L10n.t("city"))
-            }
-        }
-        .padding(16).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
-    }
-
-    func stat(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.headline).foregroundStyle(Theme.emerald)
-            Text(label).font(.caption).foregroundStyle(.secondary)
-        }
-    }
-
-    var arrangeButton: some View {
-        VStack(spacing: 8) {
-            Button(arranging ? L10n.t("arrangeDone") : L10n.t("reorderHome")) { arranging.toggle() }
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.emerald)
-            if arranging {
-                ForEach(order, id: \.self) { card in
-                    HStack {
-                        Text(cardName(card)).font(.subheadline)
-                        Spacer()
-                        Button { move(card, -1) } label: { Image(systemName: "chevron.up") }
-                        Button { move(card, 1) } label: { Image(systemName: "chevron.down") }
-                    }
-                    .padding(10).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-                Text(L10n.t("dragHint")).font(.caption).foregroundStyle(.secondary)
-            }
+    func openMosques() {
+        if let url = URL(string: "https://maps.apple.com/?q=mosque") {
+            UIApplication.shared.open(url)
         }
     }
 

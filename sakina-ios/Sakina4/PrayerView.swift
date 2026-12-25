@@ -59,7 +59,7 @@ struct PrayerView: View {
                         .padding(12).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 16))
                         .onChange(of: notifOn) { _, on in
                             if on { NotificationHelper.requestAndSchedule() }
-                            else { UNUserNotificationCenter.current().removeAllPendingNotificationRequests() }
+                            else { let c = UNUserNotificationCenter.current(); c.getPendingNotificationRequests { c.removePendingNotificationRequests(withIdentifiers: $0.map(\.identifier).filter { $0.hasPrefix("prayer-") }) } }
                             toasts.show(on ? L10n.t("notifOn") : L10n.t("notifOff"), icon: "bell.fill")
                         }
                     Text(L10n.t("notifRenewNote")).font(.caption).foregroundStyle(.secondary)
@@ -79,7 +79,9 @@ enum NotificationHelper {
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
-            center.removeAllPendingNotificationRequests()
+            center.getPendingNotificationRequests { pending in
+                center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("prayer-") })
+            }
             let calc = Prefs.calculator
             var count = 0
             for dayOffset in 0..<10 {
