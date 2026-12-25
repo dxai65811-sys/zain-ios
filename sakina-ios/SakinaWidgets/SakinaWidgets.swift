@@ -657,6 +657,75 @@ struct SakinaHijriWidget: Widget {
     }
 }
 
+struct CounterWidgetView: View {
+    let entry: SimpleEntry
+    let title: String
+    let icon: String
+    let key: String
+    let suffix: String
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.widgetFamily) private var family
+    private var calm: Bool { WidgetStore.face == "calm" }
+    private var value: Int { WidgetStore.defaults?.integer(forKey: key) ?? 0 }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 5) {
+                Image(systemName: icon).foregroundStyle(WTheme.goldLight)
+                Text(title).font(.caption.bold()).lineLimit(1)
+            }
+            Text("\(value)").font(.system(size: family == .accessoryCircular ? 20 : 34, weight: .bold, design: .rounded))
+                .monospacedDigit()
+            if !suffix.isEmpty { Text(suffix).font(.caption2).opacity(0.8).lineLimit(2) }
+            Spacer(minLength: 0)
+        }
+        .padding(6)
+        .foregroundStyle(calm && scheme != .dark ? WTheme.emeraldDeep
+                         : WTheme.foreground(style: entry.style, scheme: scheme))
+        .environment(\.layoutDirection, .rightToLeft)
+        .containerBackground(for: .widget) {
+            if calm {
+                LinearGradient(colors: scheme == .dark ? [Color(red: 0.08, green: 0.16, blue: 0.13)] : [.white],
+                               startPoint: .top, endPoint: .bottom)
+            } else {
+                WTheme.background(style: entry.style, scheme: scheme)
+            }
+        }
+    }
+}
+struct SakinaAdhkarWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "SakinaAdhkarWidget", provider: SimpleProvider()) { entry in
+            CounterWidgetView(entry: entry, title: "الأذكار", icon: "hands.sparkles.fill",
+                              key: "sakina.adhkarDone", suffix: "أقسام منجزة اليوم")
+        }
+        .configurationDisplayName("أذكار سكينة")
+        .description("أقسام أذكارك المنجزة اليوم")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+    }
+}
+struct SakinaSalawatWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "SakinaSalawatWidget", provider: SimpleProvider()) { entry in
+            CounterWidgetView(entry: entry, title: "الصلاة على النبي ﷺ", icon: "heart.fill",
+                              key: "sakina.salawatCount", suffix: "اليوم")
+        }
+        .configurationDisplayName("الصلاة على النبي ﷺ")
+        .description("عدّاد صلواتك اليوم من سكينة")
+        .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular])
+    }
+}
+struct SakinaKhatmaWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "SakinaKhatmaWidget", provider: SimpleProvider()) { entry in
+            CounterWidgetView(entry: entry, title: "الختمة", icon: "book.pages.fill",
+                              key: "sakina.khatmaPages", suffix: "صفحة من ٦٠٤")
+        }
+        .configurationDisplayName("ختمة سكينة")
+        .description("تقدم ختمتك من ٦٠٤ صفحات")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+    }
+}
+
 @main
 struct SakinaWidgetsBundle: WidgetBundle {
     var body: some Widget {
@@ -665,5 +734,8 @@ struct SakinaWidgetsBundle: WidgetBundle {
         SakinaTasbeehWidget()
         SakinaWhiteDaysWidget()
         SakinaHijriWidget()
+        SakinaAdhkarWidget()
+        SakinaSalawatWidget()
+        SakinaKhatmaWidget()
     }
 }

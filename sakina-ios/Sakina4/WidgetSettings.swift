@@ -21,6 +21,10 @@ enum WidgetSync {
         group.set(standard.integer(forKey: "tasbeehCount"), forKey: "sakina.tasbeehCount")
         group.set(standard.integer(forKey: "tasbeehTotal"), forKey: "sakina.tasbeehTotal")
         group.set(standard.string(forKey: "language") ?? "ar", forKey: "sakina.language")
+        let today = HomeData.todayKey
+        group.set(standard.string(forKey: "salawatDate") == today ? standard.integer(forKey: "salawatCount") : 0, forKey: "sakina.salawatCount")
+        group.set(standard.integer(forKey: "khatmaPagesTotal"), forKey: "sakina.khatmaPages")
+        group.set(standard.string(forKey: "adhkarDoneDate") == today ? standard.integer(forKey: "adhkarDoneCount") : 0, forKey: "sakina.adhkarDone")
         WidgetCenter.shared.reloadAllTimelines()
     }
 }
@@ -30,6 +34,9 @@ struct WidgetPage: View {
     @AppStorage("widgetStyle") private var style = "emerald"
     @Environment(\.colorScheme) private var scheme
     @EnvironmentObject var toasts: ToastCenter
+    @State private var previewTab = "strong"
+    @State private var screenTab = "home"
+    @State private var appearanceTab = "light"
 
     var body: some View {
         ScrollView {
@@ -55,6 +62,16 @@ struct WidgetPage: View {
                              subtitle: setText("ويدجت بطل بقوس شمس وزجاج سائل وهوية سكينة الزمردية والذهبية",
                                                "widgetStrongSub"))
                 }
+                segmented(["calm": setText("الهدوء كاملة", "widgetCalm"),
+                           "strong": setText("الأقوى كاملة", "widgetStrong"),
+                           "compare": setText("المقارنة", "widgetPreview")],
+                          selection: $previewTab)
+                segmented(["home": setText("الشاشة الرئيسية", "widgetHowTo"),
+                           "lock": setText("شاشة القفل", "widgetHowTo")],
+                          selection: $screenTab)
+                segmented(["light": setText("فاتح", "appearance"),
+                           "dark": setText("داكن", "appearance")],
+                          selection: $appearanceTab)
                 Text(setText("أسلوب «الأقوى» — جرّب التلاتة", "widgetStyle"))
                     .font(.caption.bold()).foregroundStyle(SetPal.muted(scheme))
                 HStack(spacing: 0) {
@@ -66,7 +83,14 @@ struct WidgetPage: View {
                 .background(SetPal.line(scheme).opacity(0.45))
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 SetSectionHead(title: L10n.t("widgetPreview"), side: CityNames.display(Prefs.city.name))
-                WidgetPreviewCard(face: face, style: style)
+                if previewTab == "compare" {
+                    VStack(spacing: 12) {
+                        WidgetPhonePreview(face: "calm", style: style, lock: screenTab == "lock", dark: appearanceTab == "dark")
+                        WidgetPhonePreview(face: "strong", style: style, lock: screenTab == "lock", dark: appearanceTab == "dark")
+                    }
+                } else {
+                    WidgetPhonePreview(face: previewTab, style: style, lock: screenTab == "lock", dark: appearanceTab == "dark")
+                }
                 SetSectionHead(title: setText("كل الويدجت", "widgetSection"),
                                side: setText("رئيسية وقفل", "widgetSubtitle"))
                 SetCard {
@@ -95,6 +119,35 @@ struct WidgetPage: View {
                               colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)],
                               title: setText("التاريخ الهجري", "hijri"),
                               desc: Fmt.hijri(Date()))
+                    SetDivider()
+                    widgetRow(symbol: "hands.sparkles.fill",
+                              colors: [SetPal.hex(0xe8, 0x8a, 0x2e), SetPal.hex(0xb0, 0x54, 0x0a)],
+                              title: L10n.t("adhkar"),
+                              desc: setText("أقسام أذكارك المنجزة اليوم — صغير ومتوسط وقفل", "adhkar"))
+                    SetDivider()
+                    widgetRow(symbol: "heart.fill",
+                              colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)],
+                              title: setText("الصلاة على النبي ﷺ", "salawat"),
+                              desc: setText("عدّاد صلواتك اليوم — صغير وقفل", "salawat"))
+                    SetDivider()
+                    widgetRow(symbol: "book.pages.fill",
+                              colors: [SetPal.hex(0x3a, 0x4a, 0x8c), SetPal.hex(0x1b, 0x24, 0x40)],
+                              title: L10n.t("khatma"),
+                              desc: setText("تقدم ختمتك من ٦٠٤ صفحات — صغير ومتوسط وقفل", "khatma"))
+                }
+                SetSectionHead(title: setText("المقارنة بين الوجهتين", "widgetPreview"), side: "")
+                SetCard {
+                    compareRow(setText("الشكل", "appearance"),
+                               setText("بطاقات بيضاء بسيطة", "widgetCalmSub"),
+                               setText("قوس شمس وزجاج سائل", "widgetStrongSub"))
+                    SetDivider()
+                    compareRow(setText("الأسلوب", "widgetStyle"),
+                               setText("لون واحد هادئ", "widgetCalm"),
+                               setText("زمردي / أسود وذهبي / زجاج سائل", "widgetStyle"))
+                    SetDivider()
+                    compareRow(setText("البيانات", "widgetSection"),
+                               setText("مواقيت وعدّادات حقيقية", "widgetSubtitle"),
+                               setText("مواقيت وعدّادات حقيقية", "widgetSubtitle"))
                 }
                 SetSectionHead(title: setText("إزاي تضيف الويدجت؟", "widgetHowTo"), side: "")
                 SetCard {
@@ -119,6 +172,39 @@ struct WidgetPage: View {
         .onChange(of: style) { _, _ in WidgetSync.sync() }
     }
 
+    private func segmented(_ options: [String: String], selection: Binding<String>) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(options.keys.sorted { a, b in
+                let order = ["calm", "strong", "compare", "home", "lock", "light", "dark"]
+                return (order.firstIndex(of: a) ?? 9) < (order.firstIndex(of: b) ?? 9)
+            }), id: \.self) { key in
+                Button { selection.wrappedValue = key } label: {
+                    Text(options[key] ?? key)
+                        .font(.subheadline.weight(selection.wrappedValue == key ? .bold : .regular))
+                        .foregroundStyle(selection.wrappedValue == key ? .primary : SetPal.muted(scheme))
+                        .frame(maxWidth: .infinity).padding(.vertical, 9)
+                        .background(selection.wrappedValue == key ? SetPal.card(scheme) : Color.clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 11))
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+        }
+        .padding(4).background(SetPal.line(scheme).opacity(0.45))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+    private func compareRow(_ label: String, _ calm: String, _ strong: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(label).font(.subheadline.bold()).frame(width: 64, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.t("widgetCalm")).font(.caption.bold()).foregroundStyle(SetPal.muted(scheme))
+                Text(calm).font(.caption)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.t("widgetStrong")).font(.caption.bold()).foregroundStyle(SetPal.gold)
+                Text(strong).font(.caption)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(.horizontal, 16).padding(.vertical, 12)
+    }
     private func faceCard(id: String, number: String, title: String, subtitle: String) -> some View {
         Button {
             face = id
@@ -332,5 +418,72 @@ struct PreviewSunArc: View {
         let u = CGFloat(1 - t), tt = CGFloat(t)
         return CGPoint(x: u * u * x0 + 2 * u * tt * cx + tt * tt * x1,
                        y: u * u * y0 + 2 * u * tt * cy + tt * tt * y1)
+    }
+}
+
+
+/// معاينة هاتف حية لكل الويدجت بشكل الموقع، ببيانات مدينتك وعدّاداتك الحقيقية.
+struct WidgetPhonePreview: View {
+    let face: String
+    let style: String
+    let lock: Bool
+    let dark: Bool
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack {
+                Text(lock ? setText("شاشة القفل", "widgetHowTo") : setText("الشاشة الرئيسية", "widgetHowTo"))
+                    .font(.caption.bold()).foregroundStyle(dark ? .white.opacity(0.8) : SetPal.emerald)
+                Spacer()
+                Text(face == "calm" ? L10n.t("widgetCalm") : L10n.t("widgetStrong"))
+                    .font(.caption.bold()).foregroundStyle(SetPal.gold)
+            }
+            WidgetPreviewCard(face: face, style: style)
+            if lock {
+                HStack(spacing: 10) {
+                    miniWidget(icon: "moon.fill", title: Prefs.calculator.nextAndPrevious(at: Date()).next.0.name,
+                               value: Fmt.time(Prefs.calculator.nextAndPrevious(at: Date()).next.1))
+                    miniWidget(icon: "calendar", title: setText("الهجري", "hijri"), value: Fmt.hijri(Date()))
+                    miniWidget(icon: "circle.grid.cross.fill", title: L10n.t("tasbeeh"),
+                               value: "\(UserDefaults.standard.integer(forKey: "tasbeehCount"))")
+                }
+            } else {
+                HStack(spacing: 10) {
+                    miniWidget(icon: "book.fill", title: setText("آية اليوم", "verseOfDay"), value: "﴿فَاذْكُرُونِي أَذْكُرْكُمْ﴾")
+                    miniWidget(icon: "hands.sparkles.fill", title: L10n.t("adhkar"),
+                               value: "\(UserDefaults.standard.integer(forKey: "adhkarDoneCount"))")
+                }
+                HStack(spacing: 10) {
+                    miniWidget(icon: "heart.fill", title: setText("الصلاة على النبي ﷺ", "salawat"),
+                               value: "\(UserDefaults.standard.integer(forKey: "salawatCount"))")
+                    miniWidget(icon: "book.pages.fill", title: L10n.t("khatma"),
+                               value: "\(UserDefaults.standard.integer(forKey: "khatmaPagesTotal")) / ٦٠٤")
+                }
+                HStack(spacing: 10) {
+                    miniWidget(icon: "moon.stars.fill", title: L10n.t("whiteDays"), value: "١٣ – ١٥")
+                    miniWidget(icon: "calendar", title: setText("الهجري", "hijri"), value: Fmt.hijri(Date()))
+                }
+            }
+        }
+        .padding(14)
+        .background(dark ? Color(red: 0.03, green: 0.10, blue: 0.08)
+                    : Color(red: 0.98, green: 0.96, blue: 0.92))
+        .clipShape(RoundedRectangle(cornerRadius: 28))
+        .overlay(RoundedRectangle(cornerRadius: 28).stroke(SetPal.gold.opacity(0.5), lineWidth: 1.5))
+        .environment(\.colorScheme, dark ? .dark : .light)
+    }
+    private func miniWidget(icon: String, title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 5) {
+                Image(systemName: icon).foregroundStyle(SetPal.gold).font(.caption)
+                Text(title).font(.caption2.bold()).lineLimit(1)
+            }
+            Text(value).font(.caption).lineLimit(2).minimumScaleFactor(0.7)
+        }
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(face == "calm" ? AnyShapeStyle(Color.white.opacity(dark ? 0.12 : 0.9))
+                    : AnyShapeStyle(LinearGradient(colors: [SetPal.hex(0x0e, 0x5c, 0x43), SetPal.hex(0x07, 0x3d, 0x2b)],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing)))
+        .foregroundStyle(face == "calm" && !dark ? SetPal.emerald : .white)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 }
