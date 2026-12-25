@@ -102,6 +102,7 @@ struct MushafView: View {
                 .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
             }
             .coordinateSpace(name: "barScroll2")
+            .barScrollTracking(tab: 2)
             .background(SetPal.bg(scheme))
             .navigationBarHidden(true)
             .navigationDestination(item: $pendingReader) { surah in

@@ -233,6 +233,7 @@ struct AdhkarView: View {
                 .padding(.bottom, 100)
             }
             .coordinateSpace(name: "barScroll3")
+            .barScrollTracking(tab: 3)
             .background(SetPal.bg(scheme))
             .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $sheet, onDismiss: { refresh += 1 }) { item in

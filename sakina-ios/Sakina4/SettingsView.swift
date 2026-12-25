@@ -217,6 +217,7 @@ struct SettingsView: View {
                     .padding(.bottom, 110)
                 }
                 .coordinateSpace(name: "barScroll4")
+            .barScrollTracking(tab: 4)
                 .background(SetPal.bg(scheme))
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -242,6 +243,10 @@ struct SettingsView: View {
                     .presentationDragIndicator(.visible)
             }
             .onAppear { applyPendingDest(); refreshNotifStatus() }
+            .onChange(of: path) { _, _ in
+                NotificationCenter.default.post(name: .barScrollOffset, object: nil,
+                                                userInfo: ["tab": 4, "y": CGFloat(0)])
+            }
             .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
                 applyPendingDest()
             }

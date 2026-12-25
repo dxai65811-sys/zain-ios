@@ -53,16 +53,16 @@ struct RootView: View {
                 showIntro = true
             }
         }
-        .onPreferenceChange(BarScrollKey.self) { offsets in
+        .onReceive(NotificationCenter.default.publisher(for: .barScrollOffset)) { note in
             // Website system: hide scrolling down past 150, show scrolling
-            // up or under 70 (ScrollTrigger behaviour), gated by the
-            // scroll-motions switch like the site.
-            guard MotionPrefs.scroll, let y = offsets[tab] else {
-                if barHidden { barHidden = false }
-                return
-            }
-            if y < 70 || y < barScroll.lastY { if barHidden { barHidden = false } }
-            else if y > 150 && y > barScroll.lastY { if !barHidden { barHidden = true } }
+            // up or near the top. Fed by onScrollGeometryChange on each
+            // page's ScrollView — the old preference reporter sat inside
+            // LazyVStacks, got recycled off-screen, and the bar reappeared.
+            guard let info = note.userInfo,
+                  let pageTab = info["tab"] as? Int, pageTab == tab,
+                  let y = info["y"] as? CGFloat else { return }
+            if y < 70 || y < barScroll.lastY - 4 { if barHidden { barHidden = false } }
+            else if y > 150 && y > barScroll.lastY + 4 { if !barHidden { barHidden = true } }
             barScroll.lastY = y
         }
         .onChange(of: tab) { _, _ in barHidden = false; barScroll.lastY = 0 }
@@ -203,5 +203,28 @@ struct WebsiteTabBar: View {
         .buttonStyle(PressStyle())
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+
+extension Notification.Name {
+    static let barScrollOffset = Notification.Name("barScrollOffset")
+}
+
+extension View {
+    /// Reports this ScrollView's real content offset for the website bar
+    /// hide/show system. Attach to the ScrollView itself.
+    @ViewBuilder func barScrollTracking(tab: Int) -> some View {
+        if #available(iOS 18.0, *) {
+            self.onScrollGeometryChange(for: CGFloat.self) { geo in
+                geo.contentOffset.y + geo.contentInsets.top
+            } action: { _, y in
+                NotificationCenter.default.post(
+                    name: .barScrollOffset, object: nil,
+                    userInfo: ["tab": tab, "y": y])
+            }
+        } else {
+            self
+        }
     }
 }

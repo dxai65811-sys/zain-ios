@@ -76,6 +76,7 @@ struct HomeView: View {
             }
             .coordinateSpace(name: "homeScroll")
             .coordinateSpace(name: "barScroll0")
+            .barScrollTracking(tab: 0)
             .overlay(alignment: .top) { ScrollProgressOverlay() }
             .overlay(alignment: .bottomTrailing) {
                 FloatingQuickMenu(actions: [

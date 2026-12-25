@@ -44,6 +44,7 @@ struct PrayerView: View {
                 .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
             }
             .coordinateSpace(name: "barScroll1")
+            .barScrollTracking(tab: 1)
             .background(SetPal.bg(scheme))
             .navigationBarHidden(true)
             .sheet(isPresented: $showLocation) { LocationPage() }
@@ -733,8 +734,9 @@ struct QiblaSheet: View {
     }
 }
 
-/// Sun arc inside the app (website hero): prayer dots on a gold arc with the
-/// sun disc at the real position of now between Fajr and Isha.
+/// Sun arc design 1 (approved preview «الشكل الأول»): emerald sky gradient,
+/// glowing sun on a gold arc, prayer name + time under each point aligned
+/// to it, next prayer gold, crescent + stars at night. Real times/position.
 struct SunArcCard: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
@@ -742,54 +744,87 @@ struct SunArcCard: View {
             let today = Prefs.calculator.times(on: context.date)
             let prayers = today.ordered.filter { $0.prayer.isPrayer }
             let next = Prefs.calculator.nextAndPrevious(at: context.date).next.0
-            VStack(spacing: 6) {
-                GeometryReader { geo in
-                    let w = geo.size.width, h = geo.size.height
-                    let start = prayers.first?.time ?? context.date
-                    let end = prayers.last?.time ?? context.date
-                    let span = max(1, end.timeIntervalSince(start))
-                    ZStack {
-                        Path { path in
-                            path.move(to: CGPoint(x: 6, y: h - 6))
-                            path.addQuadCurve(to: CGPoint(x: w - 6, y: h - 6),
-                                              control: CGPoint(x: w / 2, y: -h * 0.55))
+            let start = prayers.first?.time ?? context.date
+            let end = prayers.last?.time ?? context.date
+            let night = context.date < start || context.date > end
+            GeometryReader { geo in
+                let w = geo.size.width, h: CGFloat = 168
+                let span = max(1, end.timeIntervalSince(start))
+                ZStack {
+                    LinearGradient(
+                        colors: night
+                            ? [Theme.hex(0x0d, 0x14, 0x28), Theme.hex(0x1b, 0x24, 0x40)]
+                            : [Theme.emeraldDeep, Theme.emerald2],
+                        startPoint: .top, endPoint: .bottom)
+                    if night {
+                        ForEach(Array(starPoints(w: w).enumerated()), id: \.offset) { _, pt in
+                            Circle().fill(.white.opacity(0.8))
+                                .frame(width: 2.5, height: 2.5).position(pt)
                         }
-                        .stroke(Theme.gold.opacity(0.85), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                        ForEach(prayers, id: \.prayer) { item in
-                            let tt = min(1, max(0, item.time.timeIntervalSince(start) / span))
-                            Circle()
-                                .fill(item.prayer == next ? Theme.gold : Theme.card(scheme))
-                                .overlay(Circle().stroke(Theme.gold, lineWidth: 1.5))
-                                .frame(width: item.prayer == next ? 14 : 8,
-                                       height: item.prayer == next ? 14 : 8)
-                                .position(arcPoint(t: tt, w: w, h: h))
-                        }
-                        let nowT = min(1, max(0, context.date.timeIntervalSince(start) / span))
-                        Circle().fill(Theme.goldLight)
-                            .frame(width: 18, height: 18)
-                            .shadow(color: Theme.gold.opacity(0.8), radius: 7)
-                            .position(arcPoint(t: nowT, w: w, h: h))
                     }
-                }
-                .frame(height: 74)
-                HStack {
+                    Path { path in
+                        path.move(to: CGPoint(x: 22, y: 104))
+                        path.addQuadCurve(to: CGPoint(x: w - 22, y: 104),
+                                          control: CGPoint(x: w / 2, y: -46))
+                    }
+                    .stroke(Theme.goldLight.opacity(0.9),
+                            style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [1, 5]))
                     ForEach(prayers, id: \.prayer) { item in
-                        Text(item.prayer.localizedName)
-                            .font(.caption2.weight(item.prayer == next ? .bold : .regular))
-                            .foregroundStyle(item.prayer == next ? Theme.gold : .secondary)
-                            .frame(maxWidth: .infinity)
+                        let tt = min(1, max(0, item.time.timeIntervalSince(start) / span))
+                        let pt = arcPoint(t: tt, w: w)
+                        Circle()
+                            .fill(item.prayer == next ? Theme.goldLight : .white)
+                            .overlay(Circle().stroke(Theme.gold, lineWidth: 1.5))
+                            .frame(width: item.prayer == next ? 13 : 8,
+                                   height: item.prayer == next ? 13 : 8)
+                            .position(pt)
+                        VStack(spacing: 1) {
+                            Text(item.prayer.localizedName)
+                                .font(.system(size: 11.5, weight: item.prayer == next ? .bold : .semibold))
+                                .foregroundStyle(item.prayer == next ? Theme.goldLight : .white)
+                            Text(Fmt.time(item.time))
+                                .font(.system(size: 10.5).monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.85))
+                        }
+                        .fixedSize()
+                        .position(x: min(max(pt.x, 34), w - 34), y: 132)
+                    }
+                    let nowT = min(1, max(0, context.date.timeIntervalSince(start) / span))
+                    if night {
+                        Image(systemName: "moon.fill")
+                            .font(.system(size: 26))
+                            .foregroundStyle(Theme.goldLight)
+                            .shadow(color: Theme.gold.opacity(0.8), radius: 9)
+                            .position(x: w / 2, y: 42)
+                    } else {
+                        Circle().fill(
+                            RadialGradient(colors: [.white, Theme.goldLight, Theme.gold],
+                                           center: .center, startRadius: 2, endRadius: 14))
+                            .frame(width: 26, height: 26)
+                            .shadow(color: Theme.goldLight.opacity(0.95), radius: 12)
+                            .position(arcPoint(t: nowT, w: w))
                     }
                 }
+                .frame(width: w, height: h)
             }
-            .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+            .frame(height: 168)
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20)
+                .stroke(Theme.gold.opacity(0.45), lineWidth: 1))
         }
     }
-    private func arcPoint(t: Double, w: CGFloat, h: CGFloat) -> CGPoint {
-        let x0: CGFloat = 6, y0: CGFloat = h - 6
-        let cx: CGFloat = w / 2, cy: CGFloat = -h * 0.55
-        let x1: CGFloat = w - 6, y1: CGFloat = h - 6
+    private func arcPoint(t: Double, w: CGFloat) -> CGPoint {
+        let x0: CGFloat = 22, y0: CGFloat = 104
+        let cx: CGFloat = w / 2, cy: CGFloat = -46
+        let x1: CGFloat = w - 22, y1: CGFloat = 104
         let u = CGFloat(1 - t), tt = CGFloat(t)
         return CGPoint(x: u * u * x0 + 2 * u * tt * cx + tt * tt * x1,
                        y: u * u * y0 + 2 * u * tt * cy + tt * tt * y1)
+    }
+    private func starPoints(w: CGFloat) -> [CGPoint] {
+        [(0.12, 24), (0.28, 14), (0.44, 30), (0.62, 16), (0.78, 28), (0.9, 18),
+         (0.2, 52), (0.7, 54), (0.36, 58), (0.86, 60)].map {
+            CGPoint(x: w * $0.0, y: CGFloat($0.1))
+        }
     }
 }
