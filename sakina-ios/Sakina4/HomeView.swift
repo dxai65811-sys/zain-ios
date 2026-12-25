@@ -35,6 +35,8 @@ struct HomeView: View {
     @State private var showLearn = false
     @State private var showMosques = false
     @State private var arranging = false
+    @State private var showArrange = false
+    @State private var arrangeSimple = false
     @State private var carouselIndex: Int? = 0
     @State private var dhikrIndex = 0
     @State private var shareItems: [Any] = []
@@ -96,6 +98,7 @@ struct HomeView: View {
             .sheet(isPresented: $showRamadan) { RamadanView() }
             .sheet(isPresented: $showQibla) { QiblaSheet() }
             .sheet(isPresented: $showFeatures) { FeaturesSheet(tab: $tab) }
+            .sheet(isPresented: $showArrange) { arrangeSheet(simple: arrangeSimple) }
             .sheet(isPresented: $showLearn) { LearnPrayerSheet() }
             .sheet(isPresented: $showMosques) { MosquesSheet() }
             .sheet(isPresented: $showShare) { ShareSheet(items: shareItems) }
@@ -839,7 +842,6 @@ struct HomeView: View {
                 })
         }
         reorderRow
-        if arranging { arrangeList(simple: true) }
     }
 
     /// .home-tabs — اليوم stays, المواقيت/الأذكار navigate (website JS).
@@ -1161,7 +1163,7 @@ struct HomeView: View {
     }
 
     var reorderRow: some View {
-        Button { arranging.toggle() } label: {
+        Button { arrangeSimple = true; arranging = true; showArrange = true } label: {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L10n.t("reorderHome")).font(.system(size: 17.5, weight: .semibold)).foregroundStyle(ink)
@@ -1180,7 +1182,7 @@ struct HomeView: View {
 
     @ViewBuilder func customizeCard(simple: Bool) -> some View {
         VStack(spacing: 8) {
-            Button { arranging.toggle() } label: {
+            Button { arrangeSimple = simple; arranging = true; showArrange = true } label: {
                 HStack(spacing: 14) {
                     softIcon("gearshape")
                     VStack(alignment: .leading, spacing: 3) {
@@ -1194,26 +1196,94 @@ struct HomeView: View {
                 .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.line(scheme), lineWidth: 1))
             }
             .buttonStyle(PressStyle())
-            if arranging { arrangeList(simple: simple) }
         }
+    }
+
+    /// Website «تخصيص الرئيسية» sheet exactly: cream sheet, handle, X
+    /// circle, title + اسحب من المقبض subtitle, white rounded rows with a
+    /// beige drag-handle square, name, beige up/down squares, emerald تم.
+    @ViewBuilder func arrangeSheet(simple: Bool) -> some View {
+        VStack(spacing: 0) {
+            Capsule().fill(Theme.line(scheme)).frame(width: 42, height: 5)
+                .padding(.top, 10).padding(.bottom, 14)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.t("customizeHome")).font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(ink)
+                    Text(setText("اسحب من المقبض أو استخدم الأسهم لترتيب البطاقات", "dragHint"))
+                        .font(.system(size: 13.5)).foregroundStyle(muted)
+                }
+                Spacer()
+                Button { showArrange = false } label: {
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(muted)
+                        .frame(width: 34, height: 34)
+                        .background(Theme.card(scheme)).clipShape(Circle())
+                        .overlay(Circle().stroke(Theme.line(scheme), lineWidth: 1))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PressStyle())
+            }
+            ScrollView {
+                VStack(spacing: 10) { arrangeList(simple: simple) }
+                    .padding(.vertical, 16)
+            }
+            Button { showArrange = false } label: {
+                Text(L10n.t("doneWord")).font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity).padding(.vertical, 15)
+                    .background(Theme.emerald).clipShape(RoundedRectangle(cornerRadius: 16))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .padding(.bottom, 8)
+        }
+        .padding(.horizontal, 18)
+        .background(Theme.bg(scheme, distinctive: false))
+        .presentationDetents([.large])
+        .presentationDragIndicator(.hidden)
     }
 
     @ViewBuilder func arrangeList(simple: Bool) -> some View {
         ForEach(simple ? simpleOrder : order, id: \.self) { card in
-            HStack {
-                Image(systemName: "line.3.horizontal").foregroundStyle(muted)
-                Text(cardName(card)).font(.subheadline).foregroundStyle(ink)
+            HStack(spacing: 12) {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.gold)
+                    .frame(width: 40, height: 40)
+                    .background(Theme.hex(0xf3, 0xe9, 0xd2).opacity(scheme == .dark ? 0.18 : 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 11))
+                Text(cardName(card)).font(.system(size: 15.5, weight: .semibold))
+                    .foregroundStyle(ink)
                 Spacer()
-                Button { move(card, -1, simple: simple) } label: { Image(systemName: "chevron.up") }
-                    .frame(width: 44, height: 44)
-                Button { move(card, 1, simple: simple) } label: { Image(systemName: "chevron.down") }
-                    .frame(width: 44, height: 44)
+                arrowSquare("chevron.up") { move(card, -1, simple: simple) }
+                arrowSquare("chevron.down") { move(card, 1, simple: simple) }
             }
-            .padding(.horizontal, 12).background(Theme.card(scheme))
-            .clipShape(RoundedRectangle(cornerRadius: 17))
-            .overlay(RoundedRectangle(cornerRadius: 17).stroke(Theme.line(scheme), lineWidth: 1))
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .background(Theme.card(scheme))
+            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line(scheme), lineWidth: 1))
+            .onDrag {
+                draggingCard = card
+                return NSItemProvider(object: card as NSString)
+            }
+            .onDrop(of: [.text], delegate: CardDropDelegate(
+                item: card, dragging: $draggingCard) { from, to in
+                liveReorder(from: from, to: to, simple: simple)
+            })
         }
-        Text(L10n.t("dragHint")).font(.caption).foregroundStyle(muted)
+    }
+
+    func arrowSquare(_ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 14, weight: .bold))
+                .foregroundStyle(Theme.gold)
+                .frame(width: 40, height: 40)
+                .background(Theme.hex(0xf3, 0xe9, 0xd2).opacity(scheme == .dark ? 0.18 : 1))
+                .clipShape(RoundedRectangle(cornerRadius: 11))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
     }
 
     func cardName(_ card: String) -> String {
