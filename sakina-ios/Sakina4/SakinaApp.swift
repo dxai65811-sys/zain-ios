@@ -91,24 +91,31 @@ struct WebsiteTabBar: View {
     }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 0) {
-            ForEach(items, id: \.tag) { item in
-                if item.tag == 0 {
-                    centreButton(item)
-                } else {
-                    sideButton(item)
-                }
-            }
-        }
-        .padding(7)
-        .background(
+        // Container is 84 tall (64 capsule + 20 headroom) so the raised
+        // centre circle sits fully inside the bar's own frame: a circle
+        // offset outside its parent's bounds can lose taps on the part
+        // that sticks out. The capsule itself stays 64, bottom-aligned.
+        ZStack(alignment: .bottom) {
             ZStack {
                 Capsule().fill(.ultraThinMaterial)
                 Capsule().fill(Theme.card(scheme).opacity(0.72))
             }
-        )
-        .overlay(Capsule().stroke(Theme.line(scheme).opacity(0.8), lineWidth: 1))
-        .shadow(color: Theme.hex(0x04, 0x1e, 0x14).opacity(0.22), radius: 18, y: 14)
+            .overlay(Capsule().stroke(Theme.line(scheme).opacity(0.8), lineWidth: 1))
+            .shadow(color: Theme.hex(0x04, 0x1e, 0x14).opacity(0.22), radius: 18, y: 14)
+            .frame(height: 64)
+            HStack(alignment: .bottom, spacing: 0) {
+                ForEach(items, id: \.tag) { item in
+                    if item.tag == 0 {
+                        centreButton(item)
+                    } else {
+                        sideButton(item)
+                    }
+                }
+            }
+            .padding(7)
+            .frame(height: 64)
+        }
+        .frame(height: 84)
         .animation(.spring(response: 0.45, dampingFraction: 0.72), value: tab)
     }
 
@@ -120,8 +127,10 @@ struct WebsiteTabBar: View {
             VStack(spacing: 2) {
                 AnimatedSymbol(symbol: item.symbol)
                     .font(.system(size: 21, weight: .regular))
+                    .allowsHitTesting(false)
                 Text(item.title).font(.system(size: 11, weight: .semibold))
                     .lineLimit(1).minimumScaleFactor(0.75)
+                    .allowsHitTesting(false)
             }
             .foregroundStyle(selected ? .white : Theme.muted(scheme))
             .frame(maxWidth: .infinity, minHeight: 50)
@@ -151,10 +160,12 @@ struct WebsiteTabBar: View {
                 AnimatedSymbol(symbol: "house.fill")
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(Theme.goldLight)
+                    .allowsHitTesting(false)
                 Text(item.title)
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1).minimumScaleFactor(0.75)
+                    .allowsHitTesting(false)
             }
             .frame(width: 62, height: 62)
             .background(
@@ -169,8 +180,8 @@ struct WebsiteTabBar: View {
                 .padding(-5))
             .shadow(color: Theme.hex(0x07, 0x3d, 0x2b).opacity(0.42),
                     radius: 13, y: 12)
-            .offset(y: -18)
-            .frame(width: 62, height: 50)
+            .offset(y: -12)
+            .frame(width: 62, height: 68)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
