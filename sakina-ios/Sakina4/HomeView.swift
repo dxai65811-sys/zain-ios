@@ -69,7 +69,7 @@ struct HomeView: View {
                     BarScrollReporter(tab: 0)
                     if distinctive { distinctiveHome } else { simpleHome }
                 }
-                .padding(.horizontal, 16).padding(.bottom, 120)
+                .padding(.horizontal, 16).padding(.bottom, 150)
             }
             .coordinateSpace(name: "homeScroll")
             .coordinateSpace(name: "barScroll0")
@@ -736,9 +736,12 @@ struct HomeView: View {
                                     .foregroundStyle(.white.opacity(0.82))
                                 Text(slide.big).font(AppFont.quran(size: 24))
                                     .foregroundStyle(.white).lineLimit(2)
+                                    .minimumScaleFactor(0.75)
+                                    .fixedSize(horizontal: false, vertical: true)
                                     .padding(.top, 8).padding(.bottom, 4)
                                 Text(slide.sub).font(.system(size: 13.5))
-                                    .foregroundStyle(.white.opacity(0.85))
+                                    .foregroundStyle(.white.opacity(0.85)).lineLimit(2)
+                                    .minimumScaleFactor(0.8)
                                 Spacer(minLength: 8)
                                 Button(action: slide.act) {
                                     Text(slide.btn).font(.system(size: 13.5, weight: .bold))
@@ -750,7 +753,7 @@ struct HomeView: View {
                                 .buttonStyle(PressStyle())
                             }
                             .padding(18)
-                            .frame(width: geo.size.width * 0.86, height: 150, alignment: .leading)
+                            .frame(width: geo.size.width * 0.86, height: 178, alignment: .leading)
                             .background(
                                 ZStack(alignment: .bottomTrailing) {
                                     LinearGradient(colors: slide.colors,
@@ -768,7 +771,8 @@ struct HomeView: View {
                 .scrollTargetBehavior(.paging)
                 .scrollPosition(id: $carouselIndex)
             }
-            .frame(height: 154)
+            .frame(height: 186)
+            .clipped()
             HStack(spacing: 6) {
                 ForEach(0..<slides.count, id: \.self) { i in
                     Button { withAnimation { carouselIndex = i } } label: {

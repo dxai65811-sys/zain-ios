@@ -661,7 +661,8 @@ struct InterfacePage: View {
                         .frame(height: 168)
                     VStack(alignment: .leading, spacing: 8) {
                         Text(dark ? HomeData.greeting : L10n.t("homeTab"))
-                            .font(.caption.bold())
+                            .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                            .padding(.trailing, 34)
                             .foregroundStyle(dark ? .white : SetPal.emerald)
                         RoundedRectangle(cornerRadius: 12)
                             .fill(LinearGradient(colors: [SetPal.hex(0x0e, 0x5c, 0x43),
