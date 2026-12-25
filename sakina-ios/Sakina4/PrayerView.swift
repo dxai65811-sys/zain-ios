@@ -102,6 +102,40 @@ enum NotificationHelper {
     }
 }
 
+extension NotificationHelper {
+    /// Real reminder 10 minutes before each prayer (identifiers prayer10-*).
+    static func setReminder10(_ on: Bool) {
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { pending in
+            center.removePendingNotificationRequests(
+                withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("prayer10-") })
+            guard on else { return }
+            center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                guard granted else { return }
+                let calc = Prefs.calculator
+                var count = 0
+                for dayOffset in 0..<10 {
+                    guard let day = Calendar.current.date(byAdding: .day, value: dayOffset, to: Date()) else { continue }
+                    for entry in calc.times(on: day).ordered where entry.prayer.isPrayer && count < 40 {
+                        let fire = entry.time.addingTimeInterval(-600)
+                        guard fire > Date() else { continue }
+                        let content = UNMutableNotificationContent()
+                        content.title = "سكينة"
+                        content.body = "\(L10n.t("prayerSoon")) \(entry.prayer.name)"
+                        content.sound = .default
+                        let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+                        center.add(UNNotificationRequest(
+                            identifier: "prayer10-\(dayOffset)-\(entry.prayer.rawValue)",
+                            content: content,
+                            trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
+                        count += 1
+                    }
+                }
+            }
+        }
+    }
+}
+
 struct PrayerTableSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""

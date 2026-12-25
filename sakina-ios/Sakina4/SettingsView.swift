@@ -1,15 +1,36 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @AppStorage("interface") private var interface = "simple"
     @AppStorage("language") private var language = "ar"
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("cityName") private var cityName = CityPreset.cairo.name
+    @AppStorage("reminder10") private var reminder10 = false
+    @AppStorage("haptics") private var hapticsOn = true
+    @EnvironmentObject var toasts: ToastCenter
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                Section(L10n.t("accountCard")) {
+                    NavigationLink { AccountPage() } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 12) {
+                                GradientIcon(symbol: "person.crop.circle.fill", colors: [.gray, .black], size: 34)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(L10n.t("perksTitle"))
+                                    Text(L10n.t("optionalSignIn")).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            Label(L10n.t("perkSync"), systemImage: "bookmark.fill").font(.caption)
+                            Label(L10n.t("perkStats"), systemImage: "chart.bar.fill").font(.caption)
+                            Label(L10n.t("perkEarly"), systemImage: "person.fill").font(.caption)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                Section(L10n.t("interface")) {
                     NavigationLink { InterfacePage() } label: {
                         row("rectangle.3.group.fill", [.indigo, .purple], L10n.t("interface"),
                             interface == "distinctive" ? L10n.t("interfaceDistinctive") : L10n.t("interfaceSimple"))
@@ -32,16 +53,25 @@ struct SettingsView: View {
                         row("moon.stars.fill", [Theme.emeraldDeep, Theme.gold], "رمضان", RamadanInfo.daysLabel)
                     }
                     NavigationLink { WidgetPage() } label: {
-                        row("rectangle.3.group.fill", [Theme.emerald, Theme.gold], L10n.t("widgetSection"), L10n.t("widgetSubtitle"))
+                        row("square.grid.2x2.fill", [Theme.emerald, Theme.gold], L10n.t("widgetSection"), L10n.t("widgetSubtitle"))
                     }
                     NavigationLink { MotionsPage() } label: {
                         row("wand.and.stars", [.purple, .pink], L10n.t("motionSection"), L10n.t("motionSubtitle"))
                     }
                 }
-                Section {
-                    NavigationLink { AccountPage() } label: {
-                        row("person.crop.circle.fill", [.gray, .black], L10n.t("accountCard"), L10n.t("optionalSignIn"))
+                Section(L10n.t("reading")) {
+                    Toggle(isOn: $reminder10) {
+                        row("bell.badge.fill", [.red, .orange], L10n.t("alertBefore"), L10n.t("minBefore"))
                     }
+                    .onChange(of: reminder10) { _, on in
+                        NotificationHelper.setReminder10(on)
+                        toasts.show(on ? L10n.t("reminderOn") : L10n.t("alertOff"), icon: "bell.fill")
+                    }
+                    Toggle(isOn: $hapticsOn) {
+                        row("hand.tap.fill", [.purple, .indigo], L10n.t("haptics"), nil)
+                    }
+                }
+                Section {
                     NavigationLink { StoragePage() } label: {
                         row("internaldrive.fill", [.brown, .orange], L10n.t("storage"), nil)
                     }
@@ -184,12 +214,27 @@ struct LanguagePage: View {
 
 struct FontsPage: View {
     @AppStorage("quranFontSize") private var fontSize = 24.0
+    @AppStorage("fontFamily") private var fontFamily = "default"
     var body: some View {
         List {
             Section(L10n.t("fontSize")) {
                 Slider(value: $fontSize, in: 16...40, step: 1)
                 Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ")
                     .font(.system(size: fontSize)).frame(maxWidth: .infinity, alignment: .center)
+            }
+            Section(L10n.t("fonts")) {
+                ForEach([("default", L10n.t("classicNaskh")), ("rounded", L10n.t("roundedFont")),
+                         ("serif", "Serif")], id: \.0) { key, label in
+                    Button { fontFamily = key } label: {
+                        HStack {
+                            Text(label).foregroundStyle(.primary)
+                                .font(key == "rounded" ? .system(.body, design: .rounded)
+                                      : key == "serif" ? .system(.body, design: .serif) : .body)
+                            Spacer()
+                            if fontFamily == key { Image(systemName: "checkmark").foregroundStyle(Theme.emerald) }
+                        }
+                    }
+                }
             }
             Text(L10n.t("fontNote")).font(.caption).foregroundStyle(.secondary)
         }
@@ -258,13 +303,13 @@ struct MotionsPage: View {
                 motionRow(L10n.t("motionToasts"), L10n.t("motionToastsDesc"), $toastsOn) {
                     toasts.show(L10n.t("toastTry"), icon: "wand.and.stars")
                 }
-                motionRow(L10n.t("motionRolling"), L10n.t("motionRollingDesc"), $rollingOn, nil)
-                motionRow(L10n.t("motionIcons"), L10n.t("motionIconsDesc"), $iconsOn, nil)
-                motionRow(L10n.t("motionCarousel"), L10n.t("motionCarouselDesc"), $carouselOn, nil)
-                motionRow(L10n.t("motionDrag"), L10n.t("motionDragDesc"), $dragOn, nil)
-                motionRow(L10n.t("motionScroll"), L10n.t("motionScrollDesc"), $scrollOn, nil)
-                motionRow(L10n.t("motionFloating"), L10n.t("motionFloatingDesc"), $floatingOn, nil)
-                motionRow(L10n.t("motionPage"), L10n.t("motionPageDesc"), $pageOn, nil)
+                motionRow(L10n.t("motionRolling"), L10n.t("motionRollingDesc"), $rollingOn) { toasts.show(L10n.t("tryIt"), icon: "number") }
+                motionRow(L10n.t("motionIcons"), L10n.t("motionIconsDesc"), $iconsOn) { toasts.show(L10n.t("tryIt"), icon: "wand.and.stars") }
+                motionRow(L10n.t("motionCarousel"), L10n.t("motionCarouselDesc"), $carouselOn) { toasts.show(L10n.t("todayCards"), icon: "rectangle.stack.fill") }
+                motionRow(L10n.t("motionDrag"), L10n.t("motionDragDesc"), $dragOn) { toasts.show(L10n.t("customizeHome"), icon: "arrow.up.arrow.down") }
+                motionRow(L10n.t("motionScroll"), L10n.t("motionScrollDesc"), $scrollOn) { toasts.show(L10n.t("tryIt"), icon: "arrow.down.circle.fill") }
+                motionRow(L10n.t("motionFloating"), L10n.t("motionFloatingDesc"), $floatingOn) { toasts.show(L10n.t("tryIt"), icon: "bubble.left.fill") }
+                motionRow(L10n.t("motionPage"), L10n.t("motionPageDesc"), $pageOn) { toasts.show(L10n.t("tryIt"), icon: "rectangle.portrait.on.rectangle.portrait.fill") }
             }
             .disabled(reduceAll)
         }
@@ -343,6 +388,8 @@ struct AccountPage: View {
 struct StoragePage: View {
     @EnvironmentObject var toasts: ToastCenter
     @State private var confirmReset = false
+    @State private var backupText = ""
+    @State private var showShare = false
     var body: some View {
         List {
             Section {
@@ -351,6 +398,31 @@ struct StoragePage: View {
                     URLCache.shared.removeAllCachedResponses()
                     toasts.show(L10n.t("cacheCleared"), icon: "trash.fill")
                 }
+            }
+            Section(L10n.t("backup")) {
+                Button(L10n.t("backup")) {
+                    let keys = ["interface", "language", "appearance", "cityName", "method", "madhab",
+                                "minuteAdjust", "quranFontSize", "fontFamily", "bookmarks", "homeOrder"]
+                    var dict: [String: String] = [:]
+                    for k in keys { dict[k] = "\(UserDefaults.standard.object(forKey: k) ?? "")" }
+                    if let data = try? JSONSerialization.data(withJSONObject: dict),
+                       let text = String(data: data, encoding: .utf8) {
+                        backupText = text
+                        UIPasteboard.general.string = text
+                        toasts.show(L10n.t("backup"), icon: "doc.on.doc.fill")
+                    }
+                }
+                TextField(L10n.t("pasteBackup"), text: $backupText, axis: .vertical)
+                Button(L10n.t("restoreBackup")) {
+                    if let data = backupText.data(using: .utf8),
+                       let dict = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
+                        for (k, v) in dict where !v.isEmpty { UserDefaults.standard.set(v, forKey: k) }
+                        toasts.show(L10n.t("restored"), icon: "checkmark.seal.fill")
+                    } else {
+                        toasts.show(L10n.t("invalidBackup"), icon: "xmark.circle.fill")
+                    }
+                }
+                Text(L10n.t("backupPlainNote")).font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 Button(L10n.t("resetAppData"), role: .destructive) { confirmReset = true }

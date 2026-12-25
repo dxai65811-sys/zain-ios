@@ -66,6 +66,7 @@ struct QuickSearchSheet: View {
     @State private var query = ""
     @State private var showRamadan = false
     @State private var showCalendar = false
+    @State private var surahs: [Surah] = []
 
     var sections: [(String, String, Int)] {
         [(L10n.t("homeTab"), "house.fill", 0), (L10n.t("prayerTimes"), "clock.fill", 1),
@@ -73,23 +74,63 @@ struct QuickSearchSheet: View {
          (L10n.t("settings"), "gearshape.fill", 4), ("رمضان", "moon.stars.fill", -1),
          (L10n.t("calendar"), "calendar", -2), (L10n.t("tasbeeh"), "circle.grid.cross.fill", 3),
          (L10n.t("qiblaWord"), "location.north.fill", 1), (L10n.t("interface"), "rectangle.3.group.fill", 4),
-         (L10n.t("about"), "info.circle.fill", 4), (L10n.t("motionSection"), "wand.and.stars", 4)]
+         (L10n.t("widgetSection"), "square.grid.2x2.fill", 4),
+         (L10n.t("about"), "info.circle.fill", 4), (L10n.t("motionSection"), "wand.and.stars", 4),
+         (L10n.t("fonts"), "textformat", 4), (L10n.t("language"), "globe", 4),
+         (L10n.t("appearance"), "circle.lefthalf.filled", 4), (L10n.t("storage"), "internaldrive.fill", 4),
+         (L10n.t("accountCard"), "person.crop.circle.fill", 4), (L10n.t("locationCity"), "location.fill", 4),
+         (L10n.t("morningAdhkar"), "sunrise.fill", 3), (L10n.t("eveningAdhkar"), "sunset.fill", 3),
+         (L10n.t("sleepAdhkar"), "moon.fill", 3), (L10n.t("salawat"), "heart.fill", 3),
+         (L10n.t("allFeatures"), "square.grid.2x2.fill", 0), (L10n.t("dailyWird"), "book.closed.fill", 2),
+         (L10n.t("whiteDays"), "moon.stars.fill", -2), (L10n.t("nearbyMosques"), "building.columns.fill", 0)]
     }
-    var filtered: [(String, String, Int)] {
+    var filteredSections: [(String, String, Int)] {
         query.isEmpty ? sections : sections.filter { $0.0.contains(query) }
+    }
+    var filteredSurahs: [Surah] {
+        if query.isEmpty { return [] }
+        return surahs.filter { $0.name.contains(query) || $0.en.lowercased().contains(query.lowercased()) || "\($0.n)" == query }
     }
     var body: some View {
         NavigationStack {
-            List(filtered, id: \.0) { item in
-                Button {
-                    if item.2 == -1 { showRamadan = true }
-                    else if item.2 == -2 { showCalendar = true }
-                    else { tab = item.2; dismiss() }
-                } label: {
-                    HStack(spacing: 12) {
-                        GradientIcon(symbol: item.1, colors: [Theme.emerald, Theme.gold], size: 34)
-                        Text(item.0).foregroundStyle(.primary)
+            List {
+                if !filteredSections.isEmpty {
+                    Section(L10n.t("searchSections")) {
+                        ForEach(filteredSections, id: \.0) { item in
+                            Button {
+                                if item.2 == -1 { showRamadan = true }
+                                else if item.2 == -2 { showCalendar = true }
+                                else { tab = item.2; dismiss() }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    GradientIcon(symbol: item.1, colors: [Theme.emerald, Theme.gold], size: 34)
+                                    Text(item.0).foregroundStyle(.primary)
+                                }
+                            }
+                        }
                     }
+                }
+                if !filteredSurahs.isEmpty {
+                    Section(L10n.t("searchSurahs")) {
+                        ForEach(filteredSurahs) { surah in
+                            Button {
+                                UserDefaults.standard.set(surah.n, forKey: "lastSurah")
+                                tab = 2; dismiss()
+                            } label: {
+                                HStack(spacing: 12) {
+                                    GradientIcon(symbol: "book.fill", colors: [.indigo, .purple], size: 34)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(surah.name).foregroundStyle(.primary)
+                                        Text("\(surah.en) • \(surah.ayahs.count) \(L10n.t("ayahs"))")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if filteredSections.isEmpty && filteredSurahs.isEmpty {
+                    Text(L10n.t("noResults")).foregroundStyle(.secondary)
                 }
             }
             .searchable(text: $query, prompt: L10n.t("quickSearch"))
@@ -97,6 +138,7 @@ struct QuickSearchSheet: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
             .sheet(isPresented: $showRamadan) { RamadanView() }
             .sheet(isPresented: $showCalendar) { CalendarSheet() }
+            .task { if surahs.isEmpty { surahs = QuranStore.load() } }
         }
     }
 }
