@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct Surah: Decodable, Identifiable {
+struct Surah: Decodable, Identifiable, Hashable {
     let n: Int
     let name: String
     let en: String
