@@ -2,102 +2,50 @@ import SwiftUI
 import CoreLocation
 import UserNotifications
 
+// MARK: - Prayer times page, website system exactly (صفحة المواقيت بنظام الموقع)
+// Header «المواقيت» + gold diamond + Gregorian — Hijri date + city pill,
+// emerald hero (الصلاة القادمة, name + time + gold remain pill, gold
+// progress bar, live countdown), sun arc card, «مواقيت اليوم» grouped list
+// (emerald icon squares, gold for the next prayer, bell per prayer),
+// duha/midnight/last-third marks, city + calculation method + calendar,
+// then the website table inline: search, المواقيت/إنجازي tabs, sortable
+// columns, status pills, bell toggles and achievement bars — real data.
+
 struct PrayerView: View {
     @Environment(\.colorScheme) private var scheme
     @AppStorage("cityName") private var cityName = CityPreset.cairo.name
+    @AppStorage("customCityName") private var customCityName = ""
+    @AppStorage("method") private var methodRaw = CalculationMethod.egyptian.rawValue
     @AppStorage("notifOn") private var notifOn = false
-    @State private var showTable = false
+    @State private var showLocation = false
+    @State private var showCalendar = false
     @State private var showQibla = false
+    @State private var bellTick = 0
+    @State private var tblTab = 0            // 0 prayers, 1 achievements
+    @State private var tblQuery = ""
+    @State private var sortKey = "time"
+    @State private var sortDir = 1
     @EnvironmentObject var toasts: ToastCenter
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(spacing: 14) {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        let next = Prefs.calculator.nextAndPrevious(at: context.date).next
-                        VStack(spacing: 4) {
-                            Text(L10n.t("nextPrayer")).font(.subheadline).foregroundStyle(.secondary)
-                            Text(next.0.localizedName).font(.largeTitle.bold()).foregroundStyle(Theme.emerald)
-                            Text(Fmt.countdown(next.1.timeIntervalSince(context.date)))
-                                .font(.title2.monospacedDigit().bold())
-                            Text("\(CityNames.display(Prefs.city.name)) • \(Fmt.hijri(context.date))")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        .padding(18).frame(maxWidth: .infinity)
-                        .background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
-                    }
-                    SunArcCard()
-                    let today = Prefs.calculator.times(on: Date())
-                    let nextPrayer = Prefs.calculator.nextAndPrevious(at: Date()).next.0
-                    ForEach(Array(today.ordered.enumerated()), id: \.element.prayer) { idx, entry in
-                        let isNext = entry.prayer == nextPrayer
-                        HStack(spacing: 12) {
-                            GradientIcon(symbol: entry.prayer.systemImage,
-                                         colors: isNext ? [Theme.gold, .orange]
-                                             : entry.prayer.isPrayer ? [Theme.emerald, .teal] : [.orange, Theme.gold], size: 38)
-                            Text(entry.prayer.localizedName).font(.headline)
-                            if isNext {
-                                Text(L10n.t("nextBadge")).font(.caption.bold())
-                                    .padding(.horizontal, 8).padding(.vertical, 3)
-                                    .background(Theme.gold).foregroundStyle(.white).clipShape(Capsule())
-                            } else if !entry.prayer.isPrayer {
-                                Text(L10n.t("timeMark")).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(Fmt.time(entry.time)).font(.headline.monospacedDigit())
-                            if entry.prayer.isPrayer {
-                                Button {
-                                    let key = "bell-\(entry.prayer.rawValue)"
-                                    let nowOn = !(UserDefaults.standard.object(forKey: key) as? Bool ?? true)
-                                    UserDefaults.standard.set(nowOn, forKey: key)
-                                    NotificationScheduler.rescheduleAll()
-                                    toasts.show(nowOn ? L10n.t("alertOn") : L10n.t("alertOff"), icon: "bell.fill")
-                                } label: {
-                                    Image(systemName: (UserDefaults.standard.object(forKey: "bell-\(entry.prayer.rawValue)") as? Bool ?? true)
-                                          ? "bell.fill" : "bell.slash")
-                                        .foregroundStyle(Theme.gold)
-                                        .frame(width: 40, height: 40)
-                                        .background(Theme.gold.opacity(0.12)).clipShape(Circle())
-                                }
-                                .buttonStyle(PressStyle())
-                                .accessibilityLabel(entry.prayer.localizedName)
-                            }
-                        }
-                        .padding(12)
-                        .background(isNext ? Theme.gold.opacity(0.16) : Theme.card(scheme))
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16)
-                            .stroke(isNext ? Theme.gold : Color.clear, lineWidth: 1.5))
-                        .staggeredEntry(idx)
-                    }
-                    HStack(spacing: 12) {
-                        Button { showQibla = true } label: {
-                            Label(L10n.t("qiblaWord"), systemImage: "location.north.fill")
-                                .frame(maxWidth: .infinity).padding(.vertical, 12)
-                                .background(Theme.emerald).foregroundStyle(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 14))
-                        }
-                        Button { showTable = true } label: {
-                            Label(L10n.t("tableTitle"), systemImage: "tablecells")
-                                .frame(maxWidth: .infinity).padding(.vertical, 12)
-                                .background(Theme.gold).foregroundStyle(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 14))
-                        }
-                    }
-                    Toggle(L10n.t("prayerAlerts"), isOn: $notifOn)
-                        .padding(12).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 16))
-                        .onChange(of: notifOn) { _, on in
-                            NotificationScheduler.rescheduleAll()
-                            toasts.show(on ? L10n.t("notifOn") : L10n.t("notifOff"), icon: "bell.fill")
-                        }
-                    Text(L10n.t("notifRenewNote")).font(.caption).foregroundStyle(.secondary)
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    header
+                    hero
+                    SunArcCard().padding(.top, 14)
+                    timesSection
+                    nightMarks
+                    infoCard
+                    tableSection
+                    alertsCard
                 }
-                .padding(16).padding(.bottom, 90)
+                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
             }
-            .background(Theme.bg(scheme, distinctive: false))
-            .navigationTitle(L10n.t("prayerTimesTitle"))
-            .sheet(isPresented: $showTable) { PrayerTableSheet() }
+            .background(SetPal.bg(scheme))
+            .navigationBarHidden(true)
+            .sheet(isPresented: $showLocation) { LocationPage() }
+            .sheet(isPresented: $showCalendar) { CalendarSheet() }
             .sheet(isPresented: $showQibla) { QiblaSheet() }
             .onAppear {
                 if UserDefaults.standard.bool(forKey: "pendingQibla") {
@@ -107,7 +55,498 @@ struct PrayerView: View {
             }
         }
     }
+
+    // MARK: Header (website .head + .loc)
+
+    var header: some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(setText("المواقيت", "prayerTimes")).font(.system(size: 27, weight: .bold))
+                    Rectangle().fill(SetPal.gold).frame(width: 9, height: 9)
+                        .rotationEffect(.degrees(45))
+                }
+                Text("\(Fmt.gregorian(Date())) — \(Fmt.hijri(Date()))")
+                    .font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Button { showLocation = true } label: {
+                HStack(spacing: 6) {
+                    Circle().fill(SetPal.emerald2).frame(width: 7, height: 7)
+                    Text(CityNames.display(Prefs.city.name))
+                        .font(.system(size: 13.5, weight: .semibold))
+                }
+                .padding(.horizontal, 13).padding(.vertical, 8)
+                .background(SetPal.card(scheme)).clipShape(Capsule())
+                .overlay(Capsule().stroke(SetPal.line(scheme), lineWidth: 1))
+            }
+            .buttonStyle(PressStyle())
+        }
+        .padding(.bottom, 16)
+    }
+
+    // MARK: Hero (website .hero)
+
+    var hero: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let pair = Prefs.calculator.nextAndPrevious(at: context.date)
+            let next = pair.next
+            let diff = max(0, next.1.timeIntervalSince(context.date))
+            let prev = pair.previous?.1 ?? next.1.addingTimeInterval(-6 * 3600)
+            let span = max(1, next.1.timeIntervalSince(prev))
+            let pct = min(1, max(0, context.date.timeIntervalSince(prev) / span))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(L10n.t("nextPrayer"))
+                    .font(.system(size: 13)).foregroundStyle(SetPal.hex(0xbf, 0xe3, 0xd2))
+                HStack(alignment: .center, spacing: 12) {
+                    Text(next.0.localizedName)
+                        .font(.system(size: 32, weight: .bold)).foregroundStyle(.white)
+                    Text(Fmt.time(next.1))
+                        .font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
+                        .monospacedDigit()
+                    Spacer(minLength: 0)
+                    Text(remainText(diff))
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundStyle(SetPal.hex(0x2c, 0x1e, 0x04))
+                        .padding(.horizontal, 14).padding(.vertical, 7)
+                        .background(LinearGradient(colors: [SetPal.gold2, SetPal.gold],
+                                                   startPoint: .leading, endPoint: .trailing))
+                        .clipShape(Capsule())
+                }
+                .padding(.top, 2)
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.22))
+                        Capsule().fill(LinearGradient(colors: [SetPal.gold2, .white],
+                                                      startPoint: .leading, endPoint: .trailing))
+                            .frame(width: geo.size.width * CGFloat(pct))
+                    }
+                }
+                .frame(height: 4).padding(.top, 16).padding(.bottom, 14)
+                HStack(spacing: 6) {
+                    Text("\(L10n.t("countdownWord")):")
+                        .font(.system(size: 14)).foregroundStyle(SetPal.hex(0xbf, 0xe3, 0xd2))
+                    Text(Fmt.countdown(diff))
+                        .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                        .monospacedDigit()
+                }
+            }
+            .padding(.horizontal, 18).padding(.top, 20).padding(.bottom, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(LinearGradient(colors: [SetPal.hex(0x0a, 0x6b, 0x50),
+                                                SetPal.hex(0x04, 0x3d, 0x2c)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing))
+            .clipShape(RoundedRectangle(cornerRadius: 26))
+        }
+    }
+
+    func remainText(_ diff: TimeInterval) -> String {
+        let h = Int(diff) / 3600, m = (Int(diff) % 3600) / 60
+        if h > 0 {
+            return "\(L10n.t("remaining")) \(L10n.num(h)) \(L10n.t("hourShort")) \(L10n.num(m)) \(L10n.t("minuteShort"))"
+        }
+        return "\(L10n.t("remaining")) \(L10n.num(m)) \(L10n.t("minuteShort"))"
+    }
+
+    // MARK: Today's times (website #timesList)
+
+    func bellOn(_ prayer: Prayer) -> Bool {
+        _ = bellTick
+        return UserDefaults.standard.object(forKey: "bell-\(prayer.rawValue)") as? Bool ?? true
+    }
+    func toggleBell(_ prayer: Prayer) {
+        let nowOn = !bellOn(prayer)
+        UserDefaults.standard.set(nowOn, forKey: "bell-\(prayer.rawValue)")
+        bellTick += 1
+        NotificationScheduler.rescheduleAll()
+        toasts.show(nowOn ? L10n.t("alertOn") : L10n.t("alertOff"), icon: "bell.fill")
+    }
+
+    var timesSection: some View {
+        let today = Prefs.calculator.times(on: Date())
+        let nextPrayer = Prefs.calculator.nextAndPrevious(at: Date()).next.0
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(L10n.t("todayTimesW")).font(.system(size: 19, weight: .bold))
+                Spacer()
+                Text(L10n.t("tapPrayerBell")).font(.system(size: 12.5))
+                    .foregroundStyle(SetPal.muted(scheme))
+            }
+            .padding(.horizontal, 2).padding(.top, 24).padding(.bottom, 12)
+            SetCard {
+                ForEach(Array(today.ordered.enumerated()), id: \.element.prayer) { index, entry in
+                    if index > 0 { SetDivider() }
+                    timeRow(entry.prayer, entry.time, isNext: entry.prayer == nextPrayer)
+                }
+            }
+        }
+    }
+
+    func timeRow(_ prayer: Prayer, _ time: Date, isNext: Bool) -> some View {
+        HStack(spacing: 13) {
+            SetIcon(symbol: prayer == .sunrise ? "sun.max.fill" : "moon.fill",
+                    colors: isNext
+                        ? [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)]
+                        : [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)])
+            VStack(alignment: .leading, spacing: 2) {
+                Text(prayer.localizedName)
+                    .font(.system(size: 15.5, weight: .semibold)).foregroundStyle(.primary)
+                if isNext {
+                    Text(L10n.t("nextPrayer")).font(.system(size: 12.5))
+                        .foregroundStyle(SetPal.muted(scheme))
+                } else if !prayer.isPrayer {
+                    Text(L10n.t("timeMark")).font(.system(size: 12.5))
+                        .foregroundStyle(SetPal.muted(scheme))
+                }
+            }
+            Spacer()
+            Text(Fmt.time(time)).font(.system(size: 15.5, weight: .semibold)).monospacedDigit()
+            if prayer.isPrayer {
+                Button { toggleBell(prayer) } label: {
+                    Image(systemName: bellOn(prayer) ? "bell.fill" : "bell.slash")
+                        .font(.system(size: 15))
+                        .foregroundStyle(bellOn(prayer) ? SetPal.gold : SetPal.muted(scheme))
+                        .frame(width: 34, height: 34)
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(prayer.localizedName)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(isNext ? SetPal.gold.opacity(0.13) : Color.clear)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: Duha / midnight / last third
+
+    var nightMarks: some View {
+        let marks = HomeData.nightMarks()
+        return HStack(spacing: 10) {
+            markCard(L10n.t("duha"), marks.duha, "sun.max.fill",
+                     [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)])
+            markCard(L10n.t("midnight"), marks.midnight, "moon.fill",
+                     [SetPal.hex(0x5b, 0x4b, 0xc4), SetPal.hex(0x3a, 0x2e, 0x8a)])
+            markCard(L10n.t("lastThird"), marks.lastThird, "sparkles",
+                     [SetPal.hex(0x12, 0x3c, 0x2e), SetPal.hex(0x05, 0x44, 0x33)])
+        }
+        .padding(.top, 14)
+    }
+    func markCard(_ title: String, _ time: Date, _ symbol: String, _ colors: [Color]) -> some View {
+        VStack(spacing: 5) {
+            SetIcon(symbol: symbol, colors: colors)
+            Text(title).font(.system(size: 12.5, weight: .semibold))
+                .lineLimit(1).minimumScaleFactor(0.8)
+            Text(Fmt.time(time)).font(.system(size: 13, weight: .bold)).monospacedDigit()
+                .foregroundStyle(SetPal.emerald2)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 13)
+        .background(SetPal.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
+    }
+
+    // MARK: City / method / calendar
+
+    var infoCard: some View {
+        let method = CalculationMethod(rawValue: methodRaw) ?? .egyptian
+        return SetCard {
+            HStack(spacing: 13) {
+                SetIcon(symbol: "location.fill",
+                        colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)])
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(CityNames.display(Prefs.city.name))
+                        .font(.system(size: 15.5, weight: .semibold))
+                    Text("\(L10n.t("method")): \(method.name)")
+                        .font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
+                }
+                Spacer()
+                Button { showLocation = true } label: {
+                    Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(SetPal.muted(scheme))
+                        .frame(width: 30, height: 34)
+                }
+                .buttonStyle(PressStyle())
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            SetDivider()
+            HStack(spacing: 10) {
+                Button { showCalendar = true } label: {
+                    Label(L10n.t("calendar"), systemImage: "calendar")
+                        .font(.system(size: 14, weight: .semibold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 11)
+                        .background(SetPal.emerald).foregroundStyle(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 13))
+                }
+                .buttonStyle(PressStyle())
+                Button { showQibla = true } label: {
+                    Label(L10n.t("qiblaWord"), systemImage: "location.north.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 11)
+                        .background(SetPal.gold).foregroundStyle(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 13))
+                }
+                .buttonStyle(PressStyle())
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+        }
+        .padding(.top, 14)
+    }
+
+    // MARK: Table (website #tblSection, inline like the website)
+
+    struct TblPrayer: Identifiable {
+        let prayer: Prayer; let time: Date; let status: String; let isNext: Bool
+        var id: String { prayer.rawValue }
+    }
+    struct TblStat: Identifiable {
+        let name: String; let done: Int; let max: Int
+        var pct: Int { max > 0 ? min(100, done * 100 / max) : 0 }
+        var id: String { name }
+    }
+
+    var tblPrayers: [TblPrayer] {
+        let today = Prefs.calculator.times(on: Date())
+        let next = Prefs.calculator.nextAndPrevious(at: Date()).next.0
+        var rows = today.ordered.map { entry in
+            TblPrayer(prayer: entry.prayer, time: entry.time,
+                      status: entry.prayer == next ? "next"
+                          : (entry.time <= Date() ? "done" : "coming"),
+                      isNext: entry.prayer == next)
+        }
+        if !tblQuery.isEmpty {
+            rows = rows.filter { ArabicSearch.matches($0.prayer.localizedName, tblQuery)
+                || ArabicSearch.matches($0.prayer.name, tblQuery) }
+        }
+        rows.sort { a, b in
+            let less: Bool
+            switch sortKey {
+            case "name": less = a.prayer.localizedName < b.prayer.localizedName
+            case "status": less = a.status < b.status
+            case "bell": less = (bellOn(a.prayer) ? 1 : 0) < (bellOn(b.prayer) ? 1 : 0)
+            default: less = a.time < b.time
+            }
+            return sortDir == 1 ? less : !less
+        }
+        return rows
+    }
+
+    var tblStats: [TblStat] {
+        let adhkar = HomeData.adhkarProgress()
+        let planPages = max(1, UserDefaults.standard.object(forKey: "khatmaPlanPages") as? Int ?? 4)
+        var rows = [
+            TblStat(name: L10n.t("prayersPassedToday"), done: HomeData.prayersPassed(), max: 5),
+            TblStat(name: L10n.t("dailyWird"), done: HomeData.wirdPages, max: planPages),
+            TblStat(name: L10n.t("adhkarWord"), done: adhkar.done, max: adhkar.total),
+            TblStat(name: L10n.t("tasbeeh"),
+                    done: UserDefaults.standard.integer(forKey: "tasbeehCount"), max: 100),
+            TblStat(name: L10n.t("salawat"),
+                    done: UserDefaults.standard.integer(forKey: "salawatCount"), max: 100),
+            TblStat(name: "\(L10n.t("khatma")) (\(L10n.t("pagesWord")))",
+                    done: UserDefaults.standard.integer(forKey: "khatmaPagesTotal"), max: 604),
+        ]
+        if !tblQuery.isEmpty {
+            rows = rows.filter { ArabicSearch.matches($0.name, tblQuery) }
+        }
+        rows.sort { a, b in
+            let less: Bool
+            switch sortKey {
+            case "name": less = a.name < b.name
+            case "done": less = a.done < b.done
+            default: less = a.pct < b.pct
+            }
+            return sortDir == 1 ? less : !less
+        }
+        return rows
+    }
+
+    func sortButton(_ key: String, _ title: String) -> some View {
+        Button {
+            if sortKey == key { sortDir = -sortDir }
+            else { sortKey = key; sortDir = 1 }
+        } label: {
+            HStack(spacing: 3) {
+                Text(title).font(.system(size: 12.5, weight: .bold))
+                if sortKey == key {
+                    Image(systemName: sortDir == 1 ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
+                        .font(.system(size: 8))
+                }
+            }
+            .foregroundStyle(SetPal.muted(scheme))
+        }
+        .buttonStyle(.plain)
+    }
+
+    var tableSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(L10n.t("tableWord")).font(.system(size: 19, weight: .bold))
+                Spacer()
+                Text(L10n.t("sortColumnsHint")).font(.system(size: 12.5))
+                    .foregroundStyle(SetPal.muted(scheme))
+            }
+            .padding(.horizontal, 2).padding(.top, 24).padding(.bottom, 12)
+            HStack(spacing: 9) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16)).foregroundStyle(SetPal.muted(scheme))
+                TextField("\(L10n.t("tableSearchHint"))…", text: $tblQuery)
+                    .font(.system(size: 15)).autocorrectionDisabled()
+                if !tblQuery.isEmpty {
+                    Button { tblQuery = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(SetPal.muted(scheme))
+                    }
+                }
+            }
+            .padding(.horizontal, 15).padding(.vertical, 13)
+            .background(SetPal.card(scheme))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(SetPal.line(scheme), lineWidth: 1))
+            HStack(spacing: 4) {
+                tblPill(0, L10n.t("prayerTimes"))
+                tblPill(1, L10n.t("myAchievement"))
+            }
+            .padding(4)
+            .background(SetPal.line(scheme).opacity(0.45))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .padding(.top, 10).padding(.bottom, 12)
+            SetCard {
+                if tblTab == 0 {
+                    HStack(spacing: 8) {
+                        sortButton("name", L10n.t("prayerCol")).frame(maxWidth: .infinity, alignment: .leading)
+                        sortButton("status", L10n.t("statusCol")).frame(width: 74)
+                        sortButton("bell", L10n.t("alertCol")).frame(width: 52)
+                        sortButton("time", L10n.t("timeCol")).frame(width: 74, alignment: .trailing)
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 11)
+                    if tblPrayers.isEmpty { emptyRow }
+                    ForEach(tblPrayers) { row in
+                        SetDivider()
+                        HStack(spacing: 8) {
+                            Text(row.prayer.localizedName)
+                                .font(.system(size: 14.5, weight: .semibold))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            statusPill(row.status).frame(width: 74)
+                            Group {
+                                if row.prayer.isPrayer {
+                                    Button { toggleBell(row.prayer) } label: {
+                                        Image(systemName: bellOn(row.prayer) ? "bell.fill" : "bell.slash")
+                                            .font(.system(size: 14))
+                                            .foregroundStyle(bellOn(row.prayer) ? SetPal.gold : SetPal.muted(scheme))
+                                            .frame(width: 34, height: 30)
+                                    }
+                                    .buttonStyle(PressStyle())
+                                } else {
+                                    Text("—").foregroundStyle(SetPal.muted(scheme))
+                                }
+                            }
+                            .frame(width: 52)
+                            Text(Fmt.time(row.time))
+                                .font(.system(size: 14, weight: .semibold)).monospacedDigit()
+                                .frame(width: 74, alignment: .trailing)
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(row.isNext ? SetPal.gold.opacity(0.13) : Color.clear)
+                    }
+                } else {
+                    HStack(spacing: 8) {
+                        sortButton("name", L10n.t("worshipCol")).frame(maxWidth: .infinity, alignment: .leading)
+                        sortButton("done", L10n.t("doneCol")).frame(width: 92)
+                        sortButton("pct", L10n.t("percentCol")).frame(width: 110, alignment: .trailing)
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 11)
+                    if tblStats.isEmpty { emptyRow }
+                    ForEach(tblStats) { row in
+                        SetDivider()
+                        HStack(spacing: 8) {
+                            Text(row.name).font(.system(size: 14.5, weight: .semibold))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .lineLimit(2)
+                            Text("\(L10n.num(row.done)) \(L10n.t("ofWord")) \(L10n.num(row.max))")
+                                .font(.system(size: 13)).foregroundStyle(SetPal.muted(scheme))
+                                .frame(width: 92)
+                            HStack(spacing: 7) {
+                                GeometryReader { geo in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(SetPal.line(scheme).opacity(0.6))
+                                        Capsule().fill(SetPal.emerald2)
+                                            .frame(width: geo.size.width * CGFloat(row.pct) / 100)
+                                    }
+                                }
+                                .frame(height: 6)
+                                Text("\(L10n.num(row.pct))٪")
+                                    .font(.system(size: 13, weight: .bold)).monospacedDigit()
+                            }
+                            .frame(width: 110)
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 11)
+                    }
+                }
+            }
+        }
+    }
+
+    var emptyRow: some View {
+        Text(L10n.t("noTableResults")).font(.system(size: 14))
+            .foregroundStyle(SetPal.muted(scheme))
+            .frame(maxWidth: .infinity).padding(.vertical, 24)
+    }
+
+    func tblPill(_ tag: Int, _ title: String) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                tblTab = tag
+                sortKey = tag == 0 ? "time" : "pct"
+                sortDir = tag == 0 ? 1 : -1
+            }
+        } label: {
+            Text(title).font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(tblTab == tag ? .white : SetPal.muted(scheme))
+                .frame(maxWidth: .infinity).padding(.vertical, 9)
+                .background(tblTab == tag ? SetPal.emerald : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 11))
+        }
+        .buttonStyle(.plain)
+    }
+
+    func statusPill(_ status: String) -> some View {
+        let title = status == "next" ? L10n.t("nextWord")
+            : status == "done" ? L10n.t("statusDone") : L10n.t("statusComing")
+        let bg: Color = status == "next" ? SetPal.gold.opacity(0.22)
+            : status == "done" ? SetPal.emerald2.opacity(0.16) : SetPal.line(scheme).opacity(0.55)
+        let fg: Color = status == "next" ? SetPal.gold
+            : status == "done" ? SetPal.emerald2 : SetPal.muted(scheme)
+        return Text(title).font(.system(size: 12, weight: .bold)).foregroundStyle(fg)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(bg).clipShape(Capsule())
+    }
+
+    // MARK: Alerts (honest: scheduler covers 7 days, renews on open)
+
+    var alertsCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SetCard {
+                HStack(spacing: 13) {
+                    SetIcon(symbol: "bell.fill",
+                            colors: [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)])
+                    Text(L10n.t("prayerAlerts")).font(.system(size: 15.5, weight: .semibold))
+                    Spacer()
+                    Toggle("", isOn: $notifOn).labelsHidden().tint(SetPal.emerald2)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+            }
+            Text(L10n.t("notifRenewNote")).font(.system(size: 12.5))
+                .foregroundStyle(SetPal.muted(scheme))
+                .padding(.horizontal, 4)
+        }
+        .padding(.top, 16)
+        .onChange(of: notifOn) { _, on in
+            NotificationScheduler.rescheduleAll()
+            toasts.show(on ? L10n.t("notifOn") : L10n.t("notifOff"), icon: "bell.fill")
+        }
+    }
 }
+
 
 /// Central notification scheduler: one place owns every pending request,
 /// prioritised inside the iOS 64 cap (salawat 1 + prayers 35 + reminder-10
@@ -224,58 +663,6 @@ enum NotificationScheduler {
 enum NotificationHelper {
     static func requestAndSchedule() { NotificationScheduler.rescheduleAll() }
     static func setReminder10(_ on: Bool) { NotificationScheduler.rescheduleAll() }
-}
-
-struct PrayerTableSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
-    @State private var sortByTime = true
-    var body: some View {
-        NavigationStack {
-            List {
-                Section(L10n.t("todayProgress")) {
-                    let adhkar = HomeData.adhkarProgress()
-                    let percent = adhkar.total > 0 ? adhkar.done * 100 / adhkar.total : 0
-                    LabeledContent(L10n.t("prayersWord"), value: "\(HomeData.prayersPassed()) / 5")
-                    LabeledContent(L10n.t("dailyWird"), value: "\(HomeData.wirdPages) / 4")
-                    LabeledContent(L10n.t("adhkarWord"), value: "\(percent)٪")
-                    LabeledContent(L10n.t("tasbeeh"),
-                                   value: "\(UserDefaults.standard.integer(forKey: "tasbeehTotal"))")
-                }
-                let rows = filtered
-                ForEach(rows, id: \.0) { row in
-                    HStack {
-                        Text(row.0).font(.headline)
-                        Spacer()
-                        Text(row.1).foregroundStyle(.secondary)
-                        Text(row.2).font(.headline.monospacedDigit())
-                    }
-                }
-            }
-            .searchable(text: $query, prompt: L10n.t("tableSearchHint"))
-            .navigationTitle(L10n.t("tableTitle"))
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu(L10n.t("sortBy")) {
-                        Button(L10n.t("sortTime")) { sortByTime = true }
-                        Button(L10n.t("sortName")) { sortByTime = false }
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } }
-            }
-        }
-    }
-    var filtered: [(String, String, String)] {
-        var rows: [(String, String, String)] = []
-        for offset in 0..<7 {
-            guard let day = Calendar.current.date(byAdding: .day, value: offset, to: Date()) else { continue }
-            for entry in Prefs.calculator.times(on: day).ordered where entry.prayer.isPrayer {
-                rows.append((entry.prayer.localizedName, Fmt.gregorian(day), Fmt.time(entry.time)))
-            }
-        }
-        if !query.isEmpty { rows = rows.filter { $0.0.contains(query) || $0.1.contains(query) } }
-        return sortByTime ? rows : rows.sorted { $0.0 < $1.0 }
-    }
 }
 
 final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegate {
