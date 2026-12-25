@@ -66,11 +66,6 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 14) {
-                    Color.clear.frame(height: 0)
-                        .background(GeometryReader { geo in
-                            Color.clear.preference(key: ScrollOffsetKey.self,
-                                                   value: -geo.frame(in: .named("homeScroll")).minY)
-                        })
                     BarScrollReporter(tab: 0)
                     if distinctive { distinctiveHome } else { simpleHome }
                 }
@@ -79,6 +74,7 @@ struct HomeView: View {
             .coordinateSpace(name: "homeScroll")
             .coordinateSpace(name: "barScroll0")
             .barScrollTracking(tab: 0)
+            .scrollProgressTracking()
             .overlay(alignment: .top) { ScrollProgressOverlay() }
             .overlay(alignment: .bottomTrailing) {
                 FloatingQuickMenu(actions: [
@@ -785,8 +781,8 @@ struct HomeView: View {
             .padding(.top, 4)
         }
         .id(refresh)
-        .task(id: carouselMotion && !reduceAll) {
-            guard carouselMotion && !reduceAll else { return }
+        .task(id: MotionPrefs.on("motionCarousel")) {
+            guard MotionPrefs.on("motionCarousel") else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 6_500_000_000)
                 withAnimation(.easeInOut(duration: 0.45)) {

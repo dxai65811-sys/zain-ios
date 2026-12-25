@@ -206,9 +206,9 @@ struct SettingsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         BarScrollReporter(tab: 4)
-                        header
-                        perksCard
-                        settingsList(proxy)
+                        header.staggeredEntry(0)
+                        perksCard.staggeredEntry(1)
+                        settingsList(proxy).staggeredEntry(2)
                         readingSection
                         if showMotions { MotionsInline() }
                         footer
@@ -218,6 +218,8 @@ struct SettingsView: View {
                 }
                 .coordinateSpace(name: "barScroll4")
             .barScrollTracking(tab: 4)
+            .scrollProgressTracking()
+            .overlay(alignment: .top) { ScrollProgressOverlay() }
                 .background(SetPal.bg(scheme))
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -234,6 +236,8 @@ struct SettingsView: View {
                 case L10n.t("locationCity"): LocationPage()
                 case "perks": PerksPage(name: accountName)
                 case "ramadan": RamadanView(embedded: true)
+                case "adhan": AdhanPage()
+                case "recitations": RecitationsPage()
                 default: EmptyView()
                 }
             }
@@ -350,6 +354,16 @@ struct SettingsView: View {
                    title: L10n.t("aboutSakina"),
                    subtitle: setText("الشكل النهائي والمميزات", "aboutDesc"),
                    dest: L10n.t("about"))
+            SetDivider()
+            navRow(symbol: "speaker.wave.2.fill",
+                   colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)],
+                   title: L10n.t("adhanSounds"), subtitle: L10n.t("adhanSubtitle"),
+                   dest: "adhan")
+            SetDivider()
+            navRow(symbol: "headphones",
+                   colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)],
+                   title: L10n.t("recitations"), subtitle: L10n.t("recitationsSubtitle"),
+                   dest: "recitations")
             SetDivider()
             navRow(symbol: "moon.stars.fill",
                    colors: [SetPal.hex(0x1b, 0x24, 0x40), SetPal.hex(0x0d, 0x14, 0x28)],

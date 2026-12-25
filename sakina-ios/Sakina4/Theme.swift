@@ -137,6 +137,7 @@ struct TripleCrescent: View {
         .animation(MotionPrefs.crescent
                    ? .easeInOut(duration: 2.6).repeatForever(autoreverses: true) : nil, value: tilt)
         .onAppear { if MotionPrefs.crescent { tilt = true } }
+        .onDisappear { tilt = false }
         .background(Circle().fill(Theme.gold.opacity(0.35)).blur(radius: 18).frame(width: 64, height: 64))
         .shadow(color: Theme.gold.opacity(0.55), radius: 10)
         .accessibilityHidden(true)
@@ -157,10 +158,18 @@ final class ToastCenter: ObservableObject {
     struct Toast: Identifiable { let id = UUID(); let text: String; let icon: String; let undo: (() -> Void)? }
     @Published var current: Toast?
     func show(_ text: String, icon: String = "checkmark.circle.fill", undo: (() -> Void)? = nil) {
-        current = Toast(text: text, icon: icon, undo: undo)
+        let animate = MotionPrefs.on("motionToasts")
+        if animate {
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
+                current = Toast(text: text, icon: icon, undo: undo)
+            }
+        } else { current = Toast(text: text, icon: icon, undo: undo) }
         let id = current?.id
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in
-            if self?.current?.id == id { self?.current = nil }
+            guard let self, self.current?.id == id else { return }
+            if MotionPrefs.on("motionToasts") {
+                withAnimation(.easeIn(duration: 0.3)) { self.current = nil }
+            } else { self.current = nil }
         }
     }
 }
@@ -182,7 +191,8 @@ struct ToastOverlay: View {
             .padding(.horizontal, 16).padding(.vertical, 12)
             .background(Color.black.opacity(0.85)).clipShape(Capsule())
             .padding(.bottom, 116)
-            .transition((motionOn && !reduceAll) ? .move(edge: .bottom).combined(with: .opacity) : .opacity)
+            .transition(MotionPrefs.on("motionToasts")
+                        ? .move(edge: .bottom).combined(with: .opacity) : .opacity)
         }
     }
 }

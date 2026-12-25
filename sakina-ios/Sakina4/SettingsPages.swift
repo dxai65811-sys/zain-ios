@@ -467,9 +467,9 @@ struct MotionsInline: View {
                     SetDivider()
                     motionRow(symbol: "square.3.layers.3d",
                               colors: [SetPal.hex(0x2f, 0x7f, 0xe0), SetPal.hex(0x15, 0x5b, 0xb5)],
-                              title: setText("حركات دخول البطاقات", "motionScroll"),
+                              title: setText("حركات دخول البطاقات", "motionEntrance"),
                               desc: setText("عناصر الصفحة تدخل ورا بعض بنعومة كل ما تفتح قسم",
-                                            "motionScrollDesc"),
+                                            "motionEntranceDesc"),
                               binding: $entranceOn) { demo = "scroll"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "star.fill",
@@ -483,7 +483,7 @@ struct MotionsInline: View {
                               colors: [SetPal.hex(0x3a, 0x4a, 0x8c), SetPal.hex(0x1b, 0x24, 0x40)],
                               title: setText("الهلال ثلاثي الأبعاد والميلان", "motionCrescent"),
                               desc: setText("الهلال الثلاثي يميل بهدوء في بطاقة الصلاة — إيقافه يخلّيه ثابت وأخف",
-                                            "motionCrescent"),
+                                            "motionCrescentDesc"),
                               binding: $crescentOn) { demo = "crescent"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "number",
@@ -497,7 +497,7 @@ struct MotionsInline: View {
                               colors: [SetPal.hex(0xe0, 0x55, 0x6b), SetPal.hex(0xb0, 0x2a, 0x44)],
                               title: setText("الاهتزاز عند اللمس", "haptics"),
                               desc: setText("نبضة خفيفة مع كل ضغطة وعدّة سبحة، زي تطبيقات آيفون الأصلية",
-                                            "haptics"),
+                                            "motionHapticsDesc"),
                               binding: $hapticsOn) { haptic(true) }
                     SetDivider()
                     motionRow(symbol: "rectangle.stack.fill",
@@ -538,7 +538,7 @@ struct MotionsInline: View {
                 .foregroundStyle(SetPal.muted(scheme))
             HStack(spacing: 0) {
                 styleButton("slide", setText("انزلاق", "motionPageSlide"))
-                styleButton("fade", setText("تلاشٍ", "motionPageZoom"))
+                styleButton("fade", setText("تلاشٍ", "motionPageFade"))
                 styleButton("cube", setText("تكديس", "motionPageCube"))
             }
             .padding(4)
@@ -567,8 +567,12 @@ struct MotionsInline: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: 15.5, weight: .semibold))
                 Text(desc).font(.caption).foregroundStyle(SetPal.muted(scheme))
-                Button(L10n.t("tryIt")) { tryAction() }
-                    .font(.caption.bold()).foregroundStyle(SetPal.emerald2)
+                Button(L10n.t("tryIt")) {
+                    if binding.wrappedValue && !reduceAll { tryAction() }
+                    else { toasts.show(L10n.t("motionTryOff"), icon: "sparkles") }
+                }
+                .font(.caption.bold())
+                .foregroundStyle(binding.wrappedValue && !reduceAll ? SetPal.emerald2 : SetPal.muted(scheme))
             }
             Spacer()
             Toggle("", isOn: binding).labelsHidden().tint(SetPal.emerald2)

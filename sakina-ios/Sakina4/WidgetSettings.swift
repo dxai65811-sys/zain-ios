@@ -36,7 +36,7 @@ struct WidgetPage: View {
     @EnvironmentObject var toasts: ToastCenter
     @State private var previewTab = "strong"
     @State private var screenTab = "home"
-    @State private var appearanceTab = "light"
+    @State private var appearanceTab = ""
 
     var body: some View {
         ScrollView {
@@ -164,11 +164,17 @@ struct WidgetPage: View {
             }
             .padding(16).padding(.bottom, 110)
         }
+        .scrollProgressTracking()
+        .overlay(alignment: .top) { ScrollProgressOverlay() }
         .background(SetPal.bg(scheme))
         .navigationTitle(setText("ويدجت سكينة", "widgetSection"))
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { WidgetSync.sync() }
-        .onChange(of: face) { _, _ in WidgetSync.sync() }
+        .onAppear {
+            WidgetSync.sync()
+            previewTab = face
+            if appearanceTab.isEmpty { appearanceTab = scheme == .dark ? "dark" : "light" }
+        }
+        .onChange(of: face) { _, new in previewTab = new; WidgetSync.sync() }
         .onChange(of: style) { _, _ in WidgetSync.sync() }
     }
 
@@ -212,25 +218,11 @@ struct WidgetPage: View {
         } label: {
             VStack(alignment: .leading, spacing: 10) {
                 ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(id == "calm" ? AnyShapeStyle(SetPal.card(scheme))
-                              : AnyShapeStyle(LinearGradient(
-                                    colors: [SetPal.hex(0x0e, 0x5c, 0x43),
-                                             SetPal.hex(0x07, 0x3d, 0x2b)],
-                                    startPoint: .topLeading, endPoint: .bottomTrailing)))
+                    WidgetPreviewCard(face: id, style: style)
+                        .scaleEffect(0.62)
                         .frame(height: 92)
-                        .overlay(RoundedRectangle(cornerRadius: 16)
-                            .stroke(SetPal.line(scheme), lineWidth: 1))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(L10n.t("nextPrayer")).font(.caption2)
-                            .foregroundStyle(id == "calm" ? SetPal.muted(scheme) : .white.opacity(0.8))
-                        Text(Prefs.calculator.nextAndPrevious(at: Date()).next.0.name)
-                            .font(.headline.bold())
-                            .foregroundStyle(id == "calm" ? SetPal.emerald : .white)
-                        Text(Fmt.time(Prefs.calculator.nextAndPrevious(at: Date()).next.1))
-                            .font(.caption.bold()).foregroundStyle(SetPal.gold)
-                    }
-                    .padding(12)
+                        .clipped()
+                        .allowsHitTesting(false)
                     if face == id {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(SetPal.emerald2)
@@ -439,6 +431,11 @@ struct WidgetPhonePreview: View {
             }
             WidgetPreviewCard(face: face, style: style)
             if lock {
+                VStack(spacing: 2) {
+                    Text(Fmt.time(Date())).font(.system(size: 44, weight: .bold, design: .rounded))
+                    Text(Fmt.hijri(Date())).font(.caption)
+                }
+                .foregroundStyle(dark ? .white : SetPal.emerald)
                 HStack(spacing: 10) {
                     miniWidget(icon: "moon.fill", title: Prefs.calculator.nextAndPrevious(at: Date()).next.0.name,
                                value: Fmt.time(Prefs.calculator.nextAndPrevious(at: Date()).next.1))
@@ -457,6 +454,15 @@ struct WidgetPhonePreview: View {
                                value: "\(UserDefaults.standard.integer(forKey: "salawatCount"))")
                     miniWidget(icon: "book.pages.fill", title: L10n.t("khatma"),
                                value: "\(UserDefaults.standard.integer(forKey: "khatmaPagesTotal")) / ٦٠٤")
+                }
+                HStack(spacing: 10) {
+                    miniWidget(icon: "circle.grid.cross.fill", title: L10n.t("tasbeeh"),
+                               value: "\(UserDefaults.standard.integer(forKey: "tasbeehCount"))")
+                    miniWidget(icon: "clock.fill", title: L10n.t("prayerTimes"),
+                               value: Prefs.calculator.times(on: Date()).ordered
+                                   .filter { $0.prayer.isPrayer }
+                                   .map { "\($0.prayer.name) \(Fmt.time($0.time))" }
+                                   .joined(separator: " · "))
                 }
                 HStack(spacing: 10) {
                     miniWidget(icon: "moon.stars.fill", title: L10n.t("whiteDays"), value: "١٣ – ١٥")

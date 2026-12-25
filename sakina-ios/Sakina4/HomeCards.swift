@@ -117,8 +117,8 @@ struct PressStyle: ButtonStyle {
     @AppStorage("haptics") private var hapticsOn = true
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && MotionPrefs.press ? 0.97 : 1)
+            .animation(MotionPrefs.press ? .spring(response: 0.25, dampingFraction: 0.7) : nil, value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, pressed in
                 if pressed { haptic(hapticsOn) }
             }
@@ -157,6 +157,8 @@ struct FeaturesSheet: View {
                     feature("moon.stars.fill", L10n.t("whiteDays"), "") { showCalendar = true }
                     feature("book.closed.fill", L10n.t("dailyWird"), "\(HomeData.wirdPages) / 4") { go(2) }
                     feature("heart.fill", L10n.t("salawat"), "") { adhkar("salawat") }
+                    feature("headphones", L10n.t("recitations"), L10n.t("recitationsSubtitle")) { settingsDest("recitations") }
+                    feature("speaker.wave.2.fill", L10n.t("adhanSounds"), L10n.t("adhanSubtitle")) { settingsDest("adhan") }
                     feature("building.columns.fill", L10n.t("nearbyMosques"), CityNames.display(Prefs.city.name)) { showMosques = true }
                     feature("square.grid.2x2.fill", L10n.t("widgetSection"), L10n.t("widgetSubtitle")) { settings(L10n.t("widgetSection")) }
                     feature("wand.and.stars", L10n.t("motionSection"), L10n.t("motionSubtitle")) { settings(L10n.t("motionSection")) }
@@ -176,6 +178,10 @@ struct FeaturesSheet: View {
         }
     }
     func go(_ target: Int) { tab = target; dismiss() }
+    func settingsDest(_ dest: String) {
+        UserDefaults.standard.set(dest, forKey: "settingsDest")
+        dismiss(); tab = 4
+    }
     func adhkar(_ category: String) {
         UserDefaults.standard.set(category, forKey: "adhkarCategory"); go(3)
     }

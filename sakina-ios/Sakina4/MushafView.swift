@@ -74,7 +74,8 @@ struct MushafView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     BarScrollReporter(tab: 2)
-                    header
+                    header.staggeredEntry(0)
+                    recitationsEntry.staggeredEntry(1)
                     if !loaded {
                         VStack(spacing: 12) {
                             ProgressView()
@@ -103,6 +104,8 @@ struct MushafView: View {
             }
             .coordinateSpace(name: "barScroll2")
             .barScrollTracking(tab: 2)
+            .scrollProgressTracking()
+            .overlay(alignment: .top) { ScrollProgressOverlay() }
             .background(SetPal.bg(scheme))
             .navigationBarHidden(true)
             .navigationDestination(item: $pendingReader) { surah in
@@ -120,6 +123,34 @@ struct MushafView: View {
         }
     }
 
+    @State private var showRecitations = false
+    var recitationsEntry: some View {
+        Button { showRecitations = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "headphones").foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(LinearGradient(colors: [Theme.emerald, Theme.gold],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .clipShape(Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.t("recitations")).font(.headline).foregroundStyle(.primary)
+                    Text(L10n.t("recitationsSubtitle")).font(.caption)
+                        .foregroundStyle(SetPal.muted(scheme))
+                }
+                Spacer()
+                Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
+                    .foregroundStyle(SetPal.muted(scheme))
+            }
+            .padding(14).background(SetPal.card(scheme))
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .padding(.top, 12)
+        .sheet(isPresented: $showRecitations) {
+            NavigationStack { RecitationsPage() }
+        }
+    }
     var header: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {

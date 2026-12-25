@@ -32,10 +32,10 @@ struct PrayerView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     BarScrollReporter(tab: 1)
-                    header
-                    hero
-                    SunArcCard().padding(.top, 14)
-                    timesSection
+                    header.staggeredEntry(0)
+                    hero.staggeredEntry(1)
+                    SunArcCard().padding(.top, 14).staggeredEntry(2)
+                    timesSection.staggeredEntry(3)
                     nightMarks
                     infoCard
                     tableSection
@@ -45,6 +45,8 @@ struct PrayerView: View {
             }
             .coordinateSpace(name: "barScroll1")
             .barScrollTracking(tab: 1)
+            .scrollProgressTracking()
+            .overlay(alignment: .top) { ScrollProgressOverlay() }
             .background(SetPal.bg(scheme))
             .navigationBarHidden(true)
             .sheet(isPresented: $showLocation) { LocationPage() }
@@ -133,6 +135,9 @@ struct PrayerView: View {
                     Text(Fmt.countdown(diff))
                         .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
                         .monospacedDigit()
+                        .contentTransition(MotionPrefs.rolling ? .numericText() : .identity)
+                        .animation(MotionPrefs.rolling ? .spring(response: 0.4, dampingFraction: 0.85) : nil,
+                                   value: Int(diff))
                 }
             }
             .padding(.horizontal, 18).padding(.top, 20).padding(.bottom, 16)
@@ -600,7 +605,9 @@ enum NotificationScheduler {
                 let content = UNMutableNotificationContent()
                 content.title = L10n.lang == "ar" ? "سكينة" : "Sakina"
                 content.body = body
-                content.sound = .default
+                content.sound = UserDefaults.standard.string(forKey: "adhanChoice") != nil
+                    ? UNNotificationSound(named: UNNotificationSoundName("adhan-tone.wav"))
+                    : .default
                 let trigger: UNNotificationTrigger
                 if repeats {
                     var comps = DateComponents(); comps.minute = 0

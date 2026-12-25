@@ -39,10 +39,10 @@ struct IntroView: View {
                         .offset(y: risen ? 0 : 26)
                         .opacity(risen ? 1 : 0)
                 }
-                Text("سكينة").font(.system(size: 44, weight: .bold))
+                Text(L10n.lang == "ar" || L10n.lang == "ur" ? "سكينة" : "Sakina").font(.system(size: 44, weight: .bold))
                     .foregroundStyle(scheme == .dark ? .white : Theme.emeraldDeep)
                     .opacity(risen ? 1 : 0)
-                Text("طمأنينة في كل لحظة").font(.headline).foregroundStyle(Theme.gold)
+                Text(L10n.t("calmTagline")).font(.headline).foregroundStyle(Theme.gold)
                     .opacity(risen ? 1 : 0)
                 Spacer()
                 Button(L10n.t("skip")) { finish() }
@@ -52,8 +52,12 @@ struct IntroView: View {
             }
         }
         .onAppear {
-            withAnimation(.easeOut(duration: 1.1)) { ring = 1; risen = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { finish() }
+            if MotionPrefs.reduceAll { ring = 1; risen = true }
+            else { withAnimation(.easeOut(duration: 1.1)) { ring = 1; risen = true } }
+        }
+        .task {
+            try? await Task.sleep(nanoseconds: MotionPrefs.reduceAll ? 900_000_000 : 2_600_000_000)
+            if !Task.isCancelled { finish() }
         }
         .onTapGesture { finish() }
     }

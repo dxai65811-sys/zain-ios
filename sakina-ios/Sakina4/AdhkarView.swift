@@ -222,9 +222,9 @@ struct AdhkarView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     BarScrollReporter(tab: 3)
-                    header
-                    categoryList
-                    counterCards
+                    header.staggeredEntry(0)
+                    categoryList.staggeredEntry(1)
+                    counterCards.staggeredEntry(2)
                     toolsHead
                     toolsGrid
                 }
@@ -234,6 +234,8 @@ struct AdhkarView: View {
             }
             .coordinateSpace(name: "barScroll3")
             .barScrollTracking(tab: 3)
+            .scrollProgressTracking()
+            .overlay(alignment: .top) { ScrollProgressOverlay() }
             .background(SetPal.bg(scheme))
             .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $sheet, onDismiss: { refresh += 1 }) { item in
@@ -614,6 +616,8 @@ struct CounterSheet: View {
                                 .shadow(color: SetPal.hex(0x04, 0x3d, 0x2c).opacity(0.4), radius: 18, y: 10)
                             VStack(spacing: 4) {
                                 Text(arNum(count)).font(.system(size: 52, weight: .bold))
+                                .contentTransition(MotionPrefs.rolling ? .numericText() : .identity)
+                                .animation(MotionPrefs.rolling ? .spring(response: 0.35, dampingFraction: 0.8) : nil, value: count)
                                     .foregroundStyle(.white)
                                 Text("\(L10n.t("of")) \(arNum(target)) — \(L10n.t("tapToCount"))")
                                     .font(.system(size: 13))

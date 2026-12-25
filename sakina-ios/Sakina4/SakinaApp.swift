@@ -18,35 +18,43 @@ struct RootView: View {
     @StateObject private var barScroll = BarScrollTracker()
 
     var body: some View {
-        TabView(selection: $tab) {
-            HomeView(tab: $tab).pageEnterMotion(trigger: tab, ownTab: 0)
-                .toolbar(.hidden, for: .tabBar).tag(0)
-            PrayerView().pageEnterMotion(trigger: tab, ownTab: 1)
-                .toolbar(.hidden, for: .tabBar).tag(1)
-            MushafView().pageEnterMotion(trigger: tab, ownTab: 2)
-                .toolbar(.hidden, for: .tabBar).tag(2)
-            AdhkarView().pageEnterMotion(trigger: tab, ownTab: 3)
-                .toolbar(.hidden, for: .tabBar).tag(3)
-            SettingsView().pageEnterMotion(trigger: tab, ownTab: 4)
-                .toolbar(.hidden, for: .tabBar).tag(4)
+        GeometryReader { geo in
+            ZStack {
+                HomeView(tab: $tab).pageMorph(tab: tab, ownTab: 0, width: geo.size.width)
+                PrayerView().pageMorph(tab: tab, ownTab: 1, width: geo.size.width)
+                MushafView().pageMorph(tab: tab, ownTab: 2, width: geo.size.width)
+                AdhkarView().pageMorph(tab: tab, ownTab: 3, width: geo.size.width)
+                SettingsView().pageMorph(tab: tab, ownTab: 4, width: geo.size.width)
+            }
+            .animation(MotionPrefs.page
+                       ? .spring(response: 0.52, dampingFraction: 0.88) : nil, value: tab)
         }
         .tint(Theme.emerald)
         .environmentObject(toasts)
         // Website bar: floating glass capsule, centre الرئيسية raised.
         .overlay(alignment: .bottom) {
-            WebsiteTabBar(tab: $tab)
+            WebsiteTabBar(tab: $tab, visible: !barHidden)
                 .padding(.horizontal, 14)
                 .padding(.bottom, 12)
                 .offset(y: barHidden ? 120 : 0)
                 .opacity(barHidden ? 0 : 1)
                 .allowsHitTesting(!barHidden)
-                .animation(.spring(response: 0.45, dampingFraction: 0.9), value: barHidden)
+                .animation(MotionPrefs.scroll
+                           ? .spring(response: 0.45, dampingFraction: 0.9) : nil, value: barHidden)
         }
         // ToastOverlay receives the center explicitly: overlay content is not a
         // descendant of the environmentObject modifier above, and reading a
         // missing @EnvironmentObject is a fatal error at launch.
         .overlay(alignment: .bottom) { ToastOverlay(toasts: toasts) }
-        .overlay { if showIntro { IntroView { showIntro = false } } }
+        .overlay {
+            if showIntro {
+                IntroView {
+                    if MotionPrefs.reduceAll { showIntro = false }
+                    else { withAnimation(.easeOut(duration: 0.45)) { showIntro = false } }
+                }
+                .transition(.opacity)
+            }
+        }
         .onAppear {
             // Migration: a forced Arabic default from older builds must not
             // override the device language unless the user explicitly chose.
@@ -62,7 +70,7 @@ struct RootView: View {
             // up or near the top. Fed by onScrollGeometryChange on each
             // page's ScrollView — the old preference reporter sat inside
             // LazyVStacks, got recycled off-screen, and the bar reappeared.
-            guard let info = note.userInfo,
+            guard MotionPrefs.scroll, let info = note.userInfo,
                   let pageTab = info["tab"] as? Int, pageTab == tab,
                   let y = info["y"] as? CGFloat else { return }
             if y < 70 || y < barScroll.lastY - 4 { if barHidden { barHidden = false } }
@@ -130,6 +138,7 @@ struct SpinningGear: View {
 /// scroll is wired in RootView.
 struct WebsiteTabBar: View {
     @Binding var tab: Int
+    var visible: Bool = true
     @Environment(\.colorScheme) private var scheme
     @Namespace private var indicatorNS
 
@@ -163,14 +172,15 @@ struct WebsiteTabBar: View {
         .overlay(RoundedRectangle(cornerRadius: 24)
             .stroke(Theme.line(scheme), lineWidth: 1))
         .shadow(color: Theme.hex(0x04, 0x1e, 0x14).opacity(0.22), radius: 17, y: 14)
-        .animation(.spring(response: 0.55, dampingFraction: 0.68), value: tab)
+        .animation(MotionPrefs.page
+                   ? .spring(response: 0.55, dampingFraction: 0.68) : nil, value: tab)
     }
 
     @ViewBuilder
     func icon(_ item: Item, selected: Bool) -> some View {
-        if selected && MotionPrefs.icons && item.tag != 4 {
+        if selected && visible && MotionPrefs.icons && item.tag != 4 {
             AnimatedTabIcon(tag: item.tag, symbol: item.symbol)
-        } else if item.tag == 4 && selected && MotionPrefs.icons {
+        } else if item.tag == 4 && selected && visible && MotionPrefs.icons {
             // Site: gear rotates 360deg over 7s linear, infinite, while
             // الإعدادات is the selected tab.
             SpinningGear()

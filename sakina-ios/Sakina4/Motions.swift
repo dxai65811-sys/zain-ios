@@ -17,6 +17,10 @@ enum MotionPrefs {
     static var drag: Bool { on("motionDrag") }
     static var rolling: Bool { on("motionRolling") }
     static var crescent: Bool { on("motionCrescent") }
+    static var reduceAll: Bool {
+        UserDefaults.standard.bool(forKey: "motionReduceAll") || UIAccessibility.isReduceMotionEnabled
+    }
+    static var press: Bool { on("motionPage") }
     static var pageStyle: String {
         UserDefaults.standard.string(forKey: "motionPageStyle") ?? "slide"
     }
@@ -45,44 +49,35 @@ extension View {
 /// page slides in from the direction of travel with a soft morph
 /// (scale + blur + fade), ~0.52s like the site. Direction-aware from the
 /// previous tab; respects the motions settings / reduce-motion.
-struct PageEnterMotion: ViewModifier {
-    let trigger: Int
+struct PageMorph: ViewModifier {
+    let tab: Int
     let ownTab: Int
-    @State private var entered = false
-    @State private var direction: CGFloat = 1
-    @State private var lastTrigger: Int? = nil
+    let width: CGFloat
     func body(content: Content) -> some View {
+        let delta = CGFloat(ownTab - tab)
+        let style = MotionPrefs.pageStyle
+        let active = MotionPrefs.page
+        let dir: CGFloat = L10n.isRTL ? 1 : -1
         content
-            .opacity(entered || !MotionPrefs.page ? 1 : 0)
-            .offset(x: entered || !MotionPrefs.page || MotionPrefs.pageStyle != "slide"
-                    ? 0 : direction * 120)
-            .scaleEffect(entered || !MotionPrefs.page ? 1
-                         : (MotionPrefs.pageStyle == "zoom" ? 0.92 : 0.96))
-            .blur(radius: entered || !MotionPrefs.page ? 0 : 2)
-            .rotation3DEffect(.degrees(entered || !MotionPrefs.page || MotionPrefs.pageStyle != "cube" ? 0 : 14),
-                              axis: (x: 0, y: 1, z: 0), perspective: 0.6)
-            .onAppear { animateIn() }
-            .onChange(of: trigger) { old, new in
-                if new == ownTab {
-                    // RTL bar: higher tab sits further left, so the page
-                    // enters from the left when moving forward.
-                    direction = new >= old ? -1 : 1
-                    entered = false
-                    animateIn()
-                }
-                lastTrigger = new
-            }
-    }
-    private func animateIn() {
-        guard MotionPrefs.page else { entered = true; return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-            withAnimation(.spring(response: 0.62, dampingFraction: 0.88)) { entered = true }
-        }
+            .offset(x: active && style == "slide" ? delta * width * dir : 0)
+            .opacity(!active ? (tab == ownTab ? 1 : 0)
+                     : style == "fade" ? (tab == ownTab ? 1 : 0)
+                     : (abs(delta) <= 1 ? 1 : 0))
+            .scaleEffect(active && style == "zoom" && tab != ownTab ? 0.9 : 1)
+            .rotation3DEffect(.degrees(active && style == "cube" ? Double(delta) * 32 : 0),
+                              axis: (x: 0, y: 1, z: 0), perspective: 0.55)
+            .allowsHitTesting(tab == ownTab)
+            .accessibilityHidden(tab != ownTab)
+            .zIndex(tab == ownTab ? 1 : 0)
     }
 }
 extension View {
+    func pageMorph(tab: Int, ownTab: Int, width: CGFloat) -> some View {
+        modifier(PageMorph(tab: tab, ownTab: ownTab, width: width))
+    }
+    // Legacy demo shim: single-card enter, no delay, no blur.
     func pageEnterMotion(trigger: Int, ownTab: Int) -> some View {
-        modifier(PageEnterMotion(trigger: trigger, ownTab: ownTab))
+        modifier(PageMorph(tab: ownTab, ownTab: ownTab, width: 0))
     }
 }
 
@@ -94,12 +89,45 @@ struct ScrollOffsetKey: PreferenceKey {
 /// Owns the scroll-offset state so per-frame scroll updates re-evaluate
 /// only this 3pt bar, not the whole home page.
 struct ScrollProgressOverlay: View {
-    @State private var offset: CGFloat = 0
+    @State private var fraction: CGFloat = 0
     var body: some View {
-        ScrollProgressBar(offset: offset)
-            .onPreferenceChange(ScrollOffsetKey.self) { offset = $0 }
+        GeometryReader { geo in
+            Capsule()
+                .fill(LinearGradient(colors: [Theme.emerald, Theme.gold],
+                                     startPoint: .leading, endPoint: .trailing))
+                .frame(width: max(0, min(1, fraction)) * geo.size.width, height: 3)
+        }
+        .frame(height: 3)
+        .opacity(MotionPrefs.scroll && fraction > 0.005 ? 1 : 0)
+        .onPreferenceChange(ScrollOffsetKey.self) { fraction = $0 }
     }
 }
+extension View {
+    /// Real scroll progress fraction from the ScrollView's own geometry:
+    /// offset / (contentHeight - viewportHeight), on every page.
+    @ViewBuilder func scrollProgressTracking() -> some View {
+        if #available(iOS 18.0, *) {
+            self.onScrollGeometryChange(for: CGFloat.self) { geo in
+                let maxY = max(1, geo.contentSize.height - geo.containerSize.height)
+                return max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / maxY))
+            } action: { _, f in
+                NotificationCenter.default.post(name: .scrollProgress, object: nil,
+                                                userInfo: ["f": f])
+            }
+            .background(ScrollProgressReporter())
+        } else { self }
+    }
+}
+struct ScrollProgressReporter: View {
+    @State private var f: CGFloat = 0
+    var body: some View {
+        Color.clear.preference(key: ScrollOffsetKey.self, value: f)
+            .onReceive(NotificationCenter.default.publisher(for: .scrollProgress)) { n in
+                if let v = n.userInfo?["f"] as? CGFloat { f = v }
+            }
+    }
+}
+extension Notification.Name { static let scrollProgress = Notification.Name("scrollProgress") }
 struct ScrollProgressBar: View {
     let offset: CGFloat
     var body: some View {
@@ -107,7 +135,7 @@ struct ScrollProgressBar: View {
             Capsule()
                 .fill(LinearGradient(colors: [Theme.emerald, Theme.gold],
                                      startPoint: .leading, endPoint: .trailing))
-                .frame(width: max(0, min(1, offset / 1400)) * geo.size.width, height: 3)
+                .frame(width: max(0, min(1, min(1, offset / 5))) * geo.size.width, height: 3)
         }
         .frame(height: 3)
         .opacity(MotionPrefs.scroll && offset > 4 ? 1 : 0)
@@ -118,16 +146,24 @@ struct ScrollProgressBar: View {
 /// Animated settings icon: symbol bounces once on appear (icons motion).
 struct AnimatedSymbol: View {
     let symbol: String
-    @State private var bounce = 0
+    @State private var tick = 0
     var body: some View {
-        Image(systemName: symbol)
-            .symbolEffect(.bounce, value: bounce)
-            .onAppear {
-                if MotionPrefs.icons {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { bounce += 1 }
-                }
+        Group {
+            switch symbol {
+            case "bell.fill", "bell.badge.fill":
+                Image(systemName: symbol).symbolEffect(.wiggle, value: tick)
+            case "heart.fill":
+                Image(systemName: symbol).symbolEffect(.pulse, value: tick)
+            case "globe":
+                Image(systemName: symbol).symbolEffect(.rotate, value: tick)
+            case "moon.fill", "moon.stars.fill", "sparkles", "star.fill":
+                Image(systemName: symbol).symbolEffect(.variableColor.iterative, value: tick)
+            default:
+                Image(systemName: symbol).symbolEffect(.bounce, value: tick)
             }
-            .onTapGesture { if MotionPrefs.icons { bounce += 1 } }
+        }
+        .onAppear { if MotionPrefs.icons { tick += 1 } }
+        .onTapGesture { if MotionPrefs.icons { tick += 1 } }
     }
 }
 
