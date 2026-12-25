@@ -467,9 +467,9 @@ struct RecitationsPage: View {
                     Button { step(1) } label: { Image(systemName: "forward.fill") }
                 }
                 HStack(spacing: 16) {
-                    Button("\(speed, specifier: "%.2g")×") {
+                    Button(String(format: "%.2g×", speed)) {
                         speed = speed >= 2 ? 0.75 : speed + 0.25
-                        toasts.show("\(speed, specifier: "%.2g")×", icon: "gauge")
+                        toasts.show(String(format: "%.2g×", speed), icon: "gauge")
                     }.font(.caption.bold())
                     Button {
                         repeatMode = (repeatMode + 1) % 3
