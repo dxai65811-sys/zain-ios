@@ -339,20 +339,11 @@ struct SettingsView: View {
                        : setText("«الأقوى» مختارة، بدّل للهدوء", "widgetSubtitle"),
                    dest: L10n.t("widgetSection"))
             SetDivider()
-            Button {
-                withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { showMotions.toggle() }
-                if showMotions {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                        withAnimation { proxy.scrollTo("motionsInline", anchor: .top) }
-                    }
-                }
-            } label: {
-                SetRow(symbol: "sparkles",
-                       colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)],
-                       title: L10n.t("motionSection"),
-                       subtitle: setText("كل حركة اختيارية — شغّل أو وقّف لوحدها", "motionSubtitle"))
-            }
-            .buttonStyle(PressStyle())
+            navRow(symbol: "sparkles",
+                   colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)],
+                   title: L10n.t("motionSection"),
+                   subtitle: setText("كل حركة اختيارية — شغّل أو وقّف لوحدها", "motionSubtitle"),
+                   dest: L10n.t("motionSection"))
             SetDivider()
             navRow(symbol: "info.circle.fill",
                    colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)],

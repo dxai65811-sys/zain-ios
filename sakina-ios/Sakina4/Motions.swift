@@ -1,11 +1,12 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 /// Real implementations behind «الحركات والمؤثرات» switches. Every switch
 /// gates actual behaviour here; none is decorative. Reduce-all wins.
 enum MotionPrefs {
     static func on(_ key: String) -> Bool {
-        if UserDefaults.standard.bool(forKey: "motionReduceAll") { return false }
+        if UserDefaults.standard.bool(forKey: "motionReduceAll") || UIAccessibility.isReduceMotionEnabled { return false }
         return UserDefaults.standard.object(forKey: key) as? Bool ?? true
     }
     static var page: Bool { on("motionPage") }
@@ -57,7 +58,7 @@ struct PageEnterMotion: ViewModifier {
                     ? 0 : direction * 120)
             .scaleEffect(entered || !MotionPrefs.page ? 1
                          : (MotionPrefs.pageStyle == "zoom" ? 0.92 : 0.96))
-            .blur(radius: entered || !MotionPrefs.page ? 0 : 5)
+            .blur(radius: entered || !MotionPrefs.page ? 0 : 2)
             .rotation3DEffect(.degrees(entered || !MotionPrefs.page || MotionPrefs.pageStyle != "cube" ? 0 : 14),
                               axis: (x: 0, y: 1, z: 0), perspective: 0.6)
             .onAppear { animateIn() }
