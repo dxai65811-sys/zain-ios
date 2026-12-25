@@ -40,27 +40,42 @@ extension View {
     func staggeredEntry(_ index: Int) -> some View { modifier(StaggeredEntry(index: index)) }
 }
 
-/// Page transition motion: content slides/fades when its tab becomes active.
+/// Website page transition (View Transitions system, native): the incoming
+/// page slides in from the direction of travel with a soft morph
+/// (scale + blur + fade), ~0.52s like the site. Direction-aware from the
+/// previous tab; respects the motions settings / reduce-motion.
 struct PageEnterMotion: ViewModifier {
     let trigger: Int
     let ownTab: Int
     @State private var entered = false
+    @State private var direction: CGFloat = 1
+    @State private var lastTrigger: Int? = nil
     func body(content: Content) -> some View {
         content
             .opacity(entered || !MotionPrefs.page ? 1 : 0)
-            .offset(x: entered || !MotionPrefs.page || MotionPrefs.pageStyle != "slide" ? 0 : 28)
-            .scaleEffect(entered || !MotionPrefs.page || MotionPrefs.pageStyle != "zoom" ? 1 : 0.94)
+            .offset(x: entered || !MotionPrefs.page || MotionPrefs.pageStyle != "slide"
+                    ? 0 : direction * 44)
+            .scaleEffect(entered || !MotionPrefs.page ? 1
+                         : (MotionPrefs.pageStyle == "zoom" ? 0.94 : 0.985))
+            .blur(radius: entered || !MotionPrefs.page ? 0 : 2)
             .rotation3DEffect(.degrees(entered || !MotionPrefs.page || MotionPrefs.pageStyle != "cube" ? 0 : 14),
                               axis: (x: 0, y: 1, z: 0), perspective: 0.6)
             .onAppear { animateIn() }
-            .onChange(of: trigger) { _, new in
-                if new == ownTab { entered = false; animateIn() }
+            .onChange(of: trigger) { old, new in
+                if new == ownTab {
+                    // RTL bar: higher tab sits further left, so the page
+                    // enters from the left when moving forward.
+                    direction = new >= old ? -1 : 1
+                    entered = false
+                    animateIn()
+                }
+                lastTrigger = new
             }
     }
     private func animateIn() {
         guard MotionPrefs.page else { entered = true; return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-            withAnimation(.easeOut(duration: 0.38)) { entered = true }
+            withAnimation(.spring(response: 0.52, dampingFraction: 0.9)) { entered = true }
         }
     }
 }

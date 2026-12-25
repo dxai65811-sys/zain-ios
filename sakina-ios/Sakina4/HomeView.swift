@@ -930,10 +930,13 @@ struct HomeView: View {
             }
             .padding(20)
             .background(
-                ZStack(alignment: .topLeading) {
+                ZStack(alignment: .trailing) {
                     LinearGradient(colors: [Theme.hex(0x0e, 0x5c, 0x43), Theme.hex(0x07, 0x3d, 0x2b)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
-                    TripleCrescent().padding(.top, 46).padding(.leading, 6).opacity(0.95)
+                    // Crescent on the trailing side, clear of the prayer
+                    // name/time on the leading side (was overlapping الفجر).
+                    TripleCrescent().scaleEffect(0.78).opacity(0.92)
+                        .padding(.trailing, 2).offset(y: -6)
                 })
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .shadow(color: Theme.hex(0x0b, 0x4f, 0x3a).opacity(0.28), radius: 18, y: 8)
