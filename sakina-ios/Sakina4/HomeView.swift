@@ -24,6 +24,7 @@ struct HomeView: View {
     @State private var showQibla = false
     @State private var showFeatures = false
     @State private var showLearn = false
+    @State private var showMosques = false
     @State private var arranging = false
     @State private var carouselIndex = 0
     @State private var segment = 0
@@ -83,6 +84,7 @@ struct HomeView: View {
             .sheet(isPresented: $showQibla) { QiblaSheet() }
             .sheet(isPresented: $showFeatures) { FeaturesSheet(tab: $tab) }
             .sheet(isPresented: $showLearn) { LearnPrayerSheet() }
+            .sheet(isPresented: $showMosques) { MosquesSheet() }
             .sheet(isPresented: $showShare) { ShareSheet(items: shareItems) }
         }
     }
@@ -827,11 +829,7 @@ struct HomeView: View {
         return surah > 0 ? "\(L10n.t("surah")) \(surah)" : L10n.t("mushaf")
     }
 
-    func openMosques() {
-        if let url = URL(string: "https://maps.apple.com/?q=mosque") {
-            UIApplication.shared.open(url)
-        }
-    }
+    func openMosques() { showMosques = true }
 
     func cardName(_ card: String) -> String {
         switch card {

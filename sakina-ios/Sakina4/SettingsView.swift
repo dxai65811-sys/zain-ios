@@ -131,27 +131,80 @@ struct InterfacePage: View {
             VStack(alignment: .leading, spacing: 10) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 18)
-                        .fill(dark ? Color.black : Color(red: 0.97, green: 0.98, blue: 0.97))
-                        .frame(height: 150)
-                    VStack(spacing: 8) {
-                        HStack {
-                            Text("سكينة").font(.headline).foregroundStyle(dark ? Theme.gold : .primary)
-                            Spacer()
-                            Image(systemName: "calendar").foregroundStyle(dark ? Theme.gold : Theme.emerald)
-                            Image(systemName: "magnifyingglass").foregroundStyle(dark ? Theme.gold : Theme.emerald)
-                        }
-                        RoundedRectangle(cornerRadius: 14)
-                            .fill(LinearGradient(colors: dark ? [Color.black, Theme.emeraldDeep] : [Theme.emerald, Theme.emeraldDeep],
-                                                 startPoint: .leading, endPoint: .trailing))
-                            .frame(height: 56)
-                            .overlay(HStack { Text(L10n.t("nextPrayer")).foregroundStyle(.white).font(.subheadline.bold()); Spacer(); TripleCrescent().scaleEffect(0.6) }.padding(.horizontal, 12))
-                        HStack(spacing: 8) {
-                            ForEach(["book.fill", "sparkles", "clock.fill", "moon.stars.fill"], id: \.self) {
-                                GradientIcon(symbol: $0, colors: [Theme.emerald, Theme.gold], size: 34)
+                        .fill(dark ? Color(red: 0.03, green: 0.05, blue: 0.04)
+                                   : Color(red: 0.97, green: 0.98, blue: 0.97))
+                        .frame(height: 170)
+                    if dark {
+                        // «المميز»: greeting + emerald hero + adhkar grid, as on Home.
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(HomeData.greeting).font(.subheadline.bold()).foregroundStyle(.white)
+                                    Text(Prefs.city.name).font(.caption2).foregroundStyle(.white.opacity(0.7))
+                                }
+                                Spacer()
+                                Image(systemName: "calendar").foregroundStyle(Theme.gold)
+                                Image(systemName: "magnifyingglass").foregroundStyle(Theme.gold)
+                            }
+                            RoundedRectangle(cornerRadius: 14)
+                                .fill(LinearGradient(colors: [Theme.emerald, Theme.emeraldDeep],
+                                                     startPoint: .leading, endPoint: .trailing))
+                                .frame(height: 52)
+                                .overlay(HStack {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(L10n.t("nextPrayer")).font(.caption2).foregroundStyle(.white.opacity(0.85))
+                                        Text(Prefs.calculator.nextAndPrevious(at: Date()).next.0.name)
+                                            .font(.headline.bold()).foregroundStyle(.white)
+                                    }
+                                    Spacer(); TripleCrescent().scaleEffect(0.55)
+                                }.padding(.horizontal, 12))
+                            HStack(spacing: 8) {
+                                ForEach(["sunrise.fill", "moon.fill", "location.north.fill", "building.columns.fill"], id: \.self) {
+                                    GradientIcon(symbol: $0, colors: [Theme.emerald, Theme.gold], size: 32)
+                                }
                             }
                         }
+                        .padding(14)
+                    } else {
+                        // «البسيط»: large title + search capsule + segments + white hero.
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text(L10n.t("homeTab")).font(.title3.bold()).foregroundStyle(Theme.emerald)
+                                Spacer()
+                                Text("س").font(.caption.bold()).foregroundStyle(.white)
+                                    .frame(width: 30, height: 30)
+                                    .background(LinearGradient(colors: [Theme.emerald, Theme.gold],
+                                                               startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .clipShape(Circle())
+                            }
+                            Capsule().fill(Color.white).frame(height: 30)
+                                .overlay(HStack {
+                                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.emerald)
+                                    Text(L10n.t("quickSearchSub")).font(.caption2).foregroundStyle(.secondary)
+                                    Spacer()
+                                }.padding(.horizontal, 12))
+                                .overlay(Capsule().stroke(Theme.gold.opacity(0.3), lineWidth: 1))
+                            HStack(spacing: 6) {
+                                ForEach([L10n.t("todayWord"), L10n.t("prayerTimes"), L10n.t("adhkar")], id: \.self) { label in
+                                    Text(label).font(.caption2.bold())
+                                        .padding(.horizontal, 10).padding(.vertical, 5)
+                                        .background(label == L10n.t("todayWord") ? Theme.emerald : Color.white)
+                                        .foregroundStyle(label == L10n.t("todayWord") ? .white : .primary)
+                                        .clipShape(Capsule())
+                                }
+                            }
+                            RoundedRectangle(cornerRadius: 14).fill(Color.white).frame(height: 46)
+                                .overlay(HStack {
+                                    Text(Prefs.calculator.nextAndPrevious(at: Date()).next.0.name)
+                                        .font(.headline.bold()).foregroundStyle(Theme.emerald)
+                                    Spacer()
+                                    Text(Fmt.time(Prefs.calculator.nextAndPrevious(at: Date()).next.1))
+                                        .font(.subheadline.bold().monospacedDigit())
+                                }.padding(.horizontal, 12))
+                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.gold.opacity(0.3), lineWidth: 1))
+                        }
+                        .padding(14)
                     }
-                    .padding(14)
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {

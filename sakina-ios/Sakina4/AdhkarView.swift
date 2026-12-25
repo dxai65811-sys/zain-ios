@@ -82,6 +82,7 @@ struct AdhkarView: View {
     @State private var showQibla = false
     @State private var showCalendar = false
     @State private var showKhatma = false
+    @State private var showMosques = false
     @EnvironmentObject var toasts: ToastCenter
 
     var dailyProgressCard: some View {
@@ -104,9 +105,7 @@ struct AdhkarView: View {
             toolItem("location.north.fill", L10n.t("qiblaWord"), [Theme.emerald, .teal]) { showQibla = true }
             toolItem("calendar", L10n.t("calendar"), [Theme.gold, .orange]) { showCalendar = true }
             toolItem("building.columns.fill", L10n.t("nearbyMosques"), [.indigo, .purple]) {
-                if let url = URL(string: "https://maps.apple.com/?q=mosque") {
-                    UIApplication.shared.open(url)
-                }
+                showMosques = true
             }
             toolItem("book.closed.fill", L10n.t("khatma"), [.pink, .orange]) { showKhatma = true }
         }
@@ -210,6 +209,7 @@ struct AdhkarView: View {
             .sheet(isPresented: $showQibla) { QiblaSheet() }
             .sheet(isPresented: $showCalendar) { CalendarSheet() }
             .sheet(isPresented: $showKhatma) { RamadanView() }
+            .sheet(isPresented: $showMosques) { MosquesSheet() }
         }
     }
 }
