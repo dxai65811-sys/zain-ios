@@ -17,6 +17,9 @@ struct MotionSettingsPage: View {
     @AppStorage("motionDrag") private var dragOn = true
     @AppStorage("motionScroll") private var scrollOn = true
     @AppStorage("motionFloating") private var floatingOn = true
+    @AppStorage("motionPage") private var pageOn = true
+    @AppStorage("motionPageStyle") private var pageStyle = "slide"
+    @State private var demoPageSel = 0
     @AppStorage("haptics") private var hapticsOn = true
     @State private var demoNumber = 33
     @State private var iconTrigger = 0
@@ -43,6 +46,48 @@ struct MotionSettingsPage: View {
             .listRowBackground(SakinaTheme.card(scheme))
 
             Section(L10n.t("motionList")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    motionRow(
+                        icon: "rectangle.on.rectangle.angled.fill",
+                        colors: [Color(red: 0.05, green: 0.68, blue: 0.45),
+                                 Color(red: 0.88, green: 0.62, blue: 0.06)],
+                        title: L10n.t("motionPage"),
+                        desc: L10n.t("motionPageDesc"),
+                        isOn: $pageOn
+                    ) {
+                        if pageOn { demoPageSel = (demoPageSel + 1) % 3 }
+                        haptic(hapticsOn)
+                    }
+                    Picker(L10n.t("motionPage"), selection: $pageStyle) {
+                        Text(L10n.t("motionPageSlide")).tag("slide")
+                        Text(L10n.t("motionPageCube")).tag("cube")
+                        Text(L10n.t("motionPageZoom")).tag("zoom")
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(!pageOn)
+                    ZStack {
+                        ForEach(Array(["homeTab", "prayerTimes", "mushaf"].enumerated()),
+                                id: \.offset) { index, key in
+                            if index == demoPageSel {
+                                Text(L10n.t(key))
+                                    .font(sakinaAppFont(17, .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 72)
+                                    .background(LinearGradient(
+                                        colors: [Color(red: 0.04, green: 0.42, blue: 0.31),
+                                                 Color(red: 0.016, green: 0.24, blue: 0.17)],
+                                        startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                                    .pageTransition(selectedTab: demoPageSel,
+                                                    tabIndex: index, direction: 1)
+                            }
+                        }
+                    }
+                    .frame(height: 72)
+                    .clipped()
+                    .opacity(pageOn ? 1 : 0.5)
+                }
                 motionRow(
                     icon: "bell.badge.fill",
                     colors: [Color(red: 0.05, green: 0.68, blue: 0.45),

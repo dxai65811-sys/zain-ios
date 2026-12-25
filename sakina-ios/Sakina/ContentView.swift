@@ -345,6 +345,7 @@ struct ContentView: View {
     @AppStorage("fontFamily") private var fontFamily = "serif"
     @AppStorage("interfaceStyle") private var interfaceStyle = "simple"
     @State private var selectedTab = 0
+    @State private var tabDirection = 1
     // الانترو يظهر دائمًا مع كل فتح بارد، قبل أول رسم فلا يظهر التطبيق لحظة قبله.
     @State private var showIntro = true
     @Environment(\.scenePhase) private var scenePhase
@@ -355,11 +356,24 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             TabView(selection: $selectedTab) {
-                HomeView(selectedTab: $selectedTab).tabItem { Label(L10n.t("homeTab"), systemImage: "house.fill") }.tag(0)
-                PrayerView().tabItem { Label(L10n.t("prayerTimes"), systemImage: "clock.fill") }.tag(1)
-                MushafView().tabItem { Label(L10n.t("mushaf"), systemImage: "book.closed.fill") }.tag(2)
-                AdhkarView().tabItem { Label(L10n.t("adhkar"), systemImage: "sparkles") }.tag(3)
-                SettingsView(selectedTab: $selectedTab).tabItem { Label(L10n.t("settings"), systemImage: "gearshape.fill") }.tag(4)
+                HomeView(selectedTab: $selectedTab)
+                    .pageTransition(selectedTab: selectedTab, tabIndex: 0, direction: tabDirection)
+                    .tabItem { Label(L10n.t("homeTab"), systemImage: "house.fill") }.tag(0)
+                PrayerView()
+                    .pageTransition(selectedTab: selectedTab, tabIndex: 1, direction: tabDirection)
+                    .tabItem { Label(L10n.t("prayerTimes"), systemImage: "clock.fill") }.tag(1)
+                MushafView()
+                    .pageTransition(selectedTab: selectedTab, tabIndex: 2, direction: tabDirection)
+                    .tabItem { Label(L10n.t("mushaf"), systemImage: "book.closed.fill") }.tag(2)
+                AdhkarView()
+                    .pageTransition(selectedTab: selectedTab, tabIndex: 3, direction: tabDirection)
+                    .tabItem { Label(L10n.t("adhkar"), systemImage: "sparkles") }.tag(3)
+                SettingsView(selectedTab: $selectedTab)
+                    .pageTransition(selectedTab: selectedTab, tabIndex: 4, direction: tabDirection)
+                    .tabItem { Label(L10n.t("settings"), systemImage: "gearshape.fill") }.tag(4)
+            }
+            .onChange(of: selectedTab) { old, new in
+                tabDirection = new >= old ? 1 : -1
             }
             .tint(SakinaTheme.accentText(effectiveScheme))
             .font(sakinaAppFont(17))

@@ -406,6 +406,16 @@ struct HomeView: View {
             HStack(alignment: .top) {
                 SectionTitle(title: L10n.t("homeTab"))
                 Spacer()
+                Button { sheet = HomeSheet(id: "calendar") } label: {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(SakinaTheme.goldText(scheme))
+                        .frame(width: 46, height: 46)
+                        .background(SakinaTheme.card(scheme))
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(SakinaTheme.cardBorder(scheme), lineWidth: 1))
+                }
+                .accessibilityLabel(L10n.t("calendar"))
                 Button { sheet = HomeSheet(id: "search") } label: {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 19, weight: .semibold))
@@ -658,6 +668,16 @@ struct HomeView: View {
                         .font(sakinaAppFont(13)).foregroundStyle(.secondary)
                 }
                 Spacer()
+                Button { sheet = HomeSheet(id: "calendar") } label: {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(SakinaTheme.goldText(scheme))
+                        .frame(width: 42, height: 42)
+                        .background(SakinaTheme.card(scheme))
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(SakinaTheme.cardBorder(scheme), lineWidth: 1))
+                }
+                .accessibilityLabel(L10n.t("calendar"))
                 Button { sheet = HomeSheet(id: "search") } label: {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 17, weight: .semibold))

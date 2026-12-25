@@ -55,13 +55,14 @@ struct RevealOnScroll: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(still || shown ? 1 : 0)
-            .offset(y: still || shown ? 0 : 22)
+            .offset(y: still || shown ? 0 : 46)
+            .scaleEffect(still || shown ? 1 : 0.95)
             .onAppear {
                 guard !shown else { return }
                 if still {
                     shown = true
                 } else {
-                    withAnimation(.easeOut(duration: 0.45)) { shown = true }
+                    withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) { shown = true }
                 }
             }
     }
