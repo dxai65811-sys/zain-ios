@@ -785,7 +785,7 @@ struct AboutPage: View {
                     }
                     Text("سكينة").font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
                     Text(L10n.t("aboutTagline")).foregroundStyle(.white.opacity(0.85))
-                    Text(setText("الإصدار 4.0", "version"))
+                    Text("\(L10n.t("version")) \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.0") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""))")
                         .font(.caption.bold()).foregroundStyle(SetPal.gold2)
                         .padding(.horizontal, 14).padding(.vertical, 6)
                         .background(Color.white.opacity(0.12)).clipShape(Capsule())
@@ -798,9 +798,9 @@ struct AboutPage: View {
                 .clipShape(RoundedRectangle(cornerRadius: 24))
 
                 HStack(spacing: 12) {
-                    statCard("١١٤", setText("سورة", "surah"))
-                    statCard("٦٢٣٦", setText("آية", "ayahs"))
-                    statCard("٧", setText("لغات", "language"))
+                    statCard(L10n.num(114), setText("سورة", "surah"))
+                    statCard(L10n.num(6236), setText("آية", "ayahs"))
+                    statCard(L10n.num(7), setText("لغات", "language"))
                 }
 
                 SetSectionHead(title: setText("مميزات سكينة", "allFeatures"),
