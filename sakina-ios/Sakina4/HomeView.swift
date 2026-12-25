@@ -382,7 +382,7 @@ struct HomeView: View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.t("homeTab")).font(.largeTitle.bold()).foregroundStyle(Theme.emerald)
-                Text("طمأنينة في كل لحظة").font(.subheadline).foregroundStyle(.secondary)
+                Text("طمأنينة في كل لحظة").font(.subheadline.weight(.semibold)).foregroundStyle(Color(red: 0.66, green: 0.49, blue: 0.12))
             }
             Spacer()
             Text("س").font(.title3.bold()).foregroundStyle(.white)
@@ -394,6 +394,17 @@ struct HomeView: View {
             roundButton("magnifyingglass", L10n.t("quickSearch")) { showSearch = true }
         }
         .padding(.top, 8)
+        Button { showSearch = true } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.emerald)
+                Text(L10n.t("quickSearchSub")).font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.horizontal, 16).padding(.vertical, 13)
+            .background(Theme.card(scheme)).clipShape(Capsule())
+            .overlay(Capsule().stroke(Theme.gold.opacity(0.3), lineWidth: 1))
+        }
+        .buttonStyle(PressStyle())
         Picker("", selection: $segment) {
             Text(L10n.t("todayWord")).tag(0)
             Text(L10n.t("prayerTimes")).tag(1)
@@ -405,7 +416,7 @@ struct HomeView: View {
         } else if segment == 2 {
             simpleAdhkar
         } else {
-            heroCard(compact: true)
+            simpleHero
             iconRow
             ramadanCard
             startReadingCard
@@ -553,6 +564,54 @@ struct HomeView: View {
         }
         .buttonStyle(PressStyle())
         .id("\(id)-\(refresh)")
+    }
+
+
+    /// «البسيط» prayer card: white card, emerald type (website .m-prayer),
+    /// deliberately unlike the distinctive emerald hero.
+    var simpleHero: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let next = Prefs.calculator.nextAndPrevious(at: context.date).next
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text(L10n.t("nextPrayer")).font(.subheadline).foregroundStyle(.secondary)
+                    Spacer()
+                    Text(Prefs.city.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.gold)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(next.0.name).font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.emerald)
+                    Text(Fmt.time(next.1)).font(.system(size: 28, weight: .bold))
+                    Spacer()
+                    Text(Fmt.countdown(next.1.timeIntervalSince(context.date)))
+                        .font(.headline.monospacedDigit()).foregroundStyle(Theme.gold)
+                }
+                HStack(spacing: 10) {
+                    Button {
+                        notifOn.toggle()
+                        if notifOn { NotificationHelper.requestAndSchedule() }
+                        toasts.show(notifOn ? L10n.t("alertOn") : L10n.t("alertOff"), icon: "bell.fill")
+                    } label: {
+                        Label(notifOn ? L10n.t("alertOn") : L10n.t("enableReminder"), systemImage: "bell.fill")
+                            .font(.subheadline.bold())
+                            .frame(maxWidth: .infinity).padding(.vertical, 11)
+                            .background(Theme.emerald.opacity(0.12)).foregroundStyle(Theme.emerald)
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                    }
+                    .buttonStyle(PressStyle())
+                    Button { tab = 1 } label: {
+                        Text(L10n.t("prayerTimes")).font(.subheadline.bold())
+                            .frame(maxWidth: .infinity).padding(.vertical, 11)
+                            .background(Theme.emerald).foregroundStyle(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                    }
+                    .buttonStyle(PressStyle())
+                }
+            }
+            .padding(20).background(Theme.card(scheme))
+            .clipShape(RoundedRectangle(cornerRadius: 28))
+            .overlay(RoundedRectangle(cornerRadius: 28).stroke(Theme.gold.opacity(0.3), lineWidth: 1))
+            .onTapGesture { tab = 1 }
+        }
     }
 
     // MARK: - Shared hero + carousel + ramadan

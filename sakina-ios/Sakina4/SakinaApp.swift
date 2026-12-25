@@ -12,6 +12,8 @@ struct RootView: View {
     @AppStorage("appearance") private var appearance = "system"
     @StateObject private var toasts = ToastCenter()
     @State private var tab = 0
+    @AppStorage("introSeenFor") private var introSeenFor = ""
+    @State private var showIntro = false
 
     var body: some View {
         TabView(selection: $tab) {
@@ -32,6 +34,13 @@ struct RootView: View {
         // descendant of the environmentObject modifier above, and reading a
         // missing @EnvironmentObject is a fatal error at launch.
         .overlay(alignment: .bottom) { ToastOverlay(toasts: toasts) }
+        .overlay { if showIntro { IntroView { showIntro = false } } }
+        .onAppear {
+            if introSeenFor != "4.0" {
+                introSeenFor = "4.0"
+                showIntro = true
+            }
+        }
         .environment(\.layoutDirection, L10n.isRTL ? .rightToLeft : .leftToRight)
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
         .id(language)
