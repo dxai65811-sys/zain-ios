@@ -946,7 +946,7 @@ struct HomeView: View {
         let on = bellOn(next)
         return HStack(spacing: 10) {
             Button { toggleBell(next) } label: {
-                Text(on ? "\(L10n.t("bellFor")) \(next.localizedName) \(L10n.t("enabledWord")) ✓"
+                Text(on ? "\(L10n.t("bellFor")) \(next.localizedName) \(L10n.t("enabledWord"))"
                         : "\(L10n.t("enableBellFor")) \(next.localizedName)")
                     .font(.system(size: 15, weight: .bold))
                     .frame(maxWidth: .infinity).padding(.vertical, 13)

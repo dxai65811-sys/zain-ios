@@ -650,154 +650,6 @@ struct MotionsPage: View {
     }
 }
 
-// MARK: - الحساب (local account, honest labels)
-
-struct AccountPage: View {
-    @AppStorage("accountName") private var name = ""
-    @AppStorage("accountVerified") private var verified = false
-    @Environment(\.colorScheme) private var scheme
-    @EnvironmentObject var toasts: ToastCenter
-    @State private var code = ""
-    @State private var entered = ""
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 14) {
-                    Circle()
-                        .fill(LinearGradient(colors: [SetPal.hex(0x0a, 0x8a, 0x68),
-                                                      SetPal.hex(0x05, 0x44, 0x33)],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 60, height: 60)
-                        .overlay(Text("س").font(.system(size: 28, weight: .bold))
-                            .foregroundStyle(.white))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(L10n.t("accountCard")).font(.system(size: 19, weight: .bold))
-                        Text(L10n.t("optionalSignIn")).font(.caption)
-                            .foregroundStyle(SetPal.muted(scheme))
-                    }
-                    Spacer()
-                    Text(verified ? setText("مفعّل", "enabledWord") : setText("اختياري", "optionalSignIn"))
-                        .font(.caption2.bold()).foregroundStyle(SetPal.gold)
-                        .padding(.horizontal, 10).padding(.vertical, 3)
-                        .background(SetPal.gold.opacity(0.15)).clipShape(Capsule())
-                }
-                .padding(18)
-                .background(SetPal.card(scheme))
-                .clipShape(RoundedRectangle(cornerRadius: 24))
-                .overlay(RoundedRectangle(cornerRadius: 24).stroke(SetPal.line(scheme), lineWidth: 1))
-
-                SetCard {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "apple.logo")
-                            Text("Sign in with Apple").font(.headline)
-                        }
-                        Text(L10n.t("signInUnavailable")).font(.caption)
-                            .foregroundStyle(SetPal.muted(scheme))
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16)
-                }
-
-                SetSectionHead(title: setText("تسجيل الدخول برقم الهاتف", "otpTitle"),
-                               side: setText("حساب محلي", "localAccount"))
-                SetCard {
-                    VStack(alignment: .leading, spacing: 12) {
-                        TextField(L10n.t("yourName"), text: $name)
-                            .padding(14)
-                            .background(SetPal.bg(scheme))
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                            .overlay(RoundedRectangle(cornerRadius: 14)
-                                .stroke(SetPal.line(scheme), lineWidth: 1))
-                        if verified {
-                            Label(L10n.t("otpVerified"), systemImage: "checkmark.seal.fill")
-                                .foregroundStyle(SetPal.emerald2).font(.headline)
-                            NavigationLink { PerksPage(name: name) } label: {
-                                Text(setText("اكتشف المزايا", "perksTitle")).font(.headline)
-                                    .foregroundStyle(.white)
-                                    .frame(maxWidth: .infinity).padding(.vertical, 14)
-                                    .background(LinearGradient(colors: [SetPal.emerald2, SetPal.emerald],
-                                                               startPoint: .top, endPoint: .bottom))
-                                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                            }
-                            Button(L10n.t("signOut"), role: .destructive) {
-                                verified = false; code = ""; entered = ""
-                            }
-                            .frame(maxWidth: .infinity)
-                        } else {
-                            Text(L10n.t("otpNote")).font(.caption)
-                                .foregroundStyle(SetPal.muted(scheme))
-                            Button {
-                                code = String(format: "%04d", Int.random(in: 0...9999))
-                                entered = ""
-                            } label: {
-                                Text(L10n.t("otpGenerate")).font(.headline).foregroundStyle(.white)
-                                    .frame(maxWidth: .infinity).padding(.vertical, 14)
-                                    .background(LinearGradient(colors: [SetPal.emerald2, SetPal.emerald],
-                                                               startPoint: .top, endPoint: .bottom))
-                                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                            }
-                            .buttonStyle(PressStyle())
-                            if !code.isEmpty {
-                                Text("\(L10n.t("otpCodeShown")) \(code)")
-                                    .font(.headline.monospacedDigit())
-                                    .frame(maxWidth: .infinity, alignment: .center)
-                                HStack(spacing: 8) {
-                                    ForEach(0..<4, id: \.self) { i in
-                                        Text(entered.count > i ? String(Array(entered)[i]) : "•")
-                                            .font(.title2.bold().monospacedDigit())
-                                            .frame(width: 50, height: 60)
-                                            .background(SetPal.card(scheme))
-                                            .clipShape(RoundedRectangle(cornerRadius: 15))
-                                            .overlay(RoundedRectangle(cornerRadius: 15)
-                                                .stroke(entered.count > i ? SetPal.emerald2
-                                                        : SetPal.line(scheme), lineWidth: 2))
-                                    }
-                                }
-                                .frame(maxWidth: .infinity)
-                                TextField(L10n.t("otpEnter"), text: $entered)
-                                    .keyboardType(.numberPad)
-                                    .multilineTextAlignment(.center)
-                                    .padding(12)
-                                    .background(SetPal.bg(scheme))
-                                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                                    .onChange(of: entered) { _, v in
-                                        entered = String(v.filter(\.isNumber).prefix(4))
-                                    }
-                                Button {
-                                    if entered == code {
-                                        verified = true
-                                        toasts.show(L10n.t("otpSuccess"), icon: "checkmark.seal.fill")
-                                    } else {
-                                        toasts.show(L10n.t("otpWrong"), icon: "xmark.circle.fill")
-                                        entered = ""
-                                    }
-                                } label: {
-                                    Text(L10n.t("otpConfirm")).font(.headline)
-                                        .foregroundStyle(SetPal.emerald2)
-                                        .frame(maxWidth: .infinity).padding(.vertical, 13)
-                                        .background(SetPal.emerald2.opacity(0.12))
-                                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                                }
-                                .buttonStyle(PressStyle())
-                                .disabled(entered.count != 4)
-                            }
-                        }
-                    }
-                    .padding(16)
-                }
-                Text(setText("بدون حساب: المواقيت والمصحف والأذكار والقبلة كلها شغالة كاملة على جهازك. المزامنة بين الأجهزة تحتاج حسابًا داخل التطبيق.",
-                             "optionalSignIn"))
-                    .font(.caption).foregroundStyle(SetPal.muted(scheme))
-            }
-            .padding(16).padding(.bottom, 110)
-        }
-        .background(SetPal.bg(scheme))
-        .navigationTitle(L10n.t("accountCard"))
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
 // MARK: - مزايا حساب سكينة (full page, real on-device data)
 
 struct PerksPage: View {
@@ -808,9 +660,9 @@ struct PerksPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(setText("مزايا حساب سكينة", "perksTitle"))
+                    Text(setText("مزايا سكينة", "perksTitle"))
                         .font(.system(size: 24, weight: .bold)).foregroundStyle(.white)
-                    Text(setText("اختياري بالكامل داخل التطبيق — حسابك المحلي على جهازك، ودي مزاياه الحقيقية.",
+                    Text(setText("مزايا حقيقية شغالة على جهازك من غير أي حساب.",
                                  "optionalSignIn"))
                         .font(.subheadline).foregroundStyle(.white.opacity(0.85))
                     if verified && !name.isEmpty {
@@ -869,34 +721,14 @@ struct PerksPage: View {
                     }
                 }
 
-                if !verified {
-                    NavigationLink { AccountPage() } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "apple.logo")
-                            Text("Sign in with Apple").font(.headline)
-                        }
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity).padding(.vertical, 15)
-                        .background(Color.black).clipShape(RoundedRectangle(cornerRadius: 16))
-                    }
-                    NavigationLink { AccountPage() } label: {
-                        Text(setText("تسجيل الدخول برقم الهاتف — رمز تحقق", "otpTitle"))
-                            .font(.headline).foregroundStyle(SetPal.emerald2)
-                            .frame(maxWidth: .infinity).padding(.vertical, 15)
-                            .background(SetPal.card(scheme))
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-                            .overlay(RoundedRectangle(cornerRadius: 16)
-                                .stroke(SetPal.line(scheme), lineWidth: 1))
-                    }
-                }
-                Text(setText("بدون حساب: المواقيت والمصحف والأذكار والقبلة كلها شغالة كاملة على جهازك. المزامنة بين الأجهزة تحتاج حسابًا داخل التطبيق.",
+                Text(setText("كل المزايا شغالة على جهازك من غير حساب: المواقيت والمصحف والأذكار والقبلة وإحصائياتك محفوظة على الجهاز.",
                              "optionalSignIn"))
                     .font(.caption).foregroundStyle(SetPal.muted(scheme))
             }
             .padding(16).padding(.bottom, 110)
         }
         .background(SetPal.bg(scheme))
-        .navigationTitle(setText("مزايا حساب سكينة", "perksTitle"))
+        .navigationTitle(setText("مزايا سكينة", "perksTitle"))
         .navigationBarTitleDisplayMode(.inline)
     }
 

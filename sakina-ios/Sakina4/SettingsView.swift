@@ -207,8 +207,6 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         BarScrollReporter(tab: 4)
                         header
-                        accountCard
-                        phoneRow
                         perksCard
                         settingsList(proxy)
                         readingSection
@@ -232,7 +230,6 @@ struct SettingsView: View {
                 case L10n.t("language"): LanguagePage()
                 case L10n.t("appearance"): AppearancePage()
                 case L10n.t("storage"): StoragePage()
-                case L10n.t("accountCard"): AccountPage()
                 case L10n.t("locationCity"): LocationPage()
                 case "perks": PerksPage(name: accountName)
                 case "ramadan": RamadanView(embedded: true)
@@ -260,70 +257,6 @@ struct SettingsView: View {
         .padding(.top, 18).padding(.bottom, 16)
     }
 
-    private var accountCard: some View {
-        HStack(spacing: 14) {
-            Circle()
-                .fill(LinearGradient(colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: 60, height: 60)
-                .overlay(Text("س").font(.system(size: 28, weight: .bold)).foregroundStyle(.white))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(accountVerified && !accountName.isEmpty ? accountName : L10n.t("accountCard"))
-                    .font(.system(size: 19, weight: .bold))
-                Text(accountVerified
-                     ? setText("حسابك المحلي مفعّل على هذا الجهاز", "otpVerified")
-                     : setText("اختياري داخل التطبيق — حساب محلي على جهازك", "optionalSignIn"))
-                    .font(.caption).foregroundStyle(SetPal.muted(scheme))
-            }
-            Spacer()
-            VStack(spacing: 6) {
-                Button { path.append(L10n.t("accountCard")) } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "apple.logo").font(.system(size: 13, weight: .semibold))
-                        Text("Apple").font(.system(size: 13, weight: .semibold))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14).padding(.vertical, 7)
-                    .background(Color.black).clipShape(Capsule())
-                }
-                .buttonStyle(PressStyle())
-                Text(accountVerified ? setText("مفعّل", "enabledWord") : setText("اختياري", "optionalSignIn"))
-                    .font(.caption2.bold()).foregroundStyle(SetPal.gold)
-                    .padding(.horizontal, 10).padding(.vertical, 3)
-                    .background(SetPal.gold.opacity(0.15)).clipShape(Capsule())
-            }
-        }
-        .padding(18)
-        .background(SetPal.card(scheme))
-        .clipShape(RoundedRectangle(cornerRadius: 24))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(SetPal.line(scheme), lineWidth: 1))
-    }
-
-    private var phoneRow: some View {
-        Button { path.append(L10n.t("accountCard")) } label: {
-            HStack(spacing: 13) {
-                SetIcon(symbol: "bell.fill",
-                        colors: [SetPal.hex(0x14, 0xb8, 0xa6), SetPal.hex(0x0d, 0x7a, 0x6e)])
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(setText("تسجيل الدخول برقم الهاتف", "otpTitle"))
-                        .font(.system(size: 15.5, weight: .semibold)).foregroundStyle(.primary)
-                    Text(setText("حساب محلي على جهازك — الرمز يظهر على الجهاز ولا يُرسَل", "otpNote"))
-                        .font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
-                }
-                Spacer()
-                Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(SetPal.muted(scheme))
-            }
-            .padding(.horizontal, 16).padding(.vertical, 13)
-            .background(SetPal.card(scheme))
-            .clipShape(RoundedRectangle(cornerRadius: 22))
-            .overlay(RoundedRectangle(cornerRadius: 22).stroke(SetPal.line(scheme), lineWidth: 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle())
-        .padding(.top, 14)
-    }
-
     private var perksCard: some View {
         Button { path.append("perks") } label: {
             ZStack(alignment: .topLeading) {
@@ -331,7 +264,7 @@ struct SettingsView: View {
                     .frame(width: 110, height: 110)
                     .offset(x: -40, y: -55)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(setText("مزايا حساب سكينة", "perksTitle"))
+                    Text(setText("مزايا سكينة", "perksTitle"))
                         .font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
                     Text(setText("داخل التطبيق: إحصائياتك وعلاماتك وآخر قراءة محفوظة على جهازك، ونسخة احتياطية لإعداداتك تقدر تشاركها.",
                                  "perkSync"))
