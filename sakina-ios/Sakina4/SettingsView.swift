@@ -31,6 +31,9 @@ struct SettingsView: View {
                     NavigationLink { RamadanView() } label: {
                         row("moon.stars.fill", [Theme.emeraldDeep, Theme.gold], "رمضان", RamadanInfo.daysLabel)
                     }
+                    NavigationLink { WidgetPage() } label: {
+                        row("rectangle.3.group.fill", [Theme.emerald, Theme.gold], L10n.t("widgetSection"), L10n.t("widgetSubtitle"))
+                    }
                     NavigationLink { MotionsPage() } label: {
                         row("wand.and.stars", [.purple, .pink], L10n.t("motionSection"), L10n.t("motionSubtitle"))
                     }
@@ -206,6 +209,7 @@ struct LocationPage: View {
                 ForEach(CityPreset.all) { city in
                     Button {
                         cityName = city.name
+                        WidgetSync.sync()
                         toasts.show("\(L10n.t("cityChanged")) \(city.name)", icon: "location.fill")
                     } label: {
                         HStack {
@@ -227,6 +231,9 @@ struct LocationPage: View {
             }
         }
         .navigationTitle(L10n.t("locationCity"))
+        .onChange(of: method) { _ in WidgetSync.sync() }
+        .onChange(of: madhab) { _ in WidgetSync.sync() }
+        .onChange(of: minuteAdjust) { _ in WidgetSync.sync() }
     }
 }
 

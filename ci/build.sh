@@ -17,13 +17,21 @@ cp sakina-ios/Sakina/quran.json sakina-ios/Sakina4/quran.json
 cp -R sakina-ios/Sakina/ar.lproj sakina-ios/Sakina/en.lproj sakina-ios/Sakina/tr.lproj sakina-ios/Sakina/fr.lproj sakina-ios/Sakina/ur.lproj sakina-ios/Sakina/id.lproj sakina-ios/Sakina/ms.lproj sakina-ios/Sakina4/
 cp Shared/PrayerCalculator.swift sakina-ios/Sakina4/PrayerCalculator.swift
 python3 -c "import pathlib; t=pathlib.Path('Shared/PrayerModels.swift').read_text(); pathlib.Path('sakina-ios/Sakina4/PrayerModels.swift').write_text(t[:t.index('/// مفاتيح الإعدادات المشتركة')])"
-ls -lh sakina-ios/Sakina4/
+cp Shared/PrayerCalculator.swift sakina-ios/SakinaWidgets/PrayerCalculator.swift
+python3 -c "import pathlib; t=pathlib.Path('Shared/PrayerModels.swift').read_text(); pathlib.Path('sakina-ios/SakinaWidgets/PrayerModels.swift').write_text(t[:t.index('/// مفاتيح الإعدادات المشتركة')])"
+ls -lh sakina-ios/Sakina4/ sakina-ios/SakinaWidgets/
 (cd sakina-ios && xcodegen generate && xcodebuild -project Sakina.xcodeproj -scheme Sakina -configuration Debug SWIFT_OPTIMIZATION_LEVEL=-Onone SWIFT_COMPILATION_MODE=singlefile -destination 'generic/platform=iOS' -archivePath build/Sakina.xcarchive archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO) > sakina-build.log 2>&1
 STATUS=$?
 tail -n 80 sakina-build.log
 if [ "$STATUS" -ne 0 ]; then
   gh release create "log-$(date +%Y%m%d%H%M%S)-$RANDOM" sakina-build.log --title "Sakina build log" --notes "Build log" || true
   exit "$STATUS"
+fi
+ls -R sakina-ios/build/Sakina.xcarchive/Products/Applications/Sakina.app/PlugIns || true
+if [ ! -d sakina-ios/build/Sakina.xcarchive/Products/Applications/Sakina.app/PlugIns/SakinaWidgets.appex ]; then
+  echo "WIDGET EXTENSION MISSING - ABORT"
+  gh release create "log-$(date +%Y%m%d%H%M%S)-$RANDOM" sakina-build.log --title "Sakina build log" --notes "Widget extension missing from archive" || true
+  exit 1
 fi
 mkdir -p Payload
 cp -R sakina-ios/build/Sakina.xcarchive/Products/Applications/Sakina.app Payload/

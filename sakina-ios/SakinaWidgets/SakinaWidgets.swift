@@ -1,0 +1,468 @@
+import SwiftUI
+import WidgetKit
+
+// ويدجت سكينة — وجهان: «الأقوى» (قوس الشمس) و«الهدوء»، يختارهما المستخدم من الإعدادات ← الويدجت.
+// البيانات حقيقية ومحسوبة على الجهاز نفسه بمعادلات المواقيت؛ لا بيانات وهمية.
+// الإعدادات تصل عبر App Group، ولو انقطعت المشاركة (توقيع مجاني) يحسب الويدجت بنفسه
+// على الافتراضي (القاهرة/الطريقة المصرية) بدل أن يعرض بيانات مزيفة أو ينهار.
+
+enum WidgetStore {
+    static let appGroup = "group.com.dx.sakina"
+    static var defaults: UserDefaults? { UserDefaults(suiteName: appGroup) }
+
+    static var city: CityPreset {
+        let name = defaults?.string(forKey: "sakina.cityName") ?? CityPreset.cairo.name
+        if let preset = CityPreset.all.first(where: { $0.name == name }) { return preset }
+        let lat = defaults?.object(forKey: "sakina.latitude") as? Double
+        let lon = defaults?.object(forKey: "sakina.longitude") as? Double
+        if let lat, let lon { return CityPreset(name: name, latitude: lat, longitude: lon) }
+        return .cairo
+    }
+    static var calculator: PrayerCalculator {
+        let method = CalculationMethod(rawValue: defaults?.string(forKey: "sakina.method") ?? "") ?? .egyptian
+        let madhab = AsrMadhab(rawValue: defaults?.string(forKey: "sakina.madhab") ?? "") ?? .standard
+        return PrayerCalculator(latitude: city.latitude, longitude: city.longitude,
+                                method: method, madhab: madhab,
+                                minuteAdjustment: defaults?.integer(forKey: "sakina.minuteAdjust") ?? 0)
+    }
+    /// "strong" = الأقوى (الافتراضي) ، "calm" = الهدوء
+    static var face: String { defaults?.string(forKey: "sakina.widgetFace") ?? "strong" }
+    /// "emerald" | "blackGold" | "glass"
+    static var style: String { defaults?.string(forKey: "sakina.widgetStyle") ?? "emerald" }
+}
+
+enum WTheme {
+    static let emerald = Color(red: 0.05, green: 0.42, blue: 0.32)
+    static let emeraldDeep = Color(red: 0.02, green: 0.26, blue: 0.20)
+    static let gold = Color(red: 0.78, green: 0.60, blue: 0.22)
+    static let goldLight = Color(red: 0.95, green: 0.80, blue: 0.42)
+
+    static func background(style: String, scheme: ColorScheme) -> LinearGradient {
+        switch style {
+        case "blackGold":
+            return LinearGradient(colors: [Color(red: 0.08, green: 0.08, blue: 0.08), .black],
+                                  startPoint: .topLeading, endPoint: .bottomTrailing)
+        case "glass":
+            // زجاجي شفاف: تدرّج فاتح شبه شفاف فوق الخلفية، بلا طبقة معتمة.
+            let base = scheme == .dark ? Color.white : Color(red: 0.05, green: 0.42, blue: 0.32)
+            return LinearGradient(colors: [base.opacity(0.28), base.opacity(0.10)],
+                                  startPoint: .topLeading, endPoint: .bottomTrailing)
+        default: // emerald
+            return LinearGradient(colors: [emerald, emeraldDeep],
+                                  startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+    }
+    static func foreground(style: String, scheme: ColorScheme) -> Color {
+        if style == "glass" { return scheme == .dark ? .white : emeraldDeep }
+        return .white
+    }
+    static func secondary(style: String, scheme: ColorScheme) -> Color {
+        foreground(style: style, scheme: scheme).opacity(0.75)
+    }
+}
+
+struct SakinaEntry: TimelineEntry {
+    let date: Date
+    let cityName: String
+    let nextPrayer: Prayer
+    let nextTime: Date
+    let previousTime: Date?
+    let today: DayPrayerTimes
+    let face: String
+    let style: String
+}
+
+struct SakinaProvider: TimelineProvider {
+    func placeholder(in context: Context) -> SakinaEntry { makeEntry(at: Date()) }
+    func getSnapshot(in context: Context, completion: @escaping (SakinaEntry) -> Void) {
+        completion(makeEntry(at: Date()))
+    }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<SakinaEntry>) -> Void) {
+        let now = Date()
+        let calculator = WidgetStore.calculator
+        var entries: [SakinaEntry] = [makeEntry(at: now, calculator: calculator)]
+        // مدخل عند كل صلاة خلال اليومين التاليين حتى يتجدد «القادمة» في لحظتها.
+        for dayOffset in 0...1 {
+            guard let day = Calendar.current.date(byAdding: .day, value: dayOffset, to: now) else { continue }
+            for (_, time) in calculator.times(on: day).ordered where time > now {
+                entries.append(makeEntry(at: time.addingTimeInterval(60), calculator: calculator))
+            }
+        }
+        entries.sort { $0.date < $1.date }
+        let refresh = Calendar.current.date(byAdding: .hour, value: 6, to: now) ?? now
+        completion(Timeline(entries: entries, policy: .after(refresh)))
+    }
+    private func makeEntry(at date: Date, calculator: PrayerCalculator? = nil) -> SakinaEntry {
+        let calculator = calculator ?? WidgetStore.calculator
+        let (next, previous) = calculator.nextAndPrevious(at: date)
+        return SakinaEntry(date: date, cityName: WidgetStore.city.name,
+                           nextPrayer: next.0, nextTime: next.1, previousTime: previous?.1,
+                           today: calculator.times(on: date),
+                           face: WidgetStore.face, style: WidgetStore.style)
+    }
+}
+
+enum WFmt {
+    static func time(_ date: Date) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "ar"); f.timeStyle = .short; f.dateStyle = .none
+        return f.string(from: date)
+    }
+    static func hijri(_ date: Date) -> String {
+        let f = DateFormatter(); f.calendar = Calendar(identifier: .islamicUmmAlQura)
+        f.locale = Locale(identifier: "ar"); f.dateStyle = .long
+        return f.string(from: date)
+    }
+    static func hijriShort(_ date: Date) -> String {
+        let cal = Calendar(identifier: .islamicUmmAlQura)
+        let day = cal.component(.day, from: date)
+        let month = cal.component(.month, from: date)
+        let year = cal.component(.year, from: date)
+        let names = ["محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة",
+                     "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"]
+        let name = (1...12).contains(month) ? names[month - 1] : ""
+        return "\(day) \(name) \(year)"
+    }
+    static var verseOfDay: (String, String) {
+        let verses = [
+            ("﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾", "الشرح ٦"),
+            ("﴿أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ﴾", "الرعد ٢٨"),
+            ("﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾", "طه ١١٤"),
+            ("﴿إِنَّ اللَّهَ مَعَ الصَّابِرِينَ﴾", "البقرة ١٥٣"),
+            ("﴿فَاذْكُرُونِي أَذْكُرْكُمْ﴾", "البقرة ١٥٢")
+        ]
+        let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
+        return verses[day % verses.count]
+    }
+    static var dhikrOfDay: String {
+        let list = ["سبحان الله", "الحمد لله", "الله أكبر", "أستغفر الله", "لا إله إلا الله"]
+        let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
+        return list[day % list.count]
+    }
+}
+
+/// قوس الشمس: نقاط الصلوات الخمس على قوس ذهبي وقرص الشمس عند موضع اليوم الحالي.
+struct SunArc: View {
+    let entry: SakinaEntry
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let prayers = entry.today.ordered.filter { $0.prayer.isPrayer }
+            let start = prayers.first?.time ?? entry.date
+            let end = prayers.last?.time ?? entry.date
+            let span = max(1, end.timeIntervalSince(start))
+            ZStack {
+                Path { path in
+                    path.move(to: CGPoint(x: 4, y: h - 4))
+                    path.addQuadCurve(to: CGPoint(x: w - 4, y: h - 4),
+                                      control: CGPoint(x: w / 2, y: -h * 0.55))
+                }
+                .stroke(WTheme.gold.opacity(0.85), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                ForEach(prayers, id: \.prayer) { item in
+                    let t = min(1, max(0, item.time.timeIntervalSince(start) / span))
+                    let point = arcPoint(t: t, w: w, h: h)
+                    Circle()
+                        .fill(item.prayer == entry.nextPrayer ? WTheme.goldLight : Color.clear)
+                        .overlay(Circle().stroke(WTheme.goldLight, lineWidth: 1.5))
+                        .frame(width: item.prayer == entry.nextPrayer ? 13 : 7,
+                               height: item.prayer == entry.nextPrayer ? 13 : 7)
+                        .position(point)
+                }
+                let nowT = min(1, max(0, entry.date.timeIntervalSince(start) / span))
+                Circle().fill(WTheme.goldLight)
+                    .frame(width: 16, height: 16)
+                    .shadow(color: WTheme.gold.opacity(0.8), radius: 6)
+                    .position(arcPoint(t: nowT, w: w, h: h))
+            }
+        }
+    }
+    private func arcPoint(t: Double, w: CGFloat, h: CGFloat) -> CGPoint {
+        // نقطة على منحنى تربيعي من (4,h-4) إلى (w-4,h-4) بنقطة تحكم (w/2,-0.55h)
+        let x0: CGFloat = 4, y0: CGFloat = h - 4
+        let cx: CGFloat = w / 2, cy: CGFloat = -h * 0.55
+        let x1: CGFloat = w - 4, y1: CGFloat = h - 4
+        let u = CGFloat(1 - t), tt = CGFloat(t)
+        return CGPoint(x: u * u * x0 + 2 * u * tt * cx + tt * tt * x1,
+                       y: u * u * y0 + 2 * u * tt * cy + tt * tt * y1)
+    }
+}
+
+struct PrayerRow: View {
+    let entry: SakinaEntry
+    let fg: Color
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(entry.today.ordered.filter { $0.prayer.isPrayer }, id: \.prayer) { item in
+                let isNext = item.prayer == entry.nextPrayer
+                VStack(spacing: 1) {
+                    Text(item.prayer.name).font(.caption2.weight(isNext ? .bold : .regular))
+                    Text(WFmt.time(item.time)).font(.caption2.weight(.semibold))
+                }
+                .foregroundStyle(isNext ? Color.black.opacity(0.85) : fg)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 5)
+                .background(isNext ? WTheme.goldLight : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+        }
+    }
+}
+
+struct CountdownText: View {
+    let entry: SakinaEntry
+    var size: CGFloat = 30
+    var body: some View {
+        if entry.nextTime > entry.date {
+            Text(timerInterval: entry.date...entry.nextTime, countsDown: true)
+                .font(.system(size: size, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.6)
+        } else {
+            Text(WFmt.time(entry.nextTime))
+                .font(.system(size: size, weight: .bold, design: .rounded))
+        }
+    }
+}
+
+struct SakinaWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var scheme
+    let entry: SakinaEntry
+
+    private var fg: Color { WTheme.foreground(style: entry.style, scheme: scheme) }
+    private var sub: Color { WTheme.secondary(style: entry.style, scheme: scheme) }
+    private var strong: Bool { entry.face != "calm" }
+
+    var body: some View {
+        content
+            .environment(\.layoutDirection, .rightToLeft)
+            .containerBackground(for: .widget) {
+                WTheme.background(style: entry.style, scheme: scheme)
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch family {
+        case .accessoryInline:
+            Text("\(entry.nextPrayer.name) \(WFmt.time(entry.nextTime))")
+        case .accessoryCircular:
+            VStack(spacing: 0) {
+                Image(systemName: "moon.fill").font(.caption2).foregroundStyle(WTheme.goldLight)
+                Text(entry.nextPrayer.name).font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                CountdownText(entry: entry, size: 13)
+            }
+            .widgetAccentable()
+        case .accessoryRectangular:
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 4) {
+                    Image(systemName: "moon.fill").foregroundStyle(WTheme.goldLight)
+                    Text("\(entry.nextPrayer.name) \(WFmt.time(entry.nextTime))").font(.headline).lineLimit(1)
+                }
+                HStack(spacing: 4) {
+                    Text("متبقّي").font(.caption)
+                    CountdownText(entry: entry, size: 14)
+                }
+                Text(WFmt.hijriShort(entry.date)).font(.caption2).foregroundStyle(.secondary)
+            }
+            .widgetAccentable()
+        case .systemSmall:
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("الصلاة القادمة").font(.caption).foregroundStyle(sub)
+                    Spacer()
+                    Image(systemName: "moon.fill").foregroundStyle(WTheme.goldLight)
+                }
+                Text(entry.nextPrayer.name).font(.title.bold()).foregroundStyle(fg)
+                Text(WFmt.time(entry.nextTime)).font(.headline).foregroundStyle(WTheme.goldLight)
+                CountdownText(entry: entry, size: 20).foregroundStyle(fg)
+                Spacer(minLength: 0)
+                Text(WFmt.hijriShort(entry.date)).font(.caption2).foregroundStyle(sub).lineLimit(1)
+            }
+            .padding(4)
+        case .systemMedium:
+            if strong { strongMedium } else { calmMedium }
+        default: // systemLarge
+            if strong { strongLarge } else { calmLarge }
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            HStack(spacing: 4) {
+                Image(systemName: "moon.fill").foregroundStyle(WTheme.goldLight)
+                Text("الصلاة القادمة").font(.subheadline).foregroundStyle(sub)
+            }
+            Spacer()
+            Text(entry.cityName).font(.subheadline).foregroundStyle(sub)
+        }
+    }
+
+    private var strongMedium: some View {
+        VStack(spacing: 2) {
+            header
+            SunArc(entry: entry).frame(height: 52)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(entry.nextPrayer.name).font(.title.bold()).foregroundStyle(fg)
+                CountdownText(entry: entry, size: 26).foregroundStyle(WTheme.goldLight)
+                Text("متبقّي على الأذان").font(.caption).foregroundStyle(sub)
+            }
+            PrayerRow(entry: entry, fg: fg)
+        }
+        .padding(4)
+    }
+
+    private var strongLarge: some View {
+        VStack(spacing: 8) {
+            header
+            SunArc(entry: entry).frame(height: 84)
+            Text(entry.nextPrayer.name).font(.system(size: 40, weight: .bold)).foregroundStyle(fg)
+            CountdownText(entry: entry, size: 34).foregroundStyle(WTheme.goldLight)
+            Text("متبقّي على الأذان • \(WFmt.time(entry.nextTime))").font(.subheadline).foregroundStyle(sub)
+            PrayerRow(entry: entry, fg: fg)
+            Divider().overlay(WTheme.gold.opacity(0.4))
+            VStack(spacing: 2) {
+                Text("آية اليوم").font(.caption).foregroundStyle(sub)
+                Text(WFmt.verseOfDay.0).font(.headline).foregroundStyle(fg)
+                    .multilineTextAlignment(.center).lineLimit(2)
+                Text(WFmt.verseOfDay.1).font(.caption).foregroundStyle(WTheme.goldLight)
+            }
+            Text(WFmt.hijri(entry.date)).font(.caption).foregroundStyle(sub).lineLimit(1)
+        }
+        .padding(6)
+    }
+
+    private var calmMedium: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            header
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(entry.nextPrayer.name).font(.largeTitle.bold()).foregroundStyle(fg)
+                Text(WFmt.time(entry.nextTime)).font(.title3).foregroundStyle(WTheme.goldLight)
+            }
+            HStack(spacing: 6) {
+                Text("بعد").font(.subheadline).foregroundStyle(sub)
+                CountdownText(entry: entry, size: 24).foregroundStyle(fg)
+            }
+            Text(WFmt.hijri(entry.date)).font(.caption).foregroundStyle(sub).lineLimit(1)
+        }
+        .padding(6)
+    }
+
+    private var calmLarge: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("مواقيت اليوم").font(.title3.bold()).foregroundStyle(fg)
+                Spacer()
+                Text(entry.cityName).font(.subheadline).foregroundStyle(sub)
+            }
+            HStack(spacing: 6) {
+                Text("\(entry.nextPrayer.name) بعد").font(.subheadline).foregroundStyle(sub)
+                CountdownText(entry: entry, size: 20).foregroundStyle(WTheme.goldLight)
+            }
+            ForEach(entry.today.ordered.filter { $0.prayer.isPrayer }, id: \.prayer) { item in
+                let isNext = item.prayer == entry.nextPrayer
+                HStack {
+                    Text(item.prayer.name).font(.body.weight(isNext ? .bold : .regular))
+                    if isNext {
+                        Text("القادمة").font(.caption2.bold())
+                            .padding(.horizontal, 8).padding(.vertical, 2)
+                            .background(WTheme.goldLight).foregroundStyle(.black).clipShape(Capsule())
+                    }
+                    Spacer()
+                    Text(WFmt.time(item.time)).font(.body.weight(.semibold))
+                }
+                .foregroundStyle(isNext ? WTheme.goldLight : fg)
+                .padding(.vertical, 3)
+            }
+            Divider().overlay(WTheme.gold.opacity(0.4))
+            Text(WFmt.verseOfDay.0).font(.subheadline).foregroundStyle(fg).lineLimit(2)
+            Text("\(WFmt.hijriShort(entry.date)) • ذكر اليوم: \(WFmt.dhikrOfDay)")
+                .font(.caption).foregroundStyle(sub).lineLimit(1)
+        }
+        .padding(6)
+    }
+}
+
+struct VerseEntry: TimelineEntry {
+    let date: Date
+    let style: String
+}
+
+struct VerseProvider: TimelineProvider {
+    func placeholder(in context: Context) -> VerseEntry { VerseEntry(date: Date(), style: WidgetStore.style) }
+    func getSnapshot(in context: Context, completion: @escaping (VerseEntry) -> Void) {
+        completion(VerseEntry(date: Date(), style: WidgetStore.style))
+    }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<VerseEntry>) -> Void) {
+        let now = Date()
+        let midnight = Calendar.current.startOfDay(for: now).addingTimeInterval(24 * 3600)
+        completion(Timeline(entries: [VerseEntry(date: now, style: WidgetStore.style)],
+                            policy: .after(midnight)))
+    }
+}
+
+struct VerseWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var scheme
+    let entry: VerseEntry
+    var body: some View {
+        let fg = WTheme.foreground(style: entry.style, scheme: scheme)
+        let sub = WTheme.secondary(style: entry.style, scheme: scheme)
+        VStack(spacing: 6) {
+            HStack(spacing: 4) {
+                Image(systemName: "moon.fill").foregroundStyle(WTheme.goldLight)
+                Text(family == .systemSmall ? "ذكر اليوم" : "آية اليوم").font(.caption).foregroundStyle(sub)
+                Spacer()
+            }
+            if family == .systemSmall {
+                Spacer(minLength: 0)
+                Text(WFmt.dhikrOfDay).font(.title3.bold()).foregroundStyle(fg)
+                    .multilineTextAlignment(.center)
+                Text(WFmt.hijriShort(entry.date)).font(.caption2).foregroundStyle(sub)
+                Spacer(minLength: 0)
+            } else {
+                Spacer(minLength: 0)
+                Text(WFmt.verseOfDay.0).font(.title3.bold()).foregroundStyle(fg)
+                    .multilineTextAlignment(.center).lineLimit(3)
+                Text(WFmt.verseOfDay.1).font(.caption.bold())
+                    .padding(.horizontal, 10).padding(.vertical, 3)
+                    .background(WTheme.goldLight).foregroundStyle(.black).clipShape(Capsule())
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(6)
+        .environment(\.layoutDirection, .rightToLeft)
+        .containerBackground(for: .widget) {
+            WTheme.background(style: entry.style, scheme: scheme)
+        }
+    }
+}
+
+struct SakinaPrayerWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "SakinaPrayerWidget", provider: SakinaProvider()) { entry in
+            SakinaWidgetView(entry: entry)
+        }
+        .configurationDisplayName("مواقيت سكينة")
+        .description("الصلاة القادمة والعدّاد ومواقيت اليوم والتاريخ الهجري")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge,
+                            .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+struct SakinaVerseWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "SakinaVerseWidget", provider: VerseProvider()) { entry in
+            VerseWidgetView(entry: entry)
+        }
+        .configurationDisplayName("آية وذكر اليوم")
+        .description("آية اليوم وذكر اليوم من سكينة")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+@main
+struct SakinaWidgetsBundle: WidgetBundle {
+    var body: some Widget {
+        SakinaPrayerWidget()
+        SakinaVerseWidget()
+    }
+}

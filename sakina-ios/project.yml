@@ -8,7 +8,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "4.0"
-    CURRENT_PROJECT_VERSION: "57"
+    CURRENT_PROJECT_VERSION: "58"
 targets:
   Sakina:
     type: application
@@ -17,6 +17,16 @@ targets:
       - path: Sakina4
       - path: Sakina/Assets.xcassets
       - path: Sakina/PrivacyInfo.xcprivacy
+    dependencies:
+      - target: SakinaWidgets
+        embed: true
+    entitlements:
+      path: Sakina/Sakina.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.dx.sakina
+        com.apple.developer.applesignin:
+          - Default
     info:
       path: Sakina/Info.plist
       properties:
@@ -41,6 +51,34 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_PREVIEWS: YES
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_STYLE: Automatic
+  SakinaWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SakinaWidgets
+    entitlements:
+      path: SakinaWidgets/SakinaWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.dx.sakina
+    info:
+      path: SakinaWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: سكينة
+        CFBundleDevelopmentRegion: ar
+        CFBundleLocalizations: [ar, en, tr, fr, ur, id, ms]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dx.sakina.widgets
+        PRODUCT_NAME: SakinaWidgets
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
         DEVELOPMENT_TEAM: ""
         CODE_SIGN_STYLE: Automatic
 schemes:
