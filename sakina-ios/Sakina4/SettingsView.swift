@@ -566,6 +566,7 @@ enum SetSheetKind: String, Identifiable {
 
 struct InterfacePage: View {
     @AppStorage("interface") private var interface = "simple"
+    @AppStorage("appearance") private var appearance = "system"
     @Environment(\.colorScheme) private var scheme
     @EnvironmentObject var toasts: ToastCenter
     var body: some View {
@@ -593,8 +594,32 @@ struct InterfacePage: View {
                               desc: L10n.t("interfaceDistinctiveDesc"), dark: true)
                         .staggeredEntry(3)
                 }
+                HStack(spacing: 0) {
+                    ForEach([("light", setText("فاتح", "light")),
+                             ("dark", setText("داكن", "dark")),
+                             ("system", setText("حسب النظام", "systemMode"))], id: \.0) { item in
+                        Button {
+                            if MotionPrefs.page {
+                                withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+                                    appearance = item.0
+                                }
+                            } else { appearance = item.0 }
+                        } label: {
+                            Text(item.1)
+                                .font(.subheadline.weight(appearance == item.0 ? .bold : .regular))
+                                .foregroundStyle(appearance == item.0 ? .white : SetPal.muted(scheme))
+                                .frame(maxWidth: .infinity).padding(.vertical, 9)
+                                .background(appearance == item.0 ? SetPal.emerald : Color.clear)
+                                .clipShape(RoundedRectangle(cornerRadius: 11))
+                                .contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                }
+                .padding(4).background(SetPal.line(scheme).opacity(0.45))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .staggeredEntry(4)
                 SetSectionHead(title: setText("إيه الفرق؟", "interface"), side: "")
-                    .staggeredEntry(4)
+                    .staggeredEntry(5)
                 SetCard {
                     diffRow(title: L10n.t("interfaceSimple"),
                             desc: setText("هادئ ونظيف — الصلاة القادمة وخطوات يومك في المقدمة",
@@ -870,7 +895,8 @@ struct FontsPage: View {
         ("avenir", "Avenir Next", "خط عصري هندسي"),
         ("helvetica", "Helvetica Neue", "خط نظيف بسيط"),
         ("times", "Times New Roman", "خط الصحف الكلاسيكي"),
-        ("courier", "Courier New", "خط آلة كاتبة مميز")
+        ("courier", "Courier New", "خط آلة كاتبة مميز"),
+        ("heavy", "عريض غامق", "خط عريض غامق واضح لكل التطبيق")
     ]
     var body: some View {
         VStack(spacing: 0) {
@@ -935,6 +961,7 @@ struct FontsPage: View {
         case "helvetica": return .custom("HelveticaNeue", size: fontSize)
         case "times": return .custom("TimesNewRomanPSMT", size: fontSize)
         case "courier": return .custom("CourierNewPSMT", size: fontSize)
+        case "heavy": return .system(size: fontSize, weight: .heavy)
         default: return .system(size: fontSize, design: .serif)
         }
     }

@@ -5,9 +5,21 @@ import UniformTypeIdentifiers
 /// Real implementations behind «الحركات والمؤثرات» switches. Every switch
 /// gates actual behaviour here; none is decorative. Reduce-all wins.
 enum MotionPrefs {
+    private static var cache: [String: Bool] = [:]
+    private static var cacheStamp = Date.distantPast
     static func on(_ key: String) -> Bool {
-        if UserDefaults.standard.bool(forKey: "motionReduceAll") || UIAccessibility.isReduceMotionEnabled { return false }
-        return UserDefaults.standard.object(forKey: key) as? Bool ?? true
+        // Cached for 1s so per-frame render reads stay cheap; switches
+        // still take effect within a second.
+        if Date().timeIntervalSince(cacheStamp) > 1 {
+            cache = [:]; cacheStamp = Date()
+            cache["__reduce"] = UserDefaults.standard.bool(forKey: "motionReduceAll")
+                || UIAccessibility.isReduceMotionEnabled
+        }
+        if cache["__reduce"] == true { return false }
+        if let v = cache[key] { return v }
+        let v = UserDefaults.standard.object(forKey: key) as? Bool ?? true
+        cache[key] = v
+        return v
     }
     static var page: Bool { on("motionPage") }
     static var scroll: Bool { on("motionScroll") }
@@ -151,11 +163,11 @@ struct AnimatedSymbol: View {
         Group {
             switch symbol {
             case "bell.fill", "bell.badge.fill":
-                Image(systemName: symbol).symbolEffect(.wiggle, value: tick)
+                Image(systemName: symbol).symbolEffect(.bounce, value: tick)
             case "heart.fill":
                 Image(systemName: symbol).symbolEffect(.pulse, value: tick)
             case "globe":
-                Image(systemName: symbol).symbolEffect(.rotate, value: tick)
+                Image(systemName: symbol).symbolEffect(.pulse, value: tick)
             case "moon.fill", "moon.stars.fill", "sparkles", "star.fill":
                 Image(systemName: symbol).symbolEffect(.variableColor.iterative, value: tick)
             default:

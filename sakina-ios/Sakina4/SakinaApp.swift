@@ -10,6 +10,7 @@ struct SakinaApp: App {
 struct RootView: View {
     @AppStorage("language") private var language = ""
     @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("fontFamily") private var fontFamily = "default"
     @StateObject private var toasts = ToastCenter()
     @State private var tab = 0
     @AppStorage("introSeenFor") private var introSeenFor = ""
@@ -29,6 +30,7 @@ struct RootView: View {
             .animation(MotionPrefs.page
                        ? .spring(response: 0.52, dampingFraction: 0.88) : nil, value: tab)
         }
+        .fontWeight(fontFamily == "heavy" ? .heavy : nil)
         .tint(Theme.emerald)
         .environmentObject(toasts)
         // Website bar: floating glass capsule, centre الرئيسية raised.

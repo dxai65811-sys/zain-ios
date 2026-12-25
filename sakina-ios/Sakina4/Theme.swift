@@ -52,6 +52,7 @@ enum AppFont {
         case "helvetica": return .custom("HelveticaNeue", size: size)
         case "times": return .custom("TimesNewRomanPSMT", size: size)
         case "courier": return .custom("CourierNewPSMT", size: size)
+        case "heavy": return .system(size: size, weight: .heavy)
         default: return .system(size: size, design: .serif)
         }
     }
