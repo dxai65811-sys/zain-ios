@@ -44,7 +44,13 @@ enum WTheme {
     static let gold = Color(red: 0.78, green: 0.60, blue: 0.22)
     static let goldLight = Color(red: 0.95, green: 0.80, blue: 0.42)
 
-    static func background(style: String, scheme: ColorScheme) -> LinearGradient {
+    static func background(style: String, scheme: ColorScheme, face: String = "strong") -> LinearGradient {
+        if face == "calm" {
+            return LinearGradient(colors: scheme == .dark
+                                  ? [Color(red: 0.07, green: 0.16, blue: 0.13), Color(red: 0.04, green: 0.10, blue: 0.08)]
+                                  : [.white, Color(red: 0.98, green: 0.96, blue: 0.92)],
+                                  startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
         switch style {
         case "blackGold":
             return LinearGradient(colors: [Color(red: 0.08, green: 0.08, blue: 0.08), .black],
@@ -59,12 +65,13 @@ enum WTheme {
                                   startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
-    static func foreground(style: String, scheme: ColorScheme) -> Color {
+    static func foreground(style: String, scheme: ColorScheme, face: String = "strong") -> Color {
+        if face == "calm" { return scheme == .dark ? .white : emeraldDeep }
         if style == "glass" { return scheme == .dark ? .white : emeraldDeep }
         return .white
     }
-    static func secondary(style: String, scheme: ColorScheme) -> Color {
-        foreground(style: style, scheme: scheme).opacity(0.75)
+    static func secondary(style: String, scheme: ColorScheme, face: String = "strong") -> Color {
+        foreground(style: style, scheme: scheme, face: face).opacity(0.75)
     }
 }
 
@@ -240,15 +247,15 @@ struct SakinaWidgetView: View {
     @Environment(\.colorScheme) private var scheme
     let entry: SakinaEntry
 
-    private var fg: Color { WTheme.foreground(style: entry.style, scheme: scheme) }
-    private var sub: Color { WTheme.secondary(style: entry.style, scheme: scheme) }
+    private var fg: Color { WTheme.foreground(style: entry.style, scheme: scheme, face: WidgetStore.face) }
+    private var sub: Color { WTheme.secondary(style: entry.style, scheme: scheme, face: WidgetStore.face) }
     private var strong: Bool { entry.face != "calm" }
 
     var body: some View {
         content
             .environment(\.layoutDirection, .rightToLeft)
             .containerBackground(for: .widget) {
-                WTheme.background(style: entry.style, scheme: scheme)
+                WTheme.background(style: entry.style, scheme: scheme, face: WidgetStore.face)
             }
     }
 
@@ -416,8 +423,8 @@ struct VerseWidgetView: View {
     @Environment(\.colorScheme) private var scheme
     let entry: VerseEntry
     var body: some View {
-        let fg = WTheme.foreground(style: entry.style, scheme: scheme)
-        let sub = WTheme.secondary(style: entry.style, scheme: scheme)
+        let fg = WTheme.foreground(style: entry.style, scheme: scheme, face: WidgetStore.face)
+        let sub = WTheme.secondary(style: entry.style, scheme: scheme, face: WidgetStore.face)
         VStack(spacing: 6) {
             HStack(spacing: 4) {
                 Image(systemName: "moon.fill").foregroundStyle(WTheme.goldLight)
@@ -443,7 +450,7 @@ struct VerseWidgetView: View {
         .padding(6)
         .environment(\.layoutDirection, .rightToLeft)
         .containerBackground(for: .widget) {
-            WTheme.background(style: entry.style, scheme: scheme)
+            WTheme.background(style: entry.style, scheme: scheme, face: WidgetStore.face)
         }
     }
 }
@@ -511,8 +518,8 @@ struct TasbeehWidgetView: View {
         return AnyView(tasbeehBody)
     }
     var tasbeehBody: some View {
-        let fg = WTheme.foreground(style: entry.style, scheme: scheme)
-        let sub = WTheme.secondary(style: entry.style, scheme: scheme)
+        let fg = WTheme.foreground(style: entry.style, scheme: scheme, face: WidgetStore.face)
+        let sub = WTheme.secondary(style: entry.style, scheme: scheme, face: WidgetStore.face)
         let count = WidgetStore.defaults?.integer(forKey: "sakina.tasbeehCount") ?? 0
         let total = WidgetStore.defaults?.integer(forKey: "sakina.tasbeehTotal") ?? 0
         return VStack(spacing: 4) {
@@ -535,7 +542,7 @@ struct TasbeehWidgetView: View {
         }
         .padding(6)
         .environment(\.layoutDirection, .rightToLeft)
-        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme) }
+        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme, face: WidgetStore.face) }
     }
 }
 
@@ -543,8 +550,8 @@ struct WhiteDaysWidgetView: View {
     @Environment(\.colorScheme) private var scheme
     let entry: SimpleEntry
     var body: some View {
-        let fg = WTheme.foreground(style: entry.style, scheme: scheme)
-        let sub = WTheme.secondary(style: entry.style, scheme: scheme)
+        let fg = WTheme.foreground(style: entry.style, scheme: scheme, face: WidgetStore.face)
+        let sub = WTheme.secondary(style: entry.style, scheme: scheme, face: WidgetStore.face)
         let cal = Calendar(identifier: .islamicUmmAlQura)
         let day = cal.component(.day, from: entry.date)
         let inside = (13...15).contains(day)
@@ -577,7 +584,7 @@ struct WhiteDaysWidgetView: View {
         }
         .padding(6)
         .environment(\.layoutDirection, .rightToLeft)
-        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme) }
+        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme, face: WidgetStore.face) }
     }
 }
 
@@ -586,8 +593,8 @@ struct HijriWidgetView: View {
     @Environment(\.colorScheme) private var scheme
     let entry: SimpleEntry
     var body: some View {
-        let fg = WTheme.foreground(style: entry.style, scheme: scheme)
-        let sub = WTheme.secondary(style: entry.style, scheme: scheme)
+        let fg = WTheme.foreground(style: entry.style, scheme: scheme, face: WidgetStore.face)
+        let sub = WTheme.secondary(style: entry.style, scheme: scheme, face: WidgetStore.face)
         let cal = Calendar(identifier: .islamicUmmAlQura)
         let day = cal.component(.day, from: entry.date)
         let month = cal.component(.month, from: entry.date)
@@ -622,7 +629,7 @@ struct HijriWidgetView: View {
         }
         .padding(6)
         .environment(\.layoutDirection, .rightToLeft)
-        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme) })
+        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme, face: WidgetStore.face) })
     }
 }
 
@@ -680,14 +687,14 @@ struct CounterWidgetView: View {
         }
         .padding(6)
         .foregroundStyle(calm && scheme != .dark ? WTheme.emeraldDeep
-                         : WTheme.foreground(style: entry.style, scheme: scheme))
+                         : WTheme.foreground(style: entry.style, scheme: scheme, face: WidgetStore.face))
         .environment(\.layoutDirection, .rightToLeft)
         .containerBackground(for: .widget) {
             if calm {
                 LinearGradient(colors: scheme == .dark ? [Color(red: 0.08, green: 0.16, blue: 0.13)] : [.white],
                                startPoint: .top, endPoint: .bottom)
             } else {
-                WTheme.background(style: entry.style, scheme: scheme)
+                WTheme.background(style: entry.style, scheme: scheme, face: WidgetStore.face)
             }
         }
     }
