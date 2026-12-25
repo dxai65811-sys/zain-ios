@@ -126,10 +126,11 @@ struct WidgetPage: View {
             VStack(alignment: .leading, spacing: 10) {
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 16)
-                        .fill(id == "calm" ? SetPal.card(scheme)
-                              : LinearGradient(colors: [SetPal.hex(0x0e, 0x5c, 0x43),
-                                                        SetPal.hex(0x07, 0x3d, 0x2b)],
-                                               startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .fill(id == "calm" ? AnyShapeStyle(SetPal.card(scheme))
+                              : AnyShapeStyle(LinearGradient(
+                                    colors: [SetPal.hex(0x0e, 0x5c, 0x43),
+                                             SetPal.hex(0x07, 0x3d, 0x2b)],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing)))
                         .frame(height: 92)
                         .overlay(RoundedRectangle(cornerRadius: 16)
                             .stroke(SetPal.line(scheme), lineWidth: 1))
