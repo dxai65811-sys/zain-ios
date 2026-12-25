@@ -580,16 +580,21 @@ struct InterfacePage: View {
                     Text(setText("قسم خاص بيها زي باقي الإعدادات", "interface"))
                         .font(.caption).foregroundStyle(SetPal.muted(scheme))
                 }
+                .staggeredEntry(0)
                 Text(setText("اختر شكل رئيسية سكينة المناسب ليك. التبديل فوري، وكل أقسام التطبيق وإعداداته شغالة في الواجهتين بنفس القوة.",
                              "interfaceChoose"))
                     .font(.subheadline).foregroundStyle(SetPal.muted(scheme))
+                    .staggeredEntry(1)
                 HStack(alignment: .top, spacing: 12) {
                     ifaceCard(id: "simple", title: L10n.t("interfaceSimple"),
                               desc: L10n.t("interfaceSimpleDesc"), dark: false)
+                        .staggeredEntry(2)
                     ifaceCard(id: "distinctive", title: L10n.t("interfaceDistinctive"),
                               desc: L10n.t("interfaceDistinctiveDesc"), dark: true)
+                        .staggeredEntry(3)
                 }
                 SetSectionHead(title: setText("إيه الفرق؟", "interface"), side: "")
+                    .staggeredEntry(4)
                 SetCard {
                     diffRow(title: L10n.t("interfaceSimple"),
                             desc: setText("هادئ ونظيف — الصلاة القادمة وخطوات يومك في المقدمة",
@@ -619,7 +624,9 @@ struct InterfacePage: View {
     private func ifaceCard(id: String, title: String, desc: String, dark: Bool) -> some View {
         let next = Prefs.calculator.nextAndPrevious(at: Date()).next
         return Button {
-            interface = id
+            if MotionPrefs.page {
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.78)) { interface = id }
+            } else { interface = id }
             toasts.show("\(L10n.t("switchedTo")) \(title)", icon: "square.grid.2x2.fill")
         } label: {
             VStack(alignment: .leading, spacing: 10) {
