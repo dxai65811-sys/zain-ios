@@ -723,11 +723,11 @@ struct AppearancePage: View {
                     Text(setText("ثيم الألوان", "appearance")).font(.headline)
                     HStack(spacing: 12) {
                         accentCard("emerald", setText("زمردي وذهبي", "widgetEmerald"),
-                                   [SetPal.hex(0x0b, 0x4f, 0x3a), SetPal.hex(0xc6, 0x9a, 0x3d)])
+                                   [SetPal.hex(0x0b, 0x4f, 0x3a), SetPal.hex(0xc6, 0x9a, 0x3d), SetPal.hex(0xfa, 0xf6, 0xec)])
                         accentCard("blackgold", setText("أسود وذهبي", "widgetBlackGold"),
-                                   [Color.black, SetPal.hex(0xdd, 0xb1, 0x5e)])
+                                   [Color.black, SetPal.hex(0xdd, 0xb1, 0x5e), SetPal.hex(0x2c, 0x21, 0x10)])
                         accentCard("navy", setText("كحلي هادئ", "appearance"),
-                                   [SetPal.hex(0x1b, 0x24, 0x40), SetPal.hex(0x7a, 0x9b, 0xe0)])
+                                   [SetPal.hex(0x1b, 0x24, 0x40), SetPal.hex(0x7a, 0x9b, 0xe0), SetPal.hex(0xe8, 0xee, 0xf8)])
                     }
                     Text(setText("ثيم الألوان يتطبق على صفحة الإعدادات دلوقتي، وباقي الصفحات تاخده مع دورها صفحة صفحة.",
                                  "appearance"))
