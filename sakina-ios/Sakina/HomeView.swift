@@ -735,6 +735,8 @@ struct HomeView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(greeting).font(sakinaAppFont(27, .bold))
+                    Text(L10n.t("aboutTagline")).font(sakinaAppFont(14))
+                        .foregroundStyle(.secondary)
                     Text("\(gregorianString(now)) — \(hijriString(now, weekday: false))")
                         .font(sakinaAppFont(13)).foregroundStyle(.secondary)
                 }
