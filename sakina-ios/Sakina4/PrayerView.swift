@@ -31,6 +31,7 @@ struct PrayerView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    BarScrollReporter(tab: 1)
                     header
                     hero
                     SunArcCard().padding(.top, 14)
@@ -42,6 +43,7 @@ struct PrayerView: View {
                 }
                 .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
             }
+            .coordinateSpace(name: "barScroll1")
             .background(SetPal.bg(scheme))
             .navigationBarHidden(true)
             .sheet(isPresented: $showLocation) { LocationPage() }

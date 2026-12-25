@@ -221,6 +221,7 @@ struct AdhkarView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
+                    BarScrollReporter(tab: 3)
                     header
                     categoryList
                     counterCards
@@ -231,6 +232,7 @@ struct AdhkarView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 100)
             }
+            .coordinateSpace(name: "barScroll3")
             .background(SetPal.bg(scheme))
             .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $sheet, onDismiss: { refresh += 1 }) { item in

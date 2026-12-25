@@ -70,11 +70,13 @@ struct HomeView: View {
                             Color.clear.preference(key: ScrollOffsetKey.self,
                                                    value: -geo.frame(in: .named("homeScroll")).minY)
                         })
+                    BarScrollReporter(tab: 0)
                     if distinctive { distinctiveHome } else { simpleHome }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 120)
             }
             .coordinateSpace(name: "homeScroll")
+            .coordinateSpace(name: "barScroll0")
             .onPreferenceChange(ScrollOffsetKey.self) { scrollOffset = $0 }
             .overlay(alignment: .top) { ScrollProgressBar(offset: scrollOffset) }
             .overlay(alignment: .bottomTrailing) {

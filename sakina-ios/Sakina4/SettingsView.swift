@@ -205,6 +205,7 @@ struct SettingsView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
+                        BarScrollReporter(tab: 4)
                         header
                         accountCard
                         phoneRow
@@ -217,6 +218,7 @@ struct SettingsView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 110)
                 }
+                .coordinateSpace(name: "barScroll4")
                 .background(SetPal.bg(scheme))
             }
             .toolbar(.hidden, for: .navigationBar)

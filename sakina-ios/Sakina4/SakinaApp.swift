@@ -14,6 +14,8 @@ struct RootView: View {
     @State private var tab = 0
     @AppStorage("introSeenFor") private var introSeenFor = ""
     @State private var showIntro = false
+    @State private var barHidden = false
+    @State private var barLastY: CGFloat = 0
 
     var body: some View {
         TabView(selection: $tab) {
@@ -34,7 +36,11 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             WebsiteTabBar(tab: $tab)
                 .padding(.horizontal, 14)
-                .padding(.bottom, 14)
+                .padding(.bottom, 12)
+                .offset(y: barHidden ? 120 : 0)
+                .opacity(barHidden ? 0 : 1)
+                .allowsHitTesting(!barHidden)
+                .animation(.spring(response: 0.45, dampingFraction: 0.9), value: barHidden)
         }
         // ToastOverlay receives the center explicitly: overlay content is not a
         // descendant of the environmentObject modifier above, and reading a
@@ -47,26 +53,60 @@ struct RootView: View {
                 showIntro = true
             }
         }
+        .onPreferenceChange(BarScrollKey.self) { offsets in
+            // Website system: hide scrolling down past 150, show scrolling
+            // up or under 70 (ScrollTrigger behaviour), gated by the
+            // scroll-motions switch like the site.
+            guard MotionPrefs.scroll, let y = offsets[tab] else {
+                if barHidden { barHidden = false }
+                return
+            }
+            if y < 70 || y < barLastY { barHidden = false }
+            else if y > 150 && y > barLastY { barHidden = true }
+            barLastY = y
+        }
+        .onChange(of: tab) { _, _ in barHidden = false; barLastY = 0 }
         .environment(\.layoutDirection, L10n.isRTL ? .rightToLeft : .leftToRight)
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
         .id(language)
     }
 }
 
-/// The website's tab bar, recreated natively exactly as the approved
-/// preview (skyn-m-yn-lry-ysy): floating full capsule (radius 999),
-/// card 72% over blur, line 80% border, shadow 0 14 36 rgba(4,30,20,.22),
-/// inset 14, bottom 14 + safe area, padding 7. Order المواقيت / المصحف /
-/// الرئيسية / الأذكار / الإعدادات. Side buttons flex, min-height 50,
-/// icon 21, label 11 semibold, muted; the emerald indicator pill
-/// (gradient 150deg #0E5C43 -> #073D2B, dark #0A6B50 -> #054433) slides
-/// between them. Centre الرئيسية is a raised 62pt emerald circle
-/// (#0E6B4F -> #054433) with a 4pt app-bg border, gold icon 24, label
-/// inside, and a 2pt gold ring when selected.
+/// Scroll offsets per tab, reported by each page's scroll content, so the
+/// bar can hide/show exactly like the website's ScrollTrigger system.
+struct BarScrollKey: PreferenceKey {
+    static var defaultValue: [Int: CGFloat] = [:]
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+/// Zero-height reporter placed at the top of a page's scroll content.
+struct BarScrollReporter: View {
+    let tab: Int
+    var body: some View {
+        Color.clear.frame(height: 0)
+            .background(GeometryReader { geo in
+                Color.clear.preference(
+                    key: BarScrollKey.self,
+                    value: [tab: -geo.frame(in: .named("barScroll\(tab)")).minY])
+            })
+    }
+}
+
+/// The website's tab bar with its complete system, recreated natively:
+/// floating glass, radius 24, inset 14, bottom 12, padding 6, card 88%
+/// over blur, 1pt line border, shadow 0 14 34 rgba(4,30,20,.22).
+/// Order الرئيسية / المواقيت / المصحف / الأذكار / الإعدادات — no raised
+/// centre disc. Buttons flex equally, icon 21, label 11.5 semibold,
+/// padding 8/6, muted; the emerald indicator (radius 17, shadow
+/// 0 8 20 rgba(11,79,58,.35); dark emerald2) slides elastically to the
+/// selected button, whose icon+label turn white. The settings gear
+/// spins slowly (7s/rev) while selected, like the site. Hiding on
+/// scroll is wired in RootView.
 struct WebsiteTabBar: View {
     @Binding var tab: Int
     @Environment(\.colorScheme) private var scheme
-    @AppStorage("interface") private var interface = "simple"
     @Namespace private var indicatorNS
 
     struct Item {
@@ -75,113 +115,75 @@ struct WebsiteTabBar: View {
         let symbol: String
     }
     var items: [Item] {
-        [Item(tag: 1, title: L10n.t("prayerTimes"), symbol: "clock"),
+        [Item(tag: 0, title: L10n.t("homeTab"), symbol: "house"),
+         Item(tag: 1, title: L10n.t("prayerTimes"), symbol: "clock"),
          Item(tag: 2, title: L10n.t("mushaf"), symbol: "book"),
-         Item(tag: 0, title: L10n.t("homeTab"), symbol: "house"),
          Item(tag: 3, title: L10n.t("adhkar"), symbol: "moon"),
          Item(tag: 4, title: L10n.t("settings"), symbol: "gearshape")]
     }
 
-    var indicatorGradient: LinearGradient {
-        LinearGradient(
-            colors: scheme == .dark
-                ? [Theme.emerald2, Theme.emeraldDeep]
-                : [Theme.hex(0x0e, 0x5c, 0x43), Theme.hex(0x07, 0x3d, 0x2b)],
-            startPoint: .topTrailing, endPoint: .bottomLeading)
-    }
-
     var body: some View {
-        // Container is 84 tall (64 capsule + 20 headroom) so the raised
-        // centre circle sits fully inside the bar's own frame: a circle
-        // offset outside its parent's bounds can lose taps on the part
-        // that sticks out. The capsule itself stays 64, bottom-aligned.
-        ZStack(alignment: .bottom) {
-            ZStack {
-                Capsule().fill(.ultraThinMaterial)
-                Capsule().fill(Theme.card(scheme).opacity(0.72))
+        HStack(spacing: 0) {
+            ForEach(items, id: \.tag) { item in
+                button(item)
             }
-            .overlay(Capsule().stroke(Theme.line(scheme).opacity(0.8), lineWidth: 1))
-            .shadow(color: Theme.hex(0x04, 0x1e, 0x14).opacity(0.22), radius: 18, y: 14)
-            .frame(height: 64)
-            HStack(alignment: .bottom, spacing: 0) {
-                ForEach(items, id: \.tag) { item in
-                    if item.tag == 0 {
-                        centreButton(item)
-                    } else {
-                        sideButton(item)
-                    }
-                }
-            }
-            .padding(7)
-            .frame(height: 64)
         }
-        .frame(height: 84)
-        .animation(.spring(response: 0.45, dampingFraction: 0.72), value: tab)
+        .padding(6)
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: 24).fill(.ultraThinMaterial)
+                RoundedRectangle(cornerRadius: 24)
+                    .fill(Theme.card(scheme).opacity(0.88))
+            }
+        )
+        .overlay(RoundedRectangle(cornerRadius: 24)
+            .stroke(Theme.line(scheme), lineWidth: 1))
+        .shadow(color: Theme.hex(0x04, 0x1e, 0x14).opacity(0.22), radius: 17, y: 14)
+        .animation(.spring(response: 0.55, dampingFraction: 0.68), value: tab)
     }
 
-    func sideButton(_ item: Item) -> some View {
+    @ViewBuilder
+    func icon(_ item: Item, selected: Bool) -> some View {
+        if item.tag == 4 && selected && MotionPrefs.icons {
+            // Site: gear rotates 360deg over 7s linear, infinite, while
+            // الإعدادات is the selected tab.
+            TimelineView(.animation) { context in
+                Image(systemName: "gearshape")
+                    .font(.system(size: 21, weight: .regular))
+                    .rotationEffect(.degrees(
+                        context.date.timeIntervalSinceReferenceDate
+                            .truncatingRemainder(dividingBy: 7) / 7 * 360))
+            }
+        } else {
+            AnimatedSymbol(symbol: item.symbol)
+                .font(.system(size: 21, weight: .regular))
+        }
+    }
+
+    func button(_ item: Item) -> some View {
         let selected = tab == item.tag
         return Button {
             tab = item.tag
         } label: {
             VStack(spacing: 2) {
-                AnimatedSymbol(symbol: item.symbol)
-                    .font(.system(size: 21, weight: .regular))
+                icon(item, selected: selected)
                     .allowsHitTesting(false)
-                Text(item.title).font(.system(size: 11, weight: .semibold))
+                Text(item.title).font(.system(size: 11.5, weight: .semibold))
                     .lineLimit(1).minimumScaleFactor(0.75)
                     .allowsHitTesting(false)
             }
             .foregroundStyle(selected ? .white : Theme.muted(scheme))
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .padding(.horizontal, 2)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 8).padding(.bottom, 6)
             .background {
                 if selected {
-                    Capsule()
-                        .fill(indicatorGradient)
-                        .shadow(color: Theme.hex(0x07, 0x3d, 0x2b).opacity(0.35),
-                                radius: 8, y: 6)
+                    RoundedRectangle(cornerRadius: 17)
+                        .fill(scheme == .dark ? Theme.emerald2 : Theme.emerald)
+                        .shadow(color: Theme.hex(0x0b, 0x4f, 0x3a).opacity(0.35),
+                                radius: 10, y: 8)
                         .matchedGeometryEffect(id: "tabIndicator", in: indicatorNS)
                 }
             }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel(item.title)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    func centreButton(_ item: Item) -> some View {
-        let selected = tab == item.tag
-        return Button {
-            tab = item.tag
-        } label: {
-            VStack(spacing: 1) {
-                AnimatedSymbol(symbol: "house.fill")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(Theme.goldLight)
-                    .allowsHitTesting(false)
-                Text(item.title)
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1).minimumScaleFactor(0.75)
-                    .allowsHitTesting(false)
-            }
-            .frame(width: 62, height: 62)
-            .background(
-                Circle().fill(LinearGradient(
-                    colors: [Theme.hex(0x0e, 0x6b, 0x4f), Theme.emeraldDeep],
-                    startPoint: .topTrailing, endPoint: .bottomLeading))
-            )
-            .overlay(Circle().stroke(
-                Theme.bg(scheme, distinctive: interface != "distinctive"),
-                lineWidth: 4))
-            .overlay(Circle().stroke(Theme.gold, lineWidth: selected ? 2 : 0)
-                .padding(-5))
-            .shadow(color: Theme.hex(0x07, 0x3d, 0x2b).opacity(0.42),
-                    radius: 13, y: 12)
-            .offset(y: -12)
-            .frame(width: 62, height: 68)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())

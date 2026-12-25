@@ -73,6 +73,7 @@ struct MushafView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    BarScrollReporter(tab: 2)
                     header
                     if !loaded {
                         VStack(spacing: 12) {
@@ -100,6 +101,7 @@ struct MushafView: View {
                 }
                 .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
             }
+            .coordinateSpace(name: "barScroll2")
             .background(SetPal.bg(scheme))
             .navigationBarHidden(true)
             .navigationDestination(item: $pendingReader) { surah in
