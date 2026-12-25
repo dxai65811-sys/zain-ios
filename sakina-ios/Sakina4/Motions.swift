@@ -10,6 +10,7 @@ enum MotionPrefs {
     }
     static var page: Bool { on("motionPage") }
     static var scroll: Bool { on("motionScroll") }
+    static var entrance: Bool { on("motionEntrance") }
     static var icons: Bool { on("motionIcons") }
     static var floating: Bool { on("motionFloating") }
     static var drag: Bool { on("motionDrag") }
@@ -26,10 +27,10 @@ struct StaggeredEntry: ViewModifier {
     @State private var shown = false
     func body(content: Content) -> some View {
         content
-            .opacity(shown || !MotionPrefs.scroll ? 1 : 0)
-            .offset(y: shown || !MotionPrefs.scroll ? 0 : 26)
+            .opacity(shown || !MotionPrefs.entrance ? 1 : 0)
+            .offset(y: shown || !MotionPrefs.entrance ? 0 : 26)
             .onAppear {
-                guard MotionPrefs.scroll, !shown else { shown = true; return }
+                guard MotionPrefs.entrance, !shown else { shown = true; return }
                 withAnimation(.spring(response: 0.55, dampingFraction: 0.85)
                     .delay(Double(min(index, 10)) * 0.06)) { shown = true }
             }

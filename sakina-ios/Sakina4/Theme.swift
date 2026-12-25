@@ -179,6 +179,14 @@ enum Fmt {
 
 struct Prefs {
     static var city: CityPreset {
+        // Settings location sheet stores the chosen city's coordinates so
+        // website cities beyond the presets (and "my location") are real.
+        if let name = UserDefaults.standard.string(forKey: "customCityName"),
+           let lat = UserDefaults.standard.object(forKey: "customCityLat") as? Double,
+           let lng = UserDefaults.standard.object(forKey: "customCityLng") as? Double,
+           lat != 0 || lng != 0 {
+            return CityPreset(name: name, latitude: lat, longitude: lng)
+        }
         let name = UserDefaults.standard.string(forKey: "cityName") ?? CityPreset.cairo.name
         return CityPreset.all.first(where: { $0.name == name }) ?? .cairo
     }
