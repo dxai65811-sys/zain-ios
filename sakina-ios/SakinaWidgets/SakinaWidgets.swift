@@ -503,7 +503,7 @@ struct TasbeehWidgetView: View {
         let sub = WTheme.secondary(style: entry.style, scheme: scheme)
         let count = WidgetStore.defaults?.integer(forKey: "sakina.tasbeehCount") ?? 0
         let total = WidgetStore.defaults?.integer(forKey: "sakina.tasbeehTotal") ?? 0
-        VStack(spacing: 4) {
+        return VStack(spacing: 4) {
             HStack(spacing: 4) {
                 Image(systemName: "circle.grid.cross.fill").foregroundStyle(WTheme.goldLight)
                 Text("السبحة").font(.caption).foregroundStyle(sub)
