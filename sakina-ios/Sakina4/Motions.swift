@@ -54,10 +54,10 @@ struct PageEnterMotion: ViewModifier {
         content
             .opacity(entered || !MotionPrefs.page ? 1 : 0)
             .offset(x: entered || !MotionPrefs.page || MotionPrefs.pageStyle != "slide"
-                    ? 0 : direction * 44)
+                    ? 0 : direction * 120)
             .scaleEffect(entered || !MotionPrefs.page ? 1
-                         : (MotionPrefs.pageStyle == "zoom" ? 0.94 : 0.985))
-            .blur(radius: entered || !MotionPrefs.page ? 0 : 2)
+                         : (MotionPrefs.pageStyle == "zoom" ? 0.92 : 0.96))
+            .blur(radius: entered || !MotionPrefs.page ? 0 : 5)
             .rotation3DEffect(.degrees(entered || !MotionPrefs.page || MotionPrefs.pageStyle != "cube" ? 0 : 14),
                               axis: (x: 0, y: 1, z: 0), perspective: 0.6)
             .onAppear { animateIn() }
@@ -74,8 +74,8 @@ struct PageEnterMotion: ViewModifier {
     }
     private func animateIn() {
         guard MotionPrefs.page else { entered = true; return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-            withAnimation(.spring(response: 0.52, dampingFraction: 0.9)) { entered = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+            withAnimation(.spring(response: 0.62, dampingFraction: 0.88)) { entered = true }
         }
     }
 }
