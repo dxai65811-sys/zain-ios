@@ -34,7 +34,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             WebsiteTabBar(tab: $tab)
                 .padding(.horizontal, 14)
-                .padding(.bottom, 10)
+                .padding(.bottom, 14)
         }
         // ToastOverlay receives the center explicitly: overlay content is not a
         // descendant of the environmentObject modifier above, and reading a
@@ -53,13 +53,21 @@ struct RootView: View {
     }
 }
 
-/// The website's tab bar, recreated natively: floating glass capsule with a
-/// sliding emerald indicator, order المواقيت / المصحف / الرئيسية / الأذكار /
-/// الإعدادات, and الرئيسية as a raised emerald circle in the centre.
+/// The website's tab bar, recreated natively exactly as the approved
+/// preview (skyn-m-yn-lry-ysy): floating full capsule (radius 999),
+/// card 72% over blur, line 80% border, shadow 0 14 36 rgba(4,30,20,.22),
+/// inset 14, bottom 14 + safe area, padding 7. Order المواقيت / المصحف /
+/// الرئيسية / الأذكار / الإعدادات. Side buttons flex, min-height 50,
+/// icon 21, label 11 semibold, muted; the emerald indicator pill
+/// (gradient 150deg #0E5C43 -> #073D2B, dark #0A6B50 -> #054433) slides
+/// between them. Centre الرئيسية is a raised 62pt emerald circle
+/// (#0E6B4F -> #054433) with a 4pt app-bg border, gold icon 24, label
+/// inside, and a 2pt gold ring when selected.
 struct WebsiteTabBar: View {
     @Binding var tab: Int
     @Environment(\.colorScheme) private var scheme
-    @AppStorage("haptics") private var hapticsOn = true
+    @AppStorage("interface") private var interface = "simple"
+    @Namespace private var indicatorNS
 
     struct Item {
         let tag: Int
@@ -74,8 +82,16 @@ struct WebsiteTabBar: View {
          Item(tag: 4, title: L10n.t("settings"), symbol: "gearshape")]
     }
 
+    var indicatorGradient: LinearGradient {
+        LinearGradient(
+            colors: scheme == .dark
+                ? [Theme.emerald2, Theme.emeraldDeep]
+                : [Theme.hex(0x0e, 0x5c, 0x43), Theme.hex(0x07, 0x3d, 0x2b)],
+            startPoint: .topTrailing, endPoint: .bottomLeading)
+    }
+
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(alignment: .bottom, spacing: 0) {
             ForEach(items, id: \.tag) { item in
                 if item.tag == 0 {
                     centreButton(item)
@@ -84,45 +100,44 @@ struct WebsiteTabBar: View {
                 }
             }
         }
-        .padding(6)
+        .padding(7)
         .background(
             ZStack {
-                RoundedRectangle(cornerRadius: 28).fill(.ultraThinMaterial)
-                RoundedRectangle(cornerRadius: 28)
-                    .fill(Theme.card(scheme).opacity(scheme == .dark ? 0.72 : 0.82))
+                Capsule().fill(.ultraThinMaterial)
+                Capsule().fill(Theme.card(scheme).opacity(0.72))
             }
         )
-        .overlay(RoundedRectangle(cornerRadius: 28).stroke(Theme.line(scheme), lineWidth: 1))
-        .shadow(color: Theme.hex(0x04, 0x1e, 0x14).opacity(0.22), radius: 17, y: 7)
-        .animation(.spring(response: 0.38, dampingFraction: 0.82), value: tab)
+        .overlay(Capsule().stroke(Theme.line(scheme).opacity(0.8), lineWidth: 1))
+        .shadow(color: Theme.hex(0x04, 0x1e, 0x14).opacity(0.22), radius: 18, y: 14)
+        .animation(.spring(response: 0.45, dampingFraction: 0.72), value: tab)
     }
 
     func sideButton(_ item: Item) -> some View {
         let selected = tab == item.tag
         return Button {
             tab = item.tag
-            haptic(hapticsOn)
         } label: {
             VStack(spacing: 2) {
                 AnimatedSymbol(symbol: item.symbol)
                     .font(.system(size: 21, weight: .regular))
-                Text(item.title).font(.system(size: 11.5, weight: .semibold))
-                    .lineLimit(1).minimumScaleFactor(0.8)
+                Text(item.title).font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundStyle(selected ? .white : Theme.muted(scheme))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 21)
-                    .fill(selected
-                          ? (scheme == .dark ? Theme.emerald2 : Theme.emerald)
-                          : .clear)
-                    .shadow(color: selected ? Theme.emerald.opacity(0.35) : .clear,
-                            radius: 10, y: 4)
-            )
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .padding(.horizontal, 2)
+            .background {
+                if selected {
+                    Capsule()
+                        .fill(indicatorGradient)
+                        .shadow(color: Theme.hex(0x07, 0x3d, 0x2b).opacity(0.35),
+                                radius: 8, y: 6)
+                        .matchedGeometryEffect(id: "tabIndicator", in: indicatorNS)
+                }
+            }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -131,35 +146,34 @@ struct WebsiteTabBar: View {
         let selected = tab == item.tag
         return Button {
             tab = item.tag
-            haptic(hapticsOn)
         } label: {
-            VStack(spacing: 2) {
-                ZStack {
-                    Circle()
-                        .fill(LinearGradient(colors: [Theme.emerald2, Theme.emeraldDeep],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 54, height: 54)
-                        .overlay(Circle().stroke(
-                            LinearGradient(colors: [Theme.goldLight, Theme.gold],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing),
-                            lineWidth: selected ? 2.5 : 1.5))
-                        .shadow(color: Theme.emerald.opacity(selected ? 0.55 : 0.35),
-                                radius: selected ? 14 : 9, y: 5)
-                    AnimatedSymbol(symbol: "house.fill")
-                        .font(.system(size: 23, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                .offset(y: -16)
-                .padding(.bottom, -14)
+            VStack(spacing: 1) {
+                AnimatedSymbol(symbol: "house.fill")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(Theme.goldLight)
                 Text(item.title)
-                    .font(.system(size: 11.5, weight: .bold))
-                    .foregroundStyle(selected ? Theme.emerald2 : Theme.muted(scheme))
-                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.75)
             }
-            .frame(maxWidth: .infinity)
+            .frame(width: 62, height: 62)
+            .background(
+                Circle().fill(LinearGradient(
+                    colors: [Theme.hex(0x0e, 0x6b, 0x4f), Theme.emeraldDeep],
+                    startPoint: .topTrailing, endPoint: .bottomLeading))
+            )
+            .overlay(Circle().stroke(
+                Theme.bg(scheme, distinctive: interface != "distinctive"),
+                lineWidth: 4))
+            .overlay(Circle().stroke(Theme.gold, lineWidth: selected ? 2 : 0)
+                .padding(-5))
+            .shadow(color: Theme.hex(0x07, 0x3d, 0x2b).opacity(0.42),
+                    radius: 13, y: 12)
+            .offset(y: -18)
+            .frame(width: 62, height: 50)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
