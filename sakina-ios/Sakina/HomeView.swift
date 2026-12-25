@@ -513,6 +513,7 @@ struct HomeView: View {
                             Text(city.displayName).font(sakinaAppFont(14)).foregroundStyle(.secondary)
                             Text(hijriString(now, weekday: false)).font(sakinaAppFont(14)).foregroundStyle(.secondary)
                         }
+                        GoldCrescent3D(size: 62)
                     }
                     Text(prayerName(next.0)).font(sakinaAppFont(30, .bold))
                     Text(clockString(next.1)).font(sakinaAppFont(54, .bold))
@@ -872,8 +873,12 @@ struct HomeView: View {
         return TimelineView(.periodic(from: .now, by: 1)) { context in
             let fraction = min(1, max(0, context.date.timeIntervalSince(prev) / max(1, next.1.timeIntervalSince(prev))))
             VStack(alignment: .leading, spacing: 12) {
-                Text(L10n.t("nextPrayer")).font(sakinaAppFont(13))
-                    .foregroundStyle(Color(red: 0.75, green: 0.89, blue: 0.83))
+                HStack(alignment: .top) {
+                    Text(L10n.t("nextPrayer")).font(sakinaAppFont(13))
+                        .foregroundStyle(Color(red: 0.75, green: 0.89, blue: 0.83))
+                    Spacer()
+                    GoldCrescent3D(size: 58)
+                }
                 HStack(alignment: .center, spacing: 10) {
                     Text(prayerName(next.0)).font(sakinaAppFont(32, .bold)).foregroundStyle(.white)
                     Text(clockString(next.1)).font(sakinaAppFont(32, .bold)).foregroundStyle(.white)
