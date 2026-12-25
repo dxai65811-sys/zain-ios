@@ -188,6 +188,7 @@ struct CalendarSheet: View {
 struct QuickSearchSheet: View {
     @Binding var tab: Int
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
     @State private var query = ""
     @State private var showRamadan = false
     @State private var showCalendar = false
@@ -225,7 +226,7 @@ struct QuickSearchSheet: View {
                             Button { openSection(item.0, item.2) } label: {
                                 HStack(spacing: 12) {
                                     GradientIcon(symbol: item.1, colors: [Theme.emerald, Theme.gold], size: 34)
-                                    Text(item.0).foregroundStyle(.primary)
+                                    Text(item.0).foregroundStyle(SetPal.ink(scheme))
                                 }
                             }
                         }
@@ -255,6 +256,9 @@ struct QuickSearchSheet: View {
                     Text(L10n.t("noResults")).foregroundStyle(.secondary)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(SetPal.bg(scheme))
+            .tint(Theme.gold)
             .searchable(text: $query, prompt: L10n.t("quickSearch"))
             .navigationTitle(L10n.t("quickSearch"))
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
