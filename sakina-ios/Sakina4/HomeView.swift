@@ -463,7 +463,7 @@ struct HomeView: View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.t("homeTab")).font(.largeTitle.bold()).foregroundStyle(Theme.emerald)
-                Text("طمأنينة في كل لحظة").font(.subheadline.weight(.semibold)).foregroundStyle(Color(red: 0.66, green: 0.49, blue: 0.12))
+                Text("طمأنينة في كل لحظة").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.gold)
             }
             Spacer()
             Text("س").font(.title3.bold()).foregroundStyle(.white)
@@ -711,8 +711,8 @@ struct HomeView: View {
                 }
             }
             .padding(20)
-            .background(LinearGradient(colors: [Color(red: 0.05, green: 0.36, blue: 0.26),
-                                                Color(red: 0.03, green: 0.24, blue: 0.17)],
+            .background(LinearGradient(colors: [Theme.emerald2,
+                                                Theme.emeraldDeep],
                                        startPoint: .topLeading, endPoint: .bottomTrailing))
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .shadow(color: Theme.emerald.opacity(0.35), radius: 14, y: 6)
@@ -782,8 +782,8 @@ struct HomeView: View {
                 }
             }
             .padding(18)
-            .background(LinearGradient(colors: [Color(red: 0.04, green: 0.42, blue: 0.31),
-                                                Color(red: 0.02, green: 0.24, blue: 0.17)],
+            .background(LinearGradient(colors: [Theme.emerald2,
+                                                Theme.emeraldDeep],
                                        startPoint: .topLeading, endPoint: .bottomTrailing))
             .clipShape(RoundedRectangle(cornerRadius: 26))
             .overlay(RoundedRectangle(cornerRadius: 26).stroke(Theme.gold.opacity(0.45), lineWidth: 1))

@@ -26,7 +26,7 @@ enum SetPal {
         switch accent {
         case "blackgold": return hex(0x8a, 0x64, 0x14)
         case "navy": return hex(0x33, 0x50, 0x9e)
-        default: return hex(0x0e, 0x6b, 0x4f)
+        default: return hex(0x0a, 0x6b, 0x50)
         }
     }
     static var gold: Color {
@@ -44,16 +44,16 @@ enum SetPal {
         }
     }
     static func bg(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? hex(0x0b, 0x14, 0x11) : hex(0xfa, 0xf6, 0xec)
+        scheme == .dark ? hex(0x07, 0x1a, 0x13) : hex(0xfa, 0xf6, 0xec)
     }
     static func card(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.07) : .white
+        scheme == .dark ? hex(0x10, 0x24, 0x1c) : .white
     }
     static func line(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.12) : hex(0xe7, 0xe2, 0xd4)
+        scheme == .dark ? hex(0x1e, 0x3a, 0x2f) : hex(0xe7, 0xe2, 0xd4)
     }
     static func muted(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.6) : hex(0x6d, 0x7a, 0x72)
+        scheme == .dark ? hex(0x9d, 0xb3, 0xa7) : hex(0x6d, 0x7a, 0x72)
     }
 }
 

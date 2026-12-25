@@ -1,17 +1,42 @@
 import SwiftUI
 import UIKit
 
+/// Website palette, complete, light and dark (ألوان الموقع بالكامل):
+/// light --app-bg #FAF6EC, --card #FFFFFF, --ink #14231D, --muted #6D7A72,
+/// --line #E7E2D4, --soft #EEF4EE; dark --app-bg #071A13, --card #10241C,
+/// --ink #F2EFE4, --muted #9DB3A7, --line #1E3A2F, --soft #0D2A20;
+/// --emerald #07503C, --emerald2 #0A6B50, --gold #C9972F, --gold2 #E3B34E,
+/// --violet #5B4BC4. The modern («البسيط») ground is #F8F7F3 / #0A100D.
 enum Theme {
-    static let emerald = Color(red: 0.05, green: 0.42, blue: 0.32)
-    static let emeraldDeep = Color(red: 0.02, green: 0.26, blue: 0.20)
-    static let gold = Color(red: 0.78, green: 0.60, blue: 0.22)
-    static let goldLight = Color(red: 0.95, green: 0.80, blue: 0.42)
+    static func hex(_ r: Double, _ g: Double, _ b: Double) -> Color {
+        Color(red: r / 255, green: g / 255, blue: b / 255)
+    }
+    static let emerald = hex(0x07, 0x50, 0x3c)
+    static let emerald2 = hex(0x0a, 0x6b, 0x50)
+    static let emeraldDeep = hex(0x05, 0x44, 0x33)
+    static let gold = hex(0xc9, 0x97, 0x2f)
+    static let goldLight = hex(0xe3, 0xb3, 0x4e)
+    static let violet = hex(0x5b, 0x4b, 0xc4)
     static func bg(_ scheme: ColorScheme, distinctive: Bool) -> Color {
-        if distinctive { return scheme == .dark ? Color(red: 0.03, green: 0.05, blue: 0.04) : Color(red: 0.96, green: 0.94, blue: 0.89) }
-        return scheme == .dark ? Color(red: 0.05, green: 0.07, blue: 0.06) : Color(red: 0.97, green: 0.98, blue: 0.97)
+        if distinctive {
+            return scheme == .dark ? hex(0x0a, 0x10, 0x0d) : hex(0xf8, 0xf7, 0xf3)
+        }
+        return scheme == .dark ? hex(0x07, 0x1a, 0x13) : hex(0xfa, 0xf6, 0xec)
     }
     static func card(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.07) : Color.white
+        scheme == .dark ? hex(0x10, 0x24, 0x1c) : Color.white
+    }
+    static func ink(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? hex(0xf2, 0xef, 0xe4) : hex(0x14, 0x23, 0x1d)
+    }
+    static func muted(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? hex(0x9d, 0xb3, 0xa7) : hex(0x6d, 0x7a, 0x72)
+    }
+    static func line(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? hex(0x1e, 0x3a, 0x2f) : hex(0xe7, 0xe2, 0xd4)
+    }
+    static func soft(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? hex(0x0d, 0x2a, 0x20) : hex(0xee, 0xf4, 0xee)
     }
 }
 
@@ -150,7 +175,7 @@ struct ToastOverlay: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             .background(Color.black.opacity(0.85)).clipShape(Capsule())
-            .padding(.bottom, 84)
+            .padding(.bottom, 116)
             .transition((motionOn && !reduceAll) ? .move(edge: .bottom).combined(with: .opacity) : .opacity)
         }
     }
