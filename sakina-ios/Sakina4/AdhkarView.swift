@@ -133,6 +133,9 @@ struct AdhkarView: View {
     }
 
     var counts: [String: Int] {
+        guard UserDefaults.standard.string(forKey: "dhikrCountsDate") == HomeData.todayKey else {
+            return [:]
+        }
         var result: [String: Int] = [:]
         for part in countsRaw.split(separator: ",") {
             let pieces = part.split(separator: ":")
@@ -141,6 +144,7 @@ struct AdhkarView: View {
         return result
     }
     func setCount(_ id: String, _ value: Int) {
+        UserDefaults.standard.set(HomeData.todayKey, forKey: "dhikrCountsDate")
         var dict = counts
         dict[id] = value
         countsRaw = dict.map { "\($0.key):\($0.value)" }.sorted().joined(separator: ",")
@@ -193,7 +197,7 @@ struct AdhkarView: View {
                                 haptic(hapticsOn)
                             } label: {
                                 VStack(spacing: 8) {
-                                    Text(item.text).font(.title3.weight(.semibold)).foregroundStyle(.primary)
+                                    Text(item.text).font(AppFont.quran(size: 20)).foregroundStyle(.primary)
                                         .multilineTextAlignment(.center).lineSpacing(6)
                                     ProgressView(value: Double(min(count, item.target)), total: Double(item.target))
                                         .tint(Theme.gold)

@@ -50,6 +50,11 @@ enum HomeData {
 
     /// Morning + evening adhkar completion from the real tap counters.
     static func adhkarProgress() -> (done: Int, total: Int) {
+        // Counts belong to today only; yesterday's progress never carries over.
+        guard UserDefaults.standard.string(forKey: "dhikrCountsDate") == todayKey else {
+            let items = AdhkarData.items(for: "morning") + AdhkarData.items(for: "evening")
+            return (0, max(1, items.reduce(0) { $0 + $1.target }))
+        }
         let raw = UserDefaults.standard.string(forKey: "dhikrCounts") ?? ""
         var counts: [String: Int] = [:]
         for part in raw.split(separator: ",") {

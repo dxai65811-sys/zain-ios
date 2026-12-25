@@ -98,6 +98,9 @@ struct HomeView: View {
                 .staggeredEntry(idx + 1)
                 .opacity(draggingCard == card ? 0.55 : 1)
                 .onDrag {
+                    guard arranging, MotionPrefs.drag else {
+                        return NSItemProvider(object: "" as NSString)
+                    }
                     draggingCard = card
                     return NSItemProvider(object: card as NSString)
                 }
@@ -310,7 +313,7 @@ struct HomeView: View {
     var verseCard: some View {
         VStack(spacing: 10) {
             SectionTitle(title: L10n.t("verseOfDay"))
-            Text(HomeData.verseOfDay.0).font(.title3.bold()).multilineTextAlignment(.center)
+            Text(HomeData.verseOfDay.0).font(AppFont.quran(size: 20)).multilineTextAlignment(.center)
             Text(HomeData.verseOfDay.1).font(.subheadline).foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 verseButton("doc.on.doc.fill", L10n.t("copyWord")) {
@@ -363,7 +366,7 @@ struct HomeView: View {
                 Text("100 \(L10n.t("timesWord"))").font(.caption.bold()).foregroundStyle(Theme.gold)
             }
             Text(HomeData.dhikrs[dhikrIndex % HomeData.dhikrs.count])
-                .font(.title3.bold()).multilineTextAlignment(.center)
+                .font(AppFont.quran(size: 20)).multilineTextAlignment(.center)
             RollingNumber(value: dhikrCount, size: 34).foregroundStyle(Theme.emerald)
             HStack(spacing: 10) {
                 Button {

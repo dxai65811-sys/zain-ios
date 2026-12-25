@@ -168,4 +168,6 @@ struct CardDropDelegate: DropDelegate {
     }
     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
     func performDrop(info: DropInfo) -> Bool { dragging = nil; return true }
+    func dropExited(info: DropInfo) { }
+    func validateDrop(info: DropInfo) -> Bool { MotionPrefs.drag }
 }

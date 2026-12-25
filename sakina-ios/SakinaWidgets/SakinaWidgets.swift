@@ -477,8 +477,28 @@ struct SimpleProvider: TimelineProvider {
 
 struct TasbeehWidgetView: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.widgetFamily) private var family
     let entry: SimpleEntry
     var body: some View {
+        if family == .accessoryCircular {
+            let count = WidgetStore.defaults?.integer(forKey: "sakina.tasbeehCount") ?? 0
+            return AnyView(ZStack {
+                Circle().stroke(Color.white.opacity(0.35), lineWidth: 5)
+                Circle().trim(from: 0, to: Double(count % 33) / 33)
+                    .stroke(WTheme.goldLight, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                VStack(spacing: 0) {
+                    Text("\(count)").font(.headline.bold()).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    Text("سبحة").font(.caption2)
+                }
+            }
+            .padding(2)
+            .containerBackground(for: .widget) { Color.clear })
+        }
+        return AnyView(tasbeehBody)
+    }
+    var tasbeehBody: some View {
         let fg = WTheme.foreground(style: entry.style, scheme: scheme)
         let sub = WTheme.secondary(style: entry.style, scheme: scheme)
         let count = WidgetStore.defaults?.integer(forKey: "sakina.tasbeehCount") ?? 0
@@ -562,7 +582,17 @@ struct HijriWidgetView: View {
         let year = cal.component(.year, from: entry.date)
         let names = ["محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة",
                      "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"]
-        return VStack(spacing: 2) {
+        if family == .accessoryRectangular {
+            return AnyView(VStack(alignment: .leading, spacing: 1) {
+                Text("\(day) \((1...12).contains(month) ? names[month - 1] : "")")
+                    .font(.headline.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                Text("\(year) هـ").font(.caption).foregroundStyle(sub)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.layoutDirection, .rightToLeft)
+            .containerBackground(for: .widget) { Color.clear })
+        }
+        return AnyView(VStack(spacing: 2) {
             HStack(spacing: 4) {
                 Image(systemName: "calendar").foregroundStyle(WTheme.goldLight)
                 Text("التقويم الهجري").font(.caption).foregroundStyle(sub)
@@ -580,7 +610,7 @@ struct HijriWidgetView: View {
         }
         .padding(6)
         .environment(\.layoutDirection, .rightToLeft)
-        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme) }
+        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme) })
     }
 }
 

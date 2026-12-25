@@ -483,6 +483,12 @@ struct AccountPage: View {
     var body: some View {
         List {
             Section(L10n.t("perksTitle")) {
+                if verified {
+                    NavigationLink { PerksPage(name: name) } label: {
+                        Label(L10n.t("perkUnlocked"), systemImage: "checkmark.seal.fill")
+                            .foregroundStyle(Theme.emerald)
+                    }
+                }
                 Label(L10n.t("perkSync"), systemImage: "bookmark.fill")
                 Label(L10n.t("perkStats"), systemImage: "chart.bar.fill")
                 Label(L10n.t("perkEarly"), systemImage: "person.fill")
@@ -550,9 +556,13 @@ struct StoragePage: View {
             Section(L10n.t("backup")) {
                 Button(L10n.t("backup")) {
                     let keys = ["interface", "language", "appearance", "cityName", "method", "madhab",
-                                "minuteAdjust", "quranFontSize", "fontFamily", "bookmarks", "homeOrder"]
-                    var dict: [String: String] = [:]
-                    for k in keys { dict[k] = "\(UserDefaults.standard.object(forKey: k) ?? "")" }
+                                "minuteAdjust", "quranFontSize", "fontFamily", "bookmarks", "homeOrder",
+                                "accountName", "ayahBookmarks", "tasbeehTotal", "haptics", "notifOn",
+                                "reminder10", "salawatOn", "interface"]
+                    var dict: [String: Any] = [:]
+                    for k in keys {
+                        if let v = UserDefaults.standard.object(forKey: k) { dict[k] = v }
+                    }
                     if let data = try? JSONSerialization.data(withJSONObject: dict),
                        let text = String(data: data, encoding: .utf8) {
                         backupText = text
@@ -562,9 +572,28 @@ struct StoragePage: View {
                 }
                 TextField(L10n.t("pasteBackup"), text: $backupText, axis: .vertical)
                 Button(L10n.t("restoreBackup")) {
+                    let stringKeys: Set<String> = ["interface", "language", "appearance", "cityName",
+                        "method", "madhab", "fontFamily", "bookmarks", "homeOrder", "accountName",
+                        "ayahBookmarks"]
+                    let intKeys: Set<String> = ["minuteAdjust", "tasbeehTotal"]
+                    let doubleKeys: Set<String> = ["quranFontSize"]
+                    let boolKeys: Set<String> = ["haptics", "notifOn", "reminder10", "salawatOn"]
                     if let data = backupText.data(using: .utf8),
-                       let dict = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
-                        for (k, v) in dict where !v.isEmpty { UserDefaults.standard.set(v, forKey: k) }
+                       let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       !dict.isEmpty {
+                        for (k, v) in dict {
+                            if stringKeys.contains(k), let s = v as? String, !s.isEmpty {
+                                UserDefaults.standard.set(s, forKey: k)
+                            } else if intKeys.contains(k), let n = v as? NSNumber {
+                                UserDefaults.standard.set(n.intValue, forKey: k)
+                            } else if doubleKeys.contains(k), let n = v as? NSNumber {
+                                UserDefaults.standard.set(n.doubleValue, forKey: k)
+                            } else if boolKeys.contains(k), let b = v as? Bool {
+                                UserDefaults.standard.set(b, forKey: k)
+                            }
+                        }
+                        NotificationScheduler.rescheduleAll()
+                        WidgetSync.sync()
                         toasts.show(L10n.t("restored"), icon: "checkmark.seal.fill")
                     } else {
                         toasts.show(L10n.t("invalidBackup"), icon: "xmark.circle.fill")
@@ -628,5 +657,45 @@ struct AboutPage: View {
             .padding(20)
         }
         .navigationTitle(L10n.t("aboutSakina"))
+    }
+}
+
+/// Unlocked perks, all real on-device data: statistics, bookmarks with
+/// last reading, and the user's name used across the app.
+struct PerksPage: View {
+    let name: String
+    var body: some View {
+        List {
+            if !name.isEmpty {
+                Section {
+                    Label("\(L10n.t("hello")) \(name)", systemImage: "person.fill")
+                        .font(.headline).foregroundStyle(Theme.emerald)
+                }
+            }
+            Section(L10n.t("perkStats")) {
+                let adhkar = HomeData.adhkarProgress()
+                LabeledContent(L10n.t("statsAdhkar"), value: "\(adhkar.done) / \(adhkar.total)")
+                LabeledContent(L10n.t("statsTasbeeh"),
+                               value: "\(UserDefaults.standard.integer(forKey: "tasbeehTotal"))")
+                LabeledContent(L10n.t("dailyWird"), value: "\(HomeData.wirdPages) / 4")
+                LabeledContent(L10n.t("prayersWord"), value: "\(HomeData.prayersPassed()) / 5")
+            }
+            Section(L10n.t("perkSync")) {
+                let marks = (UserDefaults.standard.string(forKey: "bookmarks") ?? "")
+                    .split(separator: ",").map(String.init).filter { !$0.isEmpty }
+                let ayahMarks = (UserDefaults.standard.string(forKey: "ayahBookmarks") ?? "")
+                    .split(separator: ",").map(String.init).filter { !$0.isEmpty }
+                LabeledContent(L10n.t("statsBookmarks"), value: "\(marks.count + ayahMarks.count)")
+                let last = UserDefaults.standard.integer(forKey: "lastSurah")
+                if last > 0 {
+                    LabeledContent(L10n.t("continueReading"),
+                                   value: "\(L10n.t("surah")) \(last)")
+                }
+                NavigationLink { StoragePage() } label: {
+                    Label(L10n.t("backup"), systemImage: "doc.on.doc.fill")
+                }
+            }
+        }
+        .navigationTitle(L10n.t("perksTitle"))
     }
 }
