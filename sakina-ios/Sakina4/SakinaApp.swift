@@ -168,7 +168,9 @@ struct WebsiteTabBar: View {
 
     @ViewBuilder
     func icon(_ item: Item, selected: Bool) -> some View {
-        if item.tag == 4 && selected && MotionPrefs.icons {
+        if selected && MotionPrefs.icons && item.tag != 4 {
+            AnimatedTabIcon(tag: item.tag, symbol: item.symbol)
+        } else if item.tag == 4 && selected && MotionPrefs.icons {
             // Site: gear rotates 360deg over 7s linear, infinite, while
             // الإعدادات is the selected tab.
             SpinningGear()
@@ -230,5 +232,30 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+
+/// Distinct motion per selected tab icon: home pulse/glow, prayer clock
+/// swing, mushaf page-flip tilt, adhkar bead bob, gear spins separately.
+struct AnimatedTabIcon: View {
+    let tag: Int
+    let symbol: String
+    @State private var phase = false
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 21, weight: .regular))
+            .scaleEffect(tag == 0 ? (phase ? 1.18 : 1.0) : 1.0)
+            .rotationEffect(.degrees(tag == 1 ? (phase ? 18 : -18)
+                                     : tag == 2 ? (phase ? 10 : -10) : 0))
+            .rotation3DEffect(.degrees(tag == 2 ? (phase ? 35 : -35) : 0),
+                              axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+            .offset(y: tag == 3 ? (phase ? -3 : 2) : 0)
+            .shadow(color: tag == 0 ? Theme.gold.opacity(phase ? 0.9 : 0.2) : .clear,
+                    radius: phase ? 7 : 2)
+            .onAppear {
+                withAnimation(.easeInOut(duration: tag == 1 ? 1.1 : 0.9)
+                    .repeatForever(autoreverses: true)) { phase = true }
+            }
     }
 }
