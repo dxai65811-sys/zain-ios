@@ -13,7 +13,7 @@ struct RootView: View {
     @StateObject private var toasts = ToastCenter()
     @State private var tab = 0
     @AppStorage("introSeenFor") private var introSeenFor = ""
-    @State private var showIntro = false
+    @State private var showIntro = true
     @State private var barHidden = false
     @StateObject private var barScroll = BarScrollTracker()
 
@@ -55,10 +55,7 @@ struct RootView: View {
                 UserDefaults(suiteName: "group.com.dx.sakina")?.removeObject(forKey: "sakina.language")
                 language = ""
             }
-            if introSeenFor != "4.0" {
-                introSeenFor = "4.0"
-                showIntro = true
-            }
+            introSeenFor = "4.0"
         }
         .onReceive(NotificationCenter.default.publisher(for: .barScrollOffset)) { note in
             // Website system: hide scrolling down past 150, show scrolling
