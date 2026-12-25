@@ -467,6 +467,7 @@ enum L10n {
         "doneCol":["ar":"أنجزت","en":"Completed","tr":"Tamamlanan","fr":"Accompli","ur":"مکمل","id":"Selesai","ms":"Siap"],
         "percentCol":["ar":"النسبة","en":"Percent","tr":"Yüzde","fr":"Pourcentage","ur":"فیصد","id":"Persen","ms":"Peratus"],
         "countdownWord":["ar":"العدّاد","en":"Countdown","tr":"Geri sayım","fr":"Compte à rebours","ur":"الٹی گنتی","id":"Hitung mundur","ms":"Kira detik"],
+        "secondShort":["ar":"ث","en":"s","tr":"sn","fr":"s","ur":"سیکنڈ","id":"d","ms":"s"],
         "minuteShort":["ar":"د","en":"m","tr":"dk","fr":"min","ur":"منٹ","id":"m","ms":"m"],
         "prayersPassedToday":["ar":"صلوات اليوم اللي عدّت","en":"Today's prayers passed","tr":"Bugün geçen namazlar","fr":"Prières du jour passées","ur":"آج کی گزری نمازیں","id":"Salat hari ini yang lewat","ms":"Solat hari ini yang berlalu"],
         "noTableResults":["ar":"لا نتائج مطابقة للبحث","en":"No results match the search","tr":"Aramayla eşleşen sonuç yok","fr":"Aucun résultat pour la recherche","ur":"تلاش سے ملتا کوئی نتیجہ نہیں","id":"Tidak ada hasil yang cocok","ms":"Tiada hasil sepadan"],

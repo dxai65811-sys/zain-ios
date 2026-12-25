@@ -8,7 +8,7 @@ struct SakinaApp: App {
 }
 
 struct RootView: View {
-    @AppStorage("language") private var language = "ar"
+    @AppStorage("language") private var language = ""
     @AppStorage("appearance") private var appearance = "system"
     @StateObject private var toasts = ToastCenter()
     @State private var tab = 0
@@ -48,6 +48,13 @@ struct RootView: View {
         .overlay(alignment: .bottom) { ToastOverlay(toasts: toasts) }
         .overlay { if showIntro { IntroView { showIntro = false } } }
         .onAppear {
+            // Migration: a forced Arabic default from older builds must not
+            // override the device language unless the user explicitly chose.
+            if !UserDefaults.standard.bool(forKey: "languageExplicit") {
+                UserDefaults.standard.removeObject(forKey: "language")
+                UserDefaults(suiteName: "group.com.dx.sakina")?.removeObject(forKey: "sakina.language")
+                language = ""
+            }
             if introSeenFor != "4.0" {
                 introSeenFor = "4.0"
                 showIntro = true
@@ -68,7 +75,7 @@ struct RootView: View {
         .onChange(of: tab) { _, _ in barHidden = false; barScroll.lastY = 0 }
         .environment(\.layoutDirection, L10n.isRTL ? .rightToLeft : .leftToRight)
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
-        .id(language)
+        .id(L10n.lang)
     }
 }
 

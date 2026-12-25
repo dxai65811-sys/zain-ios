@@ -51,6 +51,7 @@ struct RamadanView: View {
     private var content: some View {
         ScrollView {
             LazyVStack(spacing: 14) {
+                header
                 hero
                 iftarSuhoor
                 alertsCard
@@ -64,6 +65,20 @@ struct RamadanView: View {
         .background(Theme.bg(scheme, distinctive: true))
     }
 
+
+    var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(setText("قرب رمضان", "ramadanNear"))
+                .font(.caption.bold()).foregroundStyle(Theme.emerald)
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(Theme.gold.opacity(0.18)).clipShape(Capsule())
+            HStack(spacing: 8) {
+                Text(L10n.t("ramadanWord")).font(.system(size: 30, weight: .bold))
+                Rectangle().fill(Theme.gold).frame(width: 9, height: 9).rotationEffect(.degrees(45))
+            }
+            Text(setText("قسم موسمي", "ramadanWord")).font(.subheadline).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
     var hero: some View {
         VStack(spacing: 8) {
             TripleCrescent()
@@ -72,6 +87,15 @@ struct RamadanView: View {
                 RollingNumber(value: RamadanInfo.daysLeft, size: 44).foregroundStyle(Theme.goldLight)
                 Text("\(L10n.num(RamadanInfo.daysLeft)) \(L10n.t("daysWord")) • \(Fmt.gregorian(RamadanInfo.nextRamadanStart))")
                     .font(.subheadline).foregroundStyle(.white.opacity(0.85))
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let left = max(0, RamadanInfo.nextRamadanStart.timeIntervalSince(context.date))
+                    HStack(spacing: 8) {
+                        countdownBox(Int(left) / 86400, setText("يوم", "daysWord"))
+                        countdownBox((Int(left) % 86400) / 3600, setText("ساعة", "hourShort"))
+                        countdownBox((Int(left) % 3600) / 60, setText("دقيقة", "minuteShort"))
+                        countdownBox(Int(left) % 60, setText("ثانية", "secondShort"))
+                    }
+                }
             } else {
                 Text(Fmt.hijri(Date())).foregroundStyle(.white.opacity(0.85))
             }
@@ -82,6 +106,13 @@ struct RamadanView: View {
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Theme.gold.opacity(0.6), lineWidth: 1.5))
     }
 
+    func countdownBox(_ value: Int, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(L10n.num(value)).font(.title3.bold().monospacedDigit()).foregroundStyle(Theme.goldLight)
+            Text(label).font(.caption2).foregroundStyle(.white.opacity(0.85))
+        }.frame(maxWidth: .infinity).padding(.vertical, 8)
+        .background(.white.opacity(0.10)).clipShape(RoundedRectangle(cornerRadius: 12))
+    }
     var iftarSuhoor: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let today = Prefs.calculator.times(on: context.date)

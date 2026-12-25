@@ -182,7 +182,7 @@ struct SetDoneButton: View {
 
 struct SettingsView: View {
     @AppStorage("interface") private var interface = "simple"
-    @AppStorage("language") private var language = "ar"
+    @AppStorage("language") private var language = ""
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("cityName") private var cityName = CityPreset.cairo.name
     @AppStorage("method") private var method = CalculationMethod.egyptian.rawValue
@@ -778,7 +778,7 @@ struct AppearancePage: View {
 // MARK: - اللغة (sheet)
 
 struct LanguagePage: View {
-    @AppStorage("language") private var language = "ar"
+    @AppStorage("language") private var language = ""
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var toasts: ToastCenter
@@ -799,6 +799,7 @@ struct LanguagePage: View {
                         if index > 0 { SetDivider() }
                         Button {
                             language = lang.0
+                            UserDefaults.standard.set(true, forKey: "languageExplicit")
                             UserDefaults(suiteName: "group.com.dx.sakina")?.set(lang.0, forKey: "sakina.language")
                             toasts.show("\(L10n.t("languageChanged")): \(lang.1)", icon: "globe")
                             dismiss()
@@ -814,7 +815,7 @@ struct LanguagePage: View {
                                         .foregroundStyle(SetPal.muted(scheme))
                                 }
                                 Spacer()
-                                if language == lang.0 {
+                                if L10n.lang == lang.0 {
                                     Text(setText("الحالية", "usedNow")).font(.caption2.bold())
                                         .foregroundStyle(SetPal.emerald2)
                                         .padding(.horizontal, 10).padding(.vertical, 4)

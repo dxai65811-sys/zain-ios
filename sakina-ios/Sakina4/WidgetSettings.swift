@@ -20,7 +20,7 @@ enum WidgetSync {
         group.set(standard.string(forKey: "widgetStyle") ?? "emerald", forKey: "sakina.widgetStyle")
         group.set(standard.integer(forKey: "tasbeehCount"), forKey: "sakina.tasbeehCount")
         group.set(standard.integer(forKey: "tasbeehTotal"), forKey: "sakina.tasbeehTotal")
-        group.set(standard.string(forKey: "language") ?? "ar", forKey: "sakina.language")
+        group.set(L10n.lang, forKey: "sakina.language")
         let today = HomeData.todayKey
         group.set(standard.string(forKey: "salawatDate") == today ? standard.integer(forKey: "salawatCount") : 0, forKey: "sakina.salawatCount")
         group.set(standard.integer(forKey: "khatmaPagesTotal"), forKey: "sakina.khatmaPages")
