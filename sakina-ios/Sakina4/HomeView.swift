@@ -15,7 +15,15 @@ struct HomeView: View {
     @State private var carouselIndex = 0
 
     var distinctive: Bool { interface == "distinctive" }
-    var order: [String] { orderRaw.split(separator: ",").map(String.init) }
+    /// Sanitised against values stored by older Sakina versions on the same
+    /// device: unknown/duplicate card ids are dropped, never trusted.
+    var order: [String] {
+        let known = ["next", "carousel", "ramadan", "quick", "verse", "progress"]
+        var seen = Set<String>()
+        let cleaned = orderRaw.split(separator: ",").map(String.init)
+            .filter { known.contains($0) && seen.insert($0).inserted }
+        return cleaned.isEmpty ? known : cleaned
+    }
 
     var body: some View {
         NavigationStack {

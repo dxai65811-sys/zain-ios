@@ -28,7 +28,10 @@ struct RootView: View {
         }
         .tint(Theme.emerald)
         .environmentObject(toasts)
-        .overlay(alignment: .bottom) { ToastOverlay() }
+        // ToastOverlay receives the center explicitly: overlay content is not a
+        // descendant of the environmentObject modifier above, and reading a
+        // missing @EnvironmentObject is a fatal error at launch.
+        .overlay(alignment: .bottom) { ToastOverlay(toasts: toasts) }
         .environment(\.layoutDirection, L10n.isRTL ? .rightToLeft : .leftToRight)
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
         .id(language)

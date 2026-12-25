@@ -81,7 +81,7 @@ final class ToastCenter: ObservableObject {
 }
 
 struct ToastOverlay: View {
-    @EnvironmentObject var toasts: ToastCenter
+    @ObservedObject var toasts: ToastCenter
     @AppStorage("motionToasts") private var motionOn = true
     @AppStorage("motionReduceAll") private var reduceAll = false
     var body: some View {
@@ -108,7 +108,8 @@ enum Fmt {
         return f.string(from: date)
     }
     static func countdown(_ seconds: TimeInterval) -> String {
-        let s = max(0, Int(seconds))
+        let safe = seconds.isFinite ? seconds : 0
+        let s = max(0, min(Int(safe), 7 * 24 * 3600))
         return String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
     }
     static func hijri(_ date: Date) -> String {
@@ -130,8 +131,9 @@ struct Prefs {
     static var calculator: PrayerCalculator {
         let method = CalculationMethod(rawValue: UserDefaults.standard.string(forKey: "method") ?? "") ?? .egyptian
         let madhab = AsrMadhab(rawValue: UserDefaults.standard.string(forKey: "madhab") ?? "") ?? .standard
+        let adjust = max(-30, min(30, UserDefaults.standard.integer(forKey: "minuteAdjust")))
         return PrayerCalculator(latitude: city.latitude, longitude: city.longitude,
                                 method: method, madhab: madhab,
-                                minuteAdjustment: UserDefaults.standard.integer(forKey: "minuteAdjust"))
+                                minuteAdjustment: adjust)
     }
 }
