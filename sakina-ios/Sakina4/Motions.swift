@@ -175,7 +175,7 @@ struct AnimatedSymbol: View {
             }
         }
         .onAppear { if MotionPrefs.icons { tick += 1 } }
-        .onTapGesture { if MotionPrefs.icons { tick += 1 } }
+        .allowsHitTesting(false)
     }
 }
 

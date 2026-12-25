@@ -209,9 +209,9 @@ struct SettingsView: View {
                         header.staggeredEntry(0)
                         perksCard.staggeredEntry(1)
                         settingsList(proxy).staggeredEntry(2)
-                        readingSection
+                        readingSection.staggeredEntry(3)
                         if showMotions { MotionsInline() }
-                        footer
+                        footer.staggeredEntry(4)
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 110)
