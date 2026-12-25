@@ -235,7 +235,7 @@ struct SettingsView: View {
                 case L10n.t("accountCard"): AccountPage()
                 case L10n.t("locationCity"): LocationPage()
                 case "perks": PerksPage(name: accountName)
-                case "ramadan": RamadanView()
+                case "ramadan": RamadanView(embedded: true)
                 default: EmptyView()
                 }
             }

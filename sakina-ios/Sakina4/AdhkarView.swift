@@ -241,7 +241,7 @@ struct AdhkarView: View {
                 case .tasbeeh: TasbeehSheet()
                 case .salawat: SalawatSheet()
                 case .qibla: AdhkarQiblaSheet()
-                case .calendar: AdhkarCalendarSheet()
+                case .calendar: CalendarSheet()
                 case .mosques: MosquesSheet()
                 case .khatma: KhatmaSheet()
                 }

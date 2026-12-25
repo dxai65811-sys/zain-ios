@@ -1,63 +1,188 @@
 import SwiftUI
 
+/// Website calendar sheet exactly (تقويم الموقع بنظامه): head with title +
+/// Hijri/Gregorian sub, round nav buttons, هجري/ميلادي mode toggle, weekday
+/// row, grid (big day + small other-calendar day, gold dot on white days,
+/// gold ring today, emerald selected), detail card. One sheet for every
+/// entry point: Home both interfaces, Prayer, Adhkar, search, white days.
 struct CalendarSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+    @State private var hijriMode = true
     @State private var monthOffset = 0
-    var baseDate: Date { Calendar.current.date(byAdding: .month, value: monthOffset, to: Date()) ?? Date() }
+    @State private var selected: Date = Calendar.current.startOfDay(for: Date())
+
+    var cal: Calendar { hijriMode ? Calendar(identifier: .islamicUmmAlQura) : .current }
+    var otherCal: Calendar { hijriMode ? .current : Calendar(identifier: .islamicUmmAlQura) }
+    var baseDate: Date { cal.date(byAdding: .month, value: monthOffset, to: Date()) ?? Date() }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
-                    VStack(spacing: 4) {
-                        Text(Fmt.hijri(Date())).font(.title3.bold()).foregroundStyle(Theme.emerald)
-                        Text(Fmt.gregorian(Date())).foregroundStyle(.secondary)
-                        if isWhiteDay(Date()) {
-                            Text("🌕 \(L10n.t("whiteDays"))").font(.subheadline.bold()).foregroundStyle(Theme.gold)
-                        }
-                    }
-                    HStack {
-                        Button { monthOffset -= 1 } label: { Image(systemName: "chevron.right") }
-                        Spacer()
-                        Text(monthTitle).font(.headline)
-                        Spacer()
-                        Button { monthOffset += 1 } label: { Image(systemName: "chevron.left") }
-                    }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 7), spacing: 8) {
-                        ForEach(daysInMonth, id: \.self) { day in
-                            let date = dateFor(day: day)
-                            VStack(spacing: 1) {
-                                Text("\(day)").font(.subheadline.bold())
-                                Text("\(hijriDay(date))").font(.caption2).foregroundStyle(.secondary)
-                                if isWhiteDay(date) { Circle().fill(Theme.gold).frame(width: 5, height: 5) }
-                            }
-                            .frame(height: 46)
-                            .background(Calendar.current.isDateInToday(date) ? Theme.emerald.opacity(0.18) : Color.clear)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                        }
-                    }
-                    Text(L10n.t("whiteDaysInfo")).font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 0) {
+                    head
+                    modeToggle
+                    weekdayRow
+                    grid
+                    detail
                 }
                 .padding(16)
             }
-            .navigationTitle(L10n.t("calendar"))
+            .background(Theme.bg(scheme, distinctive: false))
+            .navigationTitle(L10n.t("hijriCalendar"))
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
         }
     }
+
+    var head: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(monthTitle).font(.system(size: 20, weight: .bold))
+                Text("\(Fmt.hijri(Date())) • \(Fmt.gregorian(Date()))")
+                    .font(.system(size: 13)).foregroundStyle(Theme.muted(scheme))
+            }
+            Spacer()
+            HStack(spacing: 6) {
+                navButton("chevron.right") { monthOffset -= 1 }
+                navButton("chevron.left") { monthOffset += 1 }
+            }
+        }
+        .padding(.bottom, 6)
+    }
+
+    func navButton(_ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 15, weight: .bold))
+                .foregroundStyle(scheme == .dark ? Theme.hex(0x7f, 0xd6, 0xb4) : Theme.emerald2)
+                .frame(width: 38, height: 38)
+                .background(Theme.soft(scheme)).clipShape(Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    var modeToggle: some View {
+        HStack(spacing: 3) {
+            modeButton(setText("هجري", "hijriCalendar"), on: hijriMode) {
+                hijriMode = true; monthOffset = 0
+            }
+            modeButton(setText("ميلادي", "calendar"), on: !hijriMode) {
+                hijriMode = false; monthOffset = 0
+            }
+        }
+        .padding(3)
+        .background(Theme.soft(scheme))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .padding(.top, 12).padding(.bottom, 14)
+    }
+
+    func modeButton(_ title: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 13.5, weight: .bold))
+                .foregroundStyle(on ? Theme.ink(scheme) : Theme.muted(scheme))
+                .frame(maxWidth: .infinity).padding(.vertical, 8)
+                .background(on ? Theme.card(scheme) : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+                .shadow(color: on ? .black.opacity(0.1) : .clear, radius: 4, y: 2)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    var weekdayRow: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
+            ForEach(["أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"], id: \.self) { day in
+                Text(day).font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Theme.muted(scheme)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+        }
+        .padding(.bottom, 6)
+    }
+
+    /// Cells with leading blanks so day 1 sits under its real weekday
+    /// (grid starts Sunday, like the website).
+    var cells: [Date?] {
+        var comps = cal.dateComponents([.year, .month], from: baseDate)
+        comps.day = 1
+        guard let first = cal.date(from: comps) else { return [] }
+        let blanks = Calendar.current.component(.weekday, from: first) - 1
+        let days = cal.range(of: .day, in: .month, for: baseDate)?.count ?? 30
+        let dates = (0..<days).map { cal.date(byAdding: .day, value: $0, to: first) }
+        return Array(repeating: nil, count: blanks) + dates
+    }
+
+    var grid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
+            ForEach(Array(cells.enumerated()), id: \.offset) { _, date in
+                if let date { dayCell(date) } else { Color.clear.aspectRatio(0.84, contentMode: .fit) }
+            }
+        }
+    }
+
+    func dayCell(_ date: Date) -> some View {
+        let isToday = Calendar.current.isDateInToday(date)
+        let isSel = Calendar.current.isDate(date, inSameDayAs: selected)
+        let white = isWhiteDay(date)
+        return Button { selected = Calendar.current.startOfDay(for: date) } label: {
+            ZStack(alignment: .bottom) {
+                VStack(spacing: 1) {
+                    Text(L10n.num(cal.component(.day, from: date)))
+                        .font(.system(size: 16, weight: .bold))
+                    Text(L10n.num(otherCal.component(.day, from: date)))
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(isSel ? Theme.hex(0xbf, 0xe3, 0xd2) : Theme.muted(scheme))
+                }
+                if white {
+                    Circle().fill(Theme.gold).frame(width: 5, height: 5).padding(.bottom, 5)
+                }
+            }
+            .foregroundStyle(isSel ? .white : Theme.ink(scheme))
+            .frame(maxWidth: .infinity)
+            .aspectRatio(0.84, contentMode: .fit)
+            .background(isSel ? (scheme == .dark ? Theme.emerald2 : Theme.emerald) : Color.clear)
+            .clipShape(RoundedRectangle(cornerRadius: 13))
+            .overlay(RoundedRectangle(cornerRadius: 13)
+                .stroke(isToday && !isSel ? Theme.gold : Color.clear, lineWidth: 2))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    var detail: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(Fmt.hijri(selected))")
+                .font(.system(size: 14.5, weight: .bold))
+                .foregroundStyle(scheme == .dark ? Theme.hex(0x7f, 0xd6, 0xb4) : Theme.emerald2)
+            Text(Fmt.gregorian(selected)).font(.system(size: 14.5))
+            if Calendar.current.isDateInToday(selected) {
+                Text(L10n.t("todayWord")).font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Theme.gold)
+            }
+            if isWhiteDay(selected) {
+                Text("🌕 \(L10n.t("whiteDaysInfo"))").font(.system(size: 13.5))
+            } else {
+                Text(L10n.t("whiteDaysInfo")).font(.system(size: 13.5))
+                    .foregroundStyle(Theme.muted(scheme))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16).padding(.vertical, 14)
+        .background(Theme.soft(scheme))
+        .clipShape(RoundedRectangle(cornerRadius: 17))
+        .padding(.top, 14)
+    }
+
     var monthTitle: String {
-        let f = DateFormatter(); f.locale = Locale(identifier: L10n.lang); f.dateFormat = "MMMM yyyy"
+        let f = DateFormatter()
+        f.locale = Locale(identifier: L10n.lang)
+        f.calendar = cal
+        f.dateFormat = "MMMM yyyy"
         return f.string(from: baseDate)
     }
-    var daysInMonth: [Int] {
-        let range = Calendar.current.range(of: .day, in: .month, for: baseDate) ?? 1..<31
-        return Array(range)
+    func isWhiteDay(_ date: Date) -> Bool {
+        [13, 14, 15].contains(Calendar(identifier: .islamicUmmAlQura).component(.day, from: date))
     }
-    func dateFor(day: Int) -> Date {
-        var comps = Calendar.current.dateComponents([.year, .month], from: baseDate)
-        comps.day = day
-        return Calendar.current.date(from: comps) ?? baseDate
-    }
-    func hijriDay(_ date: Date) -> Int { Calendar(identifier: .islamicUmmAlQura).component(.day, from: date) }
-    func isWhiteDay(_ date: Date) -> Bool { [13, 14, 15].contains(hijriDay(date)) }
 }
 
 struct QuickSearchSheet: View {

@@ -22,6 +22,10 @@ enum RamadanInfo {
 }
 
 struct RamadanView: View {
+    /// true when pushed inside Settings' NavigationStack: nesting a second
+    /// NavigationStack there crashed the app on tap (Dx, build 76), so the
+    /// pushed page renders bare content and uses the stack's own back button.
+    var embedded = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @AppStorage("khatmaPlan") private var plan = "full"
@@ -31,22 +35,33 @@ struct RamadanView: View {
     @EnvironmentObject var toasts: ToastCenter
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(spacing: 14) {
-                    hero
-                    iftarSuhoor
-                    alertsCard
-                    imsakia
-                    duas
-                    khatma
-                }
-                .padding(16)
+        if embedded {
+            content
+                .navigationTitle(L10n.t("ramadanWord"))
+                .navigationBarTitleDisplayMode(.inline)
+        } else {
+            NavigationStack {
+                content
+                    .navigationTitle(L10n.t("ramadanWord"))
+                    .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
             }
-            .background(Theme.bg(scheme, distinctive: true))
-            .navigationTitle(L10n.t("ramadanWord"))
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
         }
+    }
+
+    private var content: some View {
+        ScrollView {
+            LazyVStack(spacing: 14) {
+                hero
+                iftarSuhoor
+                alertsCard
+                imsakia
+                duas
+                khatma
+            }
+            .padding(16)
+            .padding(.bottom, embedded ? 110 : 0)
+        }
+        .background(Theme.bg(scheme, distinctive: true))
     }
 
     var hero: some View {
@@ -119,14 +134,15 @@ struct RamadanView: View {
         return RamadanInfo.nextRamadanStart
     }
     var ramadanLength: Int {
-        RamadanInfo.hijri.range(of: .day, in: .month, for: ramadanStart)?.count ?? 30
+        // Never 0: ForEach(1...0) and ProgressView(total: 0) would trap.
+        max(1, RamadanInfo.hijri.range(of: .day, in: .month, for: ramadanStart)?.count ?? 30)
     }
     var imsakiaDays: [Date] {
         let all = (0..<ramadanLength).compactMap {
             Calendar.current.date(byAdding: .day, value: $0, to: ramadanStart)
         }
-        if showAllImsakia { return all }
-        let todayIdx = all.firstIndex { Calendar.current.isDateInToday($0) } ?? 0
+        if showAllImsakia || all.isEmpty { return all }
+        let todayIdx = min(all.firstIndex { Calendar.current.isDateInToday($0) } ?? 0, all.count - 1)
         return Array(all[todayIdx..<min(todayIdx + 7, all.count)])
     }
 
