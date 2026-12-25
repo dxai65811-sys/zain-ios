@@ -26,6 +26,7 @@ enum L10n {
         "remaining":["ar":"متبقي","en":"Remaining","tr":"Kalan","fr":"Restant","ur":"باقی","id":"Tersisa","ms":"Baki"],
         "timeMark":["ar":"(علامة وقت)","en":"(time mark)","tr":"(vakit işareti)","fr":"(repère)","ur":"(وقت کی علامت)","id":"(penanda waktu)","ms":"(penanda masa)"],
         "qiblaFrom":["ar":"اتجاه القبلة من","en":"Qibla direction from","tr":"Kıble yönü:","fr":"Direction de la Qibla depuis","ur":"قبلہ کی سمت، مقام:","id":"Arah kiblat dari","ms":"Arah kiblat dari"],
+        "kaabaDistance":["ar":"المسافة إلى الكعبة","en":"Distance to the Kaaba","tr":"Kâbe'ye uzaklık","fr":"Distance jusqu'à la Kaaba","ur":"کعبہ تک فاصلہ","id":"Jarak ke Ka'bah","ms":"Jarak ke Kaabah"],
         "fromNorth":["ar":"من الشمال","en":"from north","tr":"kuzeyden","fr":"du nord","ur":"شمال سے","id":"dari utara","ms":"dari utara"],
         "distKaaba":["ar":"المسافة إلى الكعبة","en":"distance to Kaaba","tr":"Kâbe'ye mesafe","fr":"distance à la Kaaba","ur":"کعبہ کا فاصلہ","id":"jarak ke Kaaba","ms":"jarak ke Kaabah"],
         "km":["ar":"كم","en":"km","tr":"km","fr":"km","ur":"کلومیٹر","id":"km","ms":"km"],

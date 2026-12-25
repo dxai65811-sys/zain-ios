@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 enum RamadanInfo {
     static var hijri: Calendar { Calendar(identifier: .islamicUmmAlQura) }
@@ -26,6 +27,7 @@ struct RamadanView: View {
     @AppStorage("khatmaPlan") private var plan = "full"
     @AppStorage("khatmaDone") private var doneRaw = ""
     @State private var showAllImsakia = false
+    @AppStorage("ramadanAlerts") private var ramadanAlerts = false
     @EnvironmentObject var toasts: ToastCenter
 
     var body: some View {
@@ -34,6 +36,7 @@ struct RamadanView: View {
                 LazyVStack(spacing: 14) {
                     hero
                     iftarSuhoor
+                    alertsCard
                     imsakia
                     duas
                     khatma
@@ -71,7 +74,7 @@ struct RamadanView: View {
             let fajr = today.time(for: .fajr)
             HStack(spacing: 12) {
                 timeCard("الإفطار", "sunset.fill", maghrib, context.date)
-                timeCard("السحور / الإمساك", "moon.fill", fajr, context.date)
+                timeCard("الإمساك", "moon.fill", fajr.addingTimeInterval(-600), context.date)
             }
         }
     }
@@ -90,6 +93,20 @@ struct RamadanView: View {
         .background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
     }
 
+    var alertsCard: some View {
+        Toggle(isOn: $ramadanAlerts) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("تنبيهات الإفطار والسحور").font(.headline)
+                Text("تنبيه عند الإفطار وقبل الإمساك بعشر دقائق").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
+        .onChange(of: ramadanAlerts) { _, on in
+            RamadanAlerts.setEnabled(on)
+            toasts.show(on ? L10n.t("reminderOn") : L10n.t("alertOff"), icon: "bell.fill")
+        }
+    }
+
     var imsakiaDays: [Date] {
         let start = RamadanInfo.inRamadan ? Date() : RamadanInfo.nextRamadanStart
         let count = showAllImsakia ? 30 : 7
@@ -106,7 +123,7 @@ struct RamadanView: View {
                 HStack {
                     Text("\(idx + 1) رمضان").font(.subheadline.bold())
                     Spacer()
-                    Text("إمساك \(Fmt.time(times.time(for: .fajr)))").font(.caption.monospacedDigit())
+                    Text("إمساك \(Fmt.time(times.time(for: .fajr).addingTimeInterval(-600)))").font(.caption.monospacedDigit())
                     Text("إفطار \(Fmt.time(times.time(for: .maghrib)))").font(.caption.monospacedDigit())
                         .foregroundStyle(Theme.emerald)
                 }
@@ -173,5 +190,41 @@ struct RamadanView: View {
             Text("أنجزت \(done.count) من ٣٠ يومًا").font(.caption).foregroundStyle(.secondary)
         }
         .padding(16).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+enum RamadanAlerts {
+    /// Real iftar + pre-imsak notifications for the next 30 days (capped).
+    static func setEnabled(_ on: Bool) {
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { pending in
+            center.removePendingNotificationRequests(
+                withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("ramadan-") })
+            guard on else { return }
+            center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                guard granted else { return }
+                let calc = Prefs.calculator
+                var count = 0
+                for offset in 0..<30 where count < 40 {
+                    guard let day = Calendar.current.date(byAdding: .day, value: offset, to: Date()) else { continue }
+                    let times = calc.times(on: day)
+                    let events: [(String, Date, String)] = [
+                        ("iftar", times.time(for: .maghrib), "حان وقت الإفطار 🌙"),
+                        ("suhoor", times.time(for: .fajr).addingTimeInterval(-1200), "السحور: تبقّى عشرون دقيقة على الإمساك")
+                    ]
+                    for (kind, fire, body) in events where fire > Date() && count < 40 {
+                        let content = UNMutableNotificationContent()
+                        content.title = "سكينة — رمضان"
+                        content.body = body
+                        content.sound = .default
+                        let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+                        center.add(UNNotificationRequest(
+                            identifier: "ramadan-\(kind)-\(offset)", content: content,
+                            trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
+                        count += 1
+                    }
+                }
+            }
+        }
     }
 }

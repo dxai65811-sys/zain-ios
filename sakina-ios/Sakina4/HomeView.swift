@@ -797,17 +797,27 @@ struct HomeView: View {
     }
 
     var ramadanCard: some View {
-        Button { showRamadan = true } label: {
+        let prominent = RamadanInfo.inRamadan || RamadanInfo.daysLeft <= 30
+        return Button { showRamadan = true } label: {
             HStack(spacing: 12) {
                 GradientIcon(symbol: "moon.stars.fill", colors: [Theme.emeraldDeep, Theme.gold], size: 46)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("رمضان").font(.headline).foregroundStyle(.primary)
-                    Text(RamadanInfo.daysLabel).font(.subheadline).foregroundStyle(.secondary)
+                    Text("رمضان").font(.headline)
+                        .foregroundStyle(prominent ? .white : .primary)
+                    Text(RamadanInfo.daysLabel).font(.subheadline)
+                        .foregroundStyle(prominent ? Theme.goldLight : .secondary)
                 }
                 Spacer()
                 Image(systemName: "chevron.left").foregroundStyle(.secondary)
             }
-            .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
+            .padding(prominent ? 18 : 14)
+            .background(prominent
+                ? AnyShapeStyle(LinearGradient(colors: [Theme.emeraldDeep, Color.black],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing))
+                : AnyShapeStyle(Theme.card(scheme)))
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20)
+                .stroke(prominent ? Theme.gold : Color.clear, lineWidth: 1.5))
         }
         .buttonStyle(PressStyle())
     }

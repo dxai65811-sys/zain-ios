@@ -18,6 +18,8 @@ enum WidgetSync {
         group.set(standard.integer(forKey: "minuteAdjust"), forKey: "sakina.minuteAdjust")
         group.set(standard.string(forKey: "widgetFace") ?? "strong", forKey: "sakina.widgetFace")
         group.set(standard.string(forKey: "widgetStyle") ?? "emerald", forKey: "sakina.widgetStyle")
+        group.set(standard.integer(forKey: "tasbeehCount"), forKey: "sakina.tasbeehCount")
+        group.set(standard.integer(forKey: "tasbeehTotal"), forKey: "sakina.tasbeehTotal")
         WidgetCenter.shared.reloadAllTimelines()
     }
 }

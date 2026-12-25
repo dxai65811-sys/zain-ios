@@ -459,10 +459,169 @@ struct SakinaVerseWidget: Widget {
     }
 }
 
+// MARK: - سبحة / أيام بيض / تقويم هجري (من معاينة الموقع، بيانات حقيقية)
+
+struct SimpleEntry: TimelineEntry { let date: Date; let style: String }
+struct SimpleProvider: TimelineProvider {
+    func placeholder(in context: Context) -> SimpleEntry { SimpleEntry(date: Date(), style: WidgetStore.style) }
+    func getSnapshot(in context: Context, completion: @escaping (SimpleEntry) -> Void) {
+        completion(SimpleEntry(date: Date(), style: WidgetStore.style))
+    }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<SimpleEntry>) -> Void) {
+        let now = Date()
+        let midnight = Calendar.current.startOfDay(for: now).addingTimeInterval(24 * 3600)
+        completion(Timeline(entries: [SimpleEntry(date: now, style: WidgetStore.style)],
+                            policy: .after(midnight)))
+    }
+}
+
+struct TasbeehWidgetView: View {
+    @Environment(\.colorScheme) private var scheme
+    let entry: SimpleEntry
+    var body: some View {
+        let fg = WTheme.foreground(style: entry.style, scheme: scheme)
+        let sub = WTheme.secondary(style: entry.style, scheme: scheme)
+        let count = WidgetStore.defaults?.integer(forKey: "sakina.tasbeehCount") ?? 0
+        let total = WidgetStore.defaults?.integer(forKey: "sakina.tasbeehTotal") ?? 0
+        VStack(spacing: 4) {
+            HStack(spacing: 4) {
+                Image(systemName: "circle.grid.cross.fill").foregroundStyle(WTheme.goldLight)
+                Text("السبحة").font(.caption).foregroundStyle(sub)
+                Spacer()
+            }
+            Spacer(minLength: 0)
+            ZStack {
+                Circle().stroke(WTheme.gold.opacity(0.35), lineWidth: 6)
+                Circle().trim(from: 0, to: Double(count % 33) / 33)
+                    .stroke(WTheme.goldLight, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Text("\(count)").font(.title2.bold()).foregroundStyle(fg).monospacedDigit()
+            }
+            .frame(width: 74, height: 74)
+            Text("المجموع \(total)").font(.caption2).foregroundStyle(sub)
+            Spacer(minLength: 0)
+        }
+        .padding(6)
+        .environment(\.layoutDirection, .rightToLeft)
+        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme) }
+    }
+}
+
+struct WhiteDaysWidgetView: View {
+    @Environment(\.colorScheme) private var scheme
+    let entry: SimpleEntry
+    var body: some View {
+        let fg = WTheme.foreground(style: entry.style, scheme: scheme)
+        let sub = WTheme.secondary(style: entry.style, scheme: scheme)
+        let cal = Calendar(identifier: .islamicUmmAlQura)
+        let day = cal.component(.day, from: entry.date)
+        let inside = (13...15).contains(day)
+        var left = 0
+        if !inside {
+            for offset in 1...32 where cal.component(.day, from: entry.date.addingTimeInterval(Double(offset) * 86400)) == 13 {
+                left = offset; break
+            }
+        }
+        return VStack(spacing: 4) {
+            HStack(spacing: 4) {
+                Image(systemName: "moon.stars.fill").foregroundStyle(WTheme.goldLight)
+                Text("الأيام البيض").font(.caption).foregroundStyle(sub)
+                Spacer()
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                ForEach([13, 14, 15], id: \.self) { d in
+                    Text("\(d)").font(.headline.bold())
+                        .frame(width: 38, height: 38)
+                        .background(day == d ? WTheme.goldLight : Color.white.opacity(0.14))
+                        .foregroundStyle(day == d ? .black : fg)
+                        .clipShape(Circle())
+                }
+            }
+            Text(inside ? "أنت في الأيام البيض 🌕" : "متبقي \(left) يوم")
+                .font(.subheadline.bold()).foregroundStyle(fg)
+            Text(WFmt.hijriShort(entry.date)).font(.caption2).foregroundStyle(sub)
+            Spacer(minLength: 0)
+        }
+        .padding(6)
+        .environment(\.layoutDirection, .rightToLeft)
+        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme) }
+    }
+}
+
+struct HijriWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var scheme
+    let entry: SimpleEntry
+    var body: some View {
+        let fg = WTheme.foreground(style: entry.style, scheme: scheme)
+        let sub = WTheme.secondary(style: entry.style, scheme: scheme)
+        let cal = Calendar(identifier: .islamicUmmAlQura)
+        let day = cal.component(.day, from: entry.date)
+        let month = cal.component(.month, from: entry.date)
+        let year = cal.component(.year, from: entry.date)
+        let names = ["محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة",
+                     "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"]
+        return VStack(spacing: 2) {
+            HStack(spacing: 4) {
+                Image(systemName: "calendar").foregroundStyle(WTheme.goldLight)
+                Text("التقويم الهجري").font(.caption).foregroundStyle(sub)
+                Spacer()
+            }
+            Spacer(minLength: 0)
+            Text("\(day)").font(.system(size: family == .systemSmall ? 44 : 56, weight: .bold))
+                .foregroundStyle(WTheme.goldLight).monospacedDigit()
+            Text((1...12).contains(month) ? names[month - 1] : "").font(.headline).foregroundStyle(fg)
+            Text("\(year) هـ").font(.subheadline).foregroundStyle(sub)
+            if family != .systemSmall {
+                Text(WFmt.hijri(entry.date)).font(.caption).foregroundStyle(sub).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(6)
+        .environment(\.layoutDirection, .rightToLeft)
+        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme) }
+    }
+}
+
+struct SakinaTasbeehWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "SakinaTasbeehWidget", provider: SimpleProvider()) { entry in
+            TasbeehWidgetView(entry: entry)
+        }
+        .configurationDisplayName("سبحة سكينة")
+        .description("عدّاد السبحة الحالي والمجموع من التطبيق")
+        .supportedFamilies([.systemSmall, .accessoryCircular])
+    }
+}
+struct SakinaWhiteDaysWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "SakinaWhiteDaysWidget", provider: SimpleProvider()) { entry in
+            WhiteDaysWidgetView(entry: entry)
+        }
+        .configurationDisplayName("الأيام البيض")
+        .description("أيام ١٣ و١٤ و١٥ من الشهر الهجري")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+struct SakinaHijriWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "SakinaHijriWidget", provider: SimpleProvider()) { entry in
+            HijriWidgetView(entry: entry)
+        }
+        .configurationDisplayName("التقويم الهجري")
+        .description("التاريخ الهجري اليوم")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
+    }
+}
+
 @main
 struct SakinaWidgetsBundle: WidgetBundle {
     var body: some Widget {
         SakinaPrayerWidget()
         SakinaVerseWidget()
+        SakinaTasbeehWidget()
+        SakinaWhiteDaysWidget()
+        SakinaHijriWidget()
     }
 }

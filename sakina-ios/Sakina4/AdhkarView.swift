@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct DhikrItem: Identifiable {
     let id: String
@@ -78,7 +79,48 @@ struct AdhkarView: View {
     @AppStorage("salawatOn") private var salawatOn = false
     @AppStorage("salawatCount") private var salawatCount = 0
     @State private var category = "morning"
+    @State private var showQibla = false
+    @State private var showCalendar = false
+    @State private var showKhatma = false
     @EnvironmentObject var toasts: ToastCenter
+
+    var dailyProgressCard: some View {
+        let progress = HomeData.adhkarProgress()
+        let percent = progress.total > 0 ? progress.done * 100 / progress.total : 0
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                SectionTitle(title: L10n.t("todayProgress"))
+                Text("\(percent)٪").font(.headline.monospacedDigit()).foregroundStyle(Theme.emerald)
+            }
+            ProgressView(value: Double(percent), total: 100).tint(Theme.gold)
+            Text("\(progress.done) / \(progress.total)").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+
+    /// أدوات يومك من الموقع: قبلة / تقويم / مساجد / ختمة.
+    var dayTools: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 10) {
+            toolItem("location.north.fill", L10n.t("qiblaWord"), [Theme.emerald, .teal]) { showQibla = true }
+            toolItem("calendar", L10n.t("calendar"), [Theme.gold, .orange]) { showCalendar = true }
+            toolItem("building.columns.fill", L10n.t("nearbyMosques"), [.indigo, .purple]) {
+                if let url = URL(string: "https://maps.apple.com/?q=mosque") {
+                    UIApplication.shared.open(url)
+                }
+            }
+            toolItem("book.closed.fill", L10n.t("khatma"), [.pink, .orange]) { showKhatma = true }
+        }
+    }
+    func toolItem(_ symbol: String, _ title: String, _ colors: [Color],
+                  action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                GradientIcon(symbol: symbol, colors: colors, size: 46)
+                Text(title).font(.caption.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+            }
+        }
+        .buttonStyle(PressStyle())
+    }
 
     var counts: [String: Int] {
         var result: [String: Int] = [:]
@@ -98,6 +140,8 @@ struct AdhkarView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 12) {
+                    dailyProgressCard
+                    dayTools
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach([("morning", L10n.t("morning")), ("evening", L10n.t("evening")),
@@ -159,10 +203,13 @@ struct AdhkarView: View {
                         .foregroundStyle(.red).frame(minHeight: 44)
                     }
                 }
-                .padding(16)
+                .padding(16).padding(.bottom, 90)
             }
             .background(Theme.bg(scheme, distinctive: false))
             .navigationTitle(L10n.t("adhkar"))
+            .sheet(isPresented: $showQibla) { QiblaSheet() }
+            .sheet(isPresented: $showCalendar) { CalendarSheet() }
+            .sheet(isPresented: $showKhatma) { RamadanView() }
         }
     }
 }
@@ -187,6 +234,7 @@ struct TasbeehView: View {
                 count += 1
                 total += 1
                 haptic(hapticsOn)
+                WidgetSync.sync()
                 if count % 33 == 0 { toasts.show(L10n.t("tasbeehDone"), icon: "checkmark.seal.fill") }
             } label: {
                 ZStack {
