@@ -31,6 +31,13 @@ enum WidgetStore {
     static var style: String { defaults?.string(forKey: "sakina.widgetStyle") ?? "emerald" }
 }
 
+extension Prayer {
+    var localizedName: String {
+        let v = L10n.t(rawValue)
+        return v == rawValue ? name : v
+    }
+}
+
 enum WTheme {
     static let emerald = Color(red: 0.05, green: 0.42, blue: 0.32)
     static let emeraldDeep = Color(red: 0.02, green: 0.26, blue: 0.20)
