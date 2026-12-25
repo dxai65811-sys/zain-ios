@@ -35,15 +35,10 @@ struct PageTransitionModifier: ViewModifier {
                 anchor: direction > 0 ? .trailing : .leading,
                 perspective: 0.55
             )
-            .onAppear { if isActive { runEntry() } }
+            // لا حركة ولا كتابة حالة عند أول رسم/الإقلاع؛ الحركة عند
+            // التنقل الفعلي فقط حتى لا يتعطل فتح التطبيق.
             .onChange(of: selectedTab) { _, new in
-                if new == tabIndex {
-                    runEntry()
-                } else {
-                    // تجهيز الصفحة المغادرة للدخول التالي من غير حركة ظاهرة.
-                    var t = Transaction(); t.disablesAnimations = true
-                    withTransaction(t) { progress = 0 }
-                }
+                if new == tabIndex { runEntry() }
             }
     }
 

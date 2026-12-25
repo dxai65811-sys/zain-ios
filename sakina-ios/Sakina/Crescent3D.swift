@@ -20,7 +20,6 @@ struct GoldCrescent3D: View {
     var size: CGFloat = 74
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @AppStorage("motionReduceAll") private var reduceAll = false
-    @State private var swing = false
 
     private var still: Bool { reduceAll || systemReduce }
 
@@ -61,14 +60,10 @@ struct GoldCrescent3D: View {
                 .shadow(color: SakinaTheme.gold.opacity(0.6), radius: 6)
         }
         .frame(width: size * 1.2, height: size * 1.2)
-        .rotation3DEffect(.degrees(still ? 0 : (swing ? 24 : -24)),
+        // ميل ثلاثي ثابت: الهلال جوه بطاقة تتحدث كل ثانية، فلا أنيميشن
+        // لا نهائي يعيد تشغيل نفسه مع كل تحديث عند الإقلاع.
+        .rotation3DEffect(.degrees(still ? 0 : -14),
                           axis: (x: 0.15, y: 1, z: 0), perspective: 0.6)
-        .onAppear {
-            guard !still else { return }
-            withAnimation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true)) {
-                swing = true
-            }
-        }
         .accessibilityHidden(true)
     }
 }
