@@ -8,7 +8,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "4.0"
-    CURRENT_PROJECT_VERSION: "56"
+    CURRENT_PROJECT_VERSION: "57"
 targets:
   Sakina:
     type: application
@@ -17,15 +17,6 @@ targets:
       - path: Sakina4
       - path: Sakina/Assets.xcassets
       - path: Sakina/PrivacyInfo.xcprivacy
-      - path: Sakina/ar.lproj
-      - path: Sakina/en.lproj
-      - path: Sakina/tr.lproj
-      - path: Sakina/fr.lproj
-      - path: Sakina/ur.lproj
-      - path: Sakina/id.lproj
-      - path: Sakina/ms.lproj
-    resources:
-      - path: Sakina/quran.json
     info:
       path: Sakina/Info.plist
       properties:

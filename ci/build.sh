@@ -13,6 +13,8 @@ cp noor-ios/Noor/quran.json sakina-ios/Sakina/quran.json
 sips -z 564 564 sakina-ios/Sakina/Assets.xcassets/SakinaIcon.imageset/icon-light.png >/dev/null 2>&1 || true
 sips -z 564 564 sakina-ios/Sakina/Assets.xcassets/SakinaIcon.imageset/icon-dark.png >/dev/null 2>&1 || true
 cp sakina-ios/Sakina/L10n.swift sakina-ios/Sakina4/L10n.swift
+cp sakina-ios/Sakina/quran.json sakina-ios/Sakina4/quran.json
+cp -R sakina-ios/Sakina/ar.lproj sakina-ios/Sakina/en.lproj sakina-ios/Sakina/tr.lproj sakina-ios/Sakina/fr.lproj sakina-ios/Sakina/ur.lproj sakina-ios/Sakina/id.lproj sakina-ios/Sakina/ms.lproj sakina-ios/Sakina4/
 cp Shared/PrayerCalculator.swift sakina-ios/Sakina4/PrayerCalculator.swift
 python3 -c "import pathlib; t=pathlib.Path('Shared/PrayerModels.swift').read_text(); pathlib.Path('sakina-ios/Sakina4/PrayerModels.swift').write_text(t[:t.index('/// مفاتيح الإعدادات المشتركة')])"
 ls -lh sakina-ios/Sakina4/
