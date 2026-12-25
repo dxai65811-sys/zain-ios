@@ -719,13 +719,7 @@ struct QiblaSheet: View {
         NavigationStack {
             VStack(spacing: 18) {
                 Text("\(L10n.t("qiblaFrom")) \(CityNames.display(Prefs.city.name))").font(.headline)
-                ZStack {
-                    Circle().stroke(Theme.gold.opacity(0.5), lineWidth: 2).frame(width: 240, height: 240)
-                    Image(systemName: "location.north.fill")
-                        .font(.system(size: 90)).foregroundStyle(Theme.emerald)
-                        .rotationEffect(.degrees(bearing - compass.heading))
-                    Text("الكعبة").font(.caption.bold()).offset(y: -100)
-                }
+                GlassQiblaCompass(bearing: bearing, heading: compass.heading, distanceKm: distanceKm)
                 Text("\(Int(bearing.rounded()))° \(L10n.t("fromNorth"))").font(.title3.bold())
                 Text("\(L10n.t("kaabaDistance")): \(Int(distanceKm.rounded())) كم")
                     .font(.headline).foregroundStyle(Theme.emerald)

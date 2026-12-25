@@ -785,21 +785,8 @@ struct AdhkarQiblaSheet: View {
         AdhkarSheetChrome(title: setText("القبلة", "qiblaWord"),
                           subtitle: "\(L10n.t("qiblaFrom")) \(CityNames.display(Prefs.city.name)) — \(arNum(Int(bearing.rounded())))° \(L10n.t("fromNorth"))") {
             VStack(spacing: 14) {
-                ZStack {
-                    Circle().fill(SetPal.card(scheme)).frame(width: 220, height: 220)
-                    Circle().stroke(SetPal.line(scheme), lineWidth: 2).frame(width: 220, height: 220)
-                    Text("الكعبة").font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(SetPal.gold).offset(y: -88)
-                    Text("شمال").font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(SetPal.muted(scheme)).offset(y: -64)
-                    Image(systemName: "location.north.fill")
-                        .font(.system(size: 74)).foregroundStyle(SetPal.gold)
-                        .rotationEffect(.degrees(bearing - compass.heading))
-                        .animation(.easeOut(duration: 0.25), value: compass.heading)
-                    Text("\(Int(bearing.rounded()))°")
-                        .font(.system(size: 15, weight: .bold)).offset(y: 82)
-                }
-                .frame(maxWidth: .infinity)
+                GlassQiblaCompass(bearing: bearing, heading: compass.heading, distanceKm: distanceKm)
+                    .frame(maxWidth: .infinity)
                 Text("المسافة إلى الكعبة: \(arNum(Int(distanceKm.rounded()))) كم")
                     .font(.system(size: 15, weight: .bold)).foregroundStyle(SetPal.emerald2)
                 Text(compass.denied

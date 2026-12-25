@@ -532,3 +532,68 @@ struct RecitationsPage: View {
         favRaw = set.sorted().map(String.init).joined(separator: ",")
     }
 }
+
+// MARK: - Glass qibla compass (recommended design)
+struct GlassQiblaCompass: View {
+    let bearing: Double
+    let heading: Double
+    let distanceKm: Double
+    @Environment(\.colorScheme) private var scheme
+    var aligned: Bool {
+        var d = abs((bearing - heading).truncatingRemainder(dividingBy: 360))
+        if d > 180 { d = 360 - d }
+        return d < 5
+    }
+    var body: some View {
+        VStack(spacing: 14) {
+            ZStack {
+                Circle().fill(.ultraThinMaterial).frame(width: 250, height: 250)
+                Circle().stroke(LinearGradient(colors: [Theme.goldLight, Theme.emerald],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                                lineWidth: 2.5).frame(width: 250, height: 250)
+                ForEach(0..<36, id: \.self) { i in
+                    Capsule().fill(Theme.gold.opacity(i % 9 == 0 ? 0.9 : 0.35))
+                        .frame(width: 2, height: i % 9 == 0 ? 14 : 8)
+                        .offset(y: -112)
+                        .rotationEffect(.degrees(Double(i) * 10 - heading))
+                }
+                ForEach(["شمال", "شرق", "جنوب", "غرب"], id: \.self) { name in
+                    Text(name).font(.caption.bold())
+                        .foregroundStyle(name == "شمال" ? Theme.gold : .secondary)
+                        .offset(y: -92)
+                        .rotationEffect(.degrees(Double(["شمال", "شرق", "جنوب", "غرب"]
+                            .firstIndex(of: name) ?? 0) * 90 - heading))
+                }
+                Image(systemName: "location.north.fill")
+                    .font(.system(size: 84))
+                    .foregroundStyle(LinearGradient(colors: [Theme.goldLight, Theme.gold],
+                                                    startPoint: .top, endPoint: .bottom))
+                    .shadow(color: Theme.gold.opacity(aligned ? 0.9 : 0.35), radius: aligned ? 16 : 6)
+                    .rotationEffect(.degrees(bearing - heading))
+                    .animation(.easeOut(duration: 0.25), value: heading)
+                VStack(spacing: 2) {
+                    Image(systemName: "building.columns.fill").foregroundStyle(Theme.gold)
+                    Text("الكعبة").font(.caption2.bold())
+                }
+                .offset(y: -58)
+                .rotationEffect(.degrees(bearing - heading))
+                Circle().fill(Theme.emerald).frame(width: 14, height: 14)
+                    .overlay(Circle().stroke(.white, lineWidth: 2))
+            }
+            .frame(width: 260, height: 260)
+            HStack(spacing: 10) {
+                Label("\(Int(bearing.rounded()))°", systemImage: "location.north.fill")
+                Label("\(L10n.num(Int(distanceKm.rounded()))) \(L10n.t("km"))",
+                      systemImage: "ruler.fill")
+                if aligned {
+                    Label(L10n.t("qiblaWord"), systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(Theme.emerald)
+                }
+            }
+            .font(.subheadline.bold())
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(.ultraThinMaterial).clipShape(Capsule())
+            .overlay(Capsule().stroke(Theme.gold.opacity(0.45), lineWidth: 1))
+        }
+    }
+}
