@@ -782,9 +782,9 @@ struct AppearancePage: View {
                         : setText("المظهر الفاتح", "light"), icon: "moon.fill")
         } label: {
             Text(label).font(.subheadline.weight(appearance == key ? .bold : .regular))
-                .foregroundStyle(appearance == key ? .primary : SetPal.muted(scheme))
+                .foregroundStyle(appearance == key ? .white : SetPal.muted(scheme))
                 .frame(maxWidth: .infinity).padding(.vertical, 9)
-                .background(appearance == key ? SetPal.card(scheme) : Color.clear)
+                .background(appearance == key ? SetPal.emerald2 : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 11))
                 .contentShape(Rectangle())
         }

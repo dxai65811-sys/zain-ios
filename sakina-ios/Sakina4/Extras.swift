@@ -226,7 +226,7 @@ struct QuickSearchSheet: View {
                             Button { openSection(item.0, item.2) } label: {
                                 HStack(spacing: 12) {
                                     GradientIcon(symbol: item.1, colors: [Theme.emerald, Theme.gold], size: 34)
-                                    Text(item.0).foregroundStyle(SetPal.ink(scheme))
+                                    Text(item.0).foregroundStyle(Theme.ink(scheme))
                                 }
                             }
                         }

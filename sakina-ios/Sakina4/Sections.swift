@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import UIKit
+import UserNotifications
 
 // MARK: - Placeholder tone player
 /// Honest preview audio: a generated soft tone, NOT an adhan/recitation
@@ -262,6 +263,18 @@ struct AdhanPage: View {
                 Button {
                     toasts.show(L10n.t("adhanPreviewNotif"), icon: "bell.fill")
                     if vibrate { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+                    let center = UNUserNotificationCenter.current()
+                    center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                        guard granted else { return }
+                        let content = UNMutableNotificationContent()
+                        content.title = L10n.t("adhanSounds")
+                        content.body = nameOf(choice)
+                        content.sound = UNNotificationSound(
+                            named: UNNotificationSoundName("adhan-tone.wav"))
+                        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
+                        center.add(UNNotificationRequest(identifier: "adhan-preview",
+                                                         content: content, trigger: trigger))
+                    }
                 } label: {
                     Text(L10n.t("previewNotification")).font(.headline).foregroundStyle(.white)
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
@@ -287,6 +300,7 @@ struct RecitationsPage: View {
     @State private var speed = 1.0
     @State private var repeatMode = 0 // 0 off 1 one 2 all
     @State private var sleepMin = 0
+    @State private var sleepWork: DispatchWorkItem? = nil
     @AppStorage("recitFavourites") private var favRaw = ""
     @AppStorage("recitLastSurah") private var lastSurah = 18
     @AppStorage("recitLastReader") private var lastReader = "mishary"
@@ -403,7 +417,7 @@ struct RecitationsPage: View {
     }
     private var surahList: some View {
         SetCard {
-            ForEach(Array(filtered.prefix(60).enumerated()), id: \.element.id) { idx, s in
+            ForEach(Array(filtered.enumerated()), id: \.element.id) { idx, s in
                 if idx > 0 { SetDivider() }
                 HStack(spacing: 12) {
                     Text(L10n.num(s.n)).font(.caption.bold()).foregroundStyle(.white)
@@ -470,6 +484,7 @@ struct RecitationsPage: View {
                     Button(String(format: "%.2g×", speed)) {
                         speed = speed >= 2 ? 0.75 : speed + 0.25
                         toasts.show(String(format: "%.2g×", speed), icon: "gauge")
+                        if player.playingID != nil, let c = current { current = nil; play(c) }
                     }.font(.caption.bold())
                     Button {
                         repeatMode = (repeatMode + 1) % 3
@@ -483,10 +498,12 @@ struct RecitationsPage: View {
                         ForEach([0, 5, 15, 30, 60], id: \.self) { m in
                             Button(m == 0 ? L10n.t("offWord") : "\(L10n.num(m)) \(L10n.t("minutesWord"))") {
                                 sleepMin = m
+                                sleepWork?.cancel(); sleepWork = nil
                                 if m > 0 {
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + Double(m) * 60) {
-                                        player.stop()
-                                    }
+                                    let work = DispatchWorkItem { player.stop() }
+                                    sleepWork = work
+                                    DispatchQueue.main.asyncAfter(
+                                        deadline: .now() + Double(m) * 60, execute: work)
                                 }
                             }
                         }

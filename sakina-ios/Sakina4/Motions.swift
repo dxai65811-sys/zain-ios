@@ -111,7 +111,9 @@ struct ScrollProgressOverlay: View {
         }
         .frame(height: 3)
         .opacity(MotionPrefs.scroll && fraction > 0.005 ? 1 : 0)
-        .onPreferenceChange(ScrollOffsetKey.self) { fraction = $0 }
+        .onReceive(NotificationCenter.default.publisher(for: .scrollProgress)) { n in
+            if let v = n.userInfo?["f"] as? CGFloat { fraction = v }
+        }
     }
 }
 extension View {
