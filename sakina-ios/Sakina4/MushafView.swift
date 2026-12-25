@@ -1,5 +1,12 @@
 import SwiftUI
 
+// MARK: - Mushaf page, website system exactly (صفحة المصحف بنظام الموقع)
+// Header with gold diamond + subtitle, emerald continue card with progress,
+// «كل السور» head + count, website search field, one grouped list with
+// emerald gradient number squares (website .li + .app-ic), ajza and
+// bookmarks tabs, reader with gold-framed page mode / ayah list mode,
+// smaller/bigger/bookmark/copy tools and prev/next surah like the website.
+
 struct Surah: Decodable, Identifiable, Hashable {
     let n: Int
     let name: String
@@ -7,6 +14,14 @@ struct Surah: Decodable, Identifiable, Hashable {
     let type: String
     let ayahs: [String]
     var id: Int { n }
+    /// Arabic name in Arabic/Urdu, transliteration otherwise.
+    var displayName: String {
+        (L10n.lang == "ar" || L10n.lang == "ur") ? name : en
+    }
+    var typeName: String {
+        type.lowercased().contains("med") || type.contains("مدنية")
+            ? L10n.t("medinan") : L10n.t("meccan")
+    }
 }
 
 enum QuranStore {
@@ -24,7 +39,9 @@ struct MushafView: View {
     @State private var loaded = false
     @State private var query = ""
     @AppStorage("bookmarks") private var bookmarksRaw = ""
-    @AppStorage("quranFontSize") private var fontSize = 24.0
+    @AppStorage("ayahBookmarks") private var ayahBookmarksRaw = ""
+    @AppStorage("lastSurah") private var lastSurah = 0
+    @AppStorage("lastAyah") private var lastAyah = 1
     @State private var segment = 0
     @State private var pendingReader: Surah?
     @State private var pendingAyah = 1
@@ -38,80 +55,58 @@ struct MushafView: View {
 
     var filtered: [Surah] {
         if query.isEmpty { return surahs }
-        return surahs.filter { ArabicSearch.matches($0.name, query) || $0.en.lowercased().contains(query.lowercased()) || "\($0.n)" == query }
+        return surahs.filter {
+            ArabicSearch.matches($0.name, query)
+                || $0.en.lowercased().contains(query.lowercased())
+                || "\($0.n)" == query || L10n.num($0.n) == query
+        }
+    }
+    var bookmarkedSurahs: [Surah] {
+        let set = Set(bookmarksRaw.split(separator: ",").map(String.init))
+        return surahs.filter { set.contains("\($0.n)") }
+    }
+    var continueSurah: Surah? {
+        surahs.first(where: { $0.n == max(1, lastSurah) }) ?? surahs.first
     }
 
     var body: some View {
         NavigationStack {
-            Group {
-                if !loaded {
-                    VStack(spacing: 12) {
-                        ProgressView()
-                        Text(L10n.t("loadingQuran")).foregroundStyle(.secondary)
-                    }
-                } else if surahs.isEmpty {
-                    Text(L10n.t("loadFailed")).foregroundStyle(.secondary).padding()
-                } else {
-                    VStack(spacing: 0) {
-                        Picker("", selection: $segment) {
-                            Text(L10n.t("mushaf")).tag(0)
-                            Text("الأجزاء").tag(1)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    header
+                    if !loaded {
+                        VStack(spacing: 12) {
+                            ProgressView()
+                            Text(L10n.t("loadingQuran")).foregroundStyle(SetPal.muted(scheme))
                         }
-                        .pickerStyle(.segmented).padding(.horizontal, 16).padding(.vertical, 8)
+                        .frame(maxWidth: .infinity).padding(.top, 60)
+                    } else if surahs.isEmpty {
+                        Text(L10n.t("loadFailed")).foregroundStyle(SetPal.muted(scheme))
+                            .frame(maxWidth: .infinity).padding(.top, 60)
+                    } else {
+                        continueCard
+                        segmentPills
                         if segment == 1 {
-                            List(Array(Self.ajza.enumerated()), id: \.offset) { idx, start in
-                                if let surah = surahs.first(where: { $0.n == start.0 }) {
-                                    NavigationLink { SurahReader(surah: surah, startAyah: start.1) } label: {
-                                        HStack(spacing: 12) {
-                                            ZStack {
-                                                Rectangle().fill(Theme.emerald.opacity(0.15))
-                                                    .frame(width: 38, height: 38).rotationEffect(.degrees(45))
-                                                Text("\(idx + 1)").font(.subheadline.bold())
-                                                    .foregroundStyle(Theme.emerald)
-                                            }
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text("الجزء \(idx + 1)").font(.headline)
-                                                Text("\(surah.name) • \(start.1)")
-                                                    .font(.caption).foregroundStyle(.secondary)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            .listStyle(.plain)
+                            ajzaList
+                        } else if segment == 2 {
+                            bookmarksList
                         } else {
-                    List(filtered) { surah in
-                        NavigationLink { SurahReader(surah: surah) } label: {
-                            HStack(spacing: 12) {
-                                ZStack {
-                                    Rectangle().fill(Theme.gold.opacity(0.18)).frame(width: 38, height: 38)
-                                        .rotationEffect(.degrees(45))
-                                    Text("\(surah.n)").font(.subheadline.bold()).foregroundStyle(Theme.emerald)
-                                }
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(surah.name).font(.headline)
-                                    Text("\(surah.en) • \(surah.ayahs.count) \(L10n.t("ayahs"))")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if bookmarksRaw.split(separator: ",").contains("\(surah.n)") {
-                                    Image(systemName: "bookmark.fill").foregroundStyle(Theme.gold)
-                                }
-                            }
+                            surahsSection
                         }
-                    }
-                    .listStyle(.plain)
-                        }
+                        Text(L10n.t("tapSurahReader"))
+                            .font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
+                            .frame(maxWidth: .infinity).padding(.top, 16)
                     }
                 }
+                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
             }
-            .navigationTitle(L10n.t("mushaf"))
+            .background(SetPal.bg(scheme))
+            .navigationBarHidden(true)
             .navigationDestination(item: $pendingReader) { surah in
-                SurahReader(surah: surah, startAyah: pendingAyah)
+                SurahReader(surah: surah, startAyah: pendingAyah, allSurahs: surahs)
             }
             .onAppear { openPending() }
             .onChange(of: loaded) { _, _ in openPending() }
-            .searchable(text: $query, prompt: L10n.t("searchPrompt"))
             .task {
                 if !loaded {
                     let result = await Task.detached(priority: .userInitiated) { QuranStore.load() }.value
@@ -119,6 +114,235 @@ struct MushafView: View {
                     loaded = true
                 }
             }
+        }
+    }
+
+    var header: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                Text(setText("المصحف", "mushaf")).font(.system(size: 27, weight: .bold))
+                Rectangle().fill(SetPal.gold).frame(width: 9, height: 9)
+                    .rotationEffect(.degrees(45))
+            }
+            Text(L10n.t("mushafSub")).font(.system(size: 13))
+                .foregroundStyle(SetPal.muted(scheme))
+        }
+        .padding(.bottom, 16)
+    }
+
+    var continueCard: some View {
+        Group {
+            if let surah = continueSurah {
+                NavigationLink {
+                    SurahReader(surah: surah, startAyah: lastSurah > 0 ? max(1, lastAyah) : 1,
+                                allSurahs: surahs)
+                } label: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(lastSurah > 0 ? L10n.t("continueReading") : L10n.t("startReading"))
+                            .font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
+                        Text("\(L10n.t("surah")) \(surah.displayName) — \(L10n.num(surah.ayahs.count)) \(L10n.t("ayahs"))")
+                            .font(.system(size: 13.5)).foregroundStyle(.white.opacity(0.82))
+                            .padding(.top, 4)
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.white.opacity(0.22))
+                                Capsule().fill(SetPal.gold2)
+                                    .frame(width: geo.size.width
+                                           * CGFloat(lastSurah > 0 ? max(1, lastSurah) : 0) / 114)
+                            }
+                        }
+                        .frame(height: 6).padding(.top, 14)
+                    }
+                    .padding(18)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(LinearGradient(colors: [SetPal.emerald2, SetPal.emerald],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .clipShape(RoundedRectangle(cornerRadius: 22))
+                }
+                .buttonStyle(PressStyle())
+            }
+        }
+    }
+
+    var segmentPills: some View {
+        HStack(spacing: 4) {
+            pill(0, L10n.t("allSurahs"))
+            pill(1, L10n.t("ajzaWord"))
+            pill(2, L10n.t("bookmarks"))
+        }
+        .padding(4)
+        .background(SetPal.line(scheme).opacity(0.45))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .padding(.top, 16)
+    }
+    func pill(_ tag: Int, _ title: String) -> some View {
+        Button { withAnimation(.easeInOut(duration: 0.2)) { segment = tag } } label: {
+            Text(title).font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(segment == tag ? .white : SetPal.muted(scheme))
+                .frame(maxWidth: .infinity).padding(.vertical, 9)
+                .background(segment == tag ? SetPal.emerald : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 11))
+        }
+        .buttonStyle(.plain)
+    }
+
+    var surahsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(L10n.t("allSurahs")).font(.system(size: 19, weight: .bold))
+                Spacer()
+                Text(L10n.t("surahsAyahsCount")).font(.system(size: 12.5))
+                    .foregroundStyle(SetPal.muted(scheme))
+            }
+            .padding(.horizontal, 2).padding(.top, 24).padding(.bottom, 12)
+            HStack(spacing: 9) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16)).foregroundStyle(SetPal.muted(scheme))
+                TextField(L10n.t("searchSurahHint"), text: $query)
+                    .font(.system(size: 15)).autocorrectionDisabled()
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(SetPal.muted(scheme))
+                    }
+                }
+            }
+            .padding(.horizontal, 15).padding(.vertical, 13)
+            .background(SetPal.card(scheme))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(SetPal.line(scheme), lineWidth: 1))
+            .padding(.bottom, 12)
+            if filtered.isEmpty {
+                Text(L10n.t("noSurahFound")).font(.system(size: 14))
+                    .foregroundStyle(SetPal.muted(scheme))
+                    .frame(maxWidth: .infinity).padding(.vertical, 28)
+            } else {
+                SetCard {
+                    ForEach(Array(filtered.enumerated()), id: \.element.id) { index, surah in
+                        if index > 0 { SetDivider() }
+                        surahRow(surah)
+                    }
+                }
+            }
+        }
+    }
+
+    func surahRow(_ surah: Surah) -> some View {
+        NavigationLink {
+            SurahReader(surah: surah, allSurahs: surahs)
+        } label: {
+            HStack(spacing: 13) {
+                SetIcon(symbol: "book.fill",
+                        colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)],
+                        text: L10n.num(surah.n))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(L10n.t("surah")) \(surah.displayName)")
+                        .font(.system(size: 15.5, weight: .semibold)).foregroundStyle(.primary)
+                    Text("\(L10n.num(surah.ayahs.count)) \(L10n.t("ayahs")) • \(surah.typeName)"
+                         + (bookmarksRaw.split(separator: ",").contains("\(surah.n)")
+                            ? " — \(L10n.t("hasBookmark"))" : ""))
+                        .font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
+                }
+                Spacer()
+                if bookmarksRaw.split(separator: ",").contains("\(surah.n)") {
+                    Image(systemName: "bookmark.fill").foregroundStyle(SetPal.gold)
+                        .font(.system(size: 14))
+                }
+                Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(SetPal.muted(scheme))
+            }
+            .padding(.horizontal, 16).padding(.vertical, 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    var ajzaList: some View {
+        SetCard {
+            ForEach(Array(Self.ajza.enumerated()), id: \.offset) { idx, start in
+                if let surah = surahs.first(where: { $0.n == start.0 }) {
+                    if idx > 0 { SetDivider() }
+                    NavigationLink {
+                        SurahReader(surah: surah, startAyah: start.1, allSurahs: surahs)
+                    } label: {
+                        HStack(spacing: 13) {
+                            SetIcon(symbol: "book.fill",
+                                    colors: [SetPal.gold2, SetPal.gold],
+                                    text: L10n.num(idx + 1))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(L10n.t("juzWord")) \(L10n.num(idx + 1))")
+                                    .font(.system(size: 15.5, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                Text("\(L10n.t("surah")) \(surah.displayName) • \(L10n.t("ayah")) \(L10n.num(start.1))")
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(SetPal.muted(scheme))
+                            }
+                            Spacer()
+                            Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(SetPal.muted(scheme))
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 14)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
+                }
+            }
+        }
+        .padding(.top, 16)
+    }
+
+    var bookmarksList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if bookmarkedSurahs.isEmpty && ayahBookmarksRaw.isEmpty {
+                Text(L10n.t("noBookmarks")).font(.system(size: 14))
+                    .foregroundStyle(SetPal.muted(scheme))
+                    .frame(maxWidth: .infinity).padding(.vertical, 28)
+            } else {
+                SetCard {
+                    ForEach(Array(bookmarkedSurahs.enumerated()), id: \.element.id) { index, surah in
+                        if index > 0 { SetDivider() }
+                        surahRow(surah)
+                    }
+                    ForEach(Array(ayahBookmarkPairs.enumerated()), id: \.offset) { index, pair in
+                        if index > 0 || !bookmarkedSurahs.isEmpty { SetDivider() }
+                        if let surah = surahs.first(where: { $0.n == pair.0 }) {
+                            NavigationLink {
+                                SurahReader(surah: surah, startAyah: pair.1, allSurahs: surahs)
+                            } label: {
+                                HStack(spacing: 13) {
+                                    SetIcon(symbol: "bookmark.fill",
+                                            colors: [SetPal.gold2, SetPal.gold])
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("\(L10n.t("surah")) \(surah.displayName)")
+                                            .font(.system(size: 15.5, weight: .semibold))
+                                            .foregroundStyle(.primary)
+                                        Text("\(L10n.t("ayah")) \(L10n.num(pair.1))")
+                                            .font(.system(size: 12.5))
+                                            .foregroundStyle(SetPal.muted(scheme))
+                                    }
+                                    Spacer()
+                                    Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(SetPal.muted(scheme))
+                                }
+                                .padding(.horizontal, 16).padding(.vertical, 14)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(PressStyle())
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.top, 16)
+    }
+    var ayahBookmarkPairs: [(Int, Int)] {
+        ayahBookmarksRaw.split(separator: ",").compactMap { part in
+            let bits = part.split(separator: ":")
+            guard bits.count == 2, let s = Int(bits[0]), let a = Int(bits[1]) else { return nil }
+            return (s, a)
         }
     }
 }
@@ -137,6 +361,9 @@ extension MushafView {
 struct SurahReader: View {
     let surah: Surah
     var startAyah: Int = 1
+    var allSurahs: [Surah] = []
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dismiss) private var dismiss
     @State private var pageMode = true
     @AppStorage("ayahBookmarks") private var ayahBookmarksRaw = ""
     @AppStorage("quranFontSize") private var fontSize = 24.0
@@ -144,91 +371,115 @@ struct SurahReader: View {
     @EnvironmentObject var toasts: ToastCenter
 
     var bookmarked: Bool { bookmarksRaw.split(separator: ",").contains("\(surah.n)") }
+    var prevSurah: Surah? { allSurahs.first(where: { $0.n == surah.n - 1 }) }
+    var nextSurah: Surah? { allSurahs.first(where: { $0.n == surah.n + 1 }) }
 
     var body: some View {
         ScrollViewReader { proxy in
-        ScrollView {
-            LazyVStack(alignment: .trailing, spacing: 14) {
-                Text(surah.name).font(.largeTitle.bold()).frame(maxWidth: .infinity)
-                if surah.n != 1 && surah.n != 9 {
-                    Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ")
-                        .font(.system(size: fontSize, weight: .semibold))
-                        .frame(maxWidth: .infinity).multilineTextAlignment(.center)
-                }
-                if pageMode {
-                    // Mushaf page in ayah chunks (lazy, so long surahs stay
-                    // smooth and a juz' can jump to its starting ayah).
-                    ForEach(pageChunks, id: \.0) { chunk in
-                        Text(chunk.1)
-                            .font(AppFont.quran(size: fontSize)).lineSpacing(10)
-                            .multilineTextAlignment(.trailing)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .padding(18)
-                            .background(Color(red: 0.98, green: 0.95, blue: 0.87))
-                            .foregroundStyle(Color(red: 0.12, green: 0.10, blue: 0.06))
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(L10n.t("surah")) \(surah.displayName)")
+                            .font(.system(size: 27, weight: .bold))
+                        Text("\(L10n.t("surah")) \(L10n.num(surah.n)) — \(L10n.num(surah.ayahs.count)) \(L10n.t("ayahs")) • \(surah.typeName)")
+                            .font(.system(size: 13)).foregroundStyle(SetPal.muted(scheme))
+                    }
+                    .padding(.bottom, 16)
+                    if surah.n != 1 && surah.n != 9 {
+                        Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ")
+                            .font(AppFont.quran(size: fontSize))
+                            .frame(maxWidth: .infinity).multilineTextAlignment(.center)
+                            .padding(.bottom, 14)
+                    }
+                    if pageMode {
+                        ForEach(pageChunks, id: \.0) { chunk in
+                            Text(chunk.1)
+                                .font(AppFont.quran(size: fontSize)).lineSpacing(10)
+                                .multilineTextAlignment(.trailing)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .padding(18)
+                                .background(scheme == .dark
+                                            ? SetPal.hex(0x10, 0x24, 0x1c)
+                                            : Color(red: 0.98, green: 0.95, blue: 0.87))
+                                .foregroundStyle(scheme == .dark
+                                                 ? SetPal.hex(0xf2, 0xef, 0xe4)
+                                                 : Color(red: 0.12, green: 0.10, blue: 0.06))
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                                .overlay(RoundedRectangle(cornerRadius: 16)
+                                    .stroke(SetPal.gold, lineWidth: 2))
+                                .padding(.bottom, 12)
+                                .id(chunk.0)
+                        }
+                    } else {
+                        ForEach(Array(surah.ayahs.enumerated()), id: \.offset) { idx, ayah in
+                            VStack(alignment: .trailing, spacing: 6) {
+                                Text(ayah).font(AppFont.quran(size: fontSize))
+                                    .multilineTextAlignment(.trailing).lineSpacing(8)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                                HStack {
+                                    Text("﴿\(L10n.num(idx + 1))﴾").font(.caption)
+                                        .foregroundStyle(SetPal.gold)
+                                    Spacer()
+                                    Button {
+                                        UIPasteboard.general.string = ayah
+                                        toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
+                                    } label: { Image(systemName: "doc.on.doc") }
+                                    ShareLink(item: ayah) {
+                                        Image(systemName: "square.and.arrow.up")
+                                    }
+                                }
+                            }
+                            .padding(12)
+                            .id(idx + 1)
+                            .background(ayahBookmarksRaw.split(separator: ",")
+                                            .contains("\(surah.n):\(idx + 1)")
+                                        ? SetPal.gold.opacity(0.18)
+                                        : SetPal.card(scheme))
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                            .overlay(RoundedRectangle(cornerRadius: 14)
+                                .stroke(SetPal.line(scheme), lineWidth: 1))
+                            .padding(.bottom, 10)
+                            .contextMenu {
+                                Button { toggleAyahBookmark(idx + 1) } label: {
+                                    Label(L10n.t("bookmarkAdded"), systemImage: "bookmark")
+                                }
+                            }
+                        }
+                    }
+                    toolsRow
+                    navRow
+                    Button { dismiss() } label: {
+                        Text(L10n.t("doneWord")).font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity).padding(.vertical, 14)
+                            .background(LinearGradient(colors: [SetPal.emerald2, SetPal.emerald],
+                                                       startPoint: .top, endPoint: .bottom))
                             .clipShape(RoundedRectangle(cornerRadius: 16))
-                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.gold, lineWidth: 2))
-                            .id(chunk.0)
                     }
-                } else {
-                ForEach(Array(surah.ayahs.enumerated()), id: \.offset) { idx, ayah in
-                    VStack(alignment: .trailing, spacing: 6) {
-                        Text(ayah).font(.system(size: fontSize))
-                            .multilineTextAlignment(.trailing).lineSpacing(8)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                        HStack {
-                            Text("﴿\(idx + 1)﴾").font(.caption).foregroundStyle(Theme.gold)
-                            Spacer()
-                            Button {
-                                UIPasteboard.general.string = ayah
-                                toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
-                            } label: { Image(systemName: "doc.on.doc") }
-                            ShareLink(item: ayah) { Image(systemName: "square.and.arrow.up") }
-                        }
-                    }
-                    .padding(12)
-                    .id(idx + 1)
-                    .background(ayahBookmarksRaw.split(separator: ",").contains("\(surah.n):\(idx + 1)")
-                        ? Theme.gold.opacity(0.18) : Color.secondary.opacity(0.06))
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                    .contextMenu {
-                        Button {
-                            toggleAyahBookmark(idx + 1)
-                        } label: {
-                            Label(L10n.t("bookmarkAdded"), systemImage: "bookmark")
+                    .buttonStyle(PressStyle()).padding(.top, 10)
+                }
+                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
+            }
+            .background(SetPal.bg(scheme))
+            .onAppear {
+                if startAyah > 1 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        withAnimation {
+                            proxy.scrollTo(pageMode ? chunkStart(for: startAyah) : startAyah,
+                                           anchor: .top)
                         }
                     }
                 }
-                }
-            }
-            .padding(16).padding(.bottom, 90)
-        }
-        .onAppear {
-            if startAyah > 1 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    withAnimation { proxy.scrollTo(pageMode ? chunkStart(for: startAyah) : startAyah, anchor: .top) }
-                }
             }
         }
-        }
-        .environment(\.layoutDirection, .rightToLeft)
-        .navigationTitle(surah.name)
+        .navigationTitle("\(L10n.t("surah")) \(surah.displayName)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: 14) {
-                    Button { fontSize = min(40, fontSize + 2) } label: { Image(systemName: "textformat.size.larger") }
-                    Button { fontSize = max(16, fontSize - 2) } label: { Image(systemName: "textformat.size.smaller") }
-                    Button { pageMode.toggle() } label: {
-                        Image(systemName: pageMode ? "list.bullet" : "book.pages")
-                    }
-                    Button {
-                        var set = Set(bookmarksRaw.split(separator: ",").map(String.init))
-                        if bookmarked { set.remove("\(surah.n)") } else { set.insert("\(surah.n)") }
-                        bookmarksRaw = set.sorted().joined(separator: ",")
-                        toasts.show(bookmarked ? L10n.t("bookmarkRemoved") : L10n.t("bookmarkAdded"), icon: "bookmark.fill")
-                    } label: { Image(systemName: bookmarked ? "bookmark.fill" : "bookmark") }
+                Button { pageMode.toggle() } label: {
+                    Image(systemName: pageMode ? "list.bullet" : "book.pages")
                 }
+                .accessibilityLabel(pageMode ? L10n.t("listMode") : L10n.t("pageMode"))
             }
         }
         .onAppear {
@@ -236,12 +487,75 @@ struct SurahReader: View {
             UserDefaults.standard.set(startAyah, forKey: "lastAyah")
         }
     }
+
+    var toolsRow: some View {
+        HStack(spacing: 10) {
+            toolButton(L10n.t("readerSmaller")) { fontSize = max(16, fontSize - 2) }
+            toolButton(L10n.t("readerBigger")) { fontSize = min(40, fontSize + 2) }
+            toolButton(bookmarked ? L10n.t("removeBookmark") : L10n.t("addBookmark")) {
+                var set = Set(bookmarksRaw.split(separator: ",").map(String.init))
+                if bookmarked { set.remove("\(surah.n)") } else { set.insert("\(surah.n)") }
+                bookmarksRaw = set.sorted().joined(separator: ",")
+                toasts.show(bookmarked ? L10n.t("bookmarkRemoved") : L10n.t("bookmarkAdded"),
+                            icon: "bookmark.fill")
+            }
+            toolButton(L10n.t("copyWord"), primary: true) {
+                UIPasteboard.general.string =
+                    "\(L10n.t("surah")) \(surah.name)\n" + surah.ayahs.joined(separator: " ")
+                toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
+            }
+        }
+        .padding(.top, 6)
+    }
+    func toolButton(_ title: String, primary: Bool = false,
+                    action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 13.5, weight: .bold))
+                .foregroundStyle(primary ? .white : SetPal.emerald2)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity).padding(.vertical, 12)
+                .background(primary ? SetPal.emerald : SetPal.card(scheme))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14)
+                    .stroke(SetPal.line(scheme), lineWidth: primary ? 0 : 1))
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    var navRow: some View {
+        HStack(spacing: 10) {
+            if let prev = prevSurah {
+                NavigationLink {
+                    SurahReader(surah: prev, allSurahs: allSurahs)
+                } label: { navLabel(L10n.t("prevSurah")) }
+                .buttonStyle(PressStyle())
+            }
+            if let next = nextSurah {
+                NavigationLink {
+                    SurahReader(surah: next, allSurahs: allSurahs)
+                } label: { navLabel(L10n.t("nextSurah")) }
+                .buttonStyle(PressStyle())
+            }
+        }
+        .padding(.top, 10)
+    }
+    func navLabel(_ title: String) -> some View {
+        Text(title).font(.system(size: 14, weight: .bold))
+            .foregroundStyle(SetPal.emerald2)
+            .frame(maxWidth: .infinity).padding(.vertical, 12)
+            .background(SetPal.card(scheme))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14)
+                .stroke(SetPal.line(scheme), lineWidth: 1))
+    }
+
     /// Ayahs grouped in tens: (first ayah number, continuous page text).
     var pageChunks: [(Int, String)] {
         stride(from: 0, to: surah.ayahs.count, by: 10).map { start in
             let slice = surah.ayahs[start..<min(start + 10, surah.ayahs.count)]
             return (start + 1, slice.enumerated()
-                .map { "\($0.element) ﴿\(start + $0.offset + 1)﴾" }.joined(separator: " "))
+                .map { "\($0.element) ﴿\(L10n.num(start + $0.offset + 1))﴾" }
+                .joined(separator: " "))
         }
     }
     func chunkStart(for ayah: Int) -> Int { ((max(1, ayah) - 1) / 10) * 10 + 1 }

@@ -88,9 +88,9 @@ struct LocationPage: View {
                                             colors: [SetPal.hex(0xe0, 0x55, 0x6b),
                                                      SetPal.hex(0xb0, 0x2a, 0x44)])
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(city.0).font(.system(size: 15.5, weight: .semibold))
+                                        Text(CityNames.display(city.0)).font(.system(size: 15.5, weight: .semibold))
                                             .foregroundStyle(.primary)
-                                        Text("\(city.1) — \((CalculationMethod(rawValue: city.4) ?? .egyptian).name)")
+                                        Text("\(CityNames.display(city.1)) — \((CalculationMethod(rawValue: city.4) ?? .egyptian).localizedName)")
                                             .font(.system(size: 12.5))
                                             .foregroundStyle(SetPal.muted(scheme))
                                     }
@@ -119,10 +119,10 @@ struct LocationPage: View {
                             Button {
                                 method = m.rawValue
                                 syncAll()
-                                toasts.show("طريقة الحساب: \(m.name)", icon: "mappin.and.ellipse")
+                                toasts.show("\(L10n.t("method")): \(m.localizedName)", icon: "mappin.and.ellipse")
                             } label: {
                                 HStack {
-                                    Text(m.name).foregroundStyle(.primary)
+                                    Text(m.localizedName).foregroundStyle(.primary)
                                     Spacer()
                                     if method == m.rawValue {
                                         Text(setText("الحالية", "usedNow")).font(.caption2.bold())
@@ -156,7 +156,7 @@ struct LocationPage: View {
                     .clipShape(RoundedRectangle(cornerRadius: 18))
                     .overlay(RoundedRectangle(cornerRadius: 18)
                         .stroke(SetPal.line(scheme), lineWidth: 1))
-                    Text("المدينة الحالية: \(Prefs.city.name) — القبلة منها \(qiblaBearing)° من الشمال.")
+                    Text("\(CityNames.display(Prefs.city.name)) — \(L10n.t("qiblaFrom")) \(L10n.num(qiblaBearing))° \(L10n.t("fromNorth")).")
                         .font(.caption).foregroundStyle(SetPal.muted(scheme))
                 }
                 .padding(.horizontal, 20).padding(.bottom, 16)
@@ -202,7 +202,7 @@ struct LocationPage: View {
         UserDefaults.standard.set(city.2, forKey: "customCityLat")
         UserDefaults.standard.set(city.3, forKey: "customCityLng")
         syncAll()
-        toasts.show("\(L10n.t("cityChanged")) \(city.0)", icon: "mappin.and.ellipse")
+        toasts.show("\(L10n.t("cityChanged")) \(CityNames.display(city.0))", icon: "mappin.and.ellipse")
     }
 
     private func useMyLocation() {

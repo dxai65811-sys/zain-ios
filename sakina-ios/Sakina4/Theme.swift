@@ -224,3 +224,34 @@ struct Prefs {
                                 minuteAdjustment: adjust)
     }
 }
+
+extension Prayer {
+    /// Prayer name in the chosen app language (Arabic name stays in Arabic).
+    var localizedName: String {
+        let v = L10n.t(rawValue)
+        return v == rawValue ? name : v
+    }
+}
+
+/// City/country display names follow the app language (Arabic names stay
+/// in Arabic/Urdu; transliterated otherwise). Stored names stay Arabic.
+enum CityNames {
+    static let map: [String: String] = [
+        "القاهرة": "Cairo", "الإسكندرية": "Alexandria", "مكة المكرمة": "Makkah",
+        "المدينة المنورة": "Madinah", "الرياض": "Riyadh", "دبي": "Dubai",
+        "أبوظبي": "Abu Dhabi", "الكويت": "Kuwait City", "الدوحة": "Doha",
+        "عمّان": "Amman", "القدس": "Jerusalem", "إسطنبول": "Istanbul",
+        "لندن": "London", "مصر": "Egypt", "السعودية": "Saudi Arabia",
+        "الإمارات": "UAE", "قطر": "Qatar", "الأردن": "Jordan",
+        "فلسطين": "Palestine", "تركيا": "Türkiye", "بريطانيا": "United Kingdom"
+    ]
+    static func display(_ ar: String) -> String {
+        (L10n.lang == "ar" || L10n.lang == "ur") ? ar : (map[ar] ?? ar)
+    }
+}
+extension CalculationMethod {
+    var localizedName: String {
+        let v = L10n.t("method_\(rawValue)")
+        return v.hasPrefix("method_") ? name : v
+    }
+}

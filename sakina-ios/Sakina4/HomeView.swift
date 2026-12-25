@@ -148,7 +148,7 @@ struct HomeView: View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(HomeData.greeting).font(.title2.bold())
-                Text("\(Prefs.city.name) • \(Fmt.hijri(Date()))")
+                Text("\(CityNames.display(Prefs.city.name)) • \(Fmt.hijri(Date()))")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer()
@@ -670,7 +670,7 @@ struct HomeView: View {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L10n.t("nextPrayer")).font(.subheadline).foregroundStyle(.white.opacity(0.85))
-                        Text(Prefs.city.name).font(.caption).foregroundStyle(.white.opacity(0.7))
+                        Text(CityNames.display(Prefs.city.name)).font(.caption).foregroundStyle(.white.opacity(0.7))
                     }
                     Spacer()
                     Image(systemName: "sun.max.fill").foregroundStyle(Theme.goldLight)
@@ -729,7 +729,7 @@ struct HomeView: View {
             let marks = HomeData.nightMarks()
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("\(L10n.t("nextPrayer")) • \(Prefs.city.name)")
+                    Text("\(L10n.t("nextPrayer")) • \(CityNames.display(Prefs.city.name))")
                         .font(.subheadline).foregroundStyle(.white.opacity(0.85))
                     Spacer()
                     TripleCrescent()
@@ -800,7 +800,7 @@ struct HomeView: View {
 
     var todayCarousel: some View {
         let items: [(String, String, String, [Color], () -> Void)] = [
-            ("clock.fill", L10n.t("carouselPrayer"), Prefs.city.name,
+            ("clock.fill", L10n.t("carouselPrayer"), CityNames.display(Prefs.city.name),
              [Theme.emerald, Theme.emeraldDeep], { tab = 1 }),
             ("book.fill", L10n.t("carouselVerse"), HomeData.verseOfDay.0,
              [.indigo, .purple], { tab = 2 }),

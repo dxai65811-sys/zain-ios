@@ -146,7 +146,7 @@ struct FeaturesSheet: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 10) {
-                    feature("clock.fill", L10n.t("prayerTimes"), Prefs.city.name) { go(1) }
+                    feature("clock.fill", L10n.t("prayerTimes"), CityNames.display(Prefs.city.name)) { go(1) }
                     feature("book.fill", L10n.t("mushaf"), L10n.t("surahs114")) { go(2) }
                     feature("sparkles", L10n.t("adhkar"), L10n.t("morningAdhkar")) { adhkar("morning") }
                     feature("circle.grid.cross.fill", L10n.t("tasbeeh"), "") { adhkar("tasbeeh") }
@@ -157,7 +157,7 @@ struct FeaturesSheet: View {
                     feature("moon.stars.fill", L10n.t("whiteDays"), "") { showCalendar = true }
                     feature("book.closed.fill", L10n.t("dailyWird"), "\(HomeData.wirdPages) / 4") { go(2) }
                     feature("heart.fill", L10n.t("salawat"), "") { adhkar("salawat") }
-                    feature("building.columns.fill", L10n.t("nearbyMosques"), Prefs.city.name) { showMosques = true }
+                    feature("building.columns.fill", L10n.t("nearbyMosques"), CityNames.display(Prefs.city.name)) { showMosques = true }
                     feature("square.grid.2x2.fill", L10n.t("widgetSection"), L10n.t("widgetSubtitle")) { settings(L10n.t("widgetSection")) }
                     feature("wand.and.stars", L10n.t("motionSection"), L10n.t("motionSubtitle")) { settings(L10n.t("motionSection")) }
                     feature("rectangle.3.group.fill", L10n.t("interface"), "") { settings(L10n.t("interface")) }
@@ -219,7 +219,7 @@ struct LearnPrayerSheet: View {
                         .padding(14).background(Theme.card(scheme))
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                     }
-                    Text("\(Prefs.city.name) • \(Fmt.hijri(Date()))")
+                    Text("\(CityNames.display(Prefs.city.name)) • \(Fmt.hijri(Date()))")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 .padding(16)

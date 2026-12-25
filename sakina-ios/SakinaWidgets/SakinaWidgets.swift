@@ -104,12 +104,12 @@ struct SakinaProvider: TimelineProvider {
 
 enum WFmt {
     static func time(_ date: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "ar"); f.timeStyle = .short; f.dateStyle = .none
+        let f = DateFormatter(); f.locale = Locale(identifier: L10n.lang); f.timeStyle = .short; f.dateStyle = .none
         return f.string(from: date)
     }
     static func hijri(_ date: Date) -> String {
         let f = DateFormatter(); f.calendar = Calendar(identifier: .islamicUmmAlQura)
-        f.locale = Locale(identifier: "ar"); f.dateStyle = .long
+        f.locale = Locale(identifier: L10n.lang); f.dateStyle = .long
         return f.string(from: date)
     }
     static func hijriShort(_ date: Date) -> String {
@@ -117,10 +117,15 @@ enum WFmt {
         let day = cal.component(.day, from: date)
         let month = cal.component(.month, from: date)
         let year = cal.component(.year, from: date)
+        if L10n.lang != "ar" {
+            let f = DateFormatter(); f.calendar = cal
+            f.locale = Locale(identifier: L10n.lang); f.dateFormat = "d MMMM yyyy"
+            return f.string(from: date)
+        }
         let names = ["محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة",
                      "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"]
         let name = (1...12).contains(month) ? names[month - 1] : ""
-        return "\(day) \(name) \(year)"
+        return "\(L10n.num(day)) \(name) \(L10n.num(year))"
     }
     static var verseOfDay: (String, String) {
         let verses = [
@@ -258,7 +263,7 @@ struct SakinaWidgetView: View {
                     Text("\(entry.nextPrayer.name) \(WFmt.time(entry.nextTime))").font(.headline).lineLimit(1)
                 }
                 HStack(spacing: 4) {
-                    Text("متبقّي").font(.caption)
+                    Text(L10n.t("remainingWord")).font(.caption)
                     CountdownText(entry: entry, size: 14)
                 }
                 Text(WFmt.hijriShort(entry.date)).font(.caption2).foregroundStyle(.secondary)
@@ -267,7 +272,7 @@ struct SakinaWidgetView: View {
         case .systemSmall:
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("الصلاة القادمة").font(.caption).foregroundStyle(sub)
+                    Text(L10n.t("nextPrayer")).font(.caption).foregroundStyle(sub)
                     Spacer()
                     Image(systemName: "moon.fill").foregroundStyle(WTheme.goldLight)
                 }
@@ -289,7 +294,7 @@ struct SakinaWidgetView: View {
         HStack {
             HStack(spacing: 4) {
                 Image(systemName: "moon.fill").foregroundStyle(WTheme.goldLight)
-                Text("الصلاة القادمة").font(.subheadline).foregroundStyle(sub)
+                Text(L10n.t("nextPrayer")).font(.subheadline).foregroundStyle(sub)
             }
             Spacer()
             Text(entry.cityName).font(.subheadline).foregroundStyle(sub)
@@ -303,7 +308,7 @@ struct SakinaWidgetView: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(entry.nextPrayer.name).font(.title.bold()).foregroundStyle(fg)
                 CountdownText(entry: entry, size: 26).foregroundStyle(WTheme.goldLight)
-                Text("متبقّي على الأذان").font(.caption).foregroundStyle(sub)
+                Text(L10n.t("remainingWord")).font(.caption).foregroundStyle(sub)
             }
             PrayerRow(entry: entry, fg: fg)
         }
@@ -316,11 +321,11 @@ struct SakinaWidgetView: View {
             SunArc(entry: entry).frame(height: 84)
             Text(entry.nextPrayer.name).font(.system(size: 40, weight: .bold)).foregroundStyle(fg)
             CountdownText(entry: entry, size: 34).foregroundStyle(WTheme.goldLight)
-            Text("متبقّي على الأذان • \(WFmt.time(entry.nextTime))").font(.subheadline).foregroundStyle(sub)
+            Text("\(L10n.t("remainingWord")) • \(WFmt.time(entry.nextTime))").font(.subheadline).foregroundStyle(sub)
             PrayerRow(entry: entry, fg: fg)
             Divider().overlay(WTheme.gold.opacity(0.4))
             VStack(spacing: 2) {
-                Text("آية اليوم").font(.caption).foregroundStyle(sub)
+                Text(L10n.t("verseOfDayW")).font(.caption).foregroundStyle(sub)
                 Text(WFmt.verseOfDay.0).font(.headline).foregroundStyle(fg)
                     .multilineTextAlignment(.center).lineLimit(2)
                 Text(WFmt.verseOfDay.1).font(.caption).foregroundStyle(WTheme.goldLight)
@@ -338,7 +343,7 @@ struct SakinaWidgetView: View {
                 Text(WFmt.time(entry.nextTime)).font(.title3).foregroundStyle(WTheme.goldLight)
             }
             HStack(spacing: 6) {
-                Text("بعد").font(.subheadline).foregroundStyle(sub)
+                Text(L10n.t("afterWord")).font(.subheadline).foregroundStyle(sub)
                 CountdownText(entry: entry, size: 24).foregroundStyle(fg)
             }
             Text(WFmt.hijri(entry.date)).font(.caption).foregroundStyle(sub).lineLimit(1)
@@ -349,12 +354,12 @@ struct SakinaWidgetView: View {
     private var calmLarge: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("مواقيت اليوم").font(.title3.bold()).foregroundStyle(fg)
+                Text(L10n.t("todayTimesW")).font(.title3.bold()).foregroundStyle(fg)
                 Spacer()
                 Text(entry.cityName).font(.subheadline).foregroundStyle(sub)
             }
             HStack(spacing: 6) {
-                Text("\(entry.nextPrayer.name) بعد").font(.subheadline).foregroundStyle(sub)
+                Text("\(entry.nextPrayer.localizedName) \(L10n.t("afterWord"))").font(.subheadline).foregroundStyle(sub)
                 CountdownText(entry: entry, size: 20).foregroundStyle(WTheme.goldLight)
             }
             ForEach(entry.today.ordered.filter { $0.prayer.isPrayer }, id: \.prayer) { item in
@@ -362,7 +367,7 @@ struct SakinaWidgetView: View {
                 HStack {
                     Text(item.prayer.name).font(.body.weight(isNext ? .bold : .regular))
                     if isNext {
-                        Text("القادمة").font(.caption2.bold())
+                        Text(L10n.t("nextWord")).font(.caption2.bold())
                             .padding(.horizontal, 8).padding(.vertical, 2)
                             .background(WTheme.goldLight).foregroundStyle(.black).clipShape(Capsule())
                     }
@@ -374,7 +379,7 @@ struct SakinaWidgetView: View {
             }
             Divider().overlay(WTheme.gold.opacity(0.4))
             Text(WFmt.verseOfDay.0).font(.subheadline).foregroundStyle(fg).lineLimit(2)
-            Text("\(WFmt.hijriShort(entry.date)) • ذكر اليوم: \(WFmt.dhikrOfDay)")
+            Text("\(WFmt.hijriShort(entry.date)) • \(L10n.t("dhikrOfDayW")): \(WFmt.dhikrOfDay)")
                 .font(.caption).foregroundStyle(sub).lineLimit(1)
         }
         .padding(6)
@@ -409,7 +414,7 @@ struct VerseWidgetView: View {
         VStack(spacing: 6) {
             HStack(spacing: 4) {
                 Image(systemName: "moon.fill").foregroundStyle(WTheme.goldLight)
-                Text(family == .systemSmall ? "ذكر اليوم" : "آية اليوم").font(.caption).foregroundStyle(sub)
+                Text(family == .systemSmall ? L10n.t("dhikrOfDayW") : L10n.t("verseOfDayW")).font(.caption).foregroundStyle(sub)
                 Spacer()
             }
             if family == .systemSmall {
@@ -490,7 +495,7 @@ struct TasbeehWidgetView: View {
                 VStack(spacing: 0) {
                     Text("\(count)").font(.headline.bold()).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.6)
-                    Text("سبحة").font(.caption2)
+                    Text(L10n.t("tasbeehW")).font(.caption2)
                 }
             }
             .padding(2)
@@ -506,7 +511,7 @@ struct TasbeehWidgetView: View {
         return VStack(spacing: 4) {
             HStack(spacing: 4) {
                 Image(systemName: "circle.grid.cross.fill").foregroundStyle(WTheme.goldLight)
-                Text("السبحة").font(.caption).foregroundStyle(sub)
+                Text(L10n.t("tasbeeh")).font(.caption).foregroundStyle(sub)
                 Spacer()
             }
             Spacer(minLength: 0)
@@ -518,7 +523,7 @@ struct TasbeehWidgetView: View {
                 Text("\(count)").font(.title2.bold()).foregroundStyle(fg).monospacedDigit()
             }
             .frame(width: 74, height: 74)
-            Text("المجموع \(total)").font(.caption2).foregroundStyle(sub)
+            Text("\(L10n.t("totalWord")) \(L10n.num(total))").font(.caption2).foregroundStyle(sub)
             Spacer(minLength: 0)
         }
         .padding(6)
@@ -545,7 +550,7 @@ struct WhiteDaysWidgetView: View {
         return VStack(spacing: 4) {
             HStack(spacing: 4) {
                 Image(systemName: "moon.stars.fill").foregroundStyle(WTheme.goldLight)
-                Text("الأيام البيض").font(.caption).foregroundStyle(sub)
+                Text(L10n.t("whiteDaysW")).font(.caption).foregroundStyle(sub)
                 Spacer()
             }
             Spacer(minLength: 0)
@@ -558,7 +563,7 @@ struct WhiteDaysWidgetView: View {
                         .clipShape(Circle())
                 }
             }
-            Text(inside ? "أنت في الأيام البيض 🌕" : "متبقي \(left) يوم")
+            Text(inside ? "\(L10n.t("whiteDaysW")) 🌕" : "\(L10n.t("remainingWord")) \(L10n.num(left)) \(L10n.t("daysWord"))")
                 .font(.subheadline.bold()).foregroundStyle(fg)
             Text(WFmt.hijriShort(entry.date)).font(.caption2).foregroundStyle(sub)
             Spacer(minLength: 0)
@@ -586,7 +591,7 @@ struct HijriWidgetView: View {
             return AnyView(VStack(alignment: .leading, spacing: 1) {
                 Text("\(day) \((1...12).contains(month) ? names[month - 1] : "")")
                     .font(.headline.bold()).lineLimit(1).minimumScaleFactor(0.7)
-                Text("\(year) هـ").font(.caption).foregroundStyle(sub)
+                Text("\(L10n.num(year)) \(L10n.t("hijriShortW"))").font(.caption).foregroundStyle(sub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.layoutDirection, .rightToLeft)
@@ -595,14 +600,14 @@ struct HijriWidgetView: View {
         return AnyView(VStack(spacing: 2) {
             HStack(spacing: 4) {
                 Image(systemName: "calendar").foregroundStyle(WTheme.goldLight)
-                Text("التقويم الهجري").font(.caption).foregroundStyle(sub)
+                Text(L10n.t("hijriCalendar")).font(.caption).foregroundStyle(sub)
                 Spacer()
             }
             Spacer(minLength: 0)
             Text("\(day)").font(.system(size: family == .systemSmall ? 44 : 56, weight: .bold))
                 .foregroundStyle(WTheme.goldLight).monospacedDigit()
             Text((1...12).contains(month) ? names[month - 1] : "").font(.headline).foregroundStyle(fg)
-            Text("\(year) هـ").font(.subheadline).foregroundStyle(sub)
+            Text("\(L10n.num(year)) \(L10n.t("hijriShortW"))").font(.subheadline).foregroundStyle(sub)
             if family != .systemSmall {
                 Text(WFmt.hijri(entry.date)).font(.caption).foregroundStyle(sub).lineLimit(1)
             }

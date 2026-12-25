@@ -389,7 +389,7 @@ struct SettingsView: View {
             sheetRow(kind: .location, symbol: "mappin.and.ellipse",
                      colors: [SetPal.hex(0xe0, 0x55, 0x6b), SetPal.hex(0xb0, 0x2a, 0x44)],
                      title: L10n.t("locationCity"),
-                     subtitle: "\(Prefs.city.name) — \(methodShort)")
+                     subtitle: "\(CityNames.display(Prefs.city.name)) — \(methodShort)")
             SetDivider()
             navRow(symbol: "square.on.square",
                    colors: [SetPal.hex(0x1a, 0x9d, 0xb5), SetPal.hex(0x0d, 0x6e, 0x80)],
@@ -859,9 +859,8 @@ struct LanguagePage: View {
                         if index > 0 { SetDivider() }
                         Button {
                             language = lang.0
-                            toasts.show(lang.0 == "ar" ? "اللغة: العربية"
-                                        : "تم اختيار \(lang.1) — الواجهة اترجمت، والأذكار والآيات بالعربية كما هي",
-                                        icon: "globe")
+                            UserDefaults(suiteName: "group.com.dx.sakina")?.set(lang.0, forKey: "sakina.language")
+                            toasts.show("\(L10n.t("languageChanged")): \(lang.1)", icon: "globe")
                             dismiss()
                         } label: {
                             HStack(spacing: 13) {

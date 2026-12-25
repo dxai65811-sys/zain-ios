@@ -20,6 +20,7 @@ enum WidgetSync {
         group.set(standard.string(forKey: "widgetStyle") ?? "emerald", forKey: "sakina.widgetStyle")
         group.set(standard.integer(forKey: "tasbeehCount"), forKey: "sakina.tasbeehCount")
         group.set(standard.integer(forKey: "tasbeehTotal"), forKey: "sakina.tasbeehTotal")
+        group.set(standard.string(forKey: "language") ?? "ar", forKey: "sakina.language")
         WidgetCenter.shared.reloadAllTimelines()
     }
 }
@@ -64,7 +65,7 @@ struct WidgetPage: View {
                 .padding(4)
                 .background(SetPal.line(scheme).opacity(0.45))
                 .clipShape(RoundedRectangle(cornerRadius: 14))
-                SetSectionHead(title: L10n.t("widgetPreview"), side: Prefs.city.name)
+                SetSectionHead(title: L10n.t("widgetPreview"), side: CityNames.display(Prefs.city.name))
                 WidgetPreviewCard(face: face, style: style)
                 SetSectionHead(title: setText("كل الويدجت", "widgetSection"),
                                side: setText("رئيسية وقفل", "widgetSubtitle"))
@@ -252,7 +253,7 @@ struct WidgetPreviewCard: View {
                     Text(L10n.t("nextPrayer")).font(.subheadline).foregroundStyle(fg.opacity(0.8))
                 }
                 Spacer()
-                Text(Prefs.city.name).font(.subheadline).foregroundStyle(fg.opacity(0.8))
+                Text(CityNames.display(Prefs.city.name)).font(.subheadline).foregroundStyle(fg.opacity(0.8))
             }
             if face != "calm" {
                 PreviewSunArc(today: today, next: next.0, now: now).frame(height: 56)

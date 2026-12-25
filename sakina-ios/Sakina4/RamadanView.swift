@@ -17,7 +17,7 @@ enum RamadanInfo {
     }
     static var inRamadan: Bool { hijri.component(.month, from: Date()) == 9 }
     static var daysLabel: String {
-        inRamadan ? "رمضان مبارك 🌙" : "متبقي \(daysLeft) يوم على رمضان"
+        inRamadan ? "\(L10n.t("ramadanMubarak")) 🌙" : "\(L10n.num(daysLeft)) \(L10n.t("daysLeftRamadan"))"
     }
 }
 
@@ -44,7 +44,7 @@ struct RamadanView: View {
                 .padding(16)
             }
             .background(Theme.bg(scheme, distinctive: true))
-            .navigationTitle("رمضان")
+            .navigationTitle(L10n.t("ramadanWord"))
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
         }
     }
@@ -52,10 +52,10 @@ struct RamadanView: View {
     var hero: some View {
         VStack(spacing: 8) {
             TripleCrescent()
-            Text(RamadanInfo.inRamadan ? "رمضان مبارك" : "رمضان يقترب").font(.title.bold()).foregroundStyle(.white)
+            Text(RamadanInfo.inRamadan ? L10n.t("ramadanMubarak") : L10n.t("ramadanNear")).font(.title.bold()).foregroundStyle(.white)
             if !RamadanInfo.inRamadan {
                 RollingNumber(value: RamadanInfo.daysLeft, size: 44).foregroundStyle(Theme.goldLight)
-                Text("يوم متبقي • \(Fmt.gregorian(RamadanInfo.nextRamadanStart))")
+                Text("\(L10n.num(RamadanInfo.daysLeft)) \(L10n.t("daysWord")) • \(Fmt.gregorian(RamadanInfo.nextRamadanStart))")
                     .font(.subheadline).foregroundStyle(.white.opacity(0.85))
             } else {
                 Text(Fmt.hijri(Date())).foregroundStyle(.white.opacity(0.85))
@@ -73,8 +73,8 @@ struct RamadanView: View {
             let maghrib = today.time(for: .maghrib)
             let fajr = today.time(for: .fajr)
             HStack(spacing: 12) {
-                timeCard("الإفطار", "sunset.fill", maghrib, context.date)
-                timeCard("الإمساك", "moon.fill", fajr.addingTimeInterval(-600), context.date)
+                timeCard(L10n.t("iftarWord"), "sunset.fill", maghrib, context.date)
+                timeCard(L10n.t("imsakWord"), "moon.fill", fajr.addingTimeInterval(-600), context.date)
             }
         }
     }
@@ -85,7 +85,7 @@ struct RamadanView: View {
             Text(title).font(.headline)
             Text(Fmt.time(time)).font(.title3.bold().monospacedDigit()).foregroundStyle(Theme.emerald)
             if time > now {
-                Text("متبقي \(Fmt.countdown(time.timeIntervalSince(now)))")
+                Text("\(L10n.t("remainingWord")) \(Fmt.countdown(time.timeIntervalSince(now)))")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
         }
@@ -96,8 +96,8 @@ struct RamadanView: View {
     var alertsCard: some View {
         Toggle(isOn: $ramadanAlerts) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("تنبيهات الإفطار والسحور").font(.headline)
-                Text("تنبيه عند الإفطار وقبل الإمساك بعشر دقائق").font(.caption).foregroundStyle(.secondary)
+                Text(L10n.t("ramadanAlerts")).font(.headline)
+                Text(L10n.t("ramadanAlertsSub")).font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
@@ -132,22 +132,22 @@ struct RamadanView: View {
 
     var imsakia: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "الإمساكية")
-            Text("\(Prefs.city.name) • \(Prefs.calculator.method.name)")
+            SectionTitle(title: L10n.t("imsakiaWord"))
+            Text("\(CityNames.display(Prefs.city.name)) • \(Prefs.calculator.method.localizedName)")
                 .font(.caption).foregroundStyle(.secondary)
             ForEach(Array(imsakiaDays.enumerated()), id: \.offset) { idx, day in
                 let times = Prefs.calculator.times(on: day)
                 HStack {
-                    Text("\(RamadanInfo.hijri.component(.day, from: day)) رمضان").font(.subheadline.bold())
+                    Text("\(L10n.num(RamadanInfo.hijri.component(.day, from: day))) \(L10n.t("ramadanWord"))").font(.subheadline.bold())
                     Spacer()
-                    Text("إمساك \(Fmt.time(times.time(for: .fajr).addingTimeInterval(-600)))").font(.caption.monospacedDigit())
-                    Text("إفطار \(Fmt.time(times.time(for: .maghrib)))").font(.caption.monospacedDigit())
+                    Text("\(L10n.t("imsakWord")) \(Fmt.time(times.time(for: .fajr).addingTimeInterval(-600)))").font(.caption.monospacedDigit())
+                    Text("\(L10n.t("iftarWord")) \(Fmt.time(times.time(for: .maghrib)))").font(.caption.monospacedDigit())
                         .foregroundStyle(Theme.emerald)
                 }
                 .padding(.vertical, 4)
                 if idx < imsakiaDays.count - 1 { Divider() }
             }
-            Button(showAllImsakia ? "عرض أقل" : "عرض الشهر كاملًا (\(ramadanLength) يومًا)") { showAllImsakia.toggle() }
+            Button(showAllImsakia ? L10n.t("showLess") : "\(L10n.t("showFullMonth")) (\(L10n.num(ramadanLength)) \(L10n.t("daysWord")))") { showAllImsakia.toggle() }
                 .font(.subheadline.bold()).foregroundStyle(Theme.emerald)
         }
         .padding(16).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
@@ -155,12 +155,12 @@ struct RamadanView: View {
 
     var duas: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "أدعية رمضان")
+            SectionTitle(title: L10n.t("ramadanDuas"))
             ForEach([
-                ("دعاء الإفطار", "ذَهَبَ الظَّمَأُ، وَابْتَلَّتِ الْعُرُوقُ، وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ"),
-                ("دعاء ليلة القدر", "اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي"),
-                ("استغفار الصائم", "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ الَّذِي لَا إِلَهَ إِلَّا هُوَ الْحَيَّ الْقَيُّومَ وَأَتُوبُ إِلَيْهِ"),
-                ("دعاء الصائم", "اللَّهُمَّ لَكَ صُمْتُ، وَبِكَ آمَنْتُ، وَعَلَى رِزْقِكَ أَفْطَرْتُ")
+                (L10n.t("iftarDua"), "ذَهَبَ الظَّمَأُ، وَابْتَلَّتِ الْعُرُوقُ، وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ"),
+                (L10n.t("qadrDua"), "اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي"),
+                (L10n.t("fastingIstighfar"), "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ الَّذِي لَا إِلَهَ إِلَّا هُوَ الْحَيَّ الْقَيُّومَ وَأَتُوبُ إِلَيْهِ"),
+                (L10n.t("fastingDua"), "اللَّهُمَّ لَكَ صُمْتُ، وَبِكَ آمَنْتُ، وَعَلَى رِزْقِكَ أَفْطَرْتُ")
             ], id: \.0) { title, text in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.subheadline.bold()).foregroundStyle(Theme.emerald)
@@ -177,14 +177,14 @@ struct RamadanView: View {
 
     var khatma: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "ختمة رمضان")
-            Picker("الخطة", selection: $plan) {
-                Text("نصف ختمة").tag("half")
-                Text("ختمة كاملة").tag("full")
-                Text("ختمتان").tag("double")
+            SectionTitle(title: L10n.t("ramadanKhatma"))
+            Picker(L10n.t("planWord"), selection: $plan) {
+                Text(L10n.t("halfKhatma")).tag("half")
+                Text(L10n.t("fullKhatma")).tag("full")
+                Text(L10n.t("doubleKhatma")).tag("double")
             }
             .pickerStyle(.segmented)
-            Text("وردك اليومي: \(juzPerDay == 0.5 ? "نصف جزء" : juzPerDay == 2 ? "جزآن" : "جزء واحد")")
+            Text("\(L10n.t("dailyWird")): \(juzPerDay == 0.5 ? L10n.t("halfJuz") : juzPerDay == 2 ? L10n.t("twoJuz") : L10n.t("oneJuz"))")
                 .font(.subheadline).foregroundStyle(.secondary)
             let done = Set(doneRaw.split(separator: ",").map(String.init))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 8) {
@@ -194,9 +194,9 @@ struct RamadanView: View {
                         if set.contains("\(day)") { set.remove("\(day)") } else { set.insert("\(day)") }
                         let before = doneRaw
                         doneRaw = set.sorted().joined(separator: ",")
-                        toasts.show("ورد اليوم \(day)", icon: "book.fill") { doneRaw = before }
+                        toasts.show("\(L10n.t("dayWird")) \(L10n.num(day))", icon: "book.fill") { doneRaw = before }
                     } label: {
-                        Text("\(day)").font(.subheadline.bold())
+                        Text(L10n.num(day)).font(.subheadline.bold())
                             .frame(width: 42, height: 42)
                             .background(done.contains("\(day)") ? Theme.emerald : Theme.gold.opacity(0.15))
                             .foregroundStyle(done.contains("\(day)") ? .white : .primary)
@@ -205,7 +205,7 @@ struct RamadanView: View {
                 }
             }
             ProgressView(value: Double(done.count), total: Double(ramadanLength)).tint(Theme.gold)
-            Text("أنجزت \(done.count) من \(ramadanLength) يومًا • متبقي \(max(0, ramadanLength - done.count))")
+            Text("\(L10n.t("achievedOf")) \(L10n.num(done.count)) \(L10n.t("of")) \(L10n.num(ramadanLength)) \(L10n.t("daysWord")) • \(L10n.t("remainingWord")) \(L10n.num(max(0, ramadanLength - done.count)))")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(16).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))

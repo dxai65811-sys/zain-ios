@@ -17,6 +17,7 @@ cp sakina-ios/Sakina/quran.json sakina-ios/Sakina4/quran.json
 cp -R sakina-ios/Sakina/ar.lproj sakina-ios/Sakina/en.lproj sakina-ios/Sakina/tr.lproj sakina-ios/Sakina/fr.lproj sakina-ios/Sakina/ur.lproj sakina-ios/Sakina/id.lproj sakina-ios/Sakina/ms.lproj sakina-ios/Sakina4/
 cp Shared/PrayerCalculator.swift sakina-ios/Sakina4/PrayerCalculator.swift
 python3 -c "import pathlib; t=pathlib.Path('Shared/PrayerModels.swift').read_text(); pathlib.Path('sakina-ios/Sakina4/PrayerModels.swift').write_text(t[:t.index('/// مفاتيح الإعدادات المشتركة')])"
+cp sakina-ios/Sakina/L10n.swift sakina-ios/SakinaWidgets/L10n.swift
 cp Shared/PrayerCalculator.swift sakina-ios/SakinaWidgets/PrayerCalculator.swift
 python3 -c "import pathlib; t=pathlib.Path('Shared/PrayerModels.swift').read_text(); pathlib.Path('sakina-ios/SakinaWidgets/PrayerModels.swift').write_text(t[:t.index('/// مفاتيح الإعدادات المشتركة')])"
 ls -lh sakina-ios/Sakina4/ sakina-ios/SakinaWidgets/

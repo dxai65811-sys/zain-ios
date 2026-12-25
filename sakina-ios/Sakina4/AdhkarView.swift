@@ -106,12 +106,7 @@ enum AdhkarData {
 }
 
 /// Arabic-Indic numerals, as in the website preview (٣٣ / ١٠٠ / ٥٠٠).
-func arNum(_ n: Int) -> String {
-    let digits: [Character] = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"]
-    return String(String(n).map { ch in
-        ch.isNumber ? digits[Int(String(ch)) ?? 0] : ch
-    })
-}
+func arNum(_ n: Int) -> String { L10n.num(n) }
 
 struct AdhkarCategory: Identifiable {
     let key: String
@@ -124,44 +119,44 @@ struct AdhkarCategory: Identifiable {
 }
 
 enum AdhkarCats {
-    static let list: [AdhkarCategory] = [
-        AdhkarCategory(key: "morning", title: "أذكار الصباح", subtitle: "بعد الفجر",
-                       sheetSubtitle: "ابدأ يومك بحصنٍ من الذكر", symbol: "sun.max.fill",
+    static var list: [AdhkarCategory] { [
+        AdhkarCategory(key: "morning", title: L10n.t("morningAdhkar"), subtitle: L10n.t("afterFajr"),
+                       sheetSubtitle: L10n.t("fortifyDay"), symbol: "sun.max.fill",
                        colors: [SetPal.hex(0xf6, 0xb7, 0x3c), SetPal.hex(0xe0, 0x7f, 0x13)]),
-        AdhkarCategory(key: "evening", title: "أذكار المساء", subtitle: "بعد العصر",
-                       sheetSubtitle: "اختم يومك بسكينة", symbol: "moon.fill",
+        AdhkarCategory(key: "evening", title: L10n.t("eveningAdhkar"), subtitle: L10n.t("afterAsr"),
+                       sheetSubtitle: L10n.t("fortifyDay"), symbol: "moon.fill",
                        colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)]),
-        AdhkarCategory(key: "sleep", title: "أذكار النوم", subtitle: "قبل النوم",
-                       sheetSubtitle: "قبل أن تنام", symbol: "star.fill",
+        AdhkarCategory(key: "sleep", title: L10n.t("sleepAdhkar"), subtitle: L10n.t("beforeSleep"),
+                       sheetSubtitle: L10n.t("beforeSleep"), symbol: "star.fill",
                        colors: [SetPal.hex(0x1b, 0x24, 0x40), SetPal.hex(0x0d, 0x14, 0x28)]),
-        AdhkarCategory(key: "prayer", title: "أذكار بعد الصلاة", subtitle: "بعد كل صلاة مفروضة",
-                       sheetSubtitle: "بعد كل صلاة مفروضة", symbol: "checkmark",
+        AdhkarCategory(key: "prayer", title: L10n.t("afterPrayer"), subtitle: L10n.t("afterEachPrayer"),
+                       sheetSubtitle: L10n.t("afterEachPrayer"), symbol: "checkmark",
                        colors: [SetPal.hex(0x14, 0xb8, 0xa6), SetPal.hex(0x0d, 0x7a, 0x6e)]),
-        AdhkarCategory(key: "duas", title: "الأدعية", subtitle: "من القرآن والسنة",
-                       sheetSubtitle: "من القرآن والسنة", symbol: "hands.sparkles.fill",
+        AdhkarCategory(key: "duas", title: L10n.t("duas"), subtitle: L10n.t("fromQuranSunnah"),
+                       sheetSubtitle: L10n.t("fromQuranSunnah"), symbol: "hands.sparkles.fill",
                        colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)]),
-        AdhkarCategory(key: "ramadan", title: "أدعية رمضان", subtitle: "إفطار وليلة قدر — قسم موسمي",
-                       sheetSubtitle: "إفطار وليلة قدر وصيام", symbol: "moon.stars.fill",
+        AdhkarCategory(key: "ramadan", title: L10n.t("ramadanDuas"), subtitle: L10n.t("ramadanDuasSub"),
+                       sheetSubtitle: L10n.t("ramadanDuasSub"), symbol: "moon.stars.fill",
                        colors: [SetPal.hex(0x1b, 0x24, 0x40), SetPal.hex(0x0d, 0x14, 0x28)]),
-    ]
+    ] }
     static func meta(_ key: String) -> AdhkarCategory {
         if let found = list.first(where: { $0.key == key }) { return found }
         switch key {
         case "waking":
-            return AdhkarCategory(key: key, title: "أذكار الاستيقاظ", subtitle: "عند الاستيقاظ",
-                                  sheetSubtitle: "عند الاستيقاظ", symbol: "sunrise.fill",
+            return AdhkarCategory(key: key, title: L10n.t("wakingAdhkar"), subtitle: L10n.t("onWaking"),
+                                  sheetSubtitle: L10n.t("onWaking"), symbol: "sunrise.fill",
                                   colors: [SetPal.hex(0xf6, 0xb7, 0x3c), SetPal.hex(0xe0, 0x7f, 0x13)])
         case "home":
-            return AdhkarCategory(key: key, title: "أذكار المنزل", subtitle: "دخولًا وخروجًا",
-                                  sheetSubtitle: "دخولًا وخروجًا", symbol: "house.fill",
+            return AdhkarCategory(key: key, title: L10n.t("homeAdhkar"), subtitle: L10n.t("inOut"),
+                                  sheetSubtitle: L10n.t("inOut"), symbol: "house.fill",
                                   colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)])
         case "mosque":
-            return AdhkarCategory(key: key, title: "أذكار المسجد", subtitle: "دخولًا وخروجًا",
-                                  sheetSubtitle: "دخولًا وخروجًا", symbol: "building.columns.fill",
+            return AdhkarCategory(key: key, title: L10n.t("mosqueAdhkar"), subtitle: L10n.t("inOut"),
+                                  sheetSubtitle: L10n.t("inOut"), symbol: "building.columns.fill",
                                   colors: [SetPal.hex(0x14, 0xb8, 0xa6), SetPal.hex(0x0d, 0x7a, 0x6e)])
         case "travel":
-            return AdhkarCategory(key: key, title: "أذكار السفر", subtitle: "دعاء السفر",
-                                  sheetSubtitle: "دعاء السفر", symbol: "airplane",
+            return AdhkarCategory(key: key, title: L10n.t("travelAdhkar"), subtitle: L10n.t("travelDua"),
+                                  sheetSubtitle: L10n.t("travelDua"), symbol: "airplane",
                                   colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)])
         default:
             return list[0]
@@ -264,7 +259,7 @@ struct AdhkarView: View {
                     Rectangle().fill(SetPal.gold).frame(width: 9, height: 9)
                         .rotationEffect(.degrees(45))
                 }
-                Text("حصّن يومك").font(.system(size: 13)).foregroundStyle(SetPal.muted(scheme))
+                Text(L10n.t("fortifyDay")).font(.system(size: 13)).foregroundStyle(SetPal.muted(scheme))
             }
             Spacer()
         }
@@ -288,7 +283,7 @@ struct AdhkarView: View {
                         if DhikrCounts.isComplete(cat.key) {
                             HStack(spacing: 4) {
                                 Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
-                                Text("تمّت").font(.system(size: 11.5, weight: .bold))
+                                Text(L10n.t("doneBadge")).font(.system(size: 11.5, weight: .bold))
                             }
                             .foregroundStyle(SetPal.emerald2)
                             .padding(.horizontal, 10).padding(.vertical, 4)
@@ -308,12 +303,12 @@ struct AdhkarView: View {
 
     var counterCards: some View {
         HStack(spacing: 12) {
-            bigCard(title: setText("السبحة", "tasbeeh"), subtitle: "عدّاد إلكتروني",
+            bigCard(title: setText("السبحة", "tasbeeh"), subtitle: L10n.t("electronicCounter"),
                     symbol: "circle.grid.cross.fill",
                     colors: [SetPal.hex(0x6a, 0x5a, 0xe0), SetPal.hex(0x46, 0x36, 0xa8)]) {
                 sheet = .tasbeeh
             }
-            bigCard(title: setText("الصلاة على النبي ﷺ", "salawat"), subtitle: "عدّاد وتذكير",
+            bigCard(title: setText("الصلاة على النبي ﷺ", "salawat"), subtitle: L10n.t("counterReminder"),
                     symbol: "heart.fill",
                     colors: [SetPal.hex(0x0a, 0x6b, 0x50), SetPal.hex(0x05, 0x44, 0x33)]) {
                 sheet = .salawat
@@ -348,9 +343,9 @@ struct AdhkarView: View {
 
     var toolsHead: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("أدوات يومك").font(.system(size: 19, weight: .bold))
+            Text(L10n.t("dayTools")).font(.system(size: 19, weight: .bold))
             Spacer()
-            Text("قبلة وتقويم وختمة").font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
+            Text(L10n.t("toolsSub")).font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
         }
         .padding(.horizontal, 2)
         .padding(.top, 24).padding(.bottom, 12)
@@ -359,13 +354,13 @@ struct AdhkarView: View {
     var toolsGrid: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
                   spacing: 12) {
-            toolCard(title: setText("القبلة", "qiblaWord"), subtitle: "بوصلة حية للكعبة",
+            toolCard(title: setText("القبلة", "qiblaWord"), subtitle: L10n.t("liveCompassKaaba"),
                      symbol: "location.north.circle.fill") { sheet = .qibla }
-            toolCard(title: "التقويم الهجري", subtitle: "والأيام البيض",
+            toolCard(title: L10n.t("hijriCalendar"), subtitle: L10n.t("andWhiteDays"),
                      symbol: "moon.fill") { sheet = .calendar }
-            toolCard(title: setText("مساجد قريبة", "nearbyMosques"), subtitle: "ابحث حول موقعك",
+            toolCard(title: setText("مساجد قريبة", "nearbyMosques"), subtitle: L10n.t("searchAround"),
                      symbol: "building.columns.fill") { sheet = .mosques }
-            toolCard(title: setText("الختمة", "khatma"), subtitle: "خطتك ووردك اليومي",
+            toolCard(title: setText("الختمة", "khatma"), subtitle: L10n.t("khatmaSub"),
                      symbol: "book.closed.fill") { sheet = .khatma }
         }
     }
@@ -480,7 +475,7 @@ struct AdhkarCategorySheet: View {
 
     var body: some View {
         AdhkarSheetChrome(title: meta.title,
-                          subtitle: "\(meta.sheetSubtitle) — اضغط الذكر للعدّ") {
+                          subtitle: "\(meta.sheetSubtitle) — \(L10n.t("tapDhikrCount"))") {
             VStack(spacing: 10) {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
@@ -542,7 +537,7 @@ struct AdhkarCategorySheet: View {
         DhikrCounts.set(item.id, next)
         haptic(hapticsOn)
         if doneItems >= items.count {
-            toasts.show("تقبّل الله — أتممت \(meta.title)", icon: "checkmark.seal.fill")
+            toasts.show("\(L10n.t("mayAccept")) — \(L10n.t("completedWord")) \(meta.title)", icon: "checkmark.seal.fill")
         }
     }
 }
@@ -617,7 +612,7 @@ struct CounterSheet: View {
                             VStack(spacing: 4) {
                                 Text(arNum(count)).font(.system(size: 52, weight: .bold))
                                     .foregroundStyle(.white)
-                                Text("من \(arNum(target)) — اضغط للعدّ")
+                                Text("\(L10n.t("of")) \(arNum(target)) — \(L10n.t("tapToCount"))")
                                     .font(.system(size: 13))
                                     .foregroundStyle(SetPal.hex(0xbf, 0xe3, 0xd2))
                             }
@@ -631,7 +626,7 @@ struct CounterSheet: View {
                         count = 0
                         onReset()
                     } label: {
-                        Text("تصفير").font(.system(size: 15, weight: .bold))
+                        Text(L10n.t("reset")).font(.system(size: 15, weight: .bold))
                             .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity).padding(.vertical, 13)
                             .background(SetPal.emerald.opacity(0.10)).clipShape(Capsule())
@@ -654,7 +649,7 @@ struct CounterSheet: View {
         onCount()
         haptic(hapticsOn)
         if count % target == 0 {
-            toasts.show("أتممت \(arNum(target)) — تقبّل الله", icon: "checkmark.seal.fill")
+            toasts.show("\(L10n.t("completedWord")) \(arNum(target)) — \(L10n.t("mayAccept"))", icon: "checkmark.seal.fill")
         }
     }
 }
@@ -717,7 +712,7 @@ struct SalawatSheet: View {
     var body: some View {
         CounterSheet(title: setText("الصلاة على النبي ﷺ", "salawat"), choices: [phrase],
                      phrase: $phrase, count: $count, target: $target,
-                     note: "عدّاد اليوم — بيتصفّر مع يوم جديد، والتذكير بالصلاة على النبي ﷺ اختياري",
+                     note: L10n.t("salawatNote2"),
                      extra: AnyView(reminderRow),
                      onCount: { save() },
                      onReset: { save() })
@@ -732,8 +727,8 @@ struct SalawatSheet: View {
             SetIcon(symbol: "bell.fill",
                     colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)])
             VStack(alignment: .leading, spacing: 2) {
-                Text("تذكير الصلاة على النبي ﷺ").font(.system(size: 15.5, weight: .semibold))
-                Text("تنبيه كل ساعة").font(.system(size: 12.5))
+                Text(L10n.t("salawatReminderTitle")).font(.system(size: 15.5, weight: .semibold))
+                Text(L10n.t("hourlyAlert")).font(.system(size: 12.5))
                     .foregroundStyle(SetPal.muted(scheme))
             }
             Spacer()
@@ -781,7 +776,7 @@ struct AdhkarQiblaSheet: View {
 
     var body: some View {
         AdhkarSheetChrome(title: setText("القبلة", "qiblaWord"),
-                          subtitle: "اتجاه الكعبة من \(Prefs.city.name) — \(arNum(Int(bearing.rounded())))° من الشمال") {
+                          subtitle: "\(L10n.t("qiblaFrom")) \(CityNames.display(Prefs.city.name)) — \(arNum(Int(bearing.rounded())))° \(L10n.t("fromNorth"))") {
             VStack(spacing: 14) {
                 ZStack {
                     Circle().fill(SetPal.card(scheme)).frame(width: 220, height: 220)
@@ -827,7 +822,7 @@ struct AdhkarCalendarSheet: View {
     var inWhiteDays: Bool { (13...15).contains(hijriDayToday) }
 
     var body: some View {
-        AdhkarSheetChrome(title: "التقويم الهجري", subtitle: "والأيام البيض") {
+        AdhkarSheetChrome(title: L10n.t("hijriCalendar"), subtitle: L10n.t("andWhiteDays")) {
             VStack(spacing: 14) {
                 VStack(spacing: 6) {
                     Circle()
@@ -853,7 +848,7 @@ struct AdhkarCalendarSheet: View {
                 .clipShape(RoundedRectangle(cornerRadius: 22))
 
                 HStack {
-                    Text("الأيام البيض").font(.system(size: 19, weight: .bold))
+                    Text(L10n.t("whiteDaysW")).font(.system(size: 19, weight: .bold))
                     Spacer()
                     Text("كل شهر هجري").font(.system(size: 12.5))
                         .foregroundStyle(SetPal.muted(scheme))

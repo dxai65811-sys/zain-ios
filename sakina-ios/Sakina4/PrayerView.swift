@@ -18,10 +18,10 @@ struct PrayerView: View {
                         let next = Prefs.calculator.nextAndPrevious(at: context.date).next
                         VStack(spacing: 4) {
                             Text(L10n.t("nextPrayer")).font(.subheadline).foregroundStyle(.secondary)
-                            Text(next.0.name).font(.largeTitle.bold()).foregroundStyle(Theme.emerald)
+                            Text(next.0.localizedName).font(.largeTitle.bold()).foregroundStyle(Theme.emerald)
                             Text(Fmt.countdown(next.1.timeIntervalSince(context.date)))
                                 .font(.title2.monospacedDigit().bold())
-                            Text("\(Prefs.city.name) • \(Fmt.hijri(context.date))")
+                            Text("\(CityNames.display(Prefs.city.name)) • \(Fmt.hijri(context.date))")
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
                         .padding(18).frame(maxWidth: .infinity)
@@ -36,7 +36,7 @@ struct PrayerView: View {
                             GradientIcon(symbol: entry.prayer.systemImage,
                                          colors: isNext ? [Theme.gold, .orange]
                                              : entry.prayer.isPrayer ? [Theme.emerald, .teal] : [.orange, Theme.gold], size: 38)
-                            Text(entry.prayer.name).font(.headline)
+                            Text(entry.prayer.localizedName).font(.headline)
                             if isNext {
                                 Text(L10n.t("nextBadge")).font(.caption.bold())
                                     .padding(.horizontal, 8).padding(.vertical, 3)
@@ -61,7 +61,7 @@ struct PrayerView: View {
                                         .background(Theme.gold.opacity(0.12)).clipShape(Circle())
                                 }
                                 .buttonStyle(PressStyle())
-                                .accessibilityLabel(entry.prayer.name)
+                                .accessibilityLabel(entry.prayer.localizedName)
                             }
                         }
                         .padding(12)
@@ -156,7 +156,7 @@ enum NotificationScheduler {
             func add(_ id: String, _ body: String, _ fire: Date, repeats: Bool = false) {
                 guard budget > 0 else { return }
                 let content = UNMutableNotificationContent()
-                content.title = "سكينة"
+                content.title = L10n.lang == "ar" ? "سكينة" : "Sakina"
                 content.body = body
                 content.sound = .default
                 let trigger: UNNotificationTrigger
@@ -186,7 +186,7 @@ enum NotificationScheduler {
                     for entry in calc.times(on: day).ordered
                     where entry.prayer.isPrayer && bellOn(entry.prayer) && count < 35 {
                         add("prayer-\(offset)-\(entry.prayer.rawValue)",
-                            "\(L10n.t("prayerNow")) \(entry.prayer.name)", entry.time)
+                            "\(L10n.t("prayerNow")) \(entry.prayer.localizedName)", entry.time)
                         count += 1
                     }
                 }
@@ -198,7 +198,7 @@ enum NotificationScheduler {
                     for entry in calc.times(on: day).ordered
                     where entry.prayer.isPrayer && bellOn(entry.prayer) && count < 15 {
                         add("prayer10-\(offset)-\(entry.prayer.rawValue)",
-                            "\(L10n.t("prayerSoon")) \(entry.prayer.name)",
+                            "\(L10n.t("prayerSoon")) \(entry.prayer.localizedName)",
                             entry.time.addingTimeInterval(-600))
                         count += 1
                     }
@@ -211,8 +211,8 @@ enum NotificationScheduler {
                     guard let day = Calendar.current.date(byAdding: .day, value: offset, to: Date()),
                           RamadanInfo.hijri.component(.month, from: day) == 9 else { continue }
                     let times = calc.times(on: day)
-                    add("ramadan-iftar-\(offset)", "حان وقت الإفطار 🌙", times.time(for: .maghrib))
-                    add("ramadan-suhoor-\(offset)", "السحور: تبقّى عشرون دقيقة على الإمساك",
+                    add("ramadan-iftar-\(offset)", "\(L10n.t("iftarTime")) 🌙", times.time(for: .maghrib))
+                    add("ramadan-suhoor-\(offset)", "\(L10n.t("suhoorWord")): \(L10n.t("suhoorSoon"))",
                         times.time(for: .fajr).addingTimeInterval(-1200))
                     count += 2
                 }
@@ -270,7 +270,7 @@ struct PrayerTableSheet: View {
         for offset in 0..<7 {
             guard let day = Calendar.current.date(byAdding: .day, value: offset, to: Date()) else { continue }
             for entry in Prefs.calculator.times(on: day).ordered where entry.prayer.isPrayer {
-                rows.append((entry.prayer.name, Fmt.gregorian(day), Fmt.time(entry.time)))
+                rows.append((entry.prayer.localizedName, Fmt.gregorian(day), Fmt.time(entry.time)))
             }
         }
         if !query.isEmpty { rows = rows.filter { $0.0.contains(query) || $0.1.contains(query) } }
@@ -321,7 +321,7 @@ struct QiblaSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 18) {
-                Text("\(L10n.t("qiblaFrom")) \(Prefs.city.name)").font(.headline)
+                Text("\(L10n.t("qiblaFrom")) \(CityNames.display(Prefs.city.name))").font(.headline)
                 ZStack {
                     Circle().stroke(Theme.gold.opacity(0.5), lineWidth: 2).frame(width: 240, height: 240)
                     Image(systemName: "location.north.fill")
@@ -385,7 +385,7 @@ struct SunArcCard: View {
                 .frame(height: 74)
                 HStack {
                     ForEach(prayers, id: \.prayer) { item in
-                        Text(item.prayer.name)
+                        Text(item.prayer.localizedName)
                             .font(.caption2.weight(item.prayer == next ? .bold : .regular))
                             .foregroundStyle(item.prayer == next ? Theme.gold : .secondary)
                             .frame(maxWidth: .infinity)
