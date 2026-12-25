@@ -15,6 +15,17 @@ enum Theme {
     }
 }
 
+/// Chosen font family, applied for real to Qur'an/verse/dhikr text.
+enum AppFont {
+    static func quran(size: CGFloat) -> Font {
+        switch UserDefaults.standard.string(forKey: "fontFamily") ?? "default" {
+        case "rounded": return .system(size: size, design: .rounded)
+        case "serif": return .system(size: size, design: .serif)
+        default: return .system(size: size, design: .serif)
+        }
+    }
+}
+
 func haptic(_ on: Bool) {
     if on { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
 }
@@ -30,20 +41,56 @@ struct SectionTitle: View {
     }
 }
 
+/// Website icon language: line symbol in a soft tinted circle (.ic-wrap).
+/// Settings rows keep the saturated gradient square Dx approved there.
 struct GradientIcon: View {
     let symbol: String
     let colors: [Color]
     var size: CGFloat = 32
+    var gradient: Bool = false
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.28)
-            .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-            .frame(width: size, height: size)
-            .overlay(AnimatedSymbol(symbol: symbol).font(.system(size: size * 0.48, weight: .semibold)).foregroundStyle(.white))
+        if gradient {
+            RoundedRectangle(cornerRadius: size * 0.28)
+                .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: size, height: size)
+                .overlay(AnimatedSymbol(symbol: symbol).font(.system(size: size * 0.48, weight: .semibold)).foregroundStyle(.white))
+        } else {
+            Circle()
+                .fill((colors.first ?? Theme.emerald).opacity(scheme == .dark ? 0.22 : 0.13))
+                .frame(width: size, height: size)
+                .overlay(AnimatedSymbol(symbol: symbol)
+                    .font(.system(size: size * 0.46, weight: .regular))
+                    .foregroundStyle(colors.first ?? Theme.emerald))
+        }
+    }
+}
+
+/// Arabic-insensitive search normalisation: ة/ه, ى/ي, hamza forms and
+/// diacritics all match, so «الفاتحه» finds الفاتحة.
+enum ArabicSearch {
+    static func norm(_ s: String) -> String {
+        var out = ""
+        for ch in s.lowercased() {
+            switch ch {
+            case "ة": out.append("ه")
+            case "ى", "ئ": out.append("ي")
+            case "إ", "أ", "آ", "ٱ": out.append("ا")
+            case "ؤ": out.append("و")
+            case "\u{064B}"..."\u{0652}", "\u{0670}", "\u{0640}": break
+            default: out.append(ch)
+            }
+        }
+        return out
+    }
+    static func matches(_ haystack: String, _ query: String) -> Bool {
+        norm(haystack).contains(norm(query))
     }
 }
 
 /// Triple gold crescent, static (no infinite animation).
 struct TripleCrescent: View {
+    @State private var tilt = false
     var body: some View {
         ZStack {
             ForEach(0..<3, id: \.self) { i in
@@ -55,6 +102,10 @@ struct TripleCrescent: View {
             }
         }
         .frame(width: 84, height: 56)
+        .rotationEffect(.degrees(MotionPrefs.crescent ? (tilt ? 5 : -5) : 0))
+        .animation(MotionPrefs.crescent
+                   ? .easeInOut(duration: 2.6).repeatForever(autoreverses: true) : nil, value: tilt)
+        .onAppear { if MotionPrefs.crescent { tilt = true } }
         .background(Circle().fill(Theme.gold.opacity(0.35)).blur(radius: 18).frame(width: 64, height: 64))
         .shadow(color: Theme.gold.opacity(0.55), radius: 10)
         .accessibilityHidden(true)

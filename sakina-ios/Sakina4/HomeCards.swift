@@ -104,24 +104,7 @@ enum HomeData {
 
 /// Hourly salawat reminder, scheduled for real through UserNotifications.
 enum SalawatReminder {
-    static let id = "salawat-hourly"
-    static func setEnabled(_ on: Bool) {
-        let center = UNUserNotificationCenter.current()
-        if !on {
-            center.removePendingNotificationRequests(withIdentifiers: [id])
-            return
-        }
-        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-            guard granted else { return }
-            let content = UNMutableNotificationContent()
-            content.title = "سكينة"
-            content.body = "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ"
-            content.sound = .default
-            var comps = DateComponents(); comps.minute = 0
-            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
-            center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
-        }
-    }
+    static func setEnabled(_ on: Bool) { NotificationScheduler.rescheduleAll() }
 }
 
 /// Press animation + haptic for tappable cards (Dx's standing requirement).
@@ -150,35 +133,52 @@ struct FeaturesSheet: View {
     @Binding var tab: Int
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    @State private var showRamadan = false
+    @State private var showCalendar = false
+    @State private var showQibla = false
+    @State private var showMosques = false
     var body: some View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 10) {
-                    feature("clock.fill", L10n.t("prayerTimes"), Prefs.city.name, 1)
-                    feature("book.fill", L10n.t("mushaf"), L10n.t("surahs114"), 2)
-                    feature("sparkles", L10n.t("adhkar"), L10n.t("morningAdhkar"), 3)
-                    feature("circle.grid.cross.fill", L10n.t("tasbeeh"), "", 3)
-                    feature("location.north.fill", L10n.t("qiblaWord"), L10n.t("kaabaDirection"), 1)
-                    feature("moon.stars.fill", "رمضان", "", 0)
-                    feature("calendar", L10n.t("calendar"), Fmt.hijri(Date()), 0)
-                    feature("moon.stars.fill", L10n.t("whiteDays"), "", 0)
-                    feature("book.closed.fill", L10n.t("dailyWird"), "\(HomeData.wirdPages) / 4", 2)
-                    feature("heart.fill", L10n.t("salawat"), "", 3)
-                    feature("building.columns.fill", L10n.t("nearbyMosques"), Prefs.city.name, 0)
-                    feature("square.grid.2x2.fill", L10n.t("widgetSection"), L10n.t("widgetSubtitle"), 4)
-                    feature("wand.and.stars", L10n.t("motionSection"), L10n.t("motionSubtitle"), 4)
-                    feature("person.crop.circle.fill", L10n.t("perksTitle"), L10n.t("optionalSignIn"), 4)
-                    feature("gearshape.fill", L10n.t("settings"), L10n.t("interface"), 4)
+                    feature("clock.fill", L10n.t("prayerTimes"), Prefs.city.name) { go(1) }
+                    feature("book.fill", L10n.t("mushaf"), L10n.t("surahs114")) { go(2) }
+                    feature("sparkles", L10n.t("adhkar"), L10n.t("morningAdhkar")) { adhkar("morning") }
+                    feature("circle.grid.cross.fill", L10n.t("tasbeeh"), "") { adhkar("tasbeeh") }
+                    feature("hands.sparkles.fill", L10n.t("duas"), "") { adhkar("duas") }
+                    feature("location.north.fill", L10n.t("qiblaWord"), L10n.t("kaabaDirection")) { showQibla = true }
+                    feature("moon.stars.fill", "رمضان", RamadanInfo.daysLabel) { showRamadan = true }
+                    feature("calendar", L10n.t("calendar"), Fmt.hijri(Date())) { showCalendar = true }
+                    feature("moon.stars.fill", L10n.t("whiteDays"), "") { showCalendar = true }
+                    feature("book.closed.fill", L10n.t("dailyWird"), "\(HomeData.wirdPages) / 4") { go(2) }
+                    feature("heart.fill", L10n.t("salawat"), "") { adhkar("salawat") }
+                    feature("building.columns.fill", L10n.t("nearbyMosques"), Prefs.city.name) { showMosques = true }
+                    feature("square.grid.2x2.fill", L10n.t("widgetSection"), L10n.t("widgetSubtitle")) { settings(L10n.t("widgetSection")) }
+                    feature("wand.and.stars", L10n.t("motionSection"), L10n.t("motionSubtitle")) { settings(L10n.t("motionSection")) }
+                    feature("rectangle.3.group.fill", L10n.t("interface"), "") { settings(L10n.t("interface")) }
+                    feature("person.crop.circle.fill", L10n.t("perksTitle"), L10n.t("optionalSignIn")) { settings(L10n.t("accountCard")) }
+                    feature("gearshape.fill", L10n.t("settings"), L10n.t("interface")) { go(4) }
                 }
                 .padding(16)
             }
             .background(Theme.bg(scheme, distinctive: false))
             .navigationTitle(L10n.t("allFeatures"))
             .toolbar { Button(L10n.t("doneWord")) { dismiss() } }
+            .sheet(isPresented: $showRamadan) { RamadanView() }
+            .sheet(isPresented: $showCalendar) { CalendarSheet() }
+            .sheet(isPresented: $showQibla) { QiblaSheet() }
+            .sheet(isPresented: $showMosques) { MosquesSheet() }
         }
     }
-    func feature(_ icon: String, _ title: String, _ sub: String, _ target: Int) -> some View {
-        Button { tab = target; dismiss() } label: {
+    func go(_ target: Int) { tab = target; dismiss() }
+    func adhkar(_ category: String) {
+        UserDefaults.standard.set(category, forKey: "adhkarCategory"); go(3)
+    }
+    func settings(_ dest: String) {
+        UserDefaults.standard.set(dest, forKey: "settingsDest"); go(4)
+    }
+    func feature(_ icon: String, _ title: String, _ sub: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 12) {
                 GradientIcon(symbol: icon, colors: [Theme.emerald, Theme.gold], size: 44)
                 VStack(alignment: .leading, spacing: 2) {

@@ -14,6 +14,10 @@ enum MotionPrefs {
     static var floating: Bool { on("motionFloating") }
     static var drag: Bool { on("motionDrag") }
     static var rolling: Bool { on("motionRolling") }
+    static var crescent: Bool { on("motionCrescent") }
+    static var pageStyle: String {
+        UserDefaults.standard.string(forKey: "motionPageStyle") ?? "slide"
+    }
 }
 
 /// Staggered card entry (scroll motion): cards rise + fade in sequence.
@@ -43,7 +47,10 @@ struct PageEnterMotion: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(entered || !MotionPrefs.page ? 1 : 0)
-            .offset(x: entered || !MotionPrefs.page ? 0 : 28)
+            .offset(x: entered || !MotionPrefs.page || MotionPrefs.pageStyle != "slide" ? 0 : 28)
+            .scaleEffect(entered || !MotionPrefs.page || MotionPrefs.pageStyle != "zoom" ? 1 : 0.94)
+            .rotation3DEffect(.degrees(entered || !MotionPrefs.page || MotionPrefs.pageStyle != "cube" ? 0 : 14),
+                              axis: (x: 0, y: 1, z: 0), perspective: 0.6)
             .onAppear { animateIn() }
             .onChange(of: trigger) { _, new in
                 if new == ownTab { entered = false; animateIn() }

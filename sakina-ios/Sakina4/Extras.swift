@@ -85,11 +85,11 @@ struct QuickSearchSheet: View {
          (L10n.t("whiteDays"), "moon.stars.fill", -2), (L10n.t("nearbyMosques"), "building.columns.fill", 0)]
     }
     var filteredSections: [(String, String, Int)] {
-        query.isEmpty ? sections : sections.filter { $0.0.contains(query) }
+        query.isEmpty ? sections : sections.filter { ArabicSearch.matches($0.0, query) }
     }
     var filteredSurahs: [Surah] {
         if query.isEmpty { return [] }
-        return surahs.filter { $0.name.contains(query) || $0.en.lowercased().contains(query.lowercased()) || "\($0.n)" == query }
+        return surahs.filter { ArabicSearch.matches($0.name, query) || $0.en.lowercased().contains(query.lowercased()) || "\($0.n)" == query }
     }
     var body: some View {
         NavigationStack {
@@ -97,11 +97,7 @@ struct QuickSearchSheet: View {
                 if !filteredSections.isEmpty {
                     Section(L10n.t("searchSections")) {
                         ForEach(filteredSections, id: \.0) { item in
-                            Button {
-                                if item.2 == -1 { showRamadan = true }
-                                else if item.2 == -2 { showCalendar = true }
-                                else { tab = item.2; dismiss() }
-                            } label: {
+                            Button { openSection(item.0, item.2) } label: {
                                 HStack(spacing: 12) {
                                     GradientIcon(symbol: item.1, colors: [Theme.emerald, Theme.gold], size: 34)
                                     Text(item.0).foregroundStyle(.primary)
@@ -114,7 +110,8 @@ struct QuickSearchSheet: View {
                     Section(L10n.t("searchSurahs")) {
                         ForEach(filteredSurahs) { surah in
                             Button {
-                                UserDefaults.standard.set(surah.n, forKey: "lastSurah")
+                                UserDefaults.standard.set(surah.n, forKey: "pendingSurah")
+                                UserDefaults.standard.set(1, forKey: "pendingAyah")
                                 tab = 2; dismiss()
                             } label: {
                                 HStack(spacing: 12) {
@@ -140,5 +137,28 @@ struct QuickSearchSheet: View {
             .sheet(isPresented: $showCalendar) { CalendarSheet() }
             .task { if surahs.isEmpty { surahs = QuranStore.load() } }
         }
+    }
+    /// Results land on the exact destination, not the tab root.
+    func openSection(_ title: String, _ target: Int) {
+        let adhkarCats: [String: String] = [
+            L10n.t("morningAdhkar"): "morning", L10n.t("eveningAdhkar"): "evening",
+            L10n.t("sleepAdhkar"): "sleep", L10n.t("tasbeeh"): "tasbeeh",
+            L10n.t("salawat"): "salawat"]
+        if let cat = adhkarCats[title] {
+            UserDefaults.standard.set(cat, forKey: "adhkarCategory"); tab = 3; dismiss(); return
+        }
+        if title == L10n.t("qiblaWord") {
+            UserDefaults.standard.set(true, forKey: "pendingQibla"); tab = 1; dismiss(); return
+        }
+        let settingsDests = [L10n.t("interface"), L10n.t("widgetSection"), L10n.t("about"),
+                             L10n.t("motionSection"), L10n.t("fonts"), L10n.t("language"),
+                             L10n.t("appearance"), L10n.t("storage"), L10n.t("accountCard"),
+                             L10n.t("locationCity")]
+        if settingsDests.contains(title) {
+            UserDefaults.standard.set(title, forKey: "settingsDest"); tab = 4; dismiss(); return
+        }
+        if target == -1 { showRamadan = true }
+        else if target == -2 { showCalendar = true }
+        else { tab = target; dismiss() }
     }
 }

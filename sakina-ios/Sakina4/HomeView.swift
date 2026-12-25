@@ -116,8 +116,8 @@ struct HomeView: View {
         case "carousel": todayCarousel
         case "grid":
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                gridCard("sunrise.fill", L10n.t("morningAdhkar"), L10n.t("startYourDay"), [.orange, .pink]) { tab = 3 }
-                gridCard("moon.fill", L10n.t("sleepAdhkar"), L10n.t("itsTime"), [.indigo, .purple]) { tab = 3 }
+                gridCard("sunrise.fill", L10n.t("morningAdhkar"), L10n.t("startYourDay"), [.orange, .pink]) { openAdhkar("morning") }
+                gridCard("moon.fill", L10n.t("sleepAdhkar"), L10n.t("itsTime"), [.indigo, .purple]) { openAdhkar("sleep") }
                 gridCard("location.north.fill", L10n.t("qiblaWord"), L10n.t("kaabaDirection"), [Theme.emerald, .teal]) { showQibla = true }
                 gridCard("building.columns.fill", L10n.t("nearbyMosques"), L10n.t("nearestToYou"), [Theme.gold, .orange]) { openMosques() }
             }
@@ -195,7 +195,15 @@ struct HomeView: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Image(systemName: "chevron.left").foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    ForEach([13, 14, 15], id: \.self) { d in
+                        Text("\(d)").font(.caption.bold())
+                            .frame(width: 34, height: 34)
+                            .background(day == d ? Theme.gold : Theme.gold.opacity(0.14))
+                            .foregroundStyle(day == d ? .white : Theme.gold)
+                            .clipShape(Circle())
+                    }
+                }
             }
             .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
         }
@@ -210,12 +218,29 @@ struct HomeView: View {
             }
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()),
                                 GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                quickItem("hands.sparkles.fill", L10n.t("duas"), [.pink, .orange]) { tab = 3 }
-                quickItem("book.closed.fill", L10n.t("khatma"), [.indigo, .purple]) { tab = 2 }
-                quickItem("figure.stand", L10n.t("learnPrayer"), [Theme.emerald, .teal]) { showLearn = true }
-                quickItem("square.grid.2x2.fill", L10n.t("allSections"), [Theme.gold, .orange]) { showFeatures = true }
+                ForEach(quickItems, id: \.0) { item in
+                    quickItem(item.1, item.2, item.3) { trackQuick(item.0); item.4() }
+                }
             }
         }
+    }
+
+    /// Quick access genuinely ordered by the user's own tap counts.
+    var quickItems: [(String, String, String, [Color], () -> Void)] {
+        let all: [(String, String, String, [Color], () -> Void)] = [
+            ("duas", "hands.sparkles.fill", L10n.t("duas"), [.pink, .orange], { openAdhkar("duas") }),
+            ("khatma", "book.closed.fill", L10n.t("khatma"), [.indigo, .purple], { tab = 2 }),
+            ("learn", "figure.stand", L10n.t("learnPrayer"), [Theme.emerald, .teal], { showLearn = true }),
+            ("sections", "square.grid.2x2.fill", L10n.t("allSections"), [Theme.gold, .orange], { showFeatures = true })
+        ]
+        return all.sorted {
+            UserDefaults.standard.integer(forKey: "quickUse-\($0.0)")
+                > UserDefaults.standard.integer(forKey: "quickUse-\($1.0)")
+        }
+    }
+    func trackQuick(_ id: String) {
+        let key = "quickUse-\(id)"
+        UserDefaults.standard.set(UserDefaults.standard.integer(forKey: key) + 1, forKey: key)
     }
 
     func quickItem(_ symbol: String, _ title: String, _ colors: [Color], action: @escaping () -> Void) -> some View {
@@ -483,7 +508,7 @@ struct HomeView: View {
     @ViewBuilder func simpleCard(_ card: String) -> some View {
         switch card {
         case "next": simpleHero
-        case "carousel": iconRow
+        case "carousel": VStack(spacing: 12) { todayCarousel; iconRow }
         case "ramadan": ramadanCard
         case "quick": startReadingCard
         case "verse": verseCard
@@ -516,15 +541,15 @@ struct HomeView: View {
 
     var simpleAdhkar: some View {
         VStack(spacing: 10) {
-            adhkarRow("sunrise.fill", L10n.t("morningAdhkar"), [.orange, .pink])
-            adhkarRow("sunset.fill", L10n.t("eveningAdhkar"), [.indigo, .purple])
-            adhkarRow("circle.grid.cross.fill", L10n.t("tasbeeh"), [Theme.emerald, .teal])
-            adhkarRow("heart.fill", L10n.t("salawat"), [.pink, Theme.gold])
+            adhkarRow("sunrise.fill", L10n.t("morningAdhkar"), [.orange, .pink], "morning")
+            adhkarRow("sunset.fill", L10n.t("eveningAdhkar"), [.indigo, .purple], "evening")
+            adhkarRow("circle.grid.cross.fill", L10n.t("tasbeeh"), [Theme.emerald, .teal], "tasbeeh")
+            adhkarRow("heart.fill", L10n.t("salawat"), [.pink, Theme.gold], "salawat")
         }
     }
 
-    func adhkarRow(_ icon: String, _ title: String, _ colors: [Color]) -> some View {
-        Button { tab = 3 } label: {
+    func adhkarRow(_ icon: String, _ title: String, _ colors: [Color], _ category: String) -> some View {
+        Button { openAdhkar(category) } label: {
             HStack(spacing: 12) {
                 GradientIcon(symbol: icon, colors: colors, size: 44)
                 Text(title).font(.headline).foregroundStyle(.primary)
@@ -538,13 +563,13 @@ struct HomeView: View {
 
     var iconRow: some View {
         HStack(spacing: 12) {
-            quickItem("sparkles", L10n.t("adhkar"), [.orange, .pink]) { tab = 3 }
+            quickItem("sparkles", L10n.t("adhkar"), [.orange, .pink]) { openAdhkar("morning") }
             Spacer()
             quickItem("location.north.fill", L10n.t("qiblaWord"), [Theme.emerald, .teal]) { showQibla = true }
             Spacer()
             quickItem("book.fill", L10n.t("mushaf"), [.indigo, .purple]) { tab = 2 }
             Spacer()
-            quickItem("circle.grid.cross.fill", L10n.t("tasbeeh"), [Theme.gold, .orange]) { tab = 3 }
+            quickItem("circle.grid.cross.fill", L10n.t("tasbeeh"), [Theme.gold, .orange]) { openAdhkar("tasbeeh") }
         }
         .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 20))
     }
@@ -629,49 +654,65 @@ struct HomeView: View {
     }
 
 
-    /// «البسيط» prayer card: white card, emerald type (website .m-prayer),
-    /// deliberately unlike the distinctive emerald hero.
+    /// «البسيط» prayer card as on the website (.m-prayer): emerald gradient,
+    /// triple gold crescent, gold progress track between previous and next.
     var simpleHero: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            let next = Prefs.calculator.nextAndPrevious(at: context.date).next
+            let pair = Prefs.calculator.nextAndPrevious(at: context.date)
+            let next = pair.next
+            let prevTime = pair.previous?.1 ?? next.1.addingTimeInterval(-4 * 3600)
+            let span = max(1, next.1.timeIntervalSince(prevTime))
+            let progress = min(1, max(0, context.date.timeIntervalSince(prevTime) / span))
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(L10n.t("nextPrayer")).font(.subheadline).foregroundStyle(.secondary)
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.t("nextPrayer")).font(.subheadline).foregroundStyle(.white.opacity(0.85))
+                        Text(Prefs.city.name).font(.caption).foregroundStyle(.white.opacity(0.7))
+                    }
                     Spacer()
-                    Text(Prefs.city.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.gold)
+                    Image(systemName: "sun.max.fill").foregroundStyle(Theme.goldLight)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(next.0.name).font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.emerald)
-                    Text(Fmt.time(next.1)).font(.system(size: 28, weight: .bold))
-                    Spacer()
-                    Text(Fmt.countdown(next.1.timeIntervalSince(context.date)))
-                        .font(.headline.monospacedDigit()).foregroundStyle(Theme.gold)
+                    Text(next.0.name).font(.system(size: 36, weight: .bold)).foregroundStyle(.white)
+                    Text(Fmt.time(next.1)).font(.system(size: 30, weight: .bold))
+                        .foregroundStyle(Theme.goldLight)
+                }
+                HStack(spacing: 12) {
+                    Text("\(L10n.t("remainingWord")) \(Fmt.countdown(next.1.timeIntervalSince(context.date)))")
+                        .font(.subheadline.bold().monospacedDigit())
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(.white.opacity(0.16)).foregroundStyle(.white)
+                        .clipShape(Capsule())
+                    ProgressView(value: progress).tint(Theme.goldLight)
                 }
                 HStack(spacing: 10) {
                     Button {
                         notifOn.toggle()
-                        if notifOn { NotificationHelper.requestAndSchedule() }
+                        NotificationScheduler.rescheduleAll()
                         toasts.show(notifOn ? L10n.t("alertOn") : L10n.t("alertOff"), icon: "bell.fill")
                     } label: {
                         Label(notifOn ? L10n.t("alertOn") : L10n.t("enableReminder"), systemImage: "bell.fill")
                             .font(.subheadline.bold())
                             .frame(maxWidth: .infinity).padding(.vertical, 11)
-                            .background(Theme.emerald.opacity(0.12)).foregroundStyle(Theme.emerald)
+                            .background(.white.opacity(0.16)).foregroundStyle(.white)
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                     }
                     .buttonStyle(PressStyle())
                     Button { tab = 1 } label: {
                         Text(L10n.t("prayerTimes")).font(.subheadline.bold())
                             .frame(maxWidth: .infinity).padding(.vertical, 11)
-                            .background(Theme.emerald).foregroundStyle(.white)
+                            .background(Theme.gold).foregroundStyle(.white)
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                     }
                     .buttonStyle(PressStyle())
                 }
             }
-            .padding(20).background(Theme.card(scheme))
-            .clipShape(RoundedRectangle(cornerRadius: 28))
-            .overlay(RoundedRectangle(cornerRadius: 28).stroke(Theme.gold.opacity(0.3), lineWidth: 1))
+            .padding(20)
+            .background(LinearGradient(colors: [Color(red: 0.05, green: 0.36, blue: 0.26),
+                                                Color(red: 0.03, green: 0.24, blue: 0.17)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing))
+            .clipShape(RoundedRectangle(cornerRadius: 24))
+            .shadow(color: Theme.emerald.opacity(0.35), radius: 14, y: 6)
             .onTapGesture { tab = 1 }
         }
     }
@@ -707,7 +748,7 @@ struct HomeView: View {
                     HStack(spacing: 10) {
                         Button {
                             notifOn.toggle()
-                            if notifOn { NotificationHelper.requestAndSchedule() }
+                            NotificationScheduler.rescheduleAll()
                             toasts.show(notifOn ? L10n.t("alertOn") : L10n.t("alertOff"), icon: "bell.fill")
                         } label: {
                             Label(notifOn ? L10n.t("alertOn") : L10n.t("enableReminder"),
@@ -755,35 +796,51 @@ struct HomeView: View {
     }
 
     var todayCarousel: some View {
-        let items: [(String, String, String)] = [
-            ("clock.fill", L10n.t("carouselPrayer"), Prefs.city.name),
-            ("book.fill", L10n.t("carouselVerse"), HomeData.verseOfDay.0),
-            ("sparkles", L10n.t("carouselAdhkar"), L10n.t("morningAdhkar")),
-            ("bookmark.fill", L10n.t("carouselContinue"), continueLabel),
-            ("calendar", L10n.t("carouselCalendar"), Fmt.hijri(Date()))
+        let items: [(String, String, String, [Color], () -> Void)] = [
+            ("clock.fill", L10n.t("carouselPrayer"), Prefs.city.name,
+             [Theme.emerald, Theme.emeraldDeep], { tab = 1 }),
+            ("book.fill", L10n.t("carouselVerse"), HomeData.verseOfDay.0,
+             [.indigo, .purple], { tab = 2 }),
+            ("sparkles", L10n.t("carouselAdhkar"), L10n.t("morningAdhkar"),
+             [.orange, .pink], { openAdhkar("morning") }),
+            ("bookmark.fill", L10n.t("carouselContinue"), continueLabel,
+             [Theme.gold, .orange], { tab = 2 }),
+            ("calendar", L10n.t("carouselCalendar"), Fmt.hijri(Date()),
+             [.teal, Theme.emerald], { showCalendar = true })
         ]
         return VStack(spacing: 8) {
             TabView(selection: $carouselIndex) {
                 ForEach(Array(items.enumerated()), id: \.offset) { idx, item in
-                    HStack(spacing: 12) {
-                        GradientIcon(symbol: item.0, colors: [Theme.emerald, Theme.gold], size: 44)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.1).font(.headline)
-                            Text(item.2).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    Button { item.4() } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: item.0)
+                                .font(.system(size: 30, weight: .regular))
+                                .foregroundStyle(.white)
+                                .frame(width: 62, height: 62)
+                                .background(.white.opacity(0.18)).clipShape(Circle())
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.1).font(.title3.bold()).foregroundStyle(.white)
+                                Text(item.2).font(.subheadline).foregroundStyle(.white.opacity(0.85))
+                                    .lineLimit(2).multilineTextAlignment(.leading)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.left").foregroundStyle(.white.opacity(0.8))
                         }
-                        Spacer()
+                        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(LinearGradient(colors: item.3, startPoint: .topLeading,
+                                                   endPoint: .bottomTrailing))
+                        .clipShape(RoundedRectangle(cornerRadius: 22))
                     }
-                    .padding(14).background(Theme.card(scheme))
-                    .clipShape(RoundedRectangle(cornerRadius: 18)).tag(idx)
-                    .padding(.horizontal, 2)
+                    .buttonStyle(PressStyle())
+                    .tag(idx).padding(.horizontal, 2)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: 86)
+            .frame(height: 128)
             HStack(spacing: 6) {
                 ForEach(0..<items.count, id: \.self) { i in
-                    Circle().fill(i == carouselIndex ? Theme.gold : Color.secondary.opacity(0.35))
-                        .frame(width: 7, height: 7)
+                    Capsule().fill(i == carouselIndex ? Theme.gold : Color.secondary.opacity(0.35))
+                        .frame(width: i == carouselIndex ? 18 : 7, height: 7)
                 }
             }
         }
@@ -830,6 +887,12 @@ struct HomeView: View {
     }
 
     func openMosques() { showMosques = true }
+
+    /// Deep-link into a specific adhkar category, not the generic tab.
+    func openAdhkar(_ category: String) {
+        UserDefaults.standard.set(category, forKey: "adhkarCategory")
+        tab = 3
+    }
 
     func cardName(_ card: String) -> String {
         switch card {

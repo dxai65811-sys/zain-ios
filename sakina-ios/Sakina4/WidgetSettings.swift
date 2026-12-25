@@ -124,7 +124,11 @@ struct WidgetPreviewCard: View {
                                   startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
-    private var fg: Color { style == "glass" && scheme != .dark ? Theme.emeraldDeep : .white }
+    private var calm: Bool { face == "calm" }
+    private var fg: Color {
+        if calm { return scheme == .dark ? .white : Theme.emeraldDeep }
+        return style == "glass" && scheme != .dark ? Theme.emeraldDeep : .white
+    }
 
     var body: some View {
         let now = Date()
@@ -170,7 +174,7 @@ struct WidgetPreviewCard: View {
             Text(Fmt.hijri(now)).font(.caption).foregroundStyle(fg.opacity(0.75)).lineLimit(1)
         }
         .padding(16)
-        .background(bg)
+        .background(calm ? AnyShapeStyle(Theme.card(scheme)) : AnyShapeStyle(bg))
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.gold.opacity(0.45), lineWidth: 1))
         .padding(.vertical, 6)

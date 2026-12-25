@@ -107,10 +107,27 @@ struct RamadanView: View {
         }
     }
 
+    /// The real Ramadan month: starts 1 Ramadan, length 29 or 30 as the
+    /// Hijri calendar says, numbered by the actual Hijri day.
+    var ramadanStart: Date {
+        let cal = RamadanInfo.hijri
+        if RamadanInfo.inRamadan {
+            var comps = cal.dateComponents([.year], from: Date())
+            comps.month = 9; comps.day = 1
+            return cal.date(from: comps) ?? Date()
+        }
+        return RamadanInfo.nextRamadanStart
+    }
+    var ramadanLength: Int {
+        RamadanInfo.hijri.range(of: .day, in: .month, for: ramadanStart)?.count ?? 30
+    }
     var imsakiaDays: [Date] {
-        let start = RamadanInfo.inRamadan ? Date() : RamadanInfo.nextRamadanStart
-        let count = showAllImsakia ? 30 : 7
-        return (0..<count).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: start) }
+        let all = (0..<ramadanLength).compactMap {
+            Calendar.current.date(byAdding: .day, value: $0, to: ramadanStart)
+        }
+        if showAllImsakia { return all }
+        let todayIdx = all.firstIndex { Calendar.current.isDateInToday($0) } ?? 0
+        return Array(all[todayIdx..<min(todayIdx + 7, all.count)])
     }
 
     var imsakia: some View {
@@ -121,7 +138,7 @@ struct RamadanView: View {
             ForEach(Array(imsakiaDays.enumerated()), id: \.offset) { idx, day in
                 let times = Prefs.calculator.times(on: day)
                 HStack {
-                    Text("\(idx + 1) رمضان").font(.subheadline.bold())
+                    Text("\(RamadanInfo.hijri.component(.day, from: day)) رمضان").font(.subheadline.bold())
                     Spacer()
                     Text("إمساك \(Fmt.time(times.time(for: .fajr).addingTimeInterval(-600)))").font(.caption.monospacedDigit())
                     Text("إفطار \(Fmt.time(times.time(for: .maghrib)))").font(.caption.monospacedDigit())
@@ -130,7 +147,7 @@ struct RamadanView: View {
                 .padding(.vertical, 4)
                 if idx < imsakiaDays.count - 1 { Divider() }
             }
-            Button(showAllImsakia ? "عرض أقل" : "عرض الشهر كاملًا") { showAllImsakia.toggle() }
+            Button(showAllImsakia ? "عرض أقل" : "عرض الشهر كاملًا (\(ramadanLength) يومًا)") { showAllImsakia.toggle() }
                 .font(.subheadline.bold()).foregroundStyle(Theme.emerald)
         }
         .padding(16).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
@@ -171,7 +188,7 @@ struct RamadanView: View {
                 .font(.subheadline).foregroundStyle(.secondary)
             let done = Set(doneRaw.split(separator: ",").map(String.init))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 8) {
-                ForEach(1...30, id: \.self) { day in
+                ForEach(1...ramadanLength, id: \.self) { day in
                     Button {
                         var set = done
                         if set.contains("\(day)") { set.remove("\(day)") } else { set.insert("\(day)") }
@@ -187,44 +204,14 @@ struct RamadanView: View {
                     }
                 }
             }
-            Text("أنجزت \(done.count) من ٣٠ يومًا").font(.caption).foregroundStyle(.secondary)
+            ProgressView(value: Double(done.count), total: Double(ramadanLength)).tint(Theme.gold)
+            Text("أنجزت \(done.count) من \(ramadanLength) يومًا • متبقي \(max(0, ramadanLength - done.count))")
+                .font(.caption).foregroundStyle(.secondary)
         }
         .padding(16).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
     }
 }
 
 enum RamadanAlerts {
-    /// Real iftar + pre-imsak notifications for the next 30 days (capped).
-    static func setEnabled(_ on: Bool) {
-        let center = UNUserNotificationCenter.current()
-        center.getPendingNotificationRequests { pending in
-            center.removePendingNotificationRequests(
-                withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("ramadan-") })
-            guard on else { return }
-            center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-                guard granted else { return }
-                let calc = Prefs.calculator
-                var count = 0
-                for offset in 0..<30 where count < 40 {
-                    guard let day = Calendar.current.date(byAdding: .day, value: offset, to: Date()) else { continue }
-                    let times = calc.times(on: day)
-                    let events: [(String, Date, String)] = [
-                        ("iftar", times.time(for: .maghrib), "حان وقت الإفطار 🌙"),
-                        ("suhoor", times.time(for: .fajr).addingTimeInterval(-1200), "السحور: تبقّى عشرون دقيقة على الإمساك")
-                    ]
-                    for (kind, fire, body) in events where fire > Date() && count < 40 {
-                        let content = UNMutableNotificationContent()
-                        content.title = "سكينة — رمضان"
-                        content.body = body
-                        content.sound = .default
-                        let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
-                        center.add(UNNotificationRequest(
-                            identifier: "ramadan-\(kind)-\(offset)", content: content,
-                            trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
-                        count += 1
-                    }
-                }
-            }
-        }
-    }
+    static func setEnabled(_ on: Bool) { NotificationScheduler.rescheduleAll() }
 }

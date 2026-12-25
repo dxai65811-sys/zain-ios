@@ -46,6 +46,23 @@ struct PrayerView: View {
                             }
                             Spacer()
                             Text(Fmt.time(entry.time)).font(.headline.monospacedDigit())
+                            if entry.prayer.isPrayer {
+                                Button {
+                                    let key = "bell-\(entry.prayer.rawValue)"
+                                    let nowOn = !(UserDefaults.standard.object(forKey: key) as? Bool ?? true)
+                                    UserDefaults.standard.set(nowOn, forKey: key)
+                                    NotificationScheduler.rescheduleAll()
+                                    toasts.show(nowOn ? L10n.t("alertOn") : L10n.t("alertOff"), icon: "bell.fill")
+                                } label: {
+                                    Image(systemName: (UserDefaults.standard.object(forKey: "bell-\(entry.prayer.rawValue)") as? Bool ?? true)
+                                          ? "bell.fill" : "bell.slash")
+                                        .foregroundStyle(Theme.gold)
+                                        .frame(width: 40, height: 40)
+                                        .background(Theme.gold.opacity(0.12)).clipShape(Circle())
+                                }
+                                .buttonStyle(PressStyle())
+                                .accessibilityLabel(entry.prayer.name)
+                            }
                         }
                         .padding(12)
                         .background(isNext ? Theme.gold.opacity(0.16) : Theme.card(scheme))
@@ -71,8 +88,7 @@ struct PrayerView: View {
                     Toggle(L10n.t("prayerAlerts"), isOn: $notifOn)
                         .padding(12).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 16))
                         .onChange(of: notifOn) { _, on in
-                            if on { NotificationHelper.requestAndSchedule() }
-                            else { let c = UNUserNotificationCenter.current(); c.getPendingNotificationRequests { c.removePendingNotificationRequests(withIdentifiers: $0.map(\.identifier).filter { $0.hasPrefix("prayer-") }) } }
+                            NotificationScheduler.rescheduleAll()
                             toasts.show(on ? L10n.t("notifOn") : L10n.t("notifOff"), icon: "bell.fill")
                         }
                     Text(L10n.t("notifRenewNote")).font(.caption).foregroundStyle(.secondary)
@@ -83,70 +99,131 @@ struct PrayerView: View {
             .navigationTitle(L10n.t("prayerTimesTitle"))
             .sheet(isPresented: $showTable) { PrayerTableSheet() }
             .sheet(isPresented: $showQibla) { QiblaSheet() }
+            .onAppear {
+                if UserDefaults.standard.bool(forKey: "pendingQibla") {
+                    UserDefaults.standard.set(false, forKey: "pendingQibla")
+                    showQibla = true
+                }
+            }
+        }
+    }
+}
+
+/// Central notification scheduler: one place owns every pending request,
+/// prioritised inside the iOS 64 cap (salawat 1 + prayers 35 + reminder-10
+/// 15 + Ramadan 10 = 61 max). Turning a toggle off cancels its requests;
+/// denied permission turns the toggles back off instead of lying "enabled".
+enum NotificationScheduler {
+    static let prefixes = ["prayer-", "prayer10-", "ramadan-", "salawat-"]
+    static func rescheduleAll() {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .notDetermined:
+                center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                    if granted { schedule() } else { turnAllOff() }
+                }
+            case .denied:
+                turnAllOff()
+                cancelAll()
+            default:
+                schedule()
+            }
+        }
+    }
+    static func turnAllOff() {
+        DispatchQueue.main.async {
+            for key in ["notifOn", "reminder10", "ramadanAlerts", "salawatOn"] {
+                UserDefaults.standard.set(false, forKey: key)
+            }
+        }
+    }
+    static func cancelAll() {
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { pending in
+            center.removePendingNotificationRequests(withIdentifiers:
+                pending.map(\.identifier).filter { id in prefixes.contains { id.hasPrefix($0) } })
+        }
+    }
+    private static func schedule() {
+        let center = UNUserNotificationCenter.current()
+        let defaults = UserDefaults.standard
+        center.getPendingNotificationRequests { pending in
+            center.removePendingNotificationRequests(withIdentifiers:
+                pending.map(\.identifier).filter { id in prefixes.contains { id.hasPrefix($0) } })
+            let calc = Prefs.calculator
+            var budget = 61
+            func add(_ id: String, _ body: String, _ fire: Date, repeats: Bool = false) {
+                guard budget > 0 else { return }
+                let content = UNMutableNotificationContent()
+                content.title = "سكينة"
+                content.body = body
+                content.sound = .default
+                let trigger: UNNotificationTrigger
+                if repeats {
+                    var comps = DateComponents(); comps.minute = 0
+                    trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
+                } else {
+                    guard fire > Date() else { return }
+                    let comps = Calendar.current.dateComponents(
+                        [.year, .month, .day, .hour, .minute], from: fire)
+                    trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+                }
+                center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+                budget -= 1
+            }
+            func bellOn(_ prayer: Prayer) -> Bool {
+                defaults.object(forKey: "bell-\(prayer.rawValue)") as? Bool ?? true
+            }
+            if defaults.bool(forKey: "salawatOn") {
+                add("salawat-hourly", "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ",
+                    Date(), repeats: true)
+            }
+            if defaults.bool(forKey: "notifOn") {
+                var count = 0
+                for offset in 0..<7 where count < 35 {
+                    guard let day = Calendar.current.date(byAdding: .day, value: offset, to: Date()) else { continue }
+                    for entry in calc.times(on: day).ordered
+                    where entry.prayer.isPrayer && bellOn(entry.prayer) && count < 35 {
+                        add("prayer-\(offset)-\(entry.prayer.rawValue)",
+                            "\(L10n.t("prayerNow")) \(entry.prayer.name)", entry.time)
+                        count += 1
+                    }
+                }
+            }
+            if defaults.bool(forKey: "reminder10") {
+                var count = 0
+                for offset in 0..<3 where count < 15 {
+                    guard let day = Calendar.current.date(byAdding: .day, value: offset, to: Date()) else { continue }
+                    for entry in calc.times(on: day).ordered
+                    where entry.prayer.isPrayer && bellOn(entry.prayer) && count < 15 {
+                        add("prayer10-\(offset)-\(entry.prayer.rawValue)",
+                            "\(L10n.t("prayerSoon")) \(entry.prayer.name)",
+                            entry.time.addingTimeInterval(-600))
+                        count += 1
+                    }
+                }
+            }
+            if defaults.bool(forKey: "ramadanAlerts"),
+               RamadanInfo.inRamadan || RamadanInfo.daysLeft <= 14 {
+                var count = 0
+                for offset in 0..<5 where count < 10 {
+                    guard let day = Calendar.current.date(byAdding: .day, value: offset, to: Date()),
+                          RamadanInfo.hijri.component(.month, from: day) == 9 else { continue }
+                    let times = calc.times(on: day)
+                    add("ramadan-iftar-\(offset)", "حان وقت الإفطار 🌙", times.time(for: .maghrib))
+                    add("ramadan-suhoor-\(offset)", "السحور: تبقّى عشرون دقيقة على الإمساك",
+                        times.time(for: .fajr).addingTimeInterval(-1200))
+                    count += 2
+                }
+            }
         }
     }
 }
 
 enum NotificationHelper {
-    static func requestAndSchedule() {
-        let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-            guard granted else { return }
-            center.getPendingNotificationRequests { pending in
-                center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("prayer-") })
-            }
-            let calc = Prefs.calculator
-            var count = 0
-            for dayOffset in 0..<10 {
-                guard let day = Calendar.current.date(byAdding: .day, value: dayOffset, to: Date()) else { continue }
-                for entry in calc.times(on: day).ordered where entry.prayer.isPrayer && entry.time > Date() && count < 60 {
-                    let content = UNMutableNotificationContent()
-                    content.title = "سكينة"
-                    content.body = "\(L10n.t("prayerNow")) \(entry.prayer.name)"
-                    content.sound = .default
-                    let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: entry.time)
-                    let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
-                    center.add(UNNotificationRequest(identifier: "prayer-\(dayOffset)-\(entry.prayer.rawValue)",
-                                                     content: content, trigger: trigger))
-                    count += 1
-                }
-            }
-        }
-    }
-}
-
-extension NotificationHelper {
-    /// Real reminder 10 minutes before each prayer (identifiers prayer10-*).
-    static func setReminder10(_ on: Bool) {
-        let center = UNUserNotificationCenter.current()
-        center.getPendingNotificationRequests { pending in
-            center.removePendingNotificationRequests(
-                withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("prayer10-") })
-            guard on else { return }
-            center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-                guard granted else { return }
-                let calc = Prefs.calculator
-                var count = 0
-                for dayOffset in 0..<10 {
-                    guard let day = Calendar.current.date(byAdding: .day, value: dayOffset, to: Date()) else { continue }
-                    for entry in calc.times(on: day).ordered where entry.prayer.isPrayer && count < 40 {
-                        let fire = entry.time.addingTimeInterval(-600)
-                        guard fire > Date() else { continue }
-                        let content = UNMutableNotificationContent()
-                        content.title = "سكينة"
-                        content.body = "\(L10n.t("prayerSoon")) \(entry.prayer.name)"
-                        content.sound = .default
-                        let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
-                        center.add(UNNotificationRequest(
-                            identifier: "prayer10-\(dayOffset)-\(entry.prayer.rawValue)",
-                            content: content,
-                            trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
-                        count += 1
-                    }
-                }
-            }
-        }
-    }
+    static func requestAndSchedule() { NotificationScheduler.rescheduleAll() }
+    static func setReminder10(_ on: Bool) { NotificationScheduler.rescheduleAll() }
 }
 
 struct PrayerTableSheet: View {

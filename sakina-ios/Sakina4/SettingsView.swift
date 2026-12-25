@@ -9,15 +9,16 @@ struct SettingsView: View {
     @AppStorage("reminder10") private var reminder10 = false
     @AppStorage("haptics") private var hapticsOn = true
     @EnvironmentObject var toasts: ToastCenter
+    @State private var path: [String] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 Section(L10n.t("accountCard")) {
                     NavigationLink { AccountPage() } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 12) {
-                                GradientIcon(symbol: "person.crop.circle.fill", colors: [.gray, .black], size: 34)
+                                GradientIcon(symbol: "person.crop.circle.fill", colors: [.gray, .black], size: 34, gradient: true)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(L10n.t("perksTitle"))
                                     Text(L10n.t("optionalSignIn")).font(.caption).foregroundStyle(.secondary)
@@ -86,7 +87,31 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle(L10n.t("settings"))
+            .navigationDestination(for: String.self) { dest in
+                switch dest {
+                case L10n.t("interface"): InterfacePage()
+                case L10n.t("widgetSection"): WidgetPage()
+                case L10n.t("about"): AboutPage()
+                case L10n.t("motionSection"): MotionsPage()
+                case L10n.t("fonts"): FontsPage()
+                case L10n.t("language"): LanguagePage()
+                case L10n.t("appearance"): AppearancePage()
+                case L10n.t("storage"): StoragePage()
+                case L10n.t("accountCard"): AccountPage()
+                case L10n.t("locationCity"): LocationPage()
+                default: EmptyView()
+                }
+            }
+            .onAppear { applyPendingDest() }
+            .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+                applyPendingDest()
+            }
         }
+    }
+    func applyPendingDest() {
+        guard let dest = UserDefaults.standard.string(forKey: "settingsDest"), !dest.isEmpty else { return }
+        UserDefaults.standard.set("", forKey: "settingsDest")
+        path = [dest]
     }
     var appearanceLabel: String {
         appearance == "dark" ? L10n.t("dark") : appearance == "light" ? L10n.t("light") : L10n.t("systemMode")
@@ -97,7 +122,7 @@ struct SettingsView: View {
     }
     func row(_ symbol: String, _ colors: [Color], _ title: String, _ subtitle: String?) -> some View {
         HStack(spacing: 12) {
-            GradientIcon(symbol: symbol, colors: colors, size: 34)
+            GradientIcon(symbol: symbol, colors: colors, size: 34, gradient: true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                 if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
@@ -345,6 +370,8 @@ struct MotionsPage: View {
     @AppStorage("motionScroll") private var scrollOn = true
     @AppStorage("motionFloating") private var floatingOn = true
     @AppStorage("motionPage") private var pageOn = true
+    @AppStorage("motionCrescent") private var crescentOn = true
+    @AppStorage("motionPageStyle") private var pageStyle = "slide"
     @EnvironmentObject var toasts: ToastCenter
     @State private var demo = ""
     @State private var demoTick = 0
@@ -368,6 +395,14 @@ struct MotionsPage: View {
                 motionRow(L10n.t("motionScroll"), L10n.t("motionScrollDesc"), $scrollOn) { demo = "scroll"; demoTick += 1 }
                 motionRow(L10n.t("motionFloating"), L10n.t("motionFloatingDesc"), $floatingOn) { demo = "floating" }
                 motionRow(L10n.t("motionPage"), L10n.t("motionPageDesc"), $pageOn) { demo = "page"; demoTick += 1 }
+                Picker(L10n.t("motionPage"), selection: $pageStyle) {
+                    Text(L10n.t("motionPageSlide")).tag("slide")
+                    Text(L10n.t("motionPageCube")).tag("cube")
+                    Text(L10n.t("motionPageZoom")).tag("zoom")
+                }
+                motionRow("الهلال والميلان", "الهلال الثلاثي يميل بهدوء في بطاقة الصلاة", $crescentOn) {
+                    demo = "crescent"; demoTick += 1
+                }
             }
             .disabled(reduceAll)
         }
@@ -417,6 +452,8 @@ struct MotionsPage: View {
                 ("calendar", L10n.t("calendar"), {}),
                 ("magnifyingglass", L10n.t("quickSearch"), {})
             ]) }
+        case "crescent":
+            HStack { Spacer(); TripleCrescent(); Spacer() }.id(demoTick)
         default:
             RoundedRectangle(cornerRadius: 16).fill(Theme.emerald.opacity(0.15))
                 .frame(height: 80)
@@ -566,9 +603,14 @@ struct AboutPage: View {
                 Text(L10n.t("aboutDesc")).multilineTextAlignment(.center).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach([(L10n.t("surahs114"), "book.fill"), (L10n.t("prayerTimesTitle"), "clock.fill"),
-                             (L10n.t("adhkar"), "sparkles"), ("رمضان", "moon.stars.fill"),
-                             (L10n.t("calendar"), "calendar"), (L10n.t("interface"), "rectangle.3.group.fill"),
-                             (L10n.t("motionSection"), "wand.and.stars")], id: \.0) { title, symbol in
+                             (L10n.t("adhkar"), "sparkles"), (L10n.t("tasbeeh"), "circle.grid.cross.fill"),
+                             (L10n.t("qiblaWord"), "location.north.fill"), ("رمضان", "moon.stars.fill"),
+                             (L10n.t("calendar"), "calendar"), (L10n.t("whiteDays"), "moon.stars.fill"),
+                             (L10n.t("nearbyMosques"), "building.columns.fill"),
+                             (L10n.t("widgetSection"), "square.grid.2x2.fill"),
+                             (L10n.t("interface"), "rectangle.3.group.fill"),
+                             (L10n.t("motionSection"), "wand.and.stars"),
+                             (L10n.t("quickSearch"), "magnifyingglass")], id: \.0) { title, symbol in
                         HStack(spacing: 12) {
                             GradientIcon(symbol: symbol, colors: [Theme.emerald, Theme.gold], size: 34)
                             Text(title)

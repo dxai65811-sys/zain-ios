@@ -59,6 +59,15 @@ static let mosque: [DhikrItem] = [
     DhikrItem(id: "q2", text: "أَعُوذُ بِاللَّهِ الْعَظِيمِ، وَبِوَجْهِهِ الْكَرِيمِ، وَسُلْطَانِهِ الْقَدِيمِ، مِنَ الشَّيْطَانِ الرَّجِيمِ", target: 1),
     DhikrItem(id: "q3", text: "اللَّهُمَّ إِنِّي أَسْأَلُكَ مِنْ فَضْلِكَ", target: 1),
 ]
+static let duas: [DhikrItem] = [
+    DhikrItem(id: "d1", text: "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ", target: 1),
+    DhikrItem(id: "d2", text: "اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ", target: 1),
+    DhikrItem(id: "d3", text: "يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ", target: 3),
+]
+static let travel: [DhikrItem] = [
+    DhikrItem(id: "t1", text: "اللَّهُ أَكْبَرُ، اللَّهُ أَكْبَرُ، اللَّهُ أَكْبَرُ، سُبْحَانَ الَّذِي سَخَّرَ لَنَا هَذَا وَمَا كُنَّا لَهُ مُقْرِنِينَ", target: 1),
+    DhikrItem(id: "t2", text: "اللَّهُمَّ إِنَّا نَسْأَلُكَ فِي سَفَرِنَا هَذَا الْبِرَّ وَالتَّقْوَى، وَمِنَ الْعَمَلِ مَا تَرْضَى", target: 1),
+]
     static func items(for category: String) -> [DhikrItem] {
         switch category {
         case "evening": return evening
@@ -67,6 +76,8 @@ static let mosque: [DhikrItem] = [
         case "waking": return waking
         case "home": return home
         case "mosque": return mosque
+        case "duas": return duas
+        case "travel": return travel
         default: return morning
         }
     }
@@ -146,7 +157,8 @@ struct AdhkarView: View {
                             ForEach([("morning", L10n.t("morning")), ("evening", L10n.t("evening")),
                                      ("prayer", L10n.t("afterPrayer")), ("sleep", L10n.t("sleep")),
                                      ("waking", L10n.t("waking")), ("home", L10n.t("home")),
-                                     ("mosque", L10n.t("mosque")), ("tasbeeh", L10n.t("tasbeeh"))], id: \.0) { key, label in
+                                     ("mosque", L10n.t("mosque")), ("duas", L10n.t("duas")),
+                                     ("travel", "السفر"), ("tasbeeh", L10n.t("tasbeeh"))], id: \.0) { key, label in
                                 Button(label) { category = key }
                                     .padding(.horizontal, 14).frame(minHeight: 40)
                                     .background(category == key ? Theme.emerald : Theme.card(scheme))
@@ -210,7 +222,20 @@ struct AdhkarView: View {
             .sheet(isPresented: $showCalendar) { CalendarSheet() }
             .sheet(isPresented: $showKhatma) { RamadanView() }
             .sheet(isPresented: $showMosques) { MosquesSheet() }
+            .onAppear { applyPendingCategory() }
+            .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+                applyPendingCategory()
+            }
         }
+    }
+}
+
+extension AdhkarView {
+    func applyPendingCategory() {
+        guard let pending = UserDefaults.standard.string(forKey: "adhkarCategory"), !pending.isEmpty else { return }
+        UserDefaults.standard.set("", forKey: "adhkarCategory")
+        if pending == "salawat" { salawatOn = true; category = "morning" }
+        else { category = pending }
     }
 }
 

@@ -26,6 +26,8 @@ struct MushafView: View {
     @AppStorage("bookmarks") private var bookmarksRaw = ""
     @AppStorage("quranFontSize") private var fontSize = 24.0
     @State private var segment = 0
+    @State private var pendingReader: Surah?
+    @State private var pendingAyah = 1
 
     /// Standard juz' starting points (surah, ayah).
     static let ajza: [(Int, Int)] = [
@@ -36,7 +38,7 @@ struct MushafView: View {
 
     var filtered: [Surah] {
         if query.isEmpty { return surahs }
-        return surahs.filter { $0.name.contains(query) || $0.en.lowercased().contains(query.lowercased()) || "\($0.n)" == query }
+        return surahs.filter { ArabicSearch.matches($0.name, query) || $0.en.lowercased().contains(query.lowercased()) || "\($0.n)" == query }
     }
 
     var body: some View {
@@ -104,6 +106,11 @@ struct MushafView: View {
                 }
             }
             .navigationTitle(L10n.t("mushaf"))
+            .navigationDestination(item: $pendingReader) { surah in
+                SurahReader(surah: surah, startAyah: pendingAyah)
+            }
+            .onAppear { openPending() }
+            .onChange(of: loaded) { _, _ in openPending() }
             .searchable(text: $query, prompt: L10n.t("searchPrompt"))
             .task {
                 if !loaded {
@@ -113,6 +120,17 @@ struct MushafView: View {
                 }
             }
         }
+    }
+}
+
+extension MushafView {
+    /// Quick-search deep link: open the exact surah (and ayah) requested.
+    func openPending() {
+        let n = UserDefaults.standard.integer(forKey: "pendingSurah")
+        guard n > 0, loaded, let surah = surahs.first(where: { $0.n == n }) else { return }
+        pendingAyah = max(1, UserDefaults.standard.integer(forKey: "pendingAyah"))
+        UserDefaults.standard.set(0, forKey: "pendingSurah")
+        pendingReader = surah
     }
 }
 
@@ -128,6 +146,7 @@ struct SurahReader: View {
     var bookmarked: Bool { bookmarksRaw.split(separator: ",").contains("\(surah.n)") }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .trailing, spacing: 14) {
                 Text(surah.name).font(.largeTitle.bold()).frame(maxWidth: .infinity)
@@ -137,17 +156,20 @@ struct SurahReader: View {
                         .frame(maxWidth: .infinity).multilineTextAlignment(.center)
                 }
                 if pageMode {
-                    // Mushaf page: continuous text with ayah markers in a gold frame.
-                    Text(pageText)
-                        .font(.system(size: fontSize)).lineSpacing(10)
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(18)
-                        .background(Color(red: 0.98, green: 0.95, blue: 0.87))
-                        .foregroundStyle(Color(red: 0.12, green: 0.10, blue: 0.06))
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.gold, lineWidth: 2))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.gold.opacity(0.5), lineWidth: 1).padding(5))
+                    // Mushaf page in ayah chunks (lazy, so long surahs stay
+                    // smooth and a juz' can jump to its starting ayah).
+                    ForEach(pageChunks, id: \.0) { chunk in
+                        Text(chunk.1)
+                            .font(AppFont.quran(size: fontSize)).lineSpacing(10)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .padding(18)
+                            .background(Color(red: 0.98, green: 0.95, blue: 0.87))
+                            .foregroundStyle(Color(red: 0.12, green: 0.10, blue: 0.06))
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.gold, lineWidth: 2))
+                            .id(chunk.0)
+                    }
                 } else {
                 ForEach(Array(surah.ayahs.enumerated()), id: \.offset) { idx, ayah in
                     VStack(alignment: .trailing, spacing: 6) {
@@ -165,6 +187,7 @@ struct SurahReader: View {
                         }
                     }
                     .padding(12)
+                    .id(idx + 1)
                     .background(ayahBookmarksRaw.split(separator: ",").contains("\(surah.n):\(idx + 1)")
                         ? Theme.gold.opacity(0.18) : Color.secondary.opacity(0.06))
                     .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -179,6 +202,14 @@ struct SurahReader: View {
                 }
             }
             .padding(16).padding(.bottom, 90)
+        }
+        .onAppear {
+            if startAyah > 1 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    withAnimation { proxy.scrollTo(pageMode ? chunkStart(for: startAyah) : startAyah, anchor: .top) }
+                }
+            }
+        }
         }
         .environment(\.layoutDirection, .rightToLeft)
         .navigationTitle(surah.name)
@@ -205,9 +236,15 @@ struct SurahReader: View {
             UserDefaults.standard.set(startAyah, forKey: "lastAyah")
         }
     }
-    var pageText: String {
-        surah.ayahs.enumerated().map { "\($0.element) ﴿\($0.offset + 1)﴾" }.joined(separator: " ")
+    /// Ayahs grouped in tens: (first ayah number, continuous page text).
+    var pageChunks: [(Int, String)] {
+        stride(from: 0, to: surah.ayahs.count, by: 10).map { start in
+            let slice = surah.ayahs[start..<min(start + 10, surah.ayahs.count)]
+            return (start + 1, slice.enumerated()
+                .map { "\($0.element) ﴿\(start + $0.offset + 1)﴾" }.joined(separator: " "))
+        }
     }
+    func chunkStart(for ayah: Int) -> Int { ((max(1, ayah) - 1) / 10) * 10 + 1 }
     func toggleAyahBookmark(_ ayah: Int) {
         var set = Set(ayahBookmarksRaw.split(separator: ",").map(String.init))
         let key = "\(surah.n):\(ayah)"
