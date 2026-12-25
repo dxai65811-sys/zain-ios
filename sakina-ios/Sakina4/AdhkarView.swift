@@ -57,7 +57,8 @@ static let mosque: [DhikrItem] = [
     DhikrItem(id: "q1", text: "اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ", target: 1),
     DhikrItem(id: "q2", text: "أَعُوذُ بِاللَّهِ الْعَظِيمِ، وَبِوَجْهِهِ الْكَرِيمِ، وَسُلْطَانِهِ الْقَدِيمِ، مِنَ الشَّيْطَانِ الرَّجِيمِ", target: 1),
     DhikrItem(id: "q3", text: "اللَّهُمَّ إِنِّي أَسْأَلُكَ مِنْ فَضْلِكَ", target: 1),
-]    static func items(for category: String) -> [DhikrItem] {
+]
+    static func items(for category: String) -> [DhikrItem] {
         switch category {
         case "evening": return evening
         case "prayer": return afterPrayer
