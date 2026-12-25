@@ -46,6 +46,12 @@ enum AppFont {
         switch UserDefaults.standard.string(forKey: "fontFamily") ?? "default" {
         case "rounded": return .system(size: size, design: .rounded)
         case "serif": return .system(size: size, design: .serif)
+        case "georgia": return .custom("Georgia", size: size)
+        case "palatino": return .custom("Palatino-Roman", size: size)
+        case "avenir": return .custom("AvenirNext-Regular", size: size)
+        case "helvetica": return .custom("HelveticaNeue", size: size)
+        case "times": return .custom("TimesNewRomanPSMT", size: size)
+        case "courier": return .custom("CourierNewPSMT", size: size)
         default: return .system(size: size, design: .serif)
         }
     }

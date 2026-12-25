@@ -841,9 +841,15 @@ struct FontsPage: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var toasts: ToastCenter
     private let fonts: [(String, String, String)] = [
-        ("default", "الأميري", "خط المصحف الكلاسيكي"),
-        ("serif", "شهرزاد", "واضح ومريح للقراءة الطويلة"),
-        ("rounded", "القاهرة", "عصري ونظيف للواجهة والأذكار")
+        ("default", "الكلاسيكي", "خط نظام آيفون الكلاسيكي للمصحف"),
+        ("serif", "المزخرف", "واضح ومريح للقراءة الطويلة"),
+        ("rounded", "المستدير", "عصري ونظيف للواجهة والأذكار"),
+        ("georgia", "Georgia", "خط لاتيني كلاسيكي أنيق"),
+        ("palatino", "Palatino", "خط كتب هادئ ومقروء"),
+        ("avenir", "Avenir Next", "خط عصري هندسي"),
+        ("helvetica", "Helvetica Neue", "خط نظيف بسيط"),
+        ("times", "Times New Roman", "خط الصحف الكلاسيكي"),
+        ("courier", "Courier New", "خط آلة كاتبة مميز")
     ]
     var body: some View {
         VStack(spacing: 0) {
@@ -902,6 +908,12 @@ struct FontsPage: View {
         switch key {
         case "rounded": return .system(size: fontSize, design: .rounded)
         case "serif": return .system(size: fontSize + 2, design: .serif)
+        case "georgia": return .custom("Georgia", size: fontSize)
+        case "palatino": return .custom("Palatino-Roman", size: fontSize)
+        case "avenir": return .custom("AvenirNext-Regular", size: fontSize)
+        case "helvetica": return .custom("HelveticaNeue", size: fontSize)
+        case "times": return .custom("TimesNewRomanPSMT", size: fontSize)
+        case "courier": return .custom("CourierNewPSMT", size: fontSize)
         default: return .system(size: fontSize, design: .serif)
         }
     }
