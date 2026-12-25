@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import UIKit
 
 /// Home in the two website interfaces, genuinely different in structure:
@@ -10,7 +11,7 @@ struct HomeView: View {
     @Binding var tab: Int
     @Environment(\.colorScheme) private var scheme
     @AppStorage("interface") private var interface = "simple"
-    @AppStorage("homeOrder") private var orderRaw = "next,carousel,ramadan,quick,verse,progress"
+    @AppStorage("homeOrder") private var orderRaw = "next,carousel,grid,white,ramadan,quick,salawat,wird,verse,moment,progress"
     @AppStorage("motionCarousel") private var carouselMotion = true
     @AppStorage("motionReduceAll") private var reduceAll = false
     @AppStorage("salawatOn") private var salawatOn = false
@@ -31,26 +32,48 @@ struct HomeView: View {
     @State private var shareItems: [Any] = []
     @State private var showShare = false
     @State private var refresh = 0
+    @State private var scrollOffset: CGFloat = 0
+    @State private var draggingCard: String?
 
     var distinctive: Bool { interface == "distinctive" }
 
     /// Sanitised against values stored by older Sakina versions on the same
     /// device: unknown/duplicate card ids are dropped, never trusted.
+    static let knownCards = ["next", "carousel", "grid", "white", "ramadan", "quick",
+                             "salawat", "wird", "verse", "moment", "progress"]
+    /// Sanitised + completed: stored order first, missing known cards appended
+    /// in website order, so reorder always drives the real layout.
     var order: [String] {
-        let known = ["next", "carousel", "ramadan", "quick", "verse", "progress"]
         var seen = Set<String>()
         let cleaned = orderRaw.split(separator: ",").map(String.init)
-            .filter { known.contains($0) && seen.insert($0).inserted }
-        return cleaned.isEmpty ? known : cleaned
+            .filter { Self.knownCards.contains($0) && seen.insert($0).inserted }
+        return cleaned + Self.knownCards.filter { !seen.contains($0) }
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 16) {
+                    Color.clear.frame(height: 0)
+                        .background(GeometryReader { geo in
+                            Color.clear.preference(key: ScrollOffsetKey.self,
+                                                   value: -geo.frame(in: .named("homeScroll")).minY)
+                        })
                     if distinctive { distinctiveHome } else { simpleHome }
                 }
-                .padding(.horizontal, 16).padding(.bottom, 28)
+                .padding(.horizontal, 16).padding(.bottom, 120)
+            }
+            .coordinateSpace(name: "homeScroll")
+            .onPreferenceChange(ScrollOffsetKey.self) { scrollOffset = $0 }
+            .overlay(alignment: .top) { ScrollProgressBar(offset: scrollOffset) }
+            .overlay(alignment: .bottomTrailing) {
+                FloatingQuickMenu(actions: [
+                    ("calendar", L10n.t("calendar"), { showCalendar = true }),
+                    ("magnifyingglass", L10n.t("quickSearch"), { showSearch = true }),
+                    ("location.north.fill", L10n.t("qiblaWord"), { showQibla = true }),
+                    ("square.grid.2x2.fill", L10n.t("allSections"), { showFeatures = true })
+                ])
+                .padding(.trailing, 16).padding(.bottom, 96)
             }
             .background(Theme.bg(scheme, distinctive: distinctive))
             .navigationBarHidden(true)
@@ -67,25 +90,53 @@ struct HomeView: View {
     // MARK: - «المميز» rich interface
 
     @ViewBuilder var distinctiveHome: some View {
-        header
-        heroCard(compact: false)
-        todayCarousel
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-            gridCard("sunrise.fill", L10n.t("morningAdhkar"), L10n.t("startYourDay"), [.orange, .pink]) { tab = 3 }
-            gridCard("moon.fill", L10n.t("sleepAdhkar"), L10n.t("itsTime"), [.indigo, .purple]) { tab = 3 }
-            gridCard("location.north.fill", L10n.t("qiblaWord"), L10n.t("kaabaDirection"), [Theme.emerald, .teal]) { showQibla = true }
-            gridCard("building.columns.fill", L10n.t("nearbyMosques"), L10n.t("nearestToYou"), [Theme.gold, .orange]) { openMosques() }
+        header.staggeredEntry(0)
+        ForEach(Array(order.enumerated()), id: \.element) { idx, card in
+            distinctiveCard(card)
+                .staggeredEntry(idx + 1)
+                .opacity(draggingCard == card ? 0.55 : 1)
+                .onDrag {
+                    draggingCard = card
+                    return NSItemProvider(object: card as NSString)
+                }
+                .onDrop(of: [.text], delegate: CardDropDelegate(
+                    item: card, dragging: $draggingCard) { from, to in
+                    liveReorder(from: from, to: to)
+                })
         }
-        whiteDaysCard
-        ramadanCard
-        quickAccess
-        salawatCard
-        wirdCard
-        verseCard
-        momentDhikrCard
-        progressCard
         customizeCard
         closingLine
+    }
+
+    @ViewBuilder func distinctiveCard(_ card: String) -> some View {
+        switch card {
+        case "next": heroCard(compact: false)
+        case "carousel": todayCarousel
+        case "grid":
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                gridCard("sunrise.fill", L10n.t("morningAdhkar"), L10n.t("startYourDay"), [.orange, .pink]) { tab = 3 }
+                gridCard("moon.fill", L10n.t("sleepAdhkar"), L10n.t("itsTime"), [.indigo, .purple]) { tab = 3 }
+                gridCard("location.north.fill", L10n.t("qiblaWord"), L10n.t("kaabaDirection"), [Theme.emerald, .teal]) { showQibla = true }
+                gridCard("building.columns.fill", L10n.t("nearbyMosques"), L10n.t("nearestToYou"), [Theme.gold, .orange]) { openMosques() }
+            }
+        case "white": whiteDaysCard
+        case "ramadan": ramadanCard
+        case "quick": quickAccess
+        case "salawat": salawatCard
+        case "wird": wirdCard
+        case "verse": verseCard
+        case "moment": momentDhikrCard
+        default: progressCard
+        }
+    }
+
+    func liveReorder(from: String, to: String) {
+        var list = order
+        guard let a = list.firstIndex(of: from), let b = list.firstIndex(of: to), a != b else { return }
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+            list.move(fromOffsets: IndexSet(integer: a), toOffset: b > a ? b + 1 : b)
+            orderRaw = list.joined(separator: ",")
+        }
     }
 
     var header: some View {
@@ -416,16 +467,25 @@ struct HomeView: View {
         } else if segment == 2 {
             simpleAdhkar
         } else {
-            simpleHero
-            iconRow
-            ramadanCard
-            startReadingCard
+            ForEach(Array(order.filter { ["next", "carousel", "ramadan", "quick", "verse", "progress"].contains($0) }.enumerated()),
+                    id: \.element) { idx, card in
+                simpleCard(card).staggeredEntry(idx)
+            }
             eveningAdhkarCard
-            verseCard
-            yourDayCard
             salawatCard
             customizeCard
             closingLine
+        }
+    }
+
+    @ViewBuilder func simpleCard(_ card: String) -> some View {
+        switch card {
+        case "next": simpleHero
+        case "carousel": iconRow
+        case "ramadan": ramadanCard
+        case "quick": startReadingCard
+        case "verse": verseCard
+        default: yourDayCard
         }
     }
 
@@ -770,6 +830,11 @@ struct HomeView: View {
         case "ramadan": return "رمضان"
         case "quick": return L10n.t("quickAccess")
         case "verse": return L10n.t("verseOfDay")
+        case "grid": return L10n.t("adhkar")
+        case "white": return L10n.t("whiteDays")
+        case "salawat": return L10n.t("salawat")
+        case "wird": return L10n.t("dailyWird")
+        case "moment": return L10n.t("momentDhikr")
         default: return L10n.t("todayProgress")
         }
     }
@@ -780,8 +845,10 @@ struct HomeView: View {
         let j = i + delta
         guard list.indices.contains(j) else { return }
         let before = orderRaw
-        list.swapAt(i, j)
-        orderRaw = list.joined(separator: ",")
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+            list.swapAt(i, j)
+            orderRaw = list.joined(separator: ",")
+        }
         toasts.show(L10n.t("homeReordered"), icon: "arrow.up.arrow.down") { orderRaw = before }
     }
 }

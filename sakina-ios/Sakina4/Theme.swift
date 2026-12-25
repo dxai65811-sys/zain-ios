@@ -38,7 +38,7 @@ struct GradientIcon: View {
         RoundedRectangle(cornerRadius: size * 0.28)
             .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
             .frame(width: size, height: size)
-            .overlay(Image(systemName: symbol).font(.system(size: size * 0.48, weight: .semibold)).foregroundStyle(.white))
+            .overlay(AnimatedSymbol(symbol: symbol).font(.system(size: size * 0.48, weight: .semibold)).foregroundStyle(.white))
     }
 }
 
@@ -55,6 +55,8 @@ struct TripleCrescent: View {
             }
         }
         .frame(width: 84, height: 56)
+        .background(Circle().fill(Theme.gold.opacity(0.35)).blur(radius: 18).frame(width: 64, height: 64))
+        .shadow(color: Theme.gold.opacity(0.55), radius: 10)
         .accessibilityHidden(true)
     }
 }
@@ -64,7 +66,8 @@ struct RollingNumber: View {
     var size: CGFloat = 24
     var body: some View {
         Text("\(value)").font(.system(size: size, weight: .bold, design: .rounded))
-            .contentTransition(.numericText())
+            .contentTransition(MotionPrefs.rolling ? .numericText() : .identity)
+            .animation(MotionPrefs.rolling ? .spring(response: 0.4, dampingFraction: 0.8) : nil, value: value)
     }
 }
 

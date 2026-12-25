@@ -293,8 +293,13 @@ struct MotionsPage: View {
     @AppStorage("motionFloating") private var floatingOn = true
     @AppStorage("motionPage") private var pageOn = true
     @EnvironmentObject var toasts: ToastCenter
+    @State private var demo = ""
+    @State private var demoTick = 0
     var body: some View {
         List {
+            if !demo.isEmpty {
+                Section(L10n.t("tryIt")) { demoView }
+            }
             Section {
                 Toggle(L10n.t("reduceMotion"), isOn: $reduceAll)
                 Text(L10n.t("motionOptionalNote")).font(.caption).foregroundStyle(.secondary)
@@ -303,18 +308,71 @@ struct MotionsPage: View {
                 motionRow(L10n.t("motionToasts"), L10n.t("motionToastsDesc"), $toastsOn) {
                     toasts.show(L10n.t("toastTry"), icon: "wand.and.stars")
                 }
-                motionRow(L10n.t("motionRolling"), L10n.t("motionRollingDesc"), $rollingOn) { toasts.show(L10n.t("tryIt"), icon: "number") }
-                motionRow(L10n.t("motionIcons"), L10n.t("motionIconsDesc"), $iconsOn) { toasts.show(L10n.t("tryIt"), icon: "wand.and.stars") }
-                motionRow(L10n.t("motionCarousel"), L10n.t("motionCarouselDesc"), $carouselOn) { toasts.show(L10n.t("todayCards"), icon: "rectangle.stack.fill") }
-                motionRow(L10n.t("motionDrag"), L10n.t("motionDragDesc"), $dragOn) { toasts.show(L10n.t("customizeHome"), icon: "arrow.up.arrow.down") }
-                motionRow(L10n.t("motionScroll"), L10n.t("motionScrollDesc"), $scrollOn) { toasts.show(L10n.t("tryIt"), icon: "arrow.down.circle.fill") }
-                motionRow(L10n.t("motionFloating"), L10n.t("motionFloatingDesc"), $floatingOn) { toasts.show(L10n.t("tryIt"), icon: "bubble.left.fill") }
-                motionRow(L10n.t("motionPage"), L10n.t("motionPageDesc"), $pageOn) { toasts.show(L10n.t("tryIt"), icon: "rectangle.portrait.on.rectangle.portrait.fill") }
+                motionRow(L10n.t("motionRolling"), L10n.t("motionRollingDesc"), $rollingOn) { demo = "rolling"; demoTick += 33 }
+                motionRow(L10n.t("motionIcons"), L10n.t("motionIconsDesc"), $iconsOn) { demo = "icons"; demoTick += 1 }
+                motionRow(L10n.t("motionCarousel"), L10n.t("motionCarouselDesc"), $carouselOn) { demo = "carousel"; demoTick += 1 }
+                motionRow(L10n.t("motionDrag"), L10n.t("motionDragDesc"), $dragOn) { demo = "drag"; demoTick += 1 }
+                motionRow(L10n.t("motionScroll"), L10n.t("motionScrollDesc"), $scrollOn) { demo = "scroll"; demoTick += 1 }
+                motionRow(L10n.t("motionFloating"), L10n.t("motionFloatingDesc"), $floatingOn) { demo = "floating" }
+                motionRow(L10n.t("motionPage"), L10n.t("motionPageDesc"), $pageOn) { demo = "page"; demoTick += 1 }
             }
             .disabled(reduceAll)
         }
         .navigationTitle(L10n.t("motionSection"))
     }
+
+    @ViewBuilder var demoView: some View {
+        switch demo {
+        case "rolling":
+            HStack { Text(L10n.t("motionRolling")); Spacer(); RollingNumber(value: demoTick, size: 28) }
+        case "icons":
+            HStack(spacing: 14) {
+                ForEach(["sunrise.fill", "moon.fill", "book.fill", "heart.fill"], id: \.self) { s in
+                    GradientIcon(symbol: s, colors: [Theme.emerald, Theme.gold], size: 44)
+                }
+            }.id(demoTick)
+        case "carousel":
+            TabView {
+                ForEach(0..<3, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(LinearGradient(colors: [Theme.emerald, Theme.gold],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .overlay(Text("\(i + 1)").font(.title.bold()).foregroundStyle(.white))
+                        .padding(.horizontal, 4)
+                }
+            }
+            .tabViewStyle(.page).frame(height: 90)
+        case "drag":
+            VStack(spacing: 8) {
+                ForEach(demoTick % 2 == 0 ? ["A", "B", "C"] : ["B", "A", "C"], id: \.self) { c in
+                    HStack { Image(systemName: "line.3.horizontal"); Text(c); Spacer() }
+                        .padding(10).background(Theme.emerald.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+            }
+            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: demoTick)
+        case "scroll":
+            VStack(spacing: 10) {
+                ScrollProgressBar(offset: CGFloat((demoTick % 5) * 350))
+                ForEach(0..<3, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 14).fill(Theme.emerald.opacity(0.15))
+                        .frame(height: 44).staggeredEntry(i)
+                }
+            }.id(demoTick)
+        case "floating":
+            HStack { Spacer(); FloatingQuickMenu(actions: [
+                ("calendar", L10n.t("calendar"), {}),
+                ("magnifyingglass", L10n.t("quickSearch"), {})
+            ]) }
+        default:
+            RoundedRectangle(cornerRadius: 16).fill(Theme.emerald.opacity(0.15))
+                .frame(height: 80)
+                .overlay(Text(L10n.t("motionPage")).font(.headline))
+                .pageEnterMotion(trigger: demoTick, ownTab: demoTick)
+                .id(demoTick)
+        }
+    }
+
     func motionRow(_ title: String, _ desc: String, _ binding: Binding<Bool>, _ tryAction: (() -> Void)?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle(title, isOn: binding)

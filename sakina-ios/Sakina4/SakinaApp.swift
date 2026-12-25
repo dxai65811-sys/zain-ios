@@ -17,15 +17,15 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            HomeView(tab: $tab)
+            HomeView(tab: $tab).pageEnterMotion(trigger: tab, ownTab: 0)
                 .tabItem { Label(L10n.t("homeTab"), systemImage: "house.fill") }.tag(0)
-            PrayerView()
+            PrayerView().pageEnterMotion(trigger: tab, ownTab: 1)
                 .tabItem { Label(L10n.t("prayerTimes"), systemImage: "clock.fill") }.tag(1)
-            MushafView()
+            MushafView().pageEnterMotion(trigger: tab, ownTab: 2)
                 .tabItem { Label(L10n.t("mushaf"), systemImage: "book.fill") }.tag(2)
-            AdhkarView()
+            AdhkarView().pageEnterMotion(trigger: tab, ownTab: 3)
                 .tabItem { Label(L10n.t("adhkar"), systemImage: "sparkles") }.tag(3)
-            SettingsView()
+            SettingsView().pageEnterMotion(trigger: tab, ownTab: 4)
                 .tabItem { Label(L10n.t("settings"), systemImage: "gearshape.fill") }.tag(4)
         }
         .tint(Theme.emerald)
