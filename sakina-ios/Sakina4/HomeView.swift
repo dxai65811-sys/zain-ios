@@ -40,7 +40,6 @@ struct HomeView: View {
     @State private var shareItems: [Any] = []
     @State private var showShare = false
     @State private var refresh = 0
-    @State private var scrollOffset: CGFloat = 0
     @State private var draggingCard: String?
     @State private var bellTick = 0
 
@@ -77,8 +76,7 @@ struct HomeView: View {
             }
             .coordinateSpace(name: "homeScroll")
             .coordinateSpace(name: "barScroll0")
-            .onPreferenceChange(ScrollOffsetKey.self) { scrollOffset = $0 }
-            .overlay(alignment: .top) { ScrollProgressBar(offset: scrollOffset) }
+            .overlay(alignment: .top) { ScrollProgressOverlay() }
             .overlay(alignment: .bottomTrailing) {
                 FloatingQuickMenu(actions: [
                     ("calendar", L10n.t("calendar"), { showCalendar = true }),

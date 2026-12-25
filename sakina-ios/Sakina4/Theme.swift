@@ -182,9 +182,18 @@ struct ToastOverlay: View {
 }
 
 enum Fmt {
+    // DateFormatter creation is expensive and these run every second in
+    // countdowns; cache one per kind, rebuilt only on language change.
+    private static var cache: [String: DateFormatter] = [:]
+    private static func formatter(_ kind: String, _ build: (DateFormatter) -> Void) -> DateFormatter {
+        let key = kind + "|" + L10n.lang
+        if let f = cache[key] { return f }
+        let f = DateFormatter(); f.locale = Locale(identifier: L10n.lang); build(f)
+        cache[key] = f
+        return f
+    }
     static func time(_ date: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: L10n.lang); f.timeStyle = .short; f.dateStyle = .none
-        return f.string(from: date)
+        formatter("time") { $0.timeStyle = .short; $0.dateStyle = .none }.string(from: date)
     }
     static func countdown(_ seconds: TimeInterval) -> String {
         let safe = seconds.isFinite ? seconds : 0
@@ -192,13 +201,11 @@ enum Fmt {
         return String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
     }
     static func hijri(_ date: Date) -> String {
-        let f = DateFormatter(); f.calendar = Calendar(identifier: .islamicUmmAlQura)
-        f.locale = Locale(identifier: L10n.lang); f.dateStyle = .long
-        return f.string(from: date)
+        formatter("hijri") { $0.calendar = Calendar(identifier: .islamicUmmAlQura); $0.dateStyle = .long }
+            .string(from: date)
     }
     static func gregorian(_ date: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: L10n.lang); f.dateStyle = .long
-        return f.string(from: date)
+        formatter("gregorian") { $0.dateStyle = .long }.string(from: date)
     }
 }
 

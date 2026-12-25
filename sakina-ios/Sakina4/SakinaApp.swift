@@ -15,7 +15,7 @@ struct RootView: View {
     @AppStorage("introSeenFor") private var introSeenFor = ""
     @State private var showIntro = false
     @State private var barHidden = false
-    @State private var barLastY: CGFloat = 0
+    @StateObject private var barScroll = BarScrollTracker()
 
     var body: some View {
         TabView(selection: $tab) {
@@ -61,15 +61,21 @@ struct RootView: View {
                 if barHidden { barHidden = false }
                 return
             }
-            if y < 70 || y < barLastY { barHidden = false }
-            else if y > 150 && y > barLastY { barHidden = true }
-            barLastY = y
+            if y < 70 || y < barScroll.lastY { if barHidden { barHidden = false } }
+            else if y > 150 && y > barScroll.lastY { if !barHidden { barHidden = true } }
+            barScroll.lastY = y
         }
-        .onChange(of: tab) { _, _ in barHidden = false; barLastY = 0 }
+        .onChange(of: tab) { _, _ in barHidden = false; barScroll.lastY = 0 }
         .environment(\.layoutDirection, L10n.isRTL ? .rightToLeft : .leftToRight)
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
         .id(language)
     }
+}
+
+/// Last scroll offset held outside @State/@Published so per-frame scroll
+/// updates never re-evaluate the root view; only the hide/show toggle does.
+final class BarScrollTracker: ObservableObject {
+    var lastY: CGFloat = 0
 }
 
 /// Scroll offsets per tab, reported by each page's scroll content, so the
@@ -91,6 +97,20 @@ struct BarScrollReporter: View {
                     key: BarScrollKey.self,
                     value: [tab: -geo.frame(in: .named("barScroll\(tab)")).minY])
             })
+    }
+}
+
+struct SpinningGear: View {
+    @State private var angle: Double = 0
+    var body: some View {
+        Image(systemName: "gearshape")
+            .font(.system(size: 21, weight: .regular))
+            .rotationEffect(.degrees(angle))
+            .onAppear {
+                withAnimation(.linear(duration: 7).repeatForever(autoreverses: false)) {
+                    angle = 360
+                }
+            }
     }
 }
 
@@ -147,13 +167,7 @@ struct WebsiteTabBar: View {
         if item.tag == 4 && selected && MotionPrefs.icons {
             // Site: gear rotates 360deg over 7s linear, infinite, while
             // الإعدادات is the selected tab.
-            TimelineView(.animation) { context in
-                Image(systemName: "gearshape")
-                    .font(.system(size: 21, weight: .regular))
-                    .rotationEffect(.degrees(
-                        context.date.timeIntervalSinceReferenceDate
-                            .truncatingRemainder(dividingBy: 7) / 7 * 360))
-            }
+            SpinningGear()
         } else {
             AnimatedSymbol(symbol: item.symbol)
                 .font(.system(size: 21, weight: .regular))

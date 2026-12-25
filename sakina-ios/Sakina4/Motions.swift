@@ -75,6 +75,15 @@ struct ScrollOffsetKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
+/// Owns the scroll-offset state so per-frame scroll updates re-evaluate
+/// only this 3pt bar, not the whole home page.
+struct ScrollProgressOverlay: View {
+    @State private var offset: CGFloat = 0
+    var body: some View {
+        ScrollProgressBar(offset: offset)
+            .onPreferenceChange(ScrollOffsetKey.self) { offset = $0 }
+    }
+}
 struct ScrollProgressBar: View {
     let offset: CGFloat
     var body: some View {
