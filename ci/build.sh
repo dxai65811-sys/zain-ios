@@ -21,7 +21,7 @@ cp sakina-ios/Sakina/L10n.swift sakina-ios/SakinaWidgets/L10n.swift
 cp Shared/PrayerCalculator.swift sakina-ios/SakinaWidgets/PrayerCalculator.swift
 python3 -c "import pathlib; t=pathlib.Path('Shared/PrayerModels.swift').read_text(); pathlib.Path('sakina-ios/SakinaWidgets/PrayerModels.swift').write_text(t[:t.index('/// مفاتيح الإعدادات المشتركة')])"
 ls -lh sakina-ios/Sakina4/ sakina-ios/SakinaWidgets/
-(cd sakina-ios && xcodegen generate && xcodebuild -project Sakina.xcodeproj -scheme Sakina -configuration Debug SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=singlefile -destination 'generic/platform=iOS' -archivePath build/Sakina.xcarchive archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO) > sakina-build.log 2>&1
+(cd sakina-ios && xcodegen generate && xcodebuild -project Sakina.xcodeproj -scheme Sakina -configuration Debug SWIFT_OPTIMIZATION_LEVEL=-Onone SWIFT_COMPILATION_MODE=singlefile -destination 'generic/platform=iOS' -archivePath build/Sakina.xcarchive archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO) > sakina-build.log 2>&1
 STATUS=$?
 tail -n 80 sakina-build.log
 if [ "$STATUS" -ne 0 ]; then
