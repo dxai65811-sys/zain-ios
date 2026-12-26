@@ -456,8 +456,9 @@ struct StoragePage: View {
     private func clearTemporaryFiles() {
         URLCache.shared.removeAllCachedResponses()
         let fm = FileManager.default
-        for base in [fm.urls(for: .cachesDirectory, in: .userDomainMask).first,
-                     URL(fileURLWithPath: NSTemporaryDirectory())] {
+        let bases: [URL?] = [fm.urls(for: .cachesDirectory, in: .userDomainMask).first,
+                             URL(fileURLWithPath: NSTemporaryDirectory())]
+        for base in bases {
             guard let base,
                   let items = try? fm.contentsOfDirectory(
                     at: base, includingPropertiesForKeys: nil) else { continue }
