@@ -42,21 +42,28 @@ struct RootView: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                HomeView(tab: tabBinding).pageActivation(activations[0]).environment(\.pageIsActive, tab == 0)
-                    .pageMorph(tab: tab, previousTab: previousTab, ownTab: 0)
-                PrayerView().pageActivation(activations[1]).environment(\.pageIsActive, tab == 1)
-                    .pageMorph(tab: tab, previousTab: previousTab, ownTab: 1)
-                MushafView().pageActivation(activations[2]).environment(\.pageIsActive, tab == 2)
-                    .pageMorph(tab: tab, previousTab: previousTab, ownTab: 2)
-                AdhkarView().pageActivation(activations[3]).environment(\.pageIsActive, tab == 3)
-                    .pageMorph(tab: tab, previousTab: previousTab, ownTab: 3)
-                SettingsView().pageActivation(activations[4]).environment(\.pageIsActive, tab == 4)
-                    .pageMorph(tab: tab, previousTab: previousTab, ownTab: 4)
+        // Build 85: only the selected page exists. Builds <=84 kept all
+        // five pages alive in a ZStack (opacity 0) — every page's
+        // TimelineViews, repeatForever icon loops and scroll trackers
+        // ran permanently, and pushing the widget section stacked its
+        // heavy stage on top of all of them. That load persisted in
+        // Release (84), so the pages themselves are now unmounted.
+        Group {
+            switch tab {
+            case 1: PrayerView()
+            case 2: MushafView()
+            case 3: AdhkarView()
+            case 4: SettingsView()
+            default: HomeView(tab: tabBinding)
             }
-            .animation(MotionPrefs.page ? MotionPrefs.pageCurve : nil, value: tab)
         }
+        .pageActivation(activations[tab])
+        .environment(\.pageIsActive, true)
+        .id(tab)
+        .transition(MotionPrefs.page
+            ? .opacity.combined(with: .offset(x: tab >= previousTab ? -24 : 24))
+            : .identity)
+        .animation(MotionPrefs.page ? MotionPrefs.pageCurve : nil, value: tab)
         .fontWeight(fontFamily == "heavy" ? .heavy : nil)
         .tint(Theme.emerald)
         .environmentObject(toasts)

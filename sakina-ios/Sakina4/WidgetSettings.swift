@@ -83,11 +83,9 @@ struct WidgetPage: View {
                     faceChooser.entryStep(1, appeared)
                     // Controls only get the entry transform — never the
                     // huge stage subtree (offscreen pass per frame).
-                    stageControls.entryStep(2, appeared)
-                    stageArea.id("widgetStage")
-                    if previewTab == "compare" && stageReady {
-                        comparisonExtras
-                    }
+                    if face == "strong" { styleRow.entryStep(2, appeared) }
+                    // Dx order build 85: live phone preview removed
+                    // entirely to lighten the section (crash 81-84).
                     allWidgetsHeader
                     // Each row is its own lazy child; one VStack child
                     // containing all rows defeated laziness entirely.
@@ -104,20 +102,10 @@ struct WidgetPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             previewTab = face
-            if !stageReady {
-                // Progressive mount: hero first, then cards, then dock.
-                // One-frame mounting of the whole stage killed the app
-                // in builds 81-83 even when deferred as a single block.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    stageReady = true; stageStep = 1
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
-                        stageStep = 2
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
-                            stageStep = 3
-                        }
-                    }
-                }
-            }
+            // Build 85: preview loads on demand only (tap in the
+            // placeholder). Auto-mounting the stage <1s after entry
+            // crashed builds 81-84; header/chooser/controls are light
+            // and open immediately.
             guard !appeared else { return }
             if MotionPrefs.entrance {
                 DispatchQueue.main.async {
@@ -283,14 +271,26 @@ struct WidgetPage: View {
         if stageReady {
             stage
         } else {
-            VStack(spacing: 10) {
+            VStack(spacing: 12) {
                 Image(systemName: "moon.fill")
                     .font(.system(size: 30)).foregroundStyle(SetPal.gold)
-                Text(setText("جاري تجهيز المعاينة…", "widgetSection"))
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(SetPal.muted(scheme))
+                Text(setText("معاينة الويدجت على الشاشة", "widgetSection"))
+                    .font(.system(size: 15, weight: .bold))
+                Button {
+                    stageReady = true; stageStep = 1
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        stageStep = 2
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { stageStep = 3 }
+                    }
+                } label: {
+                    Text(setText("عرض المعاينة", "widgetSection"))
+                        .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 22).padding(.vertical, 11)
+                        .background(SetPal.emerald).clipShape(Capsule())
+                }
+                .buttonStyle(PressStyle())
             }
-            .frame(maxWidth: .infinity, minHeight: 860)
+            .frame(maxWidth: .infinity, minHeight: 220)
             .background(SetPal.card(scheme))
             .clipShape(RoundedRectangle(cornerRadius: 26))
             .overlay(RoundedRectangle(cornerRadius: 26)
@@ -561,9 +561,6 @@ struct WidgetPage: View {
             screenTab = id == "lock" ? "lock" : "home"
             highlight = id
             haptic(true)
-            withAnimation(.easeInOut(duration: 0.5)) {
-                proxy.scrollTo("widgetStage", anchor: .center)
-            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
                 if highlight == id { highlight = nil }
             }
@@ -819,7 +816,7 @@ struct WidgetPage: View {
         .highlightRing(highlight == id)
     }
     private func nextPrayerCard(_ pal: WPal) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(.periodic(from: .now, by: 60)) { context in
             let next = Prefs.calculator.nextAndPrevious(at: context.date).next
             VStack(alignment: .leading, spacing: 7) {
                 caption("moon.fill", setText("الصلاة القادمة", "nextPrayer"),
@@ -992,7 +989,7 @@ struct WidgetPage: View {
     }
 
     private func heroCard(faceID: String, pal: WPal, mini: Bool) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(.periodic(from: .now, by: 60)) { context in
             let calc = Prefs.calculator
             let today = calc.times(on: context.date)
             let next = calc.nextAndPrevious(at: context.date).next
@@ -1079,7 +1076,7 @@ struct WidgetPage: View {
     }
 
     private func lockPreview(faceID: String, pal: WPal, mini: Bool) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(.periodic(from: .now, by: 60)) { context in
             let next = Prefs.calculator.nextAndPrevious(at: context.date).next
             let hijriMonth = Calendar(identifier: .islamicUmmAlQura)
                 .component(.month, from: context.date)

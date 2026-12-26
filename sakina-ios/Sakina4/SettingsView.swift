@@ -213,13 +213,13 @@ struct SettingsView: View {
                         BarScrollReporter(tab: 4).id("pageTop")
                         header.staggeredEntry(0)
                         perksCard.staggeredEntry(1)
-                        settingsList(proxy).staggeredEntry(2)
+                        settingsRows(proxy)
                         readingSection.staggeredEntry(3)
                         if showMotions { MotionsInline() }
                         footer.staggeredEntry(4)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 110)
+                    .padding(.bottom, 140)
                 }
                 .coordinateSpace(name: "barScroll4")
                 .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { note in
@@ -322,43 +322,37 @@ struct SettingsView: View {
         .padding(.top, 14).padding(.bottom, 16)
     }
 
-    private func settingsList(_ proxy: ScrollViewProxy) -> some View {
-        SetCard {
+    // Build 85: rows are direct LazyVStack children (true laziness).
+    // One SetCard child forced all 14 rows + icon animations to build
+    // at once. Each row now carries its own card background.
+    @ViewBuilder private func settingsRows(_ proxy: ScrollViewProxy) -> some View {
             navRow(symbol: "square.grid.2x2.fill",
                    colors: [SetPal.hex(0x5b, 0x4b, 0xc4), SetPal.hex(0x3a, 0x2d, 0x8f)],
                    title: L10n.t("interface"),
                    subtitle: "\(interface == "distinctive" ? L10n.t("interfaceDistinctive") : L10n.t("interfaceSimple")) — \(setText("المستخدمة الآن", "usedNow"))",
                    dest: "interface", index: 0)
-            SetDivider()
             sheetRow(kind: .fonts, symbol: "textformat",
                      colors: [SetPal.hex(0x3b, 0x82, 0xf6), SetPal.hex(0x1d, 0x4e, 0xd8)],
                      iconText: "Aa",
                      title: L10n.t("fonts"), subtitle: L10n.t("fontSubtitle"), index: 1)
-            SetDivider()
             sheetRow(kind: .language, symbol: "globe",
                      colors: [SetPal.hex(0x14, 0xb8, 0xa6), SetPal.hex(0x0d, 0x7a, 0x6e)],
                      title: L10n.t("language"), subtitle: languageName, index: 2)
-            SetDivider()
             sheetRow(kind: .alarm, symbol: "bell.fill",
                      colors: [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)],
                      title: setText("منبه الصلاة", "alarm"), subtitle: L10n.t("alarmSubtitle"), index: 3)
-            SetDivider()
             sheetRow(kind: .storage, symbol: "internaldrive.fill",
                      colors: [SetPal.hex(0x8b, 0x5c, 0xf6), SetPal.hex(0x63, 0x38, 0xc9)],
                      title: setText("التخزين والنسخ الاحتياطي", "storage"),
                      subtitle: setText("داخلي ومؤقت — ونسخة من إعداداتك", "storageSubtitle"), index: 4)
-            SetDivider()
             salawatRow
-            SetDivider()
             sheetRow(kind: .appearance, symbol: "moon.fill",
                      colors: [SetPal.hex(0x3a, 0x4a, 0x8c), SetPal.hex(0x1b, 0x24, 0x40)],
                      title: L10n.t("appearance"), subtitle: appearanceLabel, index: 6)
-            SetDivider()
             sheetRow(kind: .location, symbol: "mappin.and.ellipse",
                      colors: [SetPal.hex(0xe0, 0x55, 0x6b), SetPal.hex(0xb0, 0x2a, 0x44)],
                      title: L10n.t("locationCity"),
                      subtitle: "\(CityNames.display(Prefs.city.name)) — \(methodShort)", index: 7)
-            SetDivider()
             navRow(symbol: "square.on.square",
                    colors: [SetPal.hex(0x1a, 0x9d, 0xb5), SetPal.hex(0x0d, 0x6e, 0x80)],
                    title: L10n.t("widgetSection"),
@@ -366,29 +360,24 @@ struct SettingsView: View {
                        ? setText("«الهدوء» مختارة — بدّل للأقوى", "widgetSubtitle")
                        : setText("«الأقوى» مختارة، بدّل للهدوء", "widgetSubtitle"),
                    dest: "widget", index: 8)
-            SetDivider()
             navRow(symbol: "sparkles",
                    colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)],
                    title: L10n.t("motionSection"),
                    subtitle: setText("كل حركة اختيارية — شغّل أو وقّف لوحدها", "motionSubtitle"),
                    dest: "motions", index: 9)
-            SetDivider()
             navRow(symbol: "info.circle.fill",
                    colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)],
                    title: L10n.t("aboutSakina"),
                    subtitle: setText("الشكل النهائي والمميزات", "aboutDesc"),
                    dest: "about", index: 10)
-            SetDivider()
             navRow(symbol: "speaker.wave.2.fill",
                    colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)],
                    title: L10n.t("adhanSounds"), subtitle: L10n.t("adhanSubtitle"),
                    dest: "adhan", index: 11)
-            SetDivider()
             navRow(symbol: "headphones",
                    colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)],
                    title: L10n.t("recitations"), subtitle: L10n.t("recitationsSubtitle"),
                    dest: "recitations", index: 12)
-            SetDivider()
             navRow(symbol: "moon.stars.fill",
                    colors: [SetPal.hex(0x1b, 0x24, 0x40), SetPal.hex(0x0d, 0x14, 0x28)],
                    title: L10n.t("ramadanWord"),
@@ -412,6 +401,10 @@ struct SettingsView: View {
             Toggle("", isOn: $salawatOn).labelsHidden().tint(SetPal.emerald2)
         }
         .padding(.horizontal, 16).padding(.vertical, 13)
+        .background(SetPal.card(scheme))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
+        .padding(.bottom, 8)
         .settingsRowEntry(5)
         .onChange(of: salawatOn) { _, on in
             SalawatReminder.setEnabled(on)
@@ -514,6 +507,10 @@ struct SettingsView: View {
                    title: title, subtitle: subtitle)
         }
         .buttonStyle(PressStyle())
+        .background(SetPal.card(scheme))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
+        .padding(.bottom, 8)
         .settingsRowEntry(index)
     }
 
@@ -525,6 +522,10 @@ struct SettingsView: View {
                    motionIndex: index, title: title, subtitle: subtitle)
         }
         .buttonStyle(PressStyle())
+        .background(SetPal.card(scheme))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
+        .padding(.bottom, 8)
         .settingsRowEntry(index)
     }
 

@@ -244,7 +244,9 @@ struct SettingsRowEntry: ViewModifier {
 }
 extension View {
     func settingsRowEntry(_ index: Int) -> some View {
-        modifier(SettingsRowEntry(index: index))
+        // Build 85: no per-row entry transform/opacity — stacked with
+        // list stagger + icon pop it overlapped rows on entry (video).
+        self
     }
 }
 
@@ -465,16 +467,21 @@ struct AnimatedSymbol: View {
                     .delay(Double(min(popIndex, 13)) * 0.07)) { popped = true }
             }
         }
+        // Build 85: one gentle idle cycle per page entry, then rest.
+        // repeatForever on ~14 Settings icons kept the whole list
+        // redrawing permanently and read as slow/not smooth on device
+        // even in Release. Pop entrance + shine sweep remain.
         guard pageActive, envActive, kind != "none" else { return }
         phase = false
         let delay = Double(min(popIndex ?? 0, 13)) * 0.06
         if kind == "spin" {
             spinAngle = 0
-            withAnimation(.easeInOut(duration: 2.8).delay(delay)
-                .repeatForever(autoreverses: false)) { spinAngle = 360 }
+            withAnimation(.easeInOut(duration: 1.4).delay(delay)) { spinAngle = 360 }
         } else {
-            withAnimation(.easeInOut(duration: 1.9).delay(delay)
-                .repeatForever(autoreverses: true)) { phase = true }
+            withAnimation(.easeInOut(duration: 0.95).delay(delay)) { phase = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay + 0.95) {
+                withAnimation(.easeInOut(duration: 0.95)) { phase = false }
+            }
         }
     }
 }

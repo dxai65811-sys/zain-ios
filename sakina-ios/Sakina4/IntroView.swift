@@ -87,22 +87,22 @@ struct IntroView: View {
                         .animation(.easeInOut(duration: 1.6)
                             .delay(0.25 + Double(i) * 0.13), value: tagIn)
                 }
-                VStack(spacing: 20) {
+                VStack(alignment: .center, spacing: 20) {
                     Spacer()
                     ZStack {
                         CrescentSliver()
-                            .trim(from: 0, to: crescent)
-                            .stroke(goldGrad,
-                                    style: StrokeStyle(lineWidth: w * 0.0167,
-                                                       lineCap: .round))
-                            .frame(width: w * 0.56, height: w * 0.56)
+                            .fill(goldGrad)
+                            .frame(width: geo.size.height * 0.27,
+                                   height: geo.size.height * 0.27)
+                            .opacity(crescent)
+                            .scaleEffect(0.85 + 0.15 * crescent)
                             .shadow(color: Color(red: 0.93, green: 0.76, blue: 0.42)
                                         .opacity(0.75), radius: 10)
                         Image("SakinaIcon")
-                            .resizable().scaledToFill()
-                            .frame(width: w * 0.347, height: w * 0.347)
-                            .clipShape(RoundedRectangle(cornerRadius: w * 0.347 * 0.24))
-                            .overlay(RoundedRectangle(cornerRadius: w * 0.347 * 0.24)
+                            .resizable().scaledToFit()
+                            .frame(width: geo.size.height * 0.165, height: geo.size.height * 0.165)
+                            .clipShape(RoundedRectangle(cornerRadius: geo.size.height * 0.165 * 0.24))
+                            .overlay(RoundedRectangle(cornerRadius: geo.size.height * 0.165 * 0.24)
                                 .stroke(Color(red: 0.93, green: 0.76, blue: 0.42)
                                             .opacity(0.35), lineWidth: 1))
                             .shadow(color: .black.opacity(0.6), radius: 22, y: 18)
@@ -110,9 +110,9 @@ struct IntroView: View {
                             .offset(y: iconIn ? 0 : 14)
                             .opacity(iconIn ? 1 : 0)
                     }
-                    VStack(spacing: 8) {
+                    VStack(alignment: .center, spacing: 8) {
                         Text(L10n.lang == "ar" || L10n.lang == "ur" ? "سكينة" : "Sakina")
-                            .font(.system(size: w * 0.153, weight: .heavy))
+                            .font(.system(size: geo.size.height * 0.072, weight: .heavy, design: .serif))
                             .foregroundStyle(scheme == .dark
                                              ? Color(red: 0.96, green: 0.94, blue: 0.87)
                                              : Color(red: 0.17, green: 0.14, blue: 0.07))
@@ -129,9 +129,11 @@ struct IntroView: View {
                     Button(L10n.t("skip")) { finishOnce() }
                         .accessibilityLabel(L10n.t("skip"))
                         .font(.subheadline.bold()).foregroundStyle(.secondary)
-                        .frame(minWidth: 120, minHeight: 48)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .center)
                         .padding(.bottom, 30)
                 }
+                .frame(width: geo.size.width, height: geo.size.height,
+                       alignment: .center)
                 .padding(.bottom, geo.size.height * 0.06)
             }
         }
