@@ -18,6 +18,7 @@ struct RootView: View {
     @State private var activations = [0, 0, 0, 0, 0]
     @State private var showIntro = true
     @State private var barHidden = false
+    @State private var barTip = false
     @StateObject private var barScroll = BarScrollTracker()
 
     /// Website navigation: direction-aware page transition, entrance
@@ -38,6 +39,8 @@ struct RootView: View {
                 tab = newTab
             }
             activations[newTab] += 1
+            barTip = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { barTip = false }
         })
     }
 
@@ -77,7 +80,17 @@ struct RootView: View {
         .environmentObject(toasts)
         // Website bar: floating glass capsule, centre الرئيسية raised.
         .overlay(alignment: .bottom) {
-            WebsiteTabBar(tab: tabBinding, visible: !barHidden)
+            VStack(spacing: 8) {
+                if barTip && !barHidden {
+                    Text([L10n.t("homeTab"), L10n.t("prayerTimes"), L10n.t("mushaf"), L10n.t("adhkar"), L10n.t("settings")][tab])
+                        .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Theme.emerald).clipShape(Capsule())
+                        .transition(.opacity.combined(with: .offset(y: 6)))
+                }
+                WebsiteTabBar(tab: tabBinding, visible: !barHidden)
+            }
+            .animation(MotionPrefs.barCurve, value: barTip)
                 .padding(.horizontal, 14)
                 .padding(.bottom, 12)
                 .offset(y: barHidden ? 120 : 0)
