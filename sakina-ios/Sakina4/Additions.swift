@@ -666,7 +666,7 @@ struct SavedDuasCard: View {
     @State private var shareItems: [Any] = []
     @State private var showShare = false
     @State private var editing: SavedDua? = nil
-    @State private var editText = 
+    @State private var editText = ""
     var body: some View {
         AdditionCard(title: L10n.t("savedDuas"),
                      subtitle: L10n.t("savedDuasSub"),
