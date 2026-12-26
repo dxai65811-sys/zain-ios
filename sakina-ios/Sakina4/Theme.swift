@@ -151,50 +151,72 @@ struct RollingNumber: View {
     var body: some View {
         Text("\(value)").font(.system(size: size, weight: .bold, design: .rounded))
             .contentTransition(MotionPrefs.rolling ? .numericText() : .identity)
-            .animation(MotionPrefs.rolling ? .spring(response: 0.4, dampingFraction: 0.8) : nil, value: value)
+            .animation(MotionPrefs.rolling ? .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.55) : nil, value: value)
     }
 }
 
 final class ToastCenter: ObservableObject {
     struct Toast: Identifiable { let id = UUID(); let text: String; let icon: String; let undo: (() -> Void)? }
-    @Published var current: Toast?
+    @Published var stack: [Toast] = []
+    var current: Toast? { stack.last }
     func show(_ text: String, icon: String = "checkmark.circle.fill", undo: (() -> Void)? = nil) {
+        let toast = Toast(text: text, icon: icon, undo: undo)
         let animate = MotionPrefs.on("motionToasts")
         if animate {
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
-                current = Toast(text: text, icon: icon, undo: undo)
+            withAnimation(MotionPrefs.toastCurve) {
+                stack.append(toast)
+                if stack.count > 4 { stack.removeFirst(stack.count - 4) }
             }
-        } else { current = Toast(text: text, icon: icon, undo: undo) }
-        let id = current?.id
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in
-            guard let self, self.current?.id == id else { return }
-            if MotionPrefs.on("motionToasts") {
-                withAnimation(.easeIn(duration: 0.3)) { self.current = nil }
-            } else { self.current = nil }
+        } else {
+            stack.append(toast)
+            if stack.count > 4 { stack.removeFirst(stack.count - 4) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            self?.dismiss(toast.id)
+        }
+    }
+    func dismiss(_ id: UUID) {
+        if MotionPrefs.on("motionToasts") {
+            withAnimation(.timingCurve(0.32, 0.9, 0.3, 1, duration: 0.28)) {
+                stack.removeAll { $0.id == id }
+            }
+        } else {
+            stack.removeAll { $0.id == id }
         }
     }
 }
 
+/// Sonner-style stack: newest at the bottom, older items scaled
+/// .96/step and offset -5pt/step behind it, rise 16px in .34s.
 struct ToastOverlay: View {
     @ObservedObject var toasts: ToastCenter
-    @AppStorage("motionToasts") private var motionOn = true
-    @AppStorage("motionReduceAll") private var reduceAll = false
     var body: some View {
-        if let toast = toasts.current {
-            HStack(spacing: 10) {
-                Image(systemName: toast.icon).foregroundStyle(Theme.goldLight)
-                Text(toast.text).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                if let undo = toast.undo {
-                    Button(L10n.t("undo")) { undo(); toasts.current = nil }
-                        .font(.subheadline.bold()).foregroundStyle(Theme.goldLight)
+        VStack(spacing: 8) {
+            ForEach(Array(toasts.stack.enumerated()), id: \.element.id) { idx, toast in
+                let depth = toasts.stack.count - 1 - idx
+                HStack(spacing: 10) {
+                    Image(systemName: toast.icon).foregroundStyle(Theme.goldLight)
+                    Text(toast.text).font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white).lineLimit(3)
+                    if let undo = toast.undo {
+                        Button(L10n.t("undo")) { undo(); toasts.dismiss(toast.id) }
+                            .font(.subheadline.bold()).foregroundStyle(Theme.goldLight)
+                    }
+                    Button { toasts.dismiss(toast.id) } label: {
+                        Image(systemName: "xmark").font(.caption.bold())
+                            .foregroundStyle(.white.opacity(0.7))
+                    }
                 }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .background(Color.black.opacity(0.85)).clipShape(RoundedRectangle(cornerRadius: 18))
+                .scaleEffect(1 - CGFloat(depth) * 0.04)
+                .opacity(depth == 0 ? 1 : 0.88)
+                .transition(MotionPrefs.on("motionToasts")
+                            ? .offset(y: 16).combined(with: .opacity) : .opacity)
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(Color.black.opacity(0.85)).clipShape(Capsule())
-            .padding(.bottom, 116)
-            .transition(MotionPrefs.on("motionToasts")
-                        ? .move(edge: .bottom).combined(with: .opacity) : .opacity)
         }
+        .padding(.horizontal, 14).padding(.bottom, 96)
+        .allowsHitTesting(!toasts.stack.isEmpty)
     }
 }
 

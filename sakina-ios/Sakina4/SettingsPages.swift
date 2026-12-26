@@ -470,7 +470,7 @@ struct MotionsInline: View {
                               title: setText("حركات دخول البطاقات", "motionEntrance"),
                               desc: setText("عناصر الصفحة تدخل ورا بعض بنعومة كل ما تفتح قسم",
                                             "motionEntranceDesc"),
-                              binding: $entranceOn) { demo = "scroll"; demoTick += 1 }
+                              binding: $entranceOn) { demo = "entrance"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "star.fill",
                               colors: [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)],
@@ -539,7 +539,7 @@ struct MotionsInline: View {
             HStack(spacing: 0) {
                 styleButton("slide", setText("انزلاق", "motionPageSlide"))
                 styleButton("fade", setText("تلاشٍ", "motionPageFade"))
-                styleButton("cube", setText("تكديس", "motionPageCube"))
+                styleButton("stack", setText("تكديس", "motionPageCube"))
             }
             .padding(4)
             .background(SetPal.line(scheme).opacity(0.45))
@@ -590,21 +590,13 @@ struct MotionsInline: View {
             }
         case "icons":
             HStack(spacing: 14) {
-                ForEach(["sunrise.fill", "moon.fill", "book.fill", "heart.fill"], id: \.self) { s in
-                    GradientIcon(symbol: s, colors: [Theme.emerald, Theme.gold], size: 44)
+                ForEach(Array(["bell.fill", "heart.fill", "globe", "mappin.and.ellipse",
+                               "moon.fill"].enumerated()), id: \.offset) { i, s in
+                    SetIcon(symbol: s, colors: [SetPal.emerald2, SetPal.gold], motionIndex: i)
                 }
             }.id(demoTick)
         case "carousel":
-            TabView {
-                ForEach(0..<3, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(LinearGradient(colors: [SetPal.emerald2, SetPal.gold],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .overlay(Text("\(i + 1)").font(.title.bold()).foregroundStyle(.white))
-                        .padding(.horizontal, 4)
-                }
-            }
-            .tabViewStyle(.page).frame(height: 90)
+            CarouselDemo(tick: demoTick)
         case "drag":
             VStack(spacing: 8) {
                 ForEach(demoTick % 2 == 0 ? ["A", "B", "C"] : ["B", "A", "C"], id: \.self) { c in
@@ -614,9 +606,16 @@ struct MotionsInline: View {
                 }
             }
             .animation(.spring(response: 0.4, dampingFraction: 0.8), value: demoTick)
-        case "scroll":
+        case "scroll", "entrance":
             VStack(spacing: 10) {
-                ScrollProgressBar(offset: CGFloat((demoTick % 5) * 350))
+                GeometryReader { geo in
+                    HStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        Capsule().fill(LinearGradient(colors: [Theme.gold, Theme.goldLight],
+                                                      startPoint: .trailing, endPoint: .leading))
+                            .frame(width: geo.size.width * 0.72, height: 3.5)
+                    }
+                }.frame(height: 3.5)
                 ForEach(0..<3, id: \.self) { i in
                     RoundedRectangle(cornerRadius: 14).fill(SetPal.emerald2.opacity(0.15))
                         .frame(height: 44).staggeredEntry(i)
@@ -628,16 +627,82 @@ struct MotionsInline: View {
                 FloatingQuickMenu(actions: [
                     ("calendar", L10n.t("calendar"), {}),
                     ("magnifyingglass", L10n.t("quickSearch"), {})
-                ])
-            }
+                ], autoOpen: true)
+            }.id(demoTick)
         case "crescent":
             HStack { Spacer(); TripleCrescent(); Spacer() }.id(demoTick)
         default:
-            RoundedRectangle(cornerRadius: 16).fill(SetPal.emerald2.opacity(0.15))
-                .frame(height: 80)
-                .overlay(Text(setText("حركة التنقّل بين الصفحات", "motionPage")).font(.headline))
-                .pageEnterMotion(trigger: demoTick, ownTab: demoTick)
-                .id(demoTick)
+            PageDemo(tick: demoTick)
+        }
+    }
+}
+
+/// Real page-transition demo: two mini pages slide past each other
+/// with the website values (in ∓64 scale .985, out ±42 scale .99,
+/// .52s cubic-bezier(.32,.72,.24,1)) in the chosen style.
+struct PageDemo: View {
+    let tick: Int
+    @State private var forward = true
+    var body: some View {
+        ZStack {
+            demoCard(title: setText("الصفحة الأولى", "motionPage"), gold: false)
+                .offset(x: forward ? 42 : 0)
+                .opacity(forward ? 0 : 1)
+                .scaleEffect(forward ? 0.99 : 1)
+            demoCard(title: setText("الصفحة الثانية", "motionPage"), gold: true)
+                .offset(x: forward ? 0 : -64)
+                .opacity(forward ? 1 : 0)
+                .scaleEffect(forward ? 1 : 0.985)
+        }
+        .frame(height: 92).clipped()
+        .onAppear {
+            forward = false
+            DispatchQueue.main.async {
+                withAnimation(MotionPrefs.pageCurve) { forward = true }
+            }
+        }
+        .id(tick)
+    }
+    private func demoCard(title: String, gold: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 16)
+            .fill(LinearGradient(colors: gold ? [SetPal.gold2, SetPal.gold]
+                                              : [SetPal.emerald2, SetPal.emerald],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay(Text(title).font(.headline).foregroundStyle(.white))
+    }
+}
+
+/// Carousel demo that actually advances (website autoplay 6.5s;
+/// demo advances faster so the motion is visible on tap).
+struct CarouselDemo: View {
+    let tick: Int
+    @State private var index = 0
+    var body: some View {
+        VStack(spacing: 8) {
+            TabView(selection: $index) {
+                ForEach(0..<3, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(LinearGradient(colors: [SetPal.emerald2, SetPal.gold],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .overlay(Text("\(i + 1)").font(.title.bold()).foregroundStyle(.white))
+                        .padding(.horizontal, 4).tag(i)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never)).frame(height: 90)
+            HStack(spacing: 6) {
+                ForEach(0..<3, id: \.self) { i in
+                    Capsule().fill(i == index ? Theme.gold : Theme.line(.light))
+                        .frame(width: i == index ? 22 : 7, height: 7)
+                }
+            }
+            .animation(.easeInOut(duration: 0.25), value: index)
+        }
+        .task(id: tick) {
+            index = 0
+            for _ in 0..<3 {
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                withAnimation(.easeInOut(duration: 0.45)) { index = (index + 1) % 3 }
+            }
         }
     }
 }

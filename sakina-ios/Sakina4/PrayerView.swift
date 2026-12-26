@@ -29,9 +29,10 @@ struct PrayerView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    BarScrollReporter(tab: 1)
+                    BarScrollReporter(tab: 1).id("pageTop")
                     header.staggeredEntry(0)
                     hero.staggeredEntry(1)
                     SunArcCard().padding(.top, 14).staggeredEntry(2)
@@ -43,10 +44,17 @@ struct PrayerView: View {
                 }
                 .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
             }
+            .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { note in
+                guard (note.userInfo?["tab"] as? Int) == 1 else { return }
+                if MotionPrefs.scroll {
+                    withAnimation(.easeInOut(duration: 0.45)) { proxy.scrollTo("pageTop", anchor: .top) }
+                } else { proxy.scrollTo("pageTop", anchor: .top) }
+            }
+            }
             .coordinateSpace(name: "barScroll1")
             .barScrollTracking(tab: 1)
-            .scrollProgressTracking()
-            .overlay(alignment: .top) { ScrollProgressOverlay() }
+            .scrollProgressTracking(page: 1)
+            .overlay(alignment: .top) { ScrollProgressOverlay(page: 1) }
             .background(SetPal.bg(scheme))
             .navigationBarHidden(true)
             .sheet(isPresented: $showLocation) { LocationPage() }
@@ -605,9 +613,10 @@ enum NotificationScheduler {
                 let content = UNMutableNotificationContent()
                 content.title = L10n.lang == "ar" ? "سكينة" : "Sakina"
                 content.body = body
-                content.sound = UserDefaults.standard.string(forKey: "adhanChoice") != nil
-                    ? UNNotificationSound(named: UNNotificationSoundName("adhan-tone.wav"))
-                    : .default
+                // iOS cannot stream a full adhan as a scheduled
+                // notification sound; the full recording plays in-app
+                // from «أصوات الأذان», alerts use the system sound.
+                content.sound = .default
                 let trigger: UNNotificationTrigger
                 if repeats {
                     var comps = DateComponents(); comps.minute = 0

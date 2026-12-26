@@ -8,7 +8,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "4.0"
-    CURRENT_PROJECT_VERSION: "80"
+    CURRENT_PROJECT_VERSION: "81"
 targets:
   Sakina:
     type: application
@@ -42,6 +42,7 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         UIRequiresFullScreen: false
+        UIBackgroundModes: [audio]
         ITSAppUsesNonExemptEncryption: false
         NSLocationWhenInUseUsageDescription: "تُستخدم البوصلة لعرض اتجاه القبلة بدقة / Location is used only to show the Qibla direction accurately"
     settings:

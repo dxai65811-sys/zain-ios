@@ -13,36 +13,62 @@ struct RootView: View {
     @AppStorage("fontFamily") private var fontFamily = "default"
     @StateObject private var toasts = ToastCenter()
     @State private var tab = 0
+    @State private var previousTab = 0
+    @State private var activations = [0, 0, 0, 0, 0]
     @AppStorage("introSeenFor") private var introSeenFor = ""
     @State private var showIntro = true
     @State private var barHidden = false
     @StateObject private var barScroll = BarScrollTracker()
 
+    /// Website navigation: direction-aware page transition, entrance
+    /// replay on the newly opened page, same-tab tap scrolls to top.
+    private var tabBinding: Binding<Int> {
+        Binding(get: { tab }, set: { newTab in
+            guard newTab != tab else {
+                NotificationCenter.default.post(name: .scrollToTop, object: nil,
+                                                userInfo: ["tab": newTab])
+                return
+            }
+            previousTab = tab
+            barHidden = false
+            barScroll.lastY = 0
+            if MotionPrefs.page {
+                withAnimation(MotionPrefs.pageCurve) { tab = newTab }
+            } else {
+                tab = newTab
+            }
+            activations[newTab] += 1
+        })
+    }
+
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                HomeView(tab: $tab).pageMorph(tab: tab, ownTab: 0, width: geo.size.width)
-                PrayerView().pageMorph(tab: tab, ownTab: 1, width: geo.size.width)
-                MushafView().pageMorph(tab: tab, ownTab: 2, width: geo.size.width)
-                AdhkarView().pageMorph(tab: tab, ownTab: 3, width: geo.size.width)
-                SettingsView().pageMorph(tab: tab, ownTab: 4, width: geo.size.width)
+                HomeView(tab: tabBinding).pageActivation(activations[0]).environment(\.pageIsActive, tab == 0)
+                    .pageMorph(tab: tab, previousTab: previousTab, ownTab: 0)
+                PrayerView().pageActivation(activations[1]).environment(\.pageIsActive, tab == 1)
+                    .pageMorph(tab: tab, previousTab: previousTab, ownTab: 1)
+                MushafView().pageActivation(activations[2]).environment(\.pageIsActive, tab == 2)
+                    .pageMorph(tab: tab, previousTab: previousTab, ownTab: 2)
+                AdhkarView().pageActivation(activations[3]).environment(\.pageIsActive, tab == 3)
+                    .pageMorph(tab: tab, previousTab: previousTab, ownTab: 3)
+                SettingsView().pageActivation(activations[4]).environment(\.pageIsActive, tab == 4)
+                    .pageMorph(tab: tab, previousTab: previousTab, ownTab: 4)
             }
-            .animation(MotionPrefs.page
-                       ? .spring(response: 0.52, dampingFraction: 0.88) : nil, value: tab)
+            .animation(MotionPrefs.page ? MotionPrefs.pageCurve : nil, value: tab)
         }
         .fontWeight(fontFamily == "heavy" ? .heavy : nil)
         .tint(Theme.emerald)
         .environmentObject(toasts)
         // Website bar: floating glass capsule, centre الرئيسية raised.
         .overlay(alignment: .bottom) {
-            WebsiteTabBar(tab: $tab, visible: !barHidden)
+            WebsiteTabBar(tab: tabBinding, visible: !barHidden)
                 .padding(.horizontal, 14)
                 .padding(.bottom, 12)
                 .offset(y: barHidden ? 120 : 0)
                 .opacity(barHidden ? 0 : 1)
                 .allowsHitTesting(!barHidden)
-                .animation(MotionPrefs.scroll
-                           ? .spring(response: 0.45, dampingFraction: 0.9) : nil, value: barHidden)
+                .animation(MotionPrefs.scroll ? MotionPrefs.barCurve : nil, value: barHidden)
         }
         // ToastOverlay receives the center explicitly: overlay content is not a
         // descendant of the environmentObject modifier above, and reading a
@@ -53,11 +79,13 @@ struct RootView: View {
                 IntroView {
                     if MotionPrefs.reduceAll { showIntro = false }
                     else { withAnimation(.easeOut(duration: 0.45)) { showIntro = false } }
+                    activations[tab] += 1
                 }
                 .transition(.opacity)
             }
         }
         .onAppear {
+            MotionMigration.runOnce()
             // Migration: a forced Arabic default from older builds must not
             // override the device language unless the user explicitly chose.
             if !UserDefaults.standard.bool(forKey: "languageExplicit") {
@@ -79,7 +107,6 @@ struct RootView: View {
             else if y > 150 && y > barScroll.lastY + 4 { if !barHidden { barHidden = true } }
             barScroll.lastY = y
         }
-        .onChange(of: tab) { _, _ in barHidden = false; barScroll.lastY = 0 }
         .environment(\.layoutDirection, L10n.isRTL ? .rightToLeft : .leftToRight)
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
         .id(L10n.lang)
@@ -174,20 +201,17 @@ struct WebsiteTabBar: View {
         .overlay(RoundedRectangle(cornerRadius: 24)
             .stroke(Theme.line(scheme), lineWidth: 1))
         .shadow(color: Theme.hex(0x04, 0x1e, 0x14).opacity(0.22), radius: 17, y: 14)
-        .animation(MotionPrefs.page
-                   ? .spring(response: 0.55, dampingFraction: 0.68) : nil, value: tab)
+        .animation(MotionPrefs.page ? MotionPrefs.indicatorCurve : nil, value: tab)
     }
 
     @ViewBuilder
     func icon(_ item: Item, selected: Bool) -> some View {
-        if selected && visible && MotionPrefs.icons && item.tag != 4 {
-            AnimatedTabIcon(tag: item.tag, symbol: item.symbol)
-        } else if item.tag == 4 && selected && visible && MotionPrefs.icons {
+        if item.tag == 4 && selected && visible && MotionPrefs.icons {
             // Site: gear rotates 360deg over 7s linear, infinite, while
-            // الإعدادات is the selected tab.
+            // الإعدادات is the selected tab. Other tab icons are still.
             SpinningGear()
         } else {
-            AnimatedSymbol(symbol: item.symbol)
+            Image(systemName: item.symbol)
                 .font(.system(size: 21, weight: .regular))
         }
     }
@@ -248,26 +272,3 @@ extension View {
 }
 
 
-/// Distinct motion per selected tab icon: home pulse/glow, prayer clock
-/// swing, mushaf page-flip tilt, adhkar bead bob, gear spins separately.
-struct AnimatedTabIcon: View {
-    let tag: Int
-    let symbol: String
-    @State private var phase = false
-    var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 21, weight: .regular))
-            .scaleEffect(tag == 0 ? (phase ? 1.18 : 1.0) : 1.0)
-            .rotationEffect(.degrees(tag == 1 ? (phase ? 18 : -18)
-                                     : tag == 2 ? (phase ? 10 : -10) : 0))
-            .rotation3DEffect(.degrees(tag == 2 ? (phase ? 35 : -35) : 0),
-                              axis: (x: 0, y: 1, z: 0), perspective: 0.5)
-            .offset(y: tag == 3 ? (phase ? -3 : 2) : 0)
-            .shadow(color: tag == 0 ? Theme.gold.opacity(phase ? 0.9 : 0.2) : .clear,
-                    radius: phase ? 7 : 2)
-            .onAppear {
-                withAnimation(.easeInOut(duration: tag == 1 ? 1.1 : 0.9)
-                    .repeatForever(autoreverses: true)) { phase = true }
-            }
-    }
-}

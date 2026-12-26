@@ -428,14 +428,14 @@ struct VerseWidgetView: View {
         VStack(spacing: 6) {
             HStack(spacing: 4) {
                 Image(systemName: "moon.fill").foregroundStyle(WTheme.goldLight)
-                Text(family == .systemSmall ? L10n.t("dhikrOfDayW") : L10n.t("verseOfDayW")).font(.caption).foregroundStyle(sub)
+                Text(L10n.t("verseOfDayW")).font(.caption).foregroundStyle(sub)
                 Spacer()
             }
             if family == .systemSmall {
                 Spacer(minLength: 0)
-                Text(WFmt.dhikrOfDay).font(.title3.bold()).foregroundStyle(fg)
-                    .multilineTextAlignment(.center)
-                Text(WFmt.hijriShort(entry.date)).font(.caption2).foregroundStyle(sub)
+                Text(WFmt.verseOfDay.0).font(.headline.bold()).foregroundStyle(fg)
+                    .multilineTextAlignment(.center).lineLimit(4)
+                Text(WFmt.verseOfDay.1).font(.caption2.bold()).foregroundStyle(WTheme.goldLight)
                 Spacer(minLength: 0)
             } else {
                 Spacer(minLength: 0)
@@ -472,8 +472,8 @@ struct SakinaVerseWidget: Widget {
         StaticConfiguration(kind: "SakinaVerseWidget", provider: VerseProvider()) { entry in
             VerseWidgetView(entry: entry)
         }
-        .configurationDisplayName("آية وذكر اليوم")
-        .description("آية اليوم وذكر اليوم من سكينة")
+        .configurationDisplayName("آية اليوم")
+        .description("آية اليوم تتجدد كل يوم")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -670,6 +670,7 @@ struct CounterWidgetView: View {
     let icon: String
     let key: String
     let suffix: String
+    var ringTotal: Int = 0
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetFamily) private var family
     private var calm: Bool { WidgetStore.face == "calm" }
@@ -680,8 +681,22 @@ struct CounterWidgetView: View {
                 Image(systemName: icon).foregroundStyle(WTheme.goldLight)
                 Text(title).font(.caption.bold()).lineLimit(1)
             }
-            Text("\(value)").font(.system(size: family == .accessoryCircular ? 20 : 34, weight: .bold, design: .rounded))
-                .monospacedDigit()
+            if ringTotal > 0, family != .accessoryCircular {
+                ZStack {
+                    Circle().stroke(WTheme.gold.opacity(0.30), lineWidth: 7)
+                    Circle().trim(from: 0, to: Double(value) / Double(ringTotal))
+                        .stroke(WTheme.goldLight, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    VStack(spacing: 0) {
+                        Text("\(value * 100 / ringTotal)٪").font(.title3.bold()).monospacedDigit()
+                        Text("\(value)/\(ringTotal)").font(.caption2).monospacedDigit()
+                    }
+                }
+                .frame(width: 82, height: 82)
+            } else {
+                Text("\(value)").font(.system(size: family == .accessoryCircular ? 20 : 34, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+            }
             if !suffix.isEmpty { Text(suffix).font(.caption2).opacity(0.8).lineLimit(2) }
             Spacer(minLength: 0)
         }
@@ -725,11 +740,49 @@ struct SakinaKhatmaWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "SakinaKhatmaWidget", provider: SimpleProvider()) { entry in
             CounterWidgetView(entry: entry, title: "الختمة", icon: "book.pages.fill",
-                              key: "sakina.khatmaPages", suffix: "صفحة من ٦٠٤")
+                              key: "sakina.khatmaPages", suffix: "صفحة من ٦٠٤", ringTotal: 604)
         }
         .configurationDisplayName("ختمة سكينة")
         .description("تقدم ختمتك من ٦٠٤ صفحات")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+    }
+}
+
+
+struct DhikrWidgetView: View {
+    @Environment(\.colorScheme) private var scheme
+    let entry: SimpleEntry
+    var body: some View {
+        let fg = WTheme.foreground(style: entry.style, scheme: scheme, face: WidgetStore.face)
+        let sub = WTheme.secondary(style: entry.style, scheme: scheme, face: WidgetStore.face)
+        let done = WidgetStore.defaults?.integer(forKey: "sakina.adhkarDone") ?? 0
+        VStack(spacing: 6) {
+            HStack(spacing: 4) {
+                Image(systemName: "hands.sparkles.fill").foregroundStyle(WTheme.goldLight)
+                Text(L10n.t("dhikrOfDayW")).font(.caption).foregroundStyle(sub)
+                Spacer()
+            }
+            Spacer(minLength: 0)
+            Text(WFmt.dhikrOfDay).font(.title3.bold()).foregroundStyle(fg)
+                .multilineTextAlignment(.center).lineLimit(2)
+            Text("أقسام منجزة اليوم: \(done)").font(.caption2).foregroundStyle(sub)
+            Spacer(minLength: 0)
+        }
+        .padding(6)
+        .environment(\.layoutDirection, .rightToLeft)
+        .containerBackground(for: .widget) {
+            WTheme.background(style: entry.style, scheme: scheme, face: WidgetStore.face)
+        }
+    }
+}
+struct SakinaDhikrWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "SakinaDhikrWidget", provider: SimpleProvider()) { entry in
+            DhikrWidgetView(entry: entry)
+        }
+        .configurationDisplayName("ذكر اليوم")
+        .description("ذكر اليوم وأقسام أذكارك المنجزة")
+        .supportedFamilies([.systemSmall])
     }
 }
 
@@ -744,5 +797,6 @@ struct SakinaWidgetsBundle: WidgetBundle {
         SakinaAdhkarWidget()
         SakinaSalawatWidget()
         SakinaKhatmaWidget()
+        SakinaDhikrWidget()
     }
 }

@@ -219,9 +219,10 @@ struct AdhkarView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
-                    BarScrollReporter(tab: 3)
+                    BarScrollReporter(tab: 3).id("pageTop")
                     header.staggeredEntry(0)
                     categoryList.staggeredEntry(1)
                     counterCards.staggeredEntry(2)
@@ -232,10 +233,17 @@ struct AdhkarView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 100)
             }
+            .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { note in
+                guard (note.userInfo?["tab"] as? Int) == 3 else { return }
+                if MotionPrefs.scroll {
+                    withAnimation(.easeInOut(duration: 0.45)) { proxy.scrollTo("pageTop", anchor: .top) }
+                } else { proxy.scrollTo("pageTop", anchor: .top) }
+            }
+            }
             .coordinateSpace(name: "barScroll3")
             .barScrollTracking(tab: 3)
-            .scrollProgressTracking()
-            .overlay(alignment: .top) { ScrollProgressOverlay() }
+            .scrollProgressTracking(page: 3)
+            .overlay(alignment: .top) { ScrollProgressOverlay(page: 3) }
             .background(SetPal.bg(scheme))
             .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $sheet, onDismiss: { refresh += 1 }) { item in
@@ -753,6 +761,7 @@ struct SalawatSheet: View {
     func save() {
         UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
         storedCount = count
+        WidgetSync.sync()
     }
 }
 
@@ -1098,6 +1107,7 @@ struct KhatmaSheet: View {
             return
         }
         pages += 1
+        WidgetSync.sync()
         if wirdToday < planPages { wirdToday += 1 }
         saveWird()
         HomeData.addWirdPage()

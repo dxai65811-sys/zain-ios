@@ -1,0 +1,461 @@
+import Foundation
+import AVFoundation
+import MediaPlayer
+import UIKit
+import Combine
+
+/// One shared real-audio player for both «أصوات الأذان» and «التلاوات».
+/// A single AVPlayer means the two sections can never overlap: starting a
+/// recording in one section replaces whatever the other section was playing.
+final class AudioEngine: NSObject, ObservableObject {
+    static let shared = AudioEngine()
+
+    @Published private(set) var trackID: String? = nil
+    @Published private(set) var title: String = ""
+    @Published private(set) var subtitle: String = ""
+    @Published private(set) var isPlaying = false
+    @Published private(set) var isLoading = false
+    @Published private(set) var errorMessage: String? = nil
+    @Published private(set) var currentTime: Double = 0
+    @Published private(set) var duration: Double = 0
+    @Published private(set) var rate: Double = 1
+    @Published private(set) var isLocalFile = false
+
+    var progress: Double {
+        duration > 0 ? min(1, max(0, currentTime / duration)) : 0
+    }
+    func isCurrent(_ id: String) -> Bool { trackID == id }
+    func isPlayingTrack(_ id: String) -> Bool { trackID == id && isPlaying }
+
+    private let player = AVPlayer()
+    private var item: AVPlayerItem?
+    private var cancellables: Set<AnyCancellable> = []
+    private var timeObserver: Any?
+    private var fadeTimer: Timer?
+    private var targetVolume: Float = 0.8
+    private var finishHandler: (() -> Void)?
+    private var resumeAfterInterruption = false
+    private var remoteCommandsReady = false
+
+    private override init() {
+        super.init()
+        player.automaticallyWaitsToMinimizeStalling = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(itemDidFinish),
+            name: .AVPlayerItemDidPlayToEndTime, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(itemFailed(_:)),
+            name: .AVPlayerItemFailedToPlayToEndTime, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(handleInterruption(_:)),
+            name: AVAudioSession.interruptionNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(handleRouteChange(_:)),
+            name: AVAudioSession.routeChangeNotification, object: nil)
+    }
+
+    private func activateSession() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: [])
+            try session.setActive(true)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Play a real recording (remote stream or downloaded local file).
+    /// `startAt` resumes a saved position; `fadeSeconds` ramps volume in.
+    func play(id: String, url: URL, title: String, subtitle: String,
+              startAt: Double = 0, rate: Double = 1,
+              volume: Double = 0.8, fadeSeconds: Double = 0,
+              onFinish: (() -> Void)? = nil) {
+        activateSession()
+        setupRemoteCommands()
+        fadeTimer?.invalidate(); fadeTimer = nil
+        cancellables.removeAll()
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        timeObserver = nil
+
+        trackID = id
+        self.title = title
+        self.subtitle = subtitle
+        self.rate = rate
+        isLocalFile = url.isFileURL
+        errorMessage = nil
+        isLoading = true
+        isPlaying = false
+        currentTime = max(0, startAt)
+        duration = 0
+        finishHandler = onFinish
+        targetVolume = Float(min(1, max(0, volume)))
+
+        let newItem = AVPlayerItem(url: url)
+        newItem.preferredForwardBufferDuration = 8
+        item = newItem
+        player.replaceCurrentItem(with: newItem)
+        player.volume = fadeSeconds > 0 ? 0 : targetVolume
+
+        newItem.publisher(for: \.status)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] status in
+                guard let self, self.item === newItem else { return }
+                switch status {
+                case .readyToPlay:
+                    let d = newItem.duration.seconds
+                    if d.isFinite, d > 0 { self.duration = d }
+                    self.isLoading = false
+                case .failed:
+                    self.isLoading = false
+                    self.isPlaying = false
+                    self.errorMessage = newItem.error?.localizedDescription
+                        ?? L10n.t("audioLoadFailed")
+                default:
+                    break
+                }
+            }
+            .store(in: &cancellables)
+
+        newItem.publisher(for: \.duration)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] value in
+                guard let self, self.item === newItem else { return }
+                let d = value.seconds
+                if d.isFinite, d > 0 { self.duration = d }
+            }
+            .store(in: &cancellables)
+
+        newItem.publisher(for: \.isPlaybackBufferEmpty)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] empty in
+                guard let self, self.item === newItem, self.isPlaying else { return }
+                self.isLoading = empty
+            }
+            .store(in: &cancellables)
+
+        newItem.publisher(for: \.isPlaybackLikelyToKeepUp)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] likely in
+                guard let self, self.item === newItem, likely else { return }
+                self.isLoading = false
+            }
+            .store(in: &cancellables)
+
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
+            queue: .main) { [weak self] time in
+                guard let self, self.item === newItem else { return }
+                let t = time.seconds
+                if t.isFinite { self.currentTime = max(0, t) }
+                self.updateNowPlaying()
+            }
+
+        let begin = {
+            self.player.play()
+            self.player.rate = Float(rate)
+            self.isPlaying = true
+            self.updateNowPlaying()
+            if fadeSeconds > 0 { self.startFade(seconds: fadeSeconds) }
+        }
+        if startAt > 1 {
+            player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600),
+                        toleranceBefore: CMTime(seconds: 1, preferredTimescale: 600),
+                        toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600)) { _ in
+                DispatchQueue.main.async { begin() }
+            }
+        } else {
+            begin()
+        }
+    }
+
+    func pause() {
+        fadeTimer?.invalidate(); fadeTimer = nil
+        player.pause()
+        isPlaying = false
+        updateNowPlaying()
+    }
+
+    func resume() {
+        guard trackID != nil else { return }
+        activateSession()
+        player.volume = targetVolume
+        player.play()
+        player.rate = Float(rate)
+        isPlaying = true
+        updateNowPlaying()
+    }
+
+    /// Toggle the same track; returns true when it handled the tap
+    /// (paused or resumed), false when the caller should start it fresh.
+    @discardableResult
+    func toggleIfCurrent(_ id: String) -> Bool {
+        guard trackID == id else { return false }
+        if isPlaying { pause() } else { resume() }
+        return true
+    }
+
+    func stop() {
+        fadeTimer?.invalidate(); fadeTimer = nil
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        item = nil
+        cancellables.removeAll()
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        timeObserver = nil
+        trackID = nil
+        isPlaying = false
+        isLoading = false
+        currentTime = 0
+        duration = 0
+        finishHandler = nil
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+
+    func seek(to seconds: Double) {
+        let target = max(0, duration > 0 ? min(seconds, duration) : seconds)
+        currentTime = target
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                    toleranceBefore: CMTime(seconds: 0.5, preferredTimescale: 600),
+                    toleranceAfter: CMTime(seconds: 0.5, preferredTimescale: 600))
+        updateNowPlaying()
+    }
+
+    func setRate(_ newRate: Double) {
+        rate = newRate
+        if isPlaying { player.rate = Float(newRate) }
+        updateNowPlaying()
+    }
+
+    func setVolume(_ volume: Double) {
+        targetVolume = Float(min(1, max(0, volume)))
+        if fadeTimer == nil { player.volume = targetVolume }
+    }
+
+    private func startFade(seconds: Double) {
+        let started = Date()
+        fadeTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            let f = min(1, Date().timeIntervalSince(started) / max(0.1, seconds))
+            self.player.volume = self.targetVolume * Float(f)
+            if f >= 1 { timer.invalidate(); self.fadeTimer = nil }
+        }
+    }
+
+    @objc private func itemDidFinish(_ note: Notification) {
+        guard let finished = note.object as? AVPlayerItem, finished === item else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.isPlaying = false
+            self.isLoading = false
+            self.currentTime = self.duration
+            let handler = self.finishHandler
+            self.finishHandler = nil
+            self.updateNowPlaying()
+            handler?()
+        }
+    }
+
+    @objc private func itemFailed(_ note: Notification) {
+        guard let failed = note.object as? AVPlayerItem, failed === item else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.isPlaying = false
+            self.isLoading = false
+            self.errorMessage = L10n.t("audioLoadFailed")
+        }
+    }
+
+    @objc private func handleInterruption(_ note: Notification) {
+        guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            switch type {
+            case .began:
+                self.resumeAfterInterruption = self.isPlaying
+                if self.isPlaying { self.pause() }
+            case .ended:
+                let optionsRaw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+                let options = AVAudioSession.InterruptionOptions(rawValue: optionsRaw)
+                if self.resumeAfterInterruption, options.contains(.shouldResume) {
+                    self.resume()
+                }
+                self.resumeAfterInterruption = false
+            @unknown default:
+                break
+            }
+        }
+    }
+
+    @objc private func handleRouteChange(_ note: Notification) {
+        guard let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+              let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
+              reason == .oldDeviceUnavailable else { return }
+        DispatchQueue.main.async { [weak self] in
+            if self?.isPlaying == true { self?.pause() }
+        }
+    }
+
+    private func setupRemoteCommands() {
+        guard !remoteCommandsReady else { return }
+        remoteCommandsReady = true
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.addTarget { [weak self] _ in
+            self?.resume(); return .success
+        }
+        center.pauseCommand.addTarget { [weak self] _ in
+            self?.pause(); return .success
+        }
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            guard let self else { return .commandFailed }
+            if self.isPlaying { self.pause() } else { self.resume() }
+            return .success
+        }
+        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else {
+                return .commandFailed
+            }
+            self?.seek(to: event.positionTime)
+            return .success
+        }
+    }
+
+    private func updateNowPlaying() {
+        guard trackID != nil else { return }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: title,
+            MPMediaItemPropertyArtist: subtitle,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? rate : 0,
+        ]
+        if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+}
+
+/// Real offline downloads for adhan/recitation recordings. Files live in
+/// Application Support; state and progress come from URLSession itself,
+/// sizes from the downloaded file — nothing is simulated.
+final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelegate {
+    static let shared = AudioDownloads()
+
+    enum State: Equatable {
+        case none
+        case downloading(Double)
+        case downloaded(Int64)
+        case failed(String)
+    }
+
+    @Published private(set) var states: [String: State] = [:]
+    private var tasks: [Int: String] = [:]
+    private lazy var session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.waitsForConnectivity = true
+        return URLSession(configuration: config, delegate: self, delegateQueue: nil)
+    }()
+
+    private override init() { super.init() }
+
+    private var folder: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory,
+                                            in: .userDomainMask).first!
+        let dir = base.appendingPathComponent("SakinaAudio", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func fileURL(for id: String) -> URL {
+        let safe = id.unicodeScalars.map {
+            CharacterSet.alphanumerics.contains($0) ? Character($0) : "-"
+        }
+        return folder.appendingPathComponent(String(safe) + ".mp3")
+    }
+
+    func localURL(for id: String) -> URL? {
+        let url = fileURL(for: id)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    func state(for id: String) -> State {
+        if let state = states[id] { return state }
+        if let url = localURL(for: id),
+           let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int64 {
+            return .downloaded(size)
+        }
+        return .none
+    }
+
+    func download(id: String, from url: URL) {
+        if case .downloading = state(for: id) { return }
+        if localURL(for: id) != nil { return }
+        DispatchQueue.main.async { self.states[id] = .downloading(0) }
+        let task = session.downloadTask(with: url)
+        tasks[task.taskIdentifier] = id
+        task.resume()
+    }
+
+    func delete(id: String) {
+        if AudioEngine.shared.isCurrent(id), AudioEngine.shared.isLocalFile {
+            AudioEngine.shared.stop()
+        }
+        try? FileManager.default.removeItem(at: fileURL(for: id))
+        DispatchQueue.main.async { self.states[id] = State.none }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
+                    totalBytesExpectedToWrite: Int64) {
+        guard let id = tasks[downloadTask.taskIdentifier],
+              totalBytesExpectedToWrite > 0 else { return }
+        let fraction = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
+        DispatchQueue.main.async {
+            if case .downloading(let old) = self.states[id] ?? .none,
+               abs(old - fraction) < 0.01, fraction < 1 { return }
+            self.states[id] = .downloading(fraction)
+        }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didFinishDownloadingTo location: URL) {
+        guard let id = tasks[downloadTask.taskIdentifier] else { return }
+        let destination = fileURL(for: id)
+        do {
+            if let response = downloadTask.response as? HTTPURLResponse,
+               !(200...299).contains(response.statusCode) {
+                throw NSError(domain: "SakinaAudio", code: response.statusCode)
+            }
+            try? FileManager.default.removeItem(at: destination)
+            try FileManager.default.moveItem(at: location, to: destination)
+            let size = (try? FileManager.default.attributesOfItem(
+                atPath: destination.path))?[.size] as? Int64 ?? 0
+            DispatchQueue.main.async { self.states[id] = .downloaded(size) }
+        } catch {
+            DispatchQueue.main.async {
+                self.states[id] = .failed(L10n.t("audioLoadFailed"))
+            }
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    didCompleteWithError error: Error?) {
+        guard let id = tasks.removeValue(forKey: task.taskIdentifier),
+              let error else { return }
+        DispatchQueue.main.async {
+            if case .downloaded = self.states[id] ?? .none { return }
+            self.states[id] = .failed(error.localizedDescription)
+        }
+    }
+}
+
+func audioTimeLabel(_ seconds: Double) -> String {
+    guard seconds.isFinite, seconds >= 0 else { return "0:00" }
+    let total = Int(seconds.rounded())
+    if total >= 3600 {
+        return String(format: "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
+    }
+    return String(format: "%d:%02d", total / 60, total % 60)
+}
+
+func audioSizeLabel(_ bytes: Int64) -> String {
+    ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+}

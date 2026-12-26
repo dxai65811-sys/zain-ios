@@ -19,6 +19,8 @@ import UIKit
 struct HomeView: View {
     @Binding var tab: Int
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.pageIsActive) private var pageIsActive
+    @Environment(\.pageActivation) private var pageActivation
     @AppStorage("interface") private var interface = "simple"
     @AppStorage("homeOrder") private var orderRaw = "next,grid,white,ramadan,quick,salawat,wird,verse,moment,progress"
     @AppStorage("homeOrderSimple") private var simpleOrderRaw = "m-prayer,m-circles,m-rows,m-steps,m-salawat"
@@ -64,18 +66,26 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 14) {
-                    BarScrollReporter(tab: 0)
+                    BarScrollReporter(tab: 0).id("pageTop")
                     if distinctive { distinctiveHome } else { simpleHome }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 150)
             }
+            .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { note in
+                guard (note.userInfo?["tab"] as? Int) == 0 else { return }
+                if MotionPrefs.scroll {
+                    withAnimation(.easeInOut(duration: 0.45)) { proxy.scrollTo("pageTop", anchor: .top) }
+                } else { proxy.scrollTo("pageTop", anchor: .top) }
+            }
+            }
             .coordinateSpace(name: "homeScroll")
             .coordinateSpace(name: "barScroll0")
             .barScrollTracking(tab: 0)
-            .scrollProgressTracking()
-            .overlay(alignment: .top) { ScrollProgressOverlay() }
+            .scrollProgressTracking(page: 0)
+            .overlay(alignment: .top) { ScrollProgressOverlay(page: 0) }
             .overlay(alignment: .bottomTrailing) {
                 FloatingQuickMenu(actions: [
                     ("calendar", L10n.t("calendar"), { showCalendar = true }),
@@ -188,7 +198,7 @@ struct HomeView: View {
     func bumpSalawat() {
         UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
         UserDefaults.standard.set(salawatToday + 1, forKey: "salawatCount")
-        refresh += 1; haptic(hapticsOn)
+        refresh += 1; haptic(hapticsOn); WidgetSync.sync()
     }
 
     func openAdhkar(_ category: String) {
@@ -786,10 +796,11 @@ struct HomeView: View {
                 }
             }
             .padding(.top, 4)
+            .animation(.easeInOut(duration: 0.25), value: carouselIndex)
         }
         .id(refresh)
-        .task(id: MotionPrefs.on("motionCarousel")) {
-            guard MotionPrefs.on("motionCarousel") else { return }
+        .task(id: "\(pageActivation)-\(pageIsActive)-\(MotionPrefs.on("motionCarousel"))") {
+            guard pageIsActive, MotionPrefs.on("motionCarousel") else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 6_500_000_000)
                 withAnimation(.easeInOut(duration: 0.45)) {
@@ -1113,7 +1124,7 @@ struct HomeView: View {
         let done = UserDefaults.standard.bool(forKey: key)
         return Button {
             UserDefaults.standard.set(!done, forKey: key)
-            refresh += 1; haptic(hapticsOn)
+            refresh += 1; haptic(hapticsOn); WidgetSync.sync()
             if !done { toasts.show(L10n.t("stepDone"), icon: "checkmark.circle.fill") }
         } label: {
             HStack(spacing: 14) {

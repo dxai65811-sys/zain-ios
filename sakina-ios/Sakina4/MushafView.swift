@@ -71,9 +71,10 @@ struct MushafView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    BarScrollReporter(tab: 2)
+                    BarScrollReporter(tab: 2).id("pageTop")
                     header.staggeredEntry(0)
                     recitationsEntry.staggeredEntry(1)
                     if !loaded {
@@ -102,10 +103,17 @@ struct MushafView: View {
                 }
                 .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
             }
+            .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { note in
+                guard (note.userInfo?["tab"] as? Int) == 2 else { return }
+                if MotionPrefs.scroll {
+                    withAnimation(.easeInOut(duration: 0.45)) { proxy.scrollTo("pageTop", anchor: .top) }
+                } else { proxy.scrollTo("pageTop", anchor: .top) }
+            }
+            }
             .coordinateSpace(name: "barScroll2")
             .barScrollTracking(tab: 2)
-            .scrollProgressTracking()
-            .overlay(alignment: .top) { ScrollProgressOverlay() }
+            .scrollProgressTracking(page: 2)
+            .overlay(alignment: .top) { ScrollProgressOverlay(page: 2) }
             .background(SetPal.bg(scheme))
             .navigationBarHidden(true)
             .navigationDestination(item: $pendingReader) { surah in
