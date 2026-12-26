@@ -1032,6 +1032,7 @@ struct SalawatSheet: View {
     @State private var count = 0
     @State private var loaded = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.toastCenter) private var toastCenterOpt
 
     var body: some View {
         CounterSheet(title: setText("الصلاة على النبي ﷺ", "salawat"), choices: [phrase],
@@ -1083,13 +1084,28 @@ struct SalawatSheet: View {
                 .accessibilityLabel(L10n.t("salawatReminderTitle"))
                 .onChange(of: salawatOn) { _, on in
                     if suppressToggleToast { suppressToggleToast = false; return }
-                    guard on else { SalawatReminder.setEnabled(false); return }
+                    guard on else {
+                        SalawatReminder.setEnabled(false)
+                        toastCenterOpt?.show(L10n.t("alertOff"), icon: "heart.fill")
+                        return
+                    }
+                    // Denial is surfaced, never silent; switching
+                    // off while the request is in flight wins —
+                    // no late enable/toast after it.
+                    let epoch = NotificationScheduler.epoch
                     NotifPermission.request { granted in
+                        guard epoch == NotificationScheduler.epoch,
+                              salawatOn else { return }
                         if granted {
                             SalawatReminder.setEnabled(true)
+                            toastCenterOpt?.show(L10n.t("reminderOn"),
+                                                 icon: "heart.fill")
                         } else {
                             suppressToggleToast = true
                             salawatOn = false
+                            toastCenterOpt?.show(biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
+                                       "Notifications are blocked in iOS Settings — enable them there first"),
+                                icon: "bell.slash.fill")
                         }
                     }
                 }
@@ -1108,6 +1124,9 @@ struct SalawatSheet: View {
                 count = 0
             }
         }
+        let stored = UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
+            ? UserDefaults.standard.integer(forKey: "salawatCount") : 0
+        count = max(count, stored)
         UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
         UserDefaults.standard.set(count, forKey: "salawatCount")
         UserDefaults.standard.set(target, forKey: "salawatTarget")

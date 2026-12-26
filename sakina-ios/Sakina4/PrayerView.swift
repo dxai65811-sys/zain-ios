@@ -192,7 +192,11 @@ struct PrayerView: View {
         let nowOn = !bellOn(prayer)
         UserDefaults.standard.set(nowOn, forKey: "bell-\(prayer.rawValue)")
         bellTick += 1
-        NotificationScheduler.rescheduleAll()
+        if !nowOn {
+            NotificationScheduler.rescheduleAll()
+            toastCenterOpt?.show(L10n.t("alertOff"), icon: "bell.fill")
+            return
+        }
         if nowOn && !notifOn {
             // Per-prayer bell alone schedules nothing while the
             // main prayer alerts are off — say so instead of
@@ -202,21 +206,27 @@ struct PrayerView: View {
                                "Saved — enable Prayer alerts for this to notify you"),
                         icon: "bell.slash.fill")
         } else if nowOn {
-            // "Alert on" only once iOS permission is real (a
-            // restored notifOn=true with permission undecided or
-            // denied used to claim on before any grant).
+            // Permission FIRST, schedule only on a grant:
+            // rescheduling before the answer let a denied state
+            // turn the master/salawat/Ramadan switches off.
+            // Switching the bell back off while the request is
+            // in flight wins — no late toast, no schedule.
+            let epoch = NotificationScheduler.epoch
             NotifPermission.request { granted in
+                guard epoch == NotificationScheduler.epoch,
+                      bellOn(prayer) else { return }
                 if granted {
                     NotificationScheduler.rescheduleAll()
                     toastCenterOpt?.show(L10n.t("alertOn"), icon: "bell.fill")
                 } else {
+                    UserDefaults.standard.set(false,
+                                              forKey: "bell-\(prayer.rawValue)")
+                    bellTick += 1
                     toastCenterOpt?.show(biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
                                        "Notifications are blocked in iOS Settings — enable them there first"),
                                 icon: "bell.slash.fill")
                 }
             }
-        } else {
-            toastCenterOpt?.show(L10n.t("alertOff"), icon: "bell.fill")
         }
     }
 
@@ -609,7 +619,8 @@ struct PrayerView: View {
             .background(bg).clipShape(Capsule())
     }
 
-    // MARK: Alerts (honest: scheduler covers 7 days, renews on open)
+    // MARK: Alerts (honest: scheduler covers up to 12 days
+    // within its request budget, renews on open)
 
     var alertsCard: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -637,7 +648,12 @@ struct PrayerView: View {
             }
             // Never claim "on" before iOS grants permission: a
             // denied toggle flips back with an honest message.
+            // Switching off while the request is in flight wins:
+            // no late "on" toast or schedule after it.
+            let epoch = NotificationScheduler.epoch
             NotifPermission.request { granted in
+                guard epoch == NotificationScheduler.epoch, notifOn
+                else { return }
                 if granted {
                     NotificationScheduler.rescheduleAll()
                     toastCenterOpt?.show(L10n.t("notifOn"), icon: "bell.fill")
@@ -1215,7 +1231,7 @@ struct QiblaSheet: View {
             }
             .padding()
             .navigationTitle(L10n.t("qiblaWord"))
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } }.buttonStyle(PressVariantStyle(scale: 0.94, duration: 0.15)) } }
             .onAppear { compass.start() }
             .onDisappear { compass.stop() }
         }

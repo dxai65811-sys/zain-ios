@@ -88,10 +88,16 @@ enum PrayerStore {
     }
     static func qada() -> [String: Int] {
         var out: [String: Int] = [:]
+        let valid = Set(five.map(\.rawValue))
         for part in (UserDefaults.standard.string(forKey: "qadaCounts") ?? "")
             .split(separator: ",") {
             let kv = part.split(separator: ":")
-            if kv.count == 2, let v = Int(kv[1]) { out[String(kv[0])] = v }
+            // Clamp on load too: a poisoned/restored value must
+            // not display or total outside the stepper's bounds.
+            if kv.count == 2, valid.contains(String(kv[0])),
+               let v = Int(kv[1]) {
+                out[String(kv[0])] = min(qadaMax, max(0, v))
+            }
         }
         return out
     }
@@ -251,7 +257,9 @@ struct PrayerTrackingCard: View {
             Text(yesterday ? biText("أمس — تعويض", "Yesterday — makeup")
                            : L10n.t("todayWord"))
                 .font(AppFont.ui(size: 12.5, weight: .bold))
-                .padding(.horizontal, 12).padding(.vertical, 6)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .contentShape(Capsule())
                 .background(showYesterday == yesterday
                             ? Theme.emerald2 : SetPal.line(scheme).opacity(0.4))
                 .foregroundStyle(showYesterday == yesterday ? .white : .primary)
@@ -368,6 +376,12 @@ struct FocusModeCard: View {
     /// still runs in-app, but the user is told reminders will not
     /// arrive instead of the toggle silently pretending.
     @State private var permissionDenied = false
+    /// Identity of the current session: stopping, finishing or
+    /// starting a newer session invalidates any permission
+    /// request / notification add still in flight for the old
+    /// one (build 96 audit: reminders returning after reset,
+    /// and an 'on' toast after the user already turned it off).
+    @State private var sessionToken = UUID()
     private var active: Bool { endAt > Date().timeIntervalSince1970 }
     var body: some View {
         AdditionCard(title: L10n.t("focusTitle"),
@@ -404,7 +418,7 @@ struct FocusModeCard: View {
                     } label: {
                         Text("\(L10n.t("focusCount")) \(L10n.num(count))")
                             .font(AppFont.ui(size: 15, weight: .bold))
-                            .frame(maxWidth: .infinity).padding(.vertical, 12)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                             .background(Theme.emerald2).foregroundStyle(.white)
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                     }
@@ -412,7 +426,9 @@ struct FocusModeCard: View {
                     Button { stop() } label: {
                         Text(L10n.t("focusStop"))
                             .font(AppFont.ui(size: 15, weight: .bold))
-                            .padding(.horizontal, 18).padding(.vertical, 12)
+                            .padding(.horizontal, 18)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                             .background(SetPal.line(scheme).opacity(0.45))
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                     }
@@ -424,7 +440,8 @@ struct FocusModeCard: View {
                         Button { minutes = m } label: {
                             Text("\(L10n.num(m)) \(L10n.t("minutesWord"))")
                                 .font(AppFont.ui(size: 14, weight: .bold))
-                                .frame(maxWidth: .infinity).padding(.vertical, 10)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Capsule())
                                 .background(minutes == m ? Theme.emerald2
                                             : SetPal.line(scheme).opacity(0.4))
                                 .foregroundStyle(minutes == m ? .white : .primary)
@@ -437,7 +454,7 @@ struct FocusModeCard: View {
                 Button { start() } label: {
                     Text(L10n.t("focusStart"))
                         .font(AppFont.ui(size: 16, weight: .bold))
-                        .frame(maxWidth: .infinity).padding(.vertical, 13)
+                        .frame(maxWidth: .infinity, minHeight: 48)
                         .background(LinearGradient(
                             colors: [Theme.emerald2, Theme.emerald],
                             startPoint: .leading, endPoint: .trailing))
@@ -465,6 +482,7 @@ struct FocusModeCard: View {
     /// 0:00 until the next onAppear, with reminders left pending.)
     private func finishSession() {
         guard endAt > 0 else { return }
+        sessionToken = UUID()
         endAt = 0
         refresh += 1
         UNUserNotificationCenter.current().removePendingNotificationRequests(
@@ -474,6 +492,8 @@ struct FocusModeCard: View {
     private func start() {
         count = 0
         permissionDenied = false
+        let token = UUID()
+        sessionToken = token
         let sessionMinutes = minutes
         let sessionEnd = Date().addingTimeInterval(Double(sessionMinutes) * 60)
             .timeIntervalSince1970
@@ -496,7 +516,11 @@ struct FocusModeCard: View {
             withIdentifiers: ["sakinaFocus5", "sakinaFocusEnd"])
         center.requestAuthorization(options: [.alert, .badge]) { granted, _ in
             DispatchQueue.main.async {
+                // Stopped / finished / reset / replaced while the
+                // permission prompt was up: schedule nothing and
+                // show no 'on' toast for a session that is off.
                 guard epoch == NotificationScheduler.epoch,
+                      sessionToken == token,
                       endAt == sessionEnd else { return }
                 guard granted else {
                     // Honest state: session runs, alerts will not.
@@ -520,14 +544,51 @@ struct FocusModeCard: View {
                     content.userInfo = ["kind": "focus"]
                     let trigger = UNTimeIntervalNotificationTrigger(
                         timeInterval: delay, repeats: false)
+                    let expectedFire = Date().addingTimeInterval(delay)
+                    // Epoch/token check at ADD COMPLETION, not
+                    // only before the add: a reset/stop landing
+                    // while the system was registering the
+                    // request used to let the reminder return
+                    // after everything was removed. If this
+                    // session is no longer current, remove the
+                    // request again — but only when the pending
+                    // request's fire date is this session's, so
+                    // a newer session reusing the identifier is
+                    // never removed by the stale completion.
                     center.add(UNNotificationRequest(
-                        identifier: id, content: content, trigger: trigger))
+                        identifier: id, content: content, trigger: trigger)) { _ in
+                        DispatchQueue.main.async {
+                            guard epoch != NotificationScheduler.epoch
+                                    || sessionToken != token
+                                    || endAt != sessionEnd else { return }
+                            center.getPendingNotificationRequests { pending in
+                                let stale = pending.contains { request in
+                                    guard request.identifier == id,
+                                          let t = request.trigger
+                                            as? UNTimeIntervalNotificationTrigger,
+                                          let fire = t.nextTriggerDate()
+                                    else { return false }
+                                    return abs(fire.timeIntervalSince(
+                                        expectedFire)) < 2
+                                }
+                                if stale {
+                                    center.removePendingNotificationRequests(
+                                        withIdentifiers: [id])
+                                }
+                            }
+                        }
+                    }
                 }
+                // Single toast, shown only once permission is
+                // known and the session is still on (the old
+                // immediate toast stacked with the denied toast
+                // and appeared even after a quick stop).
+                toasts.show(L10n.t("focusStart"), icon: "moon.stars.fill")
             }
         }
-        toasts.show(L10n.t("focusStart"), icon: "moon.stars.fill")
     }
     private func stop() {
+        sessionToken = UUID()
         endAt = 0
         refresh += 1
         UNUserNotificationCenter.current().removePendingNotificationRequests(
@@ -663,7 +724,12 @@ enum SavedDuasStore {
         }.prefix(maxCount).map { $0 }
     }
     static func save(_ list: [SavedDua]) {
-        let capped = Array(list.prefix(maxCount))
+        var seen = Set<String>()
+        let capped = Array(list.filter {
+            !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && $0.text.count <= maxLength
+                && seen.insert($0.id).inserted
+        }.prefix(maxCount))
         if let data = try? JSONEncoder().encode(capped) {
             UserDefaults.standard.set(data, forKey: "savedDuas")
         }
@@ -763,7 +829,9 @@ struct SavedDuasCard: View {
                 }
             }
         }
-        .sheet(isPresented: $showShare) { ShareSheet(items: shareItems) }
+        .sheet(isPresented: $showShare) {
+            ShareSheet(items: shareItems).presentedSheetContent()
+        }
         .onAppear { duas = SavedDuasStore.load() }
     }
     private func iconButton(_ symbol: String, _ label: String,

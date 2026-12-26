@@ -669,6 +669,8 @@ struct ToastOverlay: View {
                     if let undo = toast.undo {
                         Button(L10n.t("undo")) { undo(); toasts.dismiss(toast.id) }
                             .font(.subheadline.bold()).foregroundStyle(Theme.goldLight)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                             .buttonStyle(PressMotionStyle())
                     }
                     Button { toasts.dismiss(toast.id) } label: {

@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// «هلال الفجر» intro — trial-website shape and proportions:
-/// glowing disc 33.8% of width (132pt at 390pt, scaling with
-/// wider phones instead of capping at the 390pt template),
-/// moon glyph box 76/132 of the disc, name 10.3% of width,
+/// glowing disc 33.8% of width (132pt at 390pt, capped at
+/// 168pt on wider phones), moon glyph box 88/132 of the
+/// disc, name 10.3% of width (capped 48pt),
 /// tagline, «هلال الفجر» pill, skip pill. Motion: fajrRise
 /// 1.6s cubic(.32,.9,.3,1) from y46 scale .82 opacity 0; name
 /// fajrFade 1.1s delay .35 y12; tagline delay .55; finished
@@ -38,10 +38,13 @@ struct IntroView: View {
         finish()
     }
     /// Switch mapping: disc rise follows the crescent switch,
-    /// name/tagline the entrance switch; Reduce Motion (or both
-    /// off) shows the finished frame and closes promptly.
-    /// Otherwise close stays 1.7s like the website; tap
-    /// anywhere or the skip pill closes early.
+    /// name/tagline the entrance switch (decoupled: either
+    /// one off still shows its part finished, the other
+    /// animates); Reduce Motion (or both off) shows the
+    /// finished frame and closes at 0.7s. Otherwise the
+    /// finished frame is forced at 1.65s, held .4s, and the
+    /// intro closes at 2.05s; tap anywhere or the skip pill
+    /// closes early.
     private var discMotion: Bool { MotionPrefs.crescent }
     private var textMotion: Bool { MotionPrefs.entrance }
     private var anyMotion: Bool { discMotion || textMotion }

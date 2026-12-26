@@ -189,7 +189,10 @@ struct HomeView: View {
         let nowOn = !bellOn(prayer)
         UserDefaults.standard.set(nowOn, forKey: "bell-\(prayer.rawValue)")
         bellTick += 1
-        NotificationScheduler.rescheduleAll()
+        // Turning ON reschedules only after permission grants
+        // (a denied reschedule could turn other alerts off);
+        // turning OFF reschedules immediately.
+        if !nowOn { NotificationScheduler.rescheduleAll() }
         let undo = {
             UserDefaults.standard.set(!nowOn, forKey: "bell-\(prayer.rawValue)")
             bellTick += 1
@@ -253,18 +256,18 @@ struct HomeView: View {
     // MARK: - «المميز» design1
 
     @ViewBuilder var distinctiveHome: some View {
-        distinctiveHeader.staggeredEntry(0)
-        searchPill.staggeredEntry(1)
+        distinctiveHeader.staggeredEntry(0, key: "home-header")
+        searchPill.staggeredEntry(1, key: "home-search")
         ForEach(Array(order.enumerated()), id: \.element) { idx, card in
             distinctiveCard(card)
-                .staggeredEntry(idx + 2)
+                .staggeredEntry(idx + 2, key: "home-\(card)")
                 .opacity(draggingCard == card ? 0.55 : 1)
                 .dragReorder(item: card, dragging: $draggingCard,
                              enabled: arranging) { from, to in
                     liveReorder(from: from, to: to, simple: false)
                 }
         }
-        customizeCard(simple: false).staggeredEntry(12)
+        customizeCard(simple: false).staggeredEntry(12, key: "home-customize")
         Text(setText("سكينة — طمأنينة في كل لحظة", "sakinaTaglineFull"))
             .font(AppFont.ui(size: 13)).foregroundStyle(muted)
             .frame(maxWidth: .infinity).padding(.top, 4)
@@ -290,6 +293,7 @@ struct HomeView: View {
                         .font(AppFont.ui(size: 14, weight: .semibold)).foregroundStyle(ink)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
+                .frame(minHeight: 44)
                 .background(Theme.card(scheme)).clipShape(Capsule())
                 .overlay(Capsule().stroke(Theme.line(scheme), lineWidth: 1))
             }
@@ -337,7 +341,10 @@ struct HomeView: View {
         let prevTime = pair.previous?.1 ?? next.1.addingTimeInterval(-4 * 3600)
         let marks = HomeData.nightMarks()
         let todayTimes = PrayerDayCache.times(on: Date())
-        return VStack(alignment: .leading, spacing: 0) {
+        // Real Button (build 97): was a press-less onTapGesture
+        // with no scale/haptic feedback.
+        return Button { tab = 1 } label: {
+            VStack(alignment: .leading, spacing: 0) {
                 Text(L10n.t("nextPrayer")).font(AppFont.ui(size: 13))
                     .foregroundStyle(Theme.onAccentSoft)
                 HStack(alignment: .center, spacing: 12) {
@@ -404,16 +411,17 @@ struct HomeView: View {
                         .frame(width: 150, height: 150).offset(x: 46, y: -46)
                 })
             .clipShape(RoundedRectangle(cornerRadius: 26))
-            .onTapGesture { tab = 1 }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(L10n.t("prayerTimes"))
-            .task(id: next.1) {
-                // Rebuild the static card once when the prayer passes.
-                let wait = next.1.timeIntervalSinceNow + 1
-                guard wait > 0, wait < 12 * 3600 else { return }
-                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
-                if !Task.isCancelled { refresh += 1 }
-            }
+            .contentShape(RoundedRectangle(cornerRadius: 26))
+        }
+        .buttonStyle(PressVariantStyle(scale: 0.985, duration: 0.16))
+        .accessibilityLabel(L10n.t("prayerTimes"))
+        .task(id: next.1) {
+            // Rebuild the static card once when the prayer passes.
+            let wait = next.1.timeIntervalSinceNow + 1
+            guard wait > 0, wait < 12 * 3600 else { return }
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            if !Task.isCancelled { refresh += 1 }
+        }
     }
 
     func extraCell(_ title: String, _ date: Date) -> some View {
@@ -831,7 +839,7 @@ struct HomeView: View {
     @ViewBuilder var simpleHome: some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                DynText(text: L10n.t("homeTab"), size: 32, weight: .bold)
+                DynText(text: HomeData.greeting, size: 32, weight: .bold)
                     .foregroundStyle(dark ? ink : Theme.emerald)
                 Text(L10n.t("calmTagline")).font(AppFont.ui(size: 14.5, weight: .semibold))
                     .foregroundStyle(dark ? Theme.goldLight : Theme.hex(0xa8, 0x7c, 0x1e))
@@ -840,19 +848,19 @@ struct HomeView: View {
             iconButton("calendar", L10n.t("calendar")) { present { showCalendar = true } }
             iconButton("magnifyingglass", L10n.t("quickSearch")) { present { showSearch = true } }
         }
-        .padding(.top, 8).staggeredEntry(0)
-        searchPill.staggeredEntry(1)
-        homeTabs.staggeredEntry(2)
+        .padding(.top, 8).staggeredEntry(0, key: "simple-header")
+        searchPill.staggeredEntry(1, key: "simple-search")
+        homeTabs.staggeredEntry(2, key: "simple-tabs")
         ForEach(Array(simpleOrder.enumerated()), id: \.element) { idx, block in
             simpleBlock(block)
-                .staggeredEntry(idx + 3)
+                .staggeredEntry(idx + 3, key: "simple-\(block)")
                 .opacity(draggingCard == block ? 0.55 : 1)
                 .dragReorder(item: block, dragging: $draggingCard,
                              enabled: arranging) { from, to in
                     liveReorder(from: from, to: to, simple: true)
                 }
         }
-        reorderRow.staggeredEntry(8)
+        reorderRow.staggeredEntry(8, key: "simple-reorder")
     }
 
     /// .home-tabs — اليوم stays, المواقيت/الأذكار navigate (website JS).
@@ -907,7 +915,8 @@ struct HomeView: View {
         let pair = PrayerDayCache.nextAndPrevious(at: Date())
         let next = pair.next
         let prevTime = pair.previous?.1 ?? next.1.addingTimeInterval(-4 * 3600)
-        return VStack(alignment: .leading, spacing: 0) {
+        return Button { tab = 1 } label: {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
                     Text(L10n.t("nextPrayer")).font(AppFont.ui(size: 13, weight: .semibold))
                         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -969,16 +978,17 @@ struct HomeView: View {
                         .padding(.trailing, 2).offset(y: -6)
                 })
             .clipShape(RoundedRectangle(cornerRadius: 24))
+            .contentShape(RoundedRectangle(cornerRadius: 24))
             .shadow(color: Theme.emerald.opacity(0.28), radius: 18, y: 8)
-            .onTapGesture { tab = 1 }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(L10n.t("prayerTimes"))
-            .task(id: next.1) {
-                let wait = next.1.timeIntervalSinceNow + 1
-                guard wait > 0, wait < 12 * 3600 else { return }
-                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
-                if !Task.isCancelled { refresh += 1 }
-            }
+        }
+        .buttonStyle(PressVariantStyle(scale: 0.985, duration: 0.16))
+        .accessibilityLabel(L10n.t("prayerTimes"))
+        .task(id: next.1) {
+            let wait = next.1.timeIntervalSinceNow + 1
+            guard wait > 0, wait < 12 * 3600 else { return }
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            if !Task.isCancelled { refresh += 1 }
+        }
     }
 
     /// #prayerBtnRow — per-prayer bell + كل المواقيت, below the card.
@@ -1184,6 +1194,7 @@ struct HomeView: View {
                 Text(salawatOn ? L10n.t("enabledWord") : L10n.t("enableIt"))
                     .font(AppFont.ui(size: 15, weight: .bold))
                     .padding(.horizontal, 26).padding(.vertical, 11)
+                    .frame(minHeight: 44)
                     .background(LinearGradient(colors: [Theme.goldLight, Theme.gold],
                                                startPoint: .leading, endPoint: .trailing))
                     .foregroundStyle(Theme.hex(0x2c, 0x1e, 0x04)).clipShape(Capsule())
@@ -1368,7 +1379,12 @@ struct HomeView: View {
 /// the last, auto-advance/manual-next scroll FORWARD onto it,
 /// then the position snaps back to the real first slide with
 /// animations disabled — it never scrolls backwards through
-/// every slide. Dots/arrows use the logical index.
+/// every slide. Dots/arrows use the logical index. Build 97:
+/// the wrap reset is a guarded state — drags/arrows/dots are
+/// refused while it is pending and the snap retries until it
+/// lands, so the carousel can no longer stick on the
+/// duplicate slide (a drag starting inside the old one-shot
+/// .55s timer cancelled the snap forever).
 struct TodayCarousel: View {
     let onCopyVerse: () -> Void
     let onTasbeeh: () -> Void
@@ -1383,6 +1399,9 @@ struct TodayCarousel: View {
     @State private var carouselDragging = false
     @State private var carouselVisible = false
     @State private var carouselReset = 0
+    /// True while landed on the duplicate first slide and the
+    /// snap back to the real first slide is pending.
+    @State private var wrapResetting = false
     @State private var salawatLocal: Int? = nil
 
     private var ink: Color { Theme.ink(scheme) }
@@ -1419,7 +1438,20 @@ struct TodayCarousel: View {
         return count > 0 ? ((carouselIndex ?? 0) % count + count) % count : 0
     }
     private func go(to target: Int) {
+        // Refused during the wrap reset: a dot/arrow tap then
+        // would scroll backwards through every slide or fight
+        // the snap. The reset lands within ~.55s.
+        guard !wrapResetting else { return }
         carouselReset += 1
+        // Sitting on the duplicate first slide (reset somehow
+        // not pending): snap to the real first slide first so
+        // any target is reached moving forward, never by
+        // sweeping backwards from the duplicate.
+        if carouselIndex == slides.count {
+            var t = Transaction(); t.disablesAnimations = true
+            withTransaction(t) { carouselIndex = 0 }
+            if target == 0 { return }
+        }
         if MotionPrefs.on("motionCarousel") {
             withAnimation(.easeInOut(duration: 0.45)) { carouselIndex = target }
         } else { carouselIndex = target }
@@ -1501,6 +1533,8 @@ struct TodayCarousel: View {
                 }
                 .scrollTargetBehavior(.paging)
                 .scrollPosition(id: $carouselIndex)
+                // No drag during the wrap reset (build 97).
+                .scrollDisabled(wrapResetting)
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 12)
                         .onChanged { _ in
@@ -1530,28 +1564,52 @@ struct TodayCarousel: View {
         }
         .scrollVisibilityGate($carouselVisible)
         .onChange(of: carouselIndex) { _, value in
-            // Landed on the duplicate first slide: snap to the
-            // real one with no animation once the forward scroll
-            // settles (never a backwards sweep).
-            guard value == slides.count else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
-                guard carouselIndex == slides.count, !carouselDragging else { return }
+            // Landed on the duplicate first slide: enter the
+            // guarded wrap reset; the task below snaps to the
+            // real first slide with no animation once the
+            // forward scroll settles (never a backwards sweep,
+            // dots already read logical index 0).
+            if value == slides.count { wrapResetting = true }
+        }
+        .task(id: wrapResetting) {
+            guard wrapResetting else { return }
+            try? await Task.sleep(nanoseconds: 550_000_000)
+            // A finger already down when the duplicate landed
+            // may hold carouselDragging (scrollDisabled can
+            // swallow its onEnded): wait briefly, then force
+            // the snap anyway — never stick on the duplicate.
+            var waited = 0.0
+            while carouselDragging && waited < 1.2 && !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                waited += 0.15
+            }
+            guard !Task.isCancelled else { return }
+            carouselDragging = false
+            if carouselIndex == slides.count {
                 var t = Transaction(); t.disablesAnimations = true
                 withTransaction(t) { carouselIndex = 0 }
             }
+            wrapResetting = false
+            carouselReset += 1
         }
         .task(id: salawatLocal) {
             guard let value = salawatLocal else { return }
             try? await Task.sleep(nanoseconds: 800_000_000)
             if Task.isCancelled { return }
+            // Merge-max: never overwrite a newer adhkar count;
+            // date-keyed so yesterday never carries over.
+            let stored = UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
+                ? UserDefaults.standard.integer(forKey: "salawatCount") : 0
             UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
-            UserDefaults.standard.set(value, forKey: "salawatCount")
+            UserDefaults.standard.set(max(stored, value), forKey: "salawatCount")
             WidgetSync.sync()
         }
         .onDisappear {
             if let value = salawatLocal {
+                let stored = UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
+                    ? UserDefaults.standard.integer(forKey: "salawatCount") : 0
                 UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
-                UserDefaults.standard.set(value, forKey: "salawatCount")
+                UserDefaults.standard.set(max(stored, value), forKey: "salawatCount")
             }
         }
         // Auto-advance pauses offscreen, while dragging, under a
@@ -1564,6 +1622,7 @@ struct TodayCarousel: View {
                 try? await Task.sleep(nanoseconds: 6_500_000_000)
                 if Task.isCancelled { break }
                 guard MotionPrefs.on("motionCarousel") else { return }
+                if wrapResetting { continue }
                 if MotionPrefs.presentedDepth > 0 {
                     await MotionPrefs.waitWhileSheetPresented(ownDepth: 0)
                     continue

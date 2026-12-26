@@ -17,6 +17,13 @@ enum WidgetSync {
     private static var lastSync = Date.distantPast
     private static var pending = false
     private static let lock = NSLock()
+    /// Serializes the sync body itself (build 97): lastSync was
+    /// read/written unlocked and concurrent syncs from counter
+    /// bursts interleaved App Group writes, so a stale pass
+    /// could land after a newer one. Separate from `lock` so
+    /// the throttled path can call syncDeferred() without
+    /// deadlocking on a non-recursive lock.
+    private static let syncLock = NSLock()
 
     /// Deferred + coalesced: entering the section must never block the
     /// navigation push on App Group writes / timeline reloads.
@@ -31,14 +38,17 @@ enum WidgetSync {
         }
     }
 
-    static func sync() {
+    static func sync(force: Bool = false) {
+        syncLock.lock()
         // Throttled, but never dropped: a counter burst inside the
         // window schedules one trailing sync with the final value.
-        if Date().timeIntervalSince(lastSync) < 1.5 {
+        if !force, Date().timeIntervalSince(lastSync) < 1.5 {
+            syncLock.unlock()
             syncDeferred()
             return
         }
         lastSync = Date()
+        defer { syncLock.unlock() }
         // Recompute + publish the adhkar count first: standard
         // defaults stay correct even if the App Group is cut by
         // free signing, and a new day resets the count to 0.
@@ -90,6 +100,26 @@ enum WidgetSync {
         // Sync stamp: widgets surface a stale-data note instead
         // of silently showing old counters/city forever.
         group.set(Date().timeIntervalSince1970, forKey: "sakina.syncedAt")
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// After a full data reset (build 97): clear the App Group
+    /// and reload, WITHOUT writing defaults + a fresh sync
+    /// stamp — that presented reset defaults (Cairo etc.) to
+    /// widgets as synced user data. An empty group makes the
+    /// widgets show their honest default-data note until the
+    /// next real sync. Serialized with sync() so an in-flight
+    /// pass cannot re-write after the clear; lastSync resets
+    /// so the next real sync is not throttled away.
+    static func resetToDefault() {
+        syncLock.lock()
+        defer { syncLock.unlock() }
+        if let group = UserDefaults(suiteName: appGroup) {
+            for key in Array(group.dictionaryRepresentation().keys) {
+                group.removeObject(forKey: key)
+            }
+        }
+        lastSync = .distantPast
         WidgetCenter.shared.reloadAllTimelines()
     }
 }
@@ -159,6 +189,9 @@ struct WidgetPage: View {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     header.revealOnAppear(0)
                     if !WidgetSync.isShared { appGroupBanner }
+                    else if let note = staleSyncNote {
+                        staleBanner(note)
+                    }
                     faceChooser.revealOnAppear(1)
                     // Build 86 (Dx verdict 85: page opened, no widgets
                     // visible): the widget list is FIRST and always
@@ -217,6 +250,64 @@ struct WidgetPage: View {
                 .font(AppFont.ui(size: 13))
                 .foregroundStyle(SetPal.muted(scheme))
                 .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(SetPal.card(scheme))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18)
+            .stroke(SetPal.gold.opacity(0.55), lineWidth: 1))
+    }
+
+    /// Stale-sync warning (build 97): the page preview is live
+    /// app data, but the installed widgets read the App Group —
+    /// when that copy is missing a stamp, over a day old, or
+    /// from a previous city-day, say so here instead of letting
+    /// the preview imply the widgets are current. Same rule as
+    /// the widget's own dataNote.
+    private var staleSyncNote: String? {
+        let group = UserDefaults(suiteName: WidgetSync.appGroup)
+        guard group?.string(forKey: "sakina.cityName") != nil else {
+            return L10n.t("widgetDefaultNote")
+        }
+        guard let synced = group?.object(forKey: "sakina.syncedAt")
+            as? Double, synced > 0 else {
+            return L10n.t("widgetStaleNote")
+        }
+        let syncedDate = Date(timeIntervalSince1970: synced)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = Prefs.city.timeZone
+        if Date().timeIntervalSince(syncedDate) > 86_400
+            || !cal.isDate(syncedDate, inSameDayAs: Date()) {
+            return L10n.t("widgetStaleNote")
+        }
+        return nil
+    }
+
+    private func staleBanner(_ note: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(Theme.goldText(scheme))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(note)
+                    .font(AppFont.ui(size: 13, weight: .semibold))
+                    .foregroundStyle(SetPal.muted(scheme))
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    WidgetSync.sync(force: true)
+                    snapshot = PreviewSnapshot.load()
+                    toastCenterOpt?.show(L10n.t("doneWord"),
+                                         icon: "arrow.triangle.2.circlepath")
+                } label: {
+                    Text(biText("مزامنة دلوقتي", "Sync now"))
+                        .font(AppFont.ui(size: 13, weight: .bold))
+                        .foregroundStyle(Theme.emeraldText(scheme))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+            }
+            Spacer()
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)

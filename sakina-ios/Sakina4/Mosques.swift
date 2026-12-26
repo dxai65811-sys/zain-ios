@@ -83,6 +83,7 @@ struct MosquesSheet: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } }
+                        .buttonStyle(PressVariantStyle(scale: 0.94, duration: 0.15))
                 }
             }
             .task { await search() }

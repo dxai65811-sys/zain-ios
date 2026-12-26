@@ -31,7 +31,7 @@ struct CalendarSheet: View {
             .background(Theme.bg(scheme, distinctive: false))
             .navigationTitle(L10n.t("hijriCalendar"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } }.buttonStyle(PressVariantStyle(scale: 0.94, duration: 0.15)) } }
         }
         .presentedSheetContent()
     }
@@ -479,7 +479,7 @@ struct QuickSearchSheet: View {
             .tint(Theme.gold)
             .searchable(text: $query, prompt: L10n.t("quickSearch"))
             .navigationTitle(L10n.t("quickSearch"))
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } }.buttonStyle(PressVariantStyle(scale: 0.94, duration: 0.15)) } }
             // Destinations presented over search: closing them
             // (their «تم») closes search too, instead of leaving the
             // user on a search sheet they must dismiss a second time.

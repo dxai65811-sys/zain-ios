@@ -57,7 +57,7 @@ struct RamadanView: View {
             NavigationStack {
                 content
                     .navigationTitle(L10n.t("ramadanWord"))
-                            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } } } }
+                            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } }.buttonStyle(PressVariantStyle(scale: 0.94, duration: 0.15)) } }
             }
         }
     }
@@ -179,7 +179,12 @@ struct RamadanView: View {
                 toasts.show(L10n.t("alertOff"), icon: "bell.fill")
                 return
             }
+            // Switching off while the request is in flight wins:
+            // no late enable/toast after it.
+            let epoch = NotificationScheduler.epoch
             NotifPermission.request { granted in
+                guard epoch == NotificationScheduler.epoch,
+                      ramadanAlerts else { return }
                 if granted {
                     RamadanAlerts.setEnabled(true)
                     toasts.show(L10n.t("reminderOn"), icon: "bell.fill")

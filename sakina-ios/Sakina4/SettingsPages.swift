@@ -416,7 +416,9 @@ struct StoragePage: View {
                     Button(role: .destructive) { confirmReset = true } label: {
                         Text(L10n.t("resetAppData")).font(.headline)
                             .frame(maxWidth: .infinity).padding(.vertical, 13)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 }
                 .padding(.horizontal, 20).padding(.bottom, 16)
             }
@@ -533,7 +535,7 @@ struct StoragePage: View {
     }
     /// Temporary files incl. streamed-audio cache; offline
     /// downloads (Application Support/SakinaAudio) are NOT touched.
-    private func clearTemporaryFiles() {
+    private func clearTemporaryFiles(quiet: Bool = false) {
         URLCache.shared.removeAllCachedResponses()
         let fm = FileManager.default
         let bases: [URL?] = [fm.urls(for: .cachesDirectory, in: .userDomainMask).first,
@@ -545,15 +547,15 @@ struct StoragePage: View {
             for item in items { try? fm.removeItem(at: item) }
         }
         sizeTick += 1
-        toastCenterOpt?.show(L10n.t("cacheCleared"), icon: "trash.fill")
+        if !quiet { toastCenterOpt?.show(L10n.t("cacheCleared"), icon: "trash.fill") }
     }
-    private func deleteAudioDownloads() {
+    private func deleteAudioDownloads(quiet: Bool = false) {
         AudioDownloads.shared.resetState()
         if let folder = Self.audioFolder {
             try? FileManager.default.removeItem(at: folder)
         }
         sizeTick += 1
-        toastCenterOpt?.show(L10n.t("doneWord"), icon: "trash.fill")
+        if !quiet { toastCenterOpt?.show(L10n.t("doneWord"), icon: "trash.fill") }
     }
     /// Full reset (build 92): notifications, standard + App Group
     /// defaults, downloaded audio, caches, alternate icon.
@@ -589,13 +591,18 @@ struct StoragePage: View {
         for flag in motionFlags {
             UserDefaults.standard.set(true, forKey: flag)
         }
-        deleteAudioDownloads()
-        clearTemporaryFiles()
+        SleepTimerStore.shared.cancel()
+        deleteAudioDownloads(quiet: true)
+        clearTemporaryFiles(quiet: true)
         if UIApplication.shared.supportsAlternateIcons,
            UIApplication.shared.alternateIconName != nil {
             UIApplication.shared.setAlternateIconName(nil) { _ in }
         }
-        WidgetSync.sync()
+        // Clear the App Group instead of re-syncing defaults:
+        // a fresh sync stamp over Cairo defaults presented the
+        // reset state to widgets as synced user data. Empty
+        // group = widgets show their honest default note.
+        WidgetSync.resetToDefault()
         // Delayed sweep: a scheduler pass already inside its add
         // loop when the reset landed can have center.add calls
         // processed after removeAllPending above, resurrecting
@@ -616,7 +623,8 @@ struct StoragePage: View {
                     withIdentifiers: pending.map(\.identifier).filter {
                         id in NotificationScheduler.prefixes.contains {
                             id.hasPrefix($0)
-                        }
+                        } || ["sakinaFocus5", "sakinaFocusEnd",
+                              "adhan-preview"].contains(id)
                     })
             }
         }
@@ -663,7 +671,8 @@ struct StoragePage: View {
                     "prayerTracking", "qadaCounts", "savedDuaDraft",
                     "focusMinutes", "focusCount", "motionCompass",
                     "motionAyahFollow", "methodManual", "wirdAyahCarry",
-                    "motionDefaultsV94", "motionDefaultsV95"]
+                    "wirdCreditDate", "wirdCreditMax", "wirdCarryDate",
+                    "recitSleepEnds", "motionDefaultsV94", "motionDefaultsV95"]
         var dict: [String: Any] = [:]
         for k in keys {
             if let v = UserDefaults.standard.object(forKey: k) { dict[k] = v }
@@ -1029,7 +1038,8 @@ struct StoragePage: View {
         "settingsPath", "prayerTracking", "qadaCounts", "savedDuasB64",
         "savedDuaDraft", "focusMinutes", "focusCount", "motionCompass",
         "motionAyahFollow", "methodManual", "wirdAyahCarry",
-        "motionDefaultsV94", "motionDefaultsV95",
+        "wirdCreditDate", "wirdCreditMax", "wirdCarryDate",
+        "recitSleepEnds", "motionDefaultsV94", "motionDefaultsV95",
         "bell-fajr", "bell-dhuhr", "bell-asr", "bell-maghrib", "bell-isha",
         "adhanFor_fajr", "adhanFor_dhuhr", "adhanFor_asr",
         "adhanFor_maghrib", "adhanFor_isha"]
@@ -1042,6 +1052,7 @@ struct StoragePage: View {
         // currently playing audio all stop first.
         NotificationScheduler.invalidatePendingWork()
         DhikrCounts.clearPending()
+        SleepTimerStore.shared.cancel()
         AudioEngine.shared.stop()
         UNUserNotificationCenter.current().removePendingNotificationRequests(
             withIdentifiers: ["sakinaFocus5", "sakinaFocusEnd", "adhan-preview"])
@@ -1340,6 +1351,7 @@ struct MotionsInline: View {
                 .foregroundStyle(binding.wrappedValue && (alwaysEnabled || (!reduceAll && !systemReduce)) ? SetPal.emerald2 : Theme.muted(scheme))
                 .frame(minWidth: 44, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
+                .buttonStyle(PressVariantStyle(scale: 0.94, duration: 0.15))
             }
             Spacer()
             Toggle("", isOn: binding).labelsHidden().tint(SetPal.emerald2)
@@ -1418,7 +1430,21 @@ struct MotionsInline: View {
         case "barhide":
             BarHideDemo(tick: demoTick)
         case "audio":
-            WaveformBars(active: true, progress: 0.45).id(demoTick)
+            // Decorative seeded shape, not a real recording's
+            // peaks and not a seek bar: label it as the preview
+            // it is, visibly and for VoiceOver.
+            VStack(spacing: 4) {
+                WaveformBars(active: true, progress: 0.45)
+                Text(biText("شكل موجة تقريبي — معاينة للحركة بس",
+                            "Approximate waveform shape — motion preview only"))
+                    .font(AppFont.ui(size: 11))
+                    .foregroundStyle(Theme.muted(scheme))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .id(demoTick)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(biText("شكل موجة تقريبي — معاينة للحركة بس",
+                                       "Approximate waveform shape — motion preview only"))
         case "press":
             PressDemo(tick: demoTick)
         case "compass":
@@ -1559,6 +1585,7 @@ struct MotionsPage: View {
 
 struct PerksPage: View {
     let name: String
+    @AppStorage("accountName") private var accountName = ""
     @AppStorage("accountVerified") private var verified = false
     @Environment(\.colorScheme) private var scheme
     var body: some View {
@@ -1581,6 +1608,61 @@ struct PerksPage: View {
                                                     Theme.emeraldDeep],
                                            startPoint: .topLeading, endPoint: .bottomTrailing))
                 .clipShape(RoundedRectangle(cornerRadius: 24))
+
+                // Name setting (build 97): the greeting path was
+                // dead — accountName could only arrive via a
+                // restored backup. Entering a name here stores it
+                // and opens the legacy greeting gate, so the home
+                // greeting (and this page) use it; clearing the
+                // name closes the gate again. No account is
+                // created or verified — it is on-device only.
+                SetCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(setText("تخصيص باسمك", "personalizeName"))
+                            .font(AppFont.ui(size: 15.5, weight: .semibold))
+                        Text(L10n.t("perkEarly"))
+                            .font(.caption).foregroundStyle(Theme.muted(scheme))
+                        HStack(spacing: 10) {
+                            TextField(biText("اسمك", "Your name"),
+                                      text: $accountName)
+                                .font(AppFont.ui(size: 16))
+                                .autocorrectionDisabled()
+                                .submitLabel(.done)
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 48)
+                                .background(Theme.card(scheme))
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                                .overlay(RoundedRectangle(cornerRadius: 14)
+                                    .stroke(Theme.line(scheme), lineWidth: 1))
+                            if !accountName.isEmpty {
+                                Button { accountName = "" } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(Theme.muted(scheme))
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(PressVariantStyle(scale: 0.9, duration: 0.15))
+                                .accessibilityLabel(biText("مسح الاسم", "Clear name"))
+                            }
+                        }
+                        if !accountName.trimmingCharacters(
+                            in: .whitespaces).isEmpty {
+                            Text(HomeData.greeting)
+                                .font(.subheadline.bold())
+                                .foregroundStyle(Theme.emeraldText(scheme))
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 14)
+                }
+                .onChange(of: accountName) { _, value in
+                    let trimmed = value.trimmingCharacters(
+                        in: .whitespaces)
+                    if trimmed.count > 40 {
+                        accountName = String(trimmed.prefix(40))
+                        return
+                    }
+                    verified = !trimmed.isEmpty
+                }
 
                 Text(biText("مزايا شغالة على جهازك", "Features working on your device")).font(.headline)
                 SetCard {
@@ -1674,7 +1756,17 @@ struct AboutPage: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.toastCenter) private var toastCenterOpt
     @State private var showShare = false
-    private let shareText = "سكينة — طمأنينة في كل لحظة\nمصحف كامل ١١٤ سورة، مواقيت صلاة، أذكار وسبحة، قبلة، رمضان وويدجت.\nالحقوق محفوظة للمبرمج علاء عبد السلام"
+    /// Localized from existing L10n keys only (build 97); the
+    /// credit line has no L10n key and stays the Arabic
+    /// attribution shown throughout the app.
+    private var shareText: String {
+        "\(L10n.t("sakinaTaglineFull"))\n"
+            + "\(L10n.t("fullQuran")) \(L10n.num(114)) \(L10n.t("surah"))، "
+            + "\(L10n.t("prayerTimesTitle"))، \(L10n.t("adhkarAndTasbeeh"))، "
+            + "\(L10n.t("qiblaWord"))، \(L10n.t("ramadanWord"))، "
+            + "\(L10n.t("widgetSection")).\n"
+            + "الحقوق محفوظة للمبرمج علاء عبد السلام"
+    }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {

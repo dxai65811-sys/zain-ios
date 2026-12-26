@@ -383,6 +383,9 @@ struct AudioErrorBanner: View {
             Spacer()
             Button(setText("حاول تاني", "tryAgainWord"), action: retry)
                 .font(.caption.bold()).foregroundStyle(Theme.emeraldText(scheme))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+                .buttonStyle(PressVariantStyle(scale: 0.94, duration: 0.15))
         }
         .padding(12)
         .background(Color.red.opacity(0.10))
@@ -854,6 +857,7 @@ struct AdhanPage: View {
                         .overlay(RoundedRectangle(cornerRadius: 12)
                             .stroke(Theme.line(scheme), lineWidth: 1))
                     }
+                    .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .scrollReveal(idx + 30, side: true, key: "perPrayer-\(idx)")
@@ -966,6 +970,7 @@ struct AdhanPage: View {
                             .padding(.horizontal, 12).frame(minHeight: 44)
                             .background(fade == s ? SetPal.emerald2 : Color.clear)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .buttonStyle(PressVariantStyle(scale: 0.94, duration: 0.15))
                     }
                 }
                 .padding(3).background(Theme.line(scheme).opacity(0.35))
@@ -1169,7 +1174,14 @@ struct AdhanPage: View {
                         }
                     }
                     center.add(UNNotificationRequest(identifier: "adhan-preview",
-                                                     content: content, trigger: trigger))
+                                                     content: content, trigger: trigger)) { _ in
+                        // In-flight add landing after a reset:
+                        // remove it again (epoch moved on).
+                        if epoch != NotificationScheduler.epoch {
+                            center.removePendingNotificationRequests(
+                                withIdentifiers: ["adhan-preview"])
+                        }
+                    }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                         previewInFlight = false
                     }
@@ -1227,6 +1239,11 @@ struct RecitationsPage: View {
     @ObservedObject private var sleepTimer = SleepTimerStore.shared
     private var sleepEnds: Date? { sleepTimer.ends }
     @State private var miniVisible = false
+    /// Press feedback for the tap-gesture rows (surah row, mini
+    /// player), which cannot take a ButtonStyle because they
+    /// contain their own buttons.
+    @State private var pressedSurahRow: Int? = nil
+    @State private var pressedMiniPlayer = false
     @AppStorage("recitFavourites") private var favRaw = ""
     @AppStorage("recitLastSurah") private var lastSurah = 0  // 0 = never listened
     @AppStorage("recitLastReader") private var lastReader = "mishary"
@@ -1818,6 +1835,12 @@ struct RecitationsPage: View {
         .overlay(RoundedRectangle(cornerRadius: 18)
             .stroke(isCur ? Theme.gold : Theme.line(scheme), lineWidth: isCur ? 2 : 1.5))
         .contentShape(Rectangle())
+        .scaleEffect(pressedSurahRow == s.n && MotionPrefs.press ? 0.98 : 1)
+        .animation(MotionPrefs.press ? MotionPrefs.pressCurve : nil,
+                   value: pressedSurahRow)
+        .simultaneousGesture(DragGesture(minimumDistance: 0)
+            .onChanged { _ in pressedSurahRow = s.n }
+            .onEnded { _ in pressedSurahRow = nil })
         .onTapGesture {
             play(s.n)
             toastCenterOpt?.show("\(L10n.t("surah")) \(s.name) · \(RecitationCatalog.byID(reader).shortName)",
@@ -2056,6 +2079,12 @@ struct RecitationsPage: View {
             .shadow(color: .black.opacity(0.22), radius: 14, y: 8)
             .padding(.horizontal, 12).padding(.bottom, 96)
             .contentShape(Rectangle())
+            .scaleEffect(pressedMiniPlayer && MotionPrefs.press ? 0.98 : 1)
+            .animation(MotionPrefs.press ? MotionPrefs.pressCurve : nil,
+                       value: pressedMiniPlayer)
+            .simultaneousGesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in pressedMiniPlayer = true }
+                .onEnded { _ in pressedMiniPlayer = false })
             .onTapGesture {
                 MotionPrefs.perform("motionScroll", .easeInOut(duration: 0.5)) {
                     proxy.scrollTo("player", anchor: .center)
@@ -2122,7 +2151,8 @@ final class SleepTimerStore: ObservableObject {
             UserDefaults.standard.removeObject(forKey: "recitSleepEnds")
             // Applies to later playback too: pause whatever the
             // engine is playing now, not only the armed track.
-            if AudioEngine.shared.isPlaying {
+            if AudioEngine.shared.isPlaying
+                || AudioEngine.shared.isLoading {
                 AudioEngine.shared.pause()
                 self.toasts?.show(setText("انتهى مؤقّت النوم — توقّف التشغيل", "sleepTimerEnded"),
                                   icon: "moon.zzz.fill")

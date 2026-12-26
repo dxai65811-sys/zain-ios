@@ -74,19 +74,24 @@ enum WidgetStore {
     }
     static var todayKey: String { todayKey() }
     /// Visible data-state note for widget UI: default data when
-    /// the App Group never delivered the user's city, stale data
-    /// when the last sync stamp is over 3 days old at the entry's
-    /// date. Nil when synced and fresh. A missing stamp on an
-    /// older sync is not labelled (city/counters did arrive);
-    /// the next app sync stamps it.
+    /// the App Group never delivered the user's city (incl.
+    /// after a reset cleared the group), stale data when the
+    /// last sync is over a day old OR from a different city-day
+    /// than the entry (counters are date-gated, so yesterday's
+    /// sync is already stale this morning), or when the stamp
+    /// is missing entirely. Nil only when synced today.
     static func dataNote(at date: Date) -> String? {
         guard isShared,
               defaults?.string(forKey: "sakina.cityName") != nil else {
             return L10n.t("widgetDefaultNote")
         }
-        if let synced = defaults?.object(forKey: "sakina.syncedAt")
-            as? Double, synced > 0,
-           date.timeIntervalSince1970 - synced > 3 * 86_400 {
+        guard let synced = defaults?.object(forKey: "sakina.syncedAt")
+            as? Double, synced > 0 else {
+            return L10n.t("widgetStaleNote")
+        }
+        let syncedDate = Date(timeIntervalSince1970: synced)
+        if date.timeIntervalSince(syncedDate) > 86_400
+            || todayKey(at: syncedDate) != todayKey(at: date) {
             return L10n.t("widgetStaleNote")
         }
         return nil
@@ -458,12 +463,24 @@ struct SakinaWidgetView: View {
     @ViewBuilder private var content: some View {
         switch family {
         case .accessoryInline:
-            Text("\(entry.nextPrayer.localizedName) \(WFmt.time(entry.nextTime))")
+            // Lock screen shows the stale/default note visibly,
+            // not only in the accessibility label.
+            Text(entry.dataNote.map {
+                "\(entry.nextPrayer.localizedName) \(WFmt.time(entry.nextTime)) • \($0)"
+            } ?? "\(entry.nextPrayer.localizedName) \(WFmt.time(entry.nextTime))")
+            .lineLimit(1).minimumScaleFactor(0.7)
         case .accessoryCircular:
             VStack(spacing: 0) {
-                Image(systemName: "moon.fill").font(.caption2).foregroundStyle(WTheme.goldLight)
+                Image(systemName: entry.dataNote == nil
+                      ? "moon.fill" : "exclamationmark.triangle.fill")
+                    .font(.caption2).foregroundStyle(WTheme.goldLight)
                 Text(entry.nextPrayer.localizedName).font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.7)
                 CountdownText(entry: entry, size: 13)
+                if let note = entry.dataNote {
+                    Text(note).font(.system(size: 7)).lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .minimumScaleFactor(0.8)
+                }
             }
             .widgetAccentable()
         case .accessoryRectangular:
@@ -476,7 +493,12 @@ struct SakinaWidgetView: View {
                     Text(L10n.t("remainingWord")).font(.caption)
                     CountdownText(entry: entry, size: 14)
                 }
-                Text(WFmt.hijriShort(entry.date)).font(.caption2).foregroundStyle(.secondary)
+                if let note = entry.dataNote {
+                    Text(note).font(.caption2).foregroundStyle(.secondary)
+                        .lineLimit(2).minimumScaleFactor(0.8)
+                } else {
+                    Text(WFmt.hijriShort(entry.date)).font(.caption2).foregroundStyle(.secondary)
+                }
             }
             .widgetAccentable()
         case .systemSmall:
@@ -781,6 +803,10 @@ struct TasbeehWidgetView: View {
                     Text(L10n.num(count)).font(.headline.bold()).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.75)
                     Text(L10n.t("tasbeehW")).font(.caption2)
+                    if entry.dataNote != nil {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 8))
+                    }
                 }
             }
             .padding(2)
@@ -900,6 +926,10 @@ struct HijriWidgetView: View {
                 Text(WFmt.hijriShort(entry.date))
                     .font(.headline.bold()).lineLimit(1).minimumScaleFactor(0.7)
                 Text("\(L10n.num(year)) \(L10n.t("hijriShortW"))").font(.caption).foregroundStyle(sub)
+                if let note = entry.dataNote {
+                    Text(note).font(.caption2).foregroundStyle(sub)
+                        .lineLimit(2).minimumScaleFactor(0.8)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
@@ -1014,10 +1044,15 @@ struct CounterWidgetView: View {
                     .monospacedDigit()
             }
             if !suffix.isEmpty { Text(suffix).font(.caption2).opacity(0.8).lineLimit(3) }
-            if let note = entry.dataNote,
-               family != .accessoryCircular,
-               family != .accessoryRectangular {
-                Text(note).font(.caption2).opacity(0.8).lineLimit(2)
+            if let note = entry.dataNote {
+                // Visible on lock families too (was excluded):
+                // a stale counter must not read as today's.
+                Text(note)
+                    .font(family == .accessoryCircular
+                          ? .system(size: 7) : .caption2)
+                    .opacity(0.8)
+                    .lineLimit(family == .accessoryCircular ? 3 : 2)
+                    .minimumScaleFactor(0.8)
             }
             Spacer(minLength: 0)
         }

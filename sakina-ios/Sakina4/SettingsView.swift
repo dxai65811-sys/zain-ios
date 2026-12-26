@@ -475,7 +475,11 @@ struct SettingsView: View {
     // settingsPath is still written for backup compatibility.
     @State private var path: [String] = []
     @State private var sheet: SetSheetKind? = nil
-    @State private var notifStatus = ""
+        @State private var notifStatus = ""
+    /// Reading-section alerts button: a second tap while the
+    /// permission request is in flight must not stack requests
+    /// (both callbacks then set notifOn + toast).
+    @State private var notifRequestInFlight = false
     /// Pending row navigation after the icon burst (build 94):
     /// cancellable, latest tap wins, never stacks pushes.
     @State private var navTask: Task<Void, Never>? = nil
@@ -642,7 +646,7 @@ struct SettingsView: View {
 
     // Rows are direct LazyVStack children (true laziness); each
     // row carries its own card background. Motion indices are
-    // GLOBAL across groups (0...14, build 94) — restarting per
+    // GLOBAL across groups (0...18) — restarting per
     // group made icons share pop/idle/shine phase and one tap
     // burst every icon with the same index.
     @ViewBuilder private func settingsRows(_ proxy: ScrollViewProxy) -> some View {
@@ -856,12 +860,14 @@ struct SettingsView: View {
                         NotificationScheduler.rescheduleAll()
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { refreshNotifStatus() }
                         toastCenterOpt?.show(L10n.t("notifOff"), icon: "bell.fill")
-                    } else {
+                    } else if !notifRequestInFlight {
                         // "On" only after permission grants, and
                         // never after a reset/restore that landed
                         // while permission was pending (epoch).
+                        notifRequestInFlight = true
                         let epoch = NotificationScheduler.epoch
                         NotifPermission.request { granted in
+                            notifRequestInFlight = false
                             guard epoch == NotificationScheduler.epoch
                             else { return }
                             if granted {
@@ -1131,6 +1137,7 @@ struct IconsPage: View {
                                     : SetPal.emerald2)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                 }
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 .disabled(selectedIsCurrent || !iconsSupported)
                 .accessibilityLabel(names[selected])
                 Button(current == nil
@@ -1149,8 +1156,9 @@ struct IconsPage: View {
                         }
                     }
                 }
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 .disabled(current == nil || !iconsSupported)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 44)
             }.padding(16).padding(.bottom, 118)
         }
         .background(SetPal.bg(scheme))
@@ -2026,7 +2034,12 @@ struct AlarmPage: View {
                             // reverts only this bell, surfaced.
                             let epoch = NotificationScheduler.epoch
                             NotifPermission.request { granted in
-                                guard epoch == NotificationScheduler.epoch
+                                // Bell switched back off while the
+                                // request was in flight wins: no
+                                // late enabled/blocked toast.
+                                guard epoch == NotificationScheduler.epoch,
+                                      UserDefaults.standard.object(
+                                        forKey: key) as? Bool ?? true
                                 else { return }
                                 if granted {
                                     NotificationScheduler.rescheduleAll()

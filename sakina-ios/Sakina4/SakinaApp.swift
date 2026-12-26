@@ -6,16 +6,59 @@ struct SakinaApp: App {
     init() {
         // Before any view reads motion defaults.
         MotionMigration.runOnce()
+        Self.verifyMigrationMarker()
         AdhanNotificationDelegate.install()
         NotificationRenewal.register()
     }
     var body: some Scene {
         WindowGroup { RootView() }
     }
+
+    /// Migration-marker verification (build 96 audit): the
+    /// one-time motion repair marks itself done with a defaults
+    /// flag plus a marker file in Application Support (the file
+    /// is what survives a full reset's defaults wipe). Both
+    /// writes were silent `try?`/fire-and-forget: if the file
+    /// write failed, the next reset wiped the flag and the
+    /// repair re-ran, force-enabling motion switches the user
+    /// had turned off. After runOnce() the repair has either
+    /// just run or was already done, so the marker must exist:
+    /// verify it, retry the write once, and if the file still
+    /// cannot be written fall back to re-asserting + flushing
+    /// the defaults flags so at least the in-session copy is
+    /// durable. Never touches the switches themselves.
+    private static func verifyMigrationMarker() {
+        let defaults = UserDefaults.standard
+        for flag in ["motionDefaultsV94", "motionDefaultsV95"]
+        where !defaults.bool(forKey: flag) {
+            defaults.set(true, forKey: flag)
+        }
+        guard let dir = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask).first
+        else {
+            defaults.synchronize()
+            return
+        }
+        let marker = dir.appendingPathComponent("motionDefaultsV95.done")
+        func markerOK() -> Bool {
+            (try? Data(contentsOf: marker)) != nil
+        }
+        if markerOK() { return }
+        for _ in 0..<2 {
+            try? FileManager.default.createDirectory(
+                at: dir, withIntermediateDirectories: true)
+            try? Data("done".utf8).write(to: marker, options: .atomic)
+            if markerOK() { return }
+        }
+        // File fallback unavailable: flush the defaults copy so
+        // the flag at least survives an immediate kill.
+        defaults.synchronize()
+    }
 }
 
 /// Background renewal of the prayer-notification window (build
-/// 92): without it the ~7-day scheduled window only renews when
+/// 92): without it the scheduled window (up to ~12 days of
+/// prayers, budget permitting) only renews when
 /// the app is opened. Registered at launch (identifier is in
 /// Info.plist BGTaskSchedulerPermittedIdentifiers via
 /// project.yml), submitted when the app backgrounds and
@@ -455,7 +498,7 @@ struct RootView: View {
         }
         .task(id: showIntro) {
             guard !showIntro else { return }
-            // Renew the 7-day notification window on every launch
+            // Renew the scheduled notification window on launch
             // (no permission prompt, no-op if nothing is enabled).
             NotificationScheduler.rescheduleAll(requestIfNeeded: false)
         }

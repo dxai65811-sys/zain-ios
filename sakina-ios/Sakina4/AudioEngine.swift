@@ -63,9 +63,39 @@ final class AudioEngine: NSObject, ObservableObject {
     /// track that failed (build 91 #11) instead of guessing.
     private struct Request {
         let id: String; let url: URL; let title: String; let subtitle: String
-        let startAt: Double; let rate: Double; let volume: Double
+        let startAt: Double; var rate: Double; let volume: Double
         let fadeSeconds: Double; let onFinish: (() -> Void)?
     }
+    /// Headphone-unplug guard (build 96 audit): the route-change
+    /// notification can arrive off the main queue while a load /
+    /// resume-seek is still in flight; pausing only in a
+    /// main-queue hop let the pending begin() start sound on the
+    /// loudspeaker for a blip. The handler pauses the player
+    /// immediately and sets this flag (lock-guarded, it is
+    /// written off-main); begin() checks it and stays silent,
+    /// and an explicit play()/resume() clears it so a deliberate
+    /// restart is never paused by the stale route event.
+    private let routeLock = NSLock()
+    private var routePausePending = false
+    private func setRoutePausePending(_ value: Bool) {
+        routeLock.lock(); routePausePending = value; routeLock.unlock()
+    }
+    private func takeRoutePausePending() -> Bool {
+        routeLock.lock(); defer { routeLock.unlock() }
+        let value = routePausePending
+        routePausePending = false
+        return value
+    }
+    /// Sleep-timer deadline enforcement inside the engine
+    /// (build 96 audit): the timer store only paused when
+    /// isPlaying was already true, so audio still loading /
+    /// seeking at the deadline escaped and started afterwards.
+    /// The engine arms its own check from the persisted
+    /// deadline on every play/resume; it fires half a second
+    /// late so the store gets first chance to pause + toast
+    /// for the normal playing case, then pauses anything still
+    /// wanting playback (the loading case) itself.
+    private var sleepWork: DispatchWorkItem?
     private var lastRequest: Request?
     private var loadTimeout: DispatchWorkItem?
     private var stallTimeout: DispatchWorkItem?
@@ -106,15 +136,49 @@ final class AudioEngine: NSObject, ObservableObject {
             name: AVAudioSession.routeChangeNotification, object: nil)
     }
 
-    private func activateSession() {
+    /// Returns false when the session could not be activated.
+    /// Callers surface that in errorMessage AFTER initialising
+    /// track state: setting it here was immediately overwritten
+    /// by play()'s `errorMessage = nil`, so a failed activation
+    /// showed a playing UI with no sound and no error (build 96
+    /// audit: error message overwrite).
+    @discardableResult
+    private func activateSession() -> Bool {
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .default, options: [])
             try session.setActive(true)
+            return true
         } catch {
-            // Localised app string, never the system-language error.
-            errorMessage = L10n.t("audioLoadFailed")
+            return false
         }
+    }
+
+    /// Arm the engine-side sleep-deadline check (see sleepWork).
+    private func armSleepDeadlineCheck() {
+        sleepWork?.cancel(); sleepWork = nil
+        let ends = UserDefaults.standard.double(forKey: "recitSleepEnds")
+        // Only a future deadline: an already-expired stored
+        // value is the store's to clean up, and arming on it
+        // would instantly pause fresh playback.
+        guard ends > Date().timeIntervalSince1970 else { return }
+        let delay = ends - Date().timeIntervalSince1970 + 0.5
+        let gen = generation
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.generation == gen else { return }
+            self.sleepWork = nil
+            // Deadline may have been cancelled/extended since
+            // arming: only act on the deadline we armed for.
+            guard UserDefaults.standard.double(forKey: "recitSleepEnds") == ends
+            else { return }
+            guard self.isPlaying || self.wantsPlayback || self.isLoading
+            else { return }
+            self.pause()
+            UserDefaults.standard.removeObject(forKey: "recitSleepEnds")
+        }
+        sleepWork = work
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + max(0, delay), execute: work)
     }
 
     /// Play a real recording (remote stream or downloaded local file).
@@ -128,7 +192,8 @@ final class AudioEngine: NSObject, ObservableObject {
         let gen = generation
         wantsPlayback = autoplay
         finishedCurrent = false
-        activateSession()
+        setRoutePausePending(false)
+        let sessionOK = activateSession()
         setupRemoteCommands()
         lastRequest = Request(id: id, url: url, title: title, subtitle: subtitle,
                               startAt: startAt, rate: rate, volume: volume,
@@ -144,7 +209,14 @@ final class AudioEngine: NSObject, ObservableObject {
         self.subtitle = subtitle
         self.rate = rate
         isLocalFile = url.isFileURL
-        errorMessage = nil
+        // A failed session activation is a visible error, not
+        // silently cleared by track initialisation.
+        errorMessage = sessionOK ? nil : L10n.t("audioLoadFailed")
+        if !sessionOK { wantsPlayback = false }
+        // Arm at load start, not only at begin(): a deadline
+        // passing during a long load/seek must still stop the
+        // pending start (sleep timer escaping loading audio).
+        armSleepDeadlineCheck()
         isLoading = true
         isPlaying = false
         currentTime = max(0, startAt)
@@ -167,7 +239,7 @@ final class AudioEngine: NSObject, ObservableObject {
                     self.loadTimeout?.cancel(); self.loadTimeout = nil
                     let d = newItem.duration.seconds
                     if d.isFinite, d > 0 { self.duration = d }
-                    self.isLoading = false
+                    if self.errorMessage == nil { self.isLoading = false }
                 case .failed:
                     self.loadTimeout?.cancel(); self.loadTimeout = nil
                     self.stallTimeout?.cancel(); self.stallTimeout = nil
@@ -205,7 +277,8 @@ final class AudioEngine: NSObject, ObservableObject {
         newItem.publisher(for: \.isPlaybackLikelyToKeepUp)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] likely in
-                guard let self, self.item === newItem, likely else { return }
+                guard let self, self.item === newItem, likely,
+                      self.errorMessage == nil else { return }
                 self.isLoading = false
                 self.loadTimeout?.cancel(); self.loadTimeout = nil
                 self.stallTimeout?.cancel(); self.stallTimeout = nil
@@ -243,17 +316,31 @@ final class AudioEngine: NSObject, ObservableObject {
             // dropped instead of restarting the old track.
             guard self.generation == gen, self.item === newItem else { return }
             self.beginPending = false
+            // Headphones unplugged during load/seek: never start
+            // on the loudspeaker, even for a blip.
+            if self.takeRoutePausePending() {
+                self.wantsPlayback = false
+                self.player.pause()
+                self.isPlaying = false
+                self.isLoading = false
+                self.updateNowPlaying()
+                return
+            }
             // Paused during load/seek (or loaded paused for a
             // reciter switch): stay silent until resume().
-            guard self.wantsPlayback else {
+            guard self.wantsPlayback, self.errorMessage == nil else {
                 self.isPlaying = false
                 self.isLoading = false
                 self.updateNowPlaying()
                 return
             }
             self.player.play()
-            self.player.rate = Float(rate)
+            // Current rate, not the rate captured at play() time:
+            // a speed change during load/seek must be preserved
+            // when sound actually starts (build 96 audit).
+            self.player.rate = Float(self.rate)
             self.isPlaying = true
+            self.armSleepDeadlineCheck()
             self.updateNowPlaying()
             if fadeSeconds > 0 { self.startFade(seconds: fadeSeconds, generation: gen) }
         }
@@ -326,9 +413,18 @@ final class AudioEngine: NSObject, ObservableObject {
             retryFromStart()
             return
         }
+        setRoutePausePending(false)
+        guard activateSession() else {
+            wantsPlayback = false
+            isPlaying = false
+            errorMessage = L10n.t("audioLoadFailed")
+            updateNowPlaying()
+            return
+        }
         wantsPlayback = true
-        activateSession()
+        errorMessage = nil
         player.volume = targetVolume
+        armSleepDeadlineCheck()
         if beginPending { updateNowPlaying(); return }
         player.play()
         player.rate = Float(rate)
@@ -358,6 +454,8 @@ final class AudioEngine: NSObject, ObservableObject {
 
     func stop() {
         generation += 1
+        sleepWork?.cancel(); sleepWork = nil
+        setRoutePausePending(false)
         wantsPlayback = false
         beginPending = false
         finishedCurrent = false
@@ -406,6 +504,11 @@ final class AudioEngine: NSObject, ObservableObject {
 
     func setRate(_ newRate: Double) {
         rate = newRate
+        // Preserve for retry()/begin(): a speed chosen during
+        // load used to revert to the play()-time rate.
+        lastRequest?.rate = newRate
+        // Only while actually playing: assigning player.rate on
+        // a paused/loading player starts playback by itself.
         if isPlaying { player.rate = Float(newRate) }
         updateNowPlaying()
     }
@@ -435,6 +538,7 @@ final class AudioEngine: NSObject, ObservableObject {
             else { return }
             self.loadTimeout?.cancel(); self.loadTimeout = nil
             self.stallTimeout?.cancel(); self.stallTimeout = nil
+            self.sleepWork?.cancel(); self.sleepWork = nil
             self.finishedCurrent = true
             self.wantsPlayback = false
             self.isPlaying = false
@@ -488,13 +592,21 @@ final class AudioEngine: NSObject, ObservableObject {
         guard let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
               let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
               reason == .oldDeviceUnavailable else { return }
+        // Unplug during load/seek counts too: wantsPlayback is
+        // true while isPlaying is still false, and the pending
+        // begin() would otherwise start on the loudspeaker.
+        // Pause the player NOW, before the main-queue hop — that
+        // hop was the audible speaker blip — and flag it so a
+        // begin() landing before the hop stays silent. An
+        // explicit play()/resume() clears the flag, and the hop
+        // below only pauses while the flag is still set, so a
+        // deliberate restart in between is not undone.
+        guard isPlaying || wantsPlayback else { return }
+        setRoutePausePending(true)
+        player.pause()
         DispatchQueue.main.async { [weak self] in
-            // Unplug during load/seek counts too: wantsPlayback is
-            // true while isPlaying is still false, and the pending
-            // begin() would otherwise start on the loudspeaker.
-            guard let self, self.isPlaying || self.wantsPlayback
-            else { return }
-            self.pause()
+            guard let self, self.takeRoutePausePending() else { return }
+            if self.isPlaying || self.wantsPlayback { self.pause() }
         }
     }
 
@@ -712,6 +824,13 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
         guard let id, totalBytesExpectedToWrite > 0 else { return }
         let fraction = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
         DispatchQueue.main.async {
+            // Deleted/cancelled meanwhile: do not resurrect a
+            // downloading state for a task that no longer exists.
+            self.lock.lock()
+            let alive = self.tasksByID[id] === downloadTask
+                && !self.suppressed.contains(id)
+            self.lock.unlock()
+            guard alive else { return }
             if case .downloading(let old) = self.states[id] ?? .none,
                abs(old - fraction) < 0.01, fraction < 1 { return }
             self.states[id] = .downloading(fraction)
@@ -742,14 +861,37 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
             guard let size = Self.validatedSize(at: location) else {
                 throw NSError(domain: "SakinaAudio", code: -3)
             }
+            // Re-check suppression after validation: a delete
+            // during validation must not let the file land.
+            lock.lock(); let suppressedNow = suppressed.contains(id)
+            lock.unlock()
+            guard !suppressedNow else { return }
             try? FileManager.default.removeItem(at: destination)
             try FileManager.default.moveItem(at: location, to: destination)
             setCache(id, size)
-            DispatchQueue.main.async { self.states[id] = .downloaded(size) }
+            DispatchQueue.main.async {
+                // A delete after the move wins over this state.
+                self.lock.lock()
+                let gone = self.suppressed.contains(id)
+                self.lock.unlock()
+                if !gone, self.localURL(for: id) != nil {
+                    self.states[id] = .downloaded(size)
+                }
+            }
         } catch {
+            lock.lock(); let suppressedNow = suppressed.contains(id)
+            lock.unlock()
+            guard !suppressedNow else { return }
             setCache(id, nil)
             DispatchQueue.main.async {
-                self.states[id] = .failed(L10n.t("audioLoadFailed"))
+                self.lock.lock()
+                let gone = self.suppressed.contains(id)
+                self.lock.unlock()
+                // Never overwrite a downloaded/deleted state with
+                // a late failure from a superseded task.
+                if !gone, self.localURL(for: id) == nil {
+                    self.states[id] = .failed(L10n.t("audioLoadFailed"))
+                }
             }
         }
     }

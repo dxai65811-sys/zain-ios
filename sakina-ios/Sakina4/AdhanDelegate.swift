@@ -18,12 +18,21 @@ final class AdhanNotificationDelegate: NSObject, UNUserNotificationCenterDelegat
         UNUserNotificationCenter.current().delegate = shared
     }
 
-    /// Alert arriving while the app is open: show it with the system
-    /// sound; the full adhan starts only when the user taps it.
+    /// Alert arriving while the app is open: show it with the
+    /// system sound; the full adhan starts only when the user
+    /// taps it. Silent alerts stay silent: focus reminders are
+    /// scheduled with no sound on purpose, and presenting them
+    /// with .sound played a default tone over the session
+    /// (build 96 audit).
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .sound])
+        let request = notification.request
+        let kind = request.content.userInfo["kind"] as? String ?? ""
+        let silent = kind == "focus"
+            || request.identifier.hasPrefix("sakinaFocus")
+            || request.content.sound == nil
+        completionHandler(silent ? [.banner, .list] : [.banner, .sound, .list])
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
@@ -75,8 +84,12 @@ final class AdhanNotificationDelegate: NSObject, UNUserNotificationCenterDelegat
             guard kind == "prayer" else { return }
             // A stale alert tapped long after its prayer (next
             // morning) opens Prayer but does not blast the adhan.
-            if let fireAt = info["fireAt"] as? Double,
-               Date().timeIntervalSince1970 - fireAt > 1800 {
+            // The adhan preview carries no fireAt, so fall back
+            // to the notification's own delivery date — a preview
+            // tapped hours later used to play as if fresh.
+            let fireAt = (info["fireAt"] as? Double)
+                ?? response.notification.date.timeIntervalSince1970
+            if abs(Date().timeIntervalSince1970 - fireAt) > 1800 {
                 return
             }
             let prayer = info["prayer"] as? String ?? ""

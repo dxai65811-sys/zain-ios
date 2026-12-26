@@ -406,17 +406,36 @@ struct ActiveTicker<Content: View>: View {
             && sheets.depth <= sheetDepth
             && (pageIsActive || sheetDepth > 0)
     }
+    /// Sheet-monitor subscription only while this ticker could
+    /// actually run (build 97): an offscreen/inactive ticker
+    /// no longer keeps the monitor polling. While covered by
+    /// a sheet it stays subscribed (wanted stays true) so the
+    /// uncover is detected; when the host page itself reports
+    /// inactive under its own sheet, that flip re-subscribes
+    /// on close.
+    private var retainWanted: Bool {
+        visible && scrollVisible && scenePhase == .active
+            && (pageIsActive || sheetDepth > 0)
+    }
 
     var body: some View {
         content(now)
             .scrollVisibilityGate($scrollVisible)
-            .onAppear {
-                visible = true; now = Date()
-                if !retained { retained = true; sheets.retain() }
-            }
+            .onAppear { visible = true; now = Date() }
             .onDisappear {
                 visible = false
+                // Synchronous release: the retainWanted task
+                // is torn down with the view and may never run
+                // its release branch, which would keep the
+                // sheet monitor polling forever (build 97).
                 if retained { retained = false; sheets.release() }
+            }
+            .task(id: retainWanted) {
+                if retainWanted && !retained {
+                    retained = true; sheets.retain()
+                } else if !retainWanted && retained {
+                    retained = false; sheets.release()
+                }
             }
             .task(id: running) {
                 guard running else { return }
@@ -664,6 +683,11 @@ struct PressStyle: ButtonStyle {
     }
 }
 
+/// System share sheet. Presentation state changes at every
+/// call site go through MotionPrefs.presentSheet (website
+/// .32 sheet curve, instant under Reduce Motion) — HomeView's
+/// shareVerseImage/ayah share use its present() wrapper,
+/// which is presentSheet; do not flip showShare directly.
 struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
     func makeUIViewController(context: Context) -> UIActivityViewController {
@@ -712,7 +736,7 @@ struct FeaturesSheet: View {
             }
             .background(Theme.bg(scheme, distinctive: false))
             .navigationTitle(L10n.t("allFeatures"))
-            .toolbar { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } } }
+            .toolbar { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } }.buttonStyle(PressMotionStyle()) }
             .sheet(isPresented: $showRamadan) { RamadanView().presentedSheetContent() }
             .sheet(isPresented: $showCalendar) { CalendarSheet().presentedSheetContent() }
             .sheet(isPresented: $showQibla) { QiblaSheet().presentedSheetContent() }
@@ -790,7 +814,7 @@ struct LearnPrayerSheet: View {
             }
             .background(Theme.bg(scheme, distinctive: false))
             .navigationTitle(L10n.t("learnPrayer"))
-            .toolbar { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } } }
+            .toolbar { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } }.buttonStyle(PressMotionStyle()) }
         }
     }
 }

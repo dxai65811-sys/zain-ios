@@ -606,12 +606,21 @@ struct SurahReader: View {
     /// Furthest ayah reached this session, so scrolling back and
     /// forth cannot double-count wird pages.
     @State private var sessionMaxAyah = 1
-    /// Exact ayah estimated inside the top page-mode chunk from
-    /// how far the chunk has scrolled past the top (build 95
-    /// audit #8: continue-reading saved the chunk's first ayah —
-    /// 21, 31… — wherever inside the chunk the user stopped).
+    /// Exact top ayah in page mode, from per-ayah frames
+    /// (build 95 audit #8: continue-reading saved the chunk's
+    /// first ayah — 21, 31… — wherever inside the chunk the
+    /// user stopped). Name kept from the estimate era.
     @State private var estimatedAyah: Int? = nil
     @State private var bottomVisible = false
+    @State private var showShareAyah = false
+    @State private var shareAyahText = ""
+    /// Page-mode frame-measure throttle (build 97): preference
+    /// changes fire per scroll frame; apply at most ~8x/sec with
+    /// a trailing pass so the settled position is never missed.
+    @State private var pendingChunkFrames: [Int: CGRect] = [:]
+    @State private var lastChunkMeasure = Date.distantPast
+    @State private var chunkMeasureScheduled = false
+    @Environment(\.scenePhase) private var scenePhase
     @State private var lastWirdCreditAt = Date()
     /// Ayahs credited in THIS reader entry (build 95 cap) and
     /// today's persisted per-surah high-water mark, so leaving
@@ -725,7 +734,10 @@ struct SurahReader: View {
                                     }
                                     .buttonStyle(PressVariantStyle(scale: 0.9, duration: 0.15))
                                     .accessibilityLabel(L10n.t("copyWord"))
-                                    ShareLink(item: "\(ayah) — \(surah.displayName) \(L10n.num(idx + 1))") {
+                                    Button {
+                                        shareAyahText = "\(ayah) — \(surah.displayName) \(L10n.num(idx + 1))"
+                                        MotionPrefs.presentSheet { showShareAyah = true }
+                                    } label: {
                                         Image(systemName: "square.and.arrow.up")
                                             .frame(width: 44, height: 44)
                                             .contentShape(Rectangle())
@@ -776,18 +788,21 @@ struct SurahReader: View {
             .coordinateSpace(name: "surahReaderScroll")
             .onPreferenceChange(ChunkFrameKey.self) { frames in
                 guard pageMode, !frames.isEmpty else { return }
-                // Exact ayah: the first ayah whose frame still
-                // extends below the top edge is the ayah at the
-                // top of the screen. Lazy rows above the viewport
-                // are unbuilt, so the smallest such ayah reported
-                // is the topmost visible one.
-                let ayah = frames
-                    .filter { $0.value.maxY > 0 }
-                    .map(\.key).min()
-                    ?? frames.map(\.key).max()
-                guard let ayah else { return }
-                let clamped = min(max(1, ayah), max(1, surah.ayahs.count))
-                if estimatedAyah != clamped { estimatedAyah = clamped }
+                pendingChunkFrames = frames
+                let now = Date()
+                if now.timeIntervalSince(lastChunkMeasure) >= 0.12 {
+                    lastChunkMeasure = now
+                    applyChunkFrames(frames)
+                } else if !chunkMeasureScheduled {
+                    // Trailing pass: the final settled frames are
+                    // applied even if scrolling stops mid-window.
+                    chunkMeasureScheduled = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) {
+                        chunkMeasureScheduled = false
+                        lastChunkMeasure = Date()
+                        applyChunkFrames(pendingChunkFrames)
+                    }
+                }
             }
             .background(SetPal.bg(scheme))
             .onAppear {
@@ -825,7 +840,7 @@ struct SurahReader: View {
             // debounced by task cancellation — fast scroll-through
             // and casual peeking never overwrite the saved place,
             // and defaults are written once per stop, not per ayah.
-            .task(id: currentCandidate) {
+            .task(id: "\(currentCandidate ?? -1)-\(baselineID ?? -1)") {
                 guard let visible = currentCandidate, Date() >= resumeUntil,
                       let baselineID else { return }
                 if visible != baselineID { hasMoved = true }
@@ -887,7 +902,48 @@ struct SurahReader: View {
         }
         // No save on open: continue/juz'/bookmark jumps and casual
         // peeks alike only become the saved place after a dwell
-        // (see .task(id: visibleID) above).
+        // (see the candidate task above) — or on leaving after a
+        // real move, so a first-second scroll-and-exit is kept.
+        .onDisappear { savePositionOnLeave() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { savePositionOnLeave() }
+        }
+        .sheet(isPresented: $showShareAyah) {
+            ShareSheet(items: [shareAyahText]).presentedSheetContent()
+        }
+    }
+
+    /// Exact ayah from page-mode frames: the first ayah whose
+    /// frame still extends below the top edge is at the top of
+    /// the screen (lazy rows above are unbuilt, so the smallest
+    /// such ayah reported is the topmost visible one).
+    func applyChunkFrames(_ frames: [Int: CGRect]) {
+        guard pageMode, !frames.isEmpty else { return }
+        let ayah = frames
+            .filter { $0.value.maxY > 0 }
+            .map(\.key).min()
+            ?? frames.map(\.key).max()
+        guard let ayah else { return }
+        let clamped = min(max(1, ayah), max(1, surah.ayahs.count))
+        if estimatedAyah != clamped { estimatedAyah = clamped }
+    }
+
+    /// Leaving (or backgrounding) after a real move saves at
+    /// once instead of waiting out the dwell — including a move
+    /// inside the first second, before the baseline lands. A
+    /// casual peek (no move away from the start ayah, or still
+    /// inside the resume scroll) never overwrites the place.
+    func savePositionOnLeave() {
+        guard let visible = currentCandidate, Date() >= resumeUntil
+        else { return }
+        let candidate = min(max(1, visible), max(1, surah.ayahs.count))
+        let start = min(max(1, startAyah), max(1, surah.ayahs.count))
+        guard candidate != lastSavedAyah,
+              hasMoved || candidate != start else { return }
+        advanceSmartWird(to: candidate)
+        lastSavedAyah = candidate
+        UserDefaults.standard.set(surah.n, forKey: "lastSurah")
+        UserDefaults.standard.set(candidate, forKey: "lastAyah")
     }
 
     /// Reading advances the smart wird: forward ayahs beyond the
@@ -917,8 +973,12 @@ struct SurahReader: View {
         guard credited > 0 else { return }
         entryCreditedAyahs += credited
         let defaults = UserDefaults.standard
-        let carry = defaults.integer(forKey: "wirdAyahCarry")
+        // Carry is date-bound: yesterday's remainder never
+        // farms today's wird.
+        let carry = defaults.string(forKey: "wirdCarryDate") == HomeData.todayKey
+            ? defaults.integer(forKey: "wirdAyahCarry") : 0
         let pages = (carry + credited) / 10
+        defaults.set(HomeData.todayKey, forKey: "wirdCarryDate")
         defaults.set((carry + credited) % 10, forKey: "wirdAyahCarry")
         guard pages > 0 else { return }
         let todayPages = defaults.string(forKey: "khatmaWirdDate") == HomeData.todayKey
