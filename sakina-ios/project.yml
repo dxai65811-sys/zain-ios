@@ -23,7 +23,10 @@ targets:
       - path: Sakina/L10n.swift
       - path: ../Shared/PrayerCalculator.swift
       - path: ../Shared/PrayerModels.swift
-    resources:
+      # Resources must ride in sources: XcodeGen classifies them
+      # by extension into Copy Bundle Resources (a separate
+      # `resources:` key is ignored and shipped an app with no
+      # quran.json/Assets.car/lproj - build 94 verification).
       - path: Sakina/quran.json
       - path: Sakina/ar.lproj
       - path: Sakina/en.lproj
