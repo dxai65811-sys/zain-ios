@@ -159,6 +159,44 @@ struct SpinningGear: View {
     }
 }
 
+/// Per-icon motion for the selected bar tab (approved preview
+/// «حركة أيقونات البار الحالي»): الرئيسية pulse + gold glow,
+/// المواقيت clock sway, المصحف page-flip tilt, الأذكار tasbeeh
+/// bounce, الإعدادات gear spin. Runs only while selected.
+struct BarIconMotion: View {
+    let tag: Int
+    let symbol: String
+    @State private var phase = false
+    @State private var angle: Double = 0
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 21, weight: .regular))
+            .scaleEffect(tag == 0 && phase ? 1.18 : 1)
+            .shadow(color: tag == 0 && phase ? Theme.gold.opacity(0.9) : .clear,
+                    radius: tag == 0 && phase ? 7 : 0)
+            .rotationEffect(.degrees(
+                tag == 4 ? angle
+                : tag == 1 && phase ? 12
+                : tag == 1 ? -12
+                : tag == 3 && phase ? -10 : 0))
+            .rotation3DEffect(.degrees(tag == 2 ? (phase ? 32 : -32) : 0),
+                              axis: (x: 0, y: 1, z: 0), perspective: 0.6)
+            .offset(y: tag == 3 && phase ? -3.5 : 0)
+            .onAppear { start() }
+    }
+    private func start() {
+        if tag == 4 {
+            withAnimation(.linear(duration: 7).repeatForever(autoreverses: false)) {
+                angle = 360
+            }
+        } else {
+            let duration: Double = tag == 0 ? 0.9 : tag == 3 ? 0.55 : 1.1
+            withAnimation(.easeInOut(duration: duration)
+                .repeatForever(autoreverses: true)) { phase = true }
+        }
+    }
+}
+
 /// The website's tab bar with its complete system, recreated natively:
 /// floating glass, radius 24, inset 14, bottom 12, padding 6, card 88%
 /// over blur, 1pt line border, shadow 0 14 34 rgba(4,30,20,.22).
@@ -210,10 +248,10 @@ struct WebsiteTabBar: View {
 
     @ViewBuilder
     func icon(_ item: Item, selected: Bool) -> some View {
-        if item.tag == 4 && selected && visible && MotionPrefs.icons {
-            // Site: gear rotates 360deg over 7s linear, infinite, while
-            // الإعدادات is the selected tab. Other tab icons are still.
-            SpinningGear()
+        if selected && visible && MotionPrefs.icons {
+            // Approved preview skyn-hrk-yqwnt-lbr-lhly: every selected
+            // bar icon moves with its own motion, like the gear.
+            BarIconMotion(tag: item.tag, symbol: item.symbol)
         } else {
             Image(systemName: item.symbol)
                 .font(.system(size: 21, weight: .regular))
