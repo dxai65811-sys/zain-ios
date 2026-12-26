@@ -408,6 +408,7 @@ struct AnimatedSymbol: View {
     @State private var popped = false
     @State private var phase = false
     @State private var spinAngle: Double = 0
+    @State private var startedActivation = -999
 
     private var kind: String {
         switch symbol {
@@ -482,7 +483,9 @@ struct AnimatedSymbol: View {
     }
     private func start() {
         guard MotionPrefs.icons, pageActive, envActive else { return }
-        let delay = Double(min(popIndex ?? 0, 13)) * 0.18
+        guard startedActivation != activation else { return }
+        startedActivation = activation
+        let delay = Double(min(popIndex ?? 0, 13)) * 0.45
         phase = false
         spinAngle = 0
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
@@ -521,7 +524,7 @@ struct IconShine: ViewModifier {
             )
             .task(id: "\(pageActive)-\(envActive)") {
                 guard MotionPrefs.icons, pageActive, envActive else { return }
-                try? await Task.sleep(nanoseconds: UInt64(Double(min(index, 13)) * 0.4 * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: UInt64(Double(min(index, 13)) * 0.6 * 1_000_000_000))
                 while !Task.isCancelled {
                     withAnimation(.easeInOut(duration: 0.8)) { sweep = true }
                     try? await Task.sleep(nanoseconds: 900_000_000)
