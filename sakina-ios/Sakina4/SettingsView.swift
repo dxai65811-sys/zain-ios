@@ -74,7 +74,9 @@ struct SetIcon: View {
             .overlay(
                 Group {
                     if let text {
-                        Text(text).font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                        // «Aa» moves too (was the one static icon):
+                        // same pop/idle system via a text symbol.
+                        AnimatedTextIcon(text: text, popIndex: motionIndex)
                     } else {
                         AnimatedSymbol(symbol: symbol, popIndex: motionIndex)
                             .font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
@@ -84,6 +86,45 @@ struct SetIcon: View {
             .modifier(IconShine(index: motionIndex ?? 0, pageActive: motionIndex != nil))
             // (shine task itself guards pageActive; no sweep without index)
             .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// «Aa» font icon with the same pop + gentle idle as symbol icons.
+struct AnimatedTextIcon: View {
+    let text: String
+    var popIndex: Int? = nil
+    @Environment(\.pageIsActive) private var envActive
+    @Environment(\.accessibilityReduceMotion) private var systemReduce
+    @AppStorage("motionIcons") private var iconsOn = true
+    @AppStorage("motionReduceAll") private var reduceAll = false
+    @State private var phase = false
+    @State private var popped = false
+    var body: some View {
+        Text(text).font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+            .scaleEffect((popped || !iconsOn || reduceAll || systemReduce ? 1 : 0.4)
+                         * (phase ? 1.14 : 1))
+            .onAppear {
+                guard iconsOn, !reduceAll, !systemReduce else { popped = true; return }
+                popped = false
+                DispatchQueue.main.async {
+                    withAnimation(MotionPrefs.iconPopCurve
+                        .delay(Double(min(popIndex ?? 0, 10)) * 0.04)) { popped = true }
+                }
+            }
+            .offset(y: phase ? -2 : 0)
+            .task(id: "\(envActive)-\(iconsOn)-\(reduceAll)-\(systemReduce)") {
+                phase = false
+                guard envActive, iconsOn, !reduceAll, !systemReduce else { return }
+                try? await Task.sleep(nanoseconds: UInt64(Double((popIndex ?? 0) % 5) * 180_000_000))
+                while !Task.isCancelled {
+                    withAnimation(.easeInOut(duration: 0.76)) { phase = true }
+                    try? await Task.sleep(nanoseconds: 760_000_000)
+                    if Task.isCancelled { break }
+                    withAnimation(.easeInOut(duration: 0.76)) { phase = false }
+                    try? await Task.sleep(nanoseconds: 3_040_000_000)
+                }
+                withAnimation(.easeOut(duration: 0.25)) { phase = false }
+            }
     }
 }
 
@@ -141,6 +182,7 @@ struct SetSectionHead: View {
             Text(side).font(.caption).foregroundStyle(SetPal.muted(scheme))
         }
         .padding(.top, 22).padding(.bottom, 10)
+        .revealOnAppear(0)
     }
 }
 
@@ -212,8 +254,8 @@ struct SettingsView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         BarScrollReporter(tab: 4).id("pageTop")
-                        header
-                        perksCard
+                        header.settingsRowEntry(0)
+                        perksCard.settingsRowEntry(1)
                         settingsRows(proxy)
                         readingSection
                         if showMotions { MotionsInline() }
@@ -229,6 +271,15 @@ struct SettingsView: View {
                 .coordinateSpace(name: "barScroll4")
                 .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { note in
                     guard (note.userInfo?["tab"] as? Int) == 4 else { return }
+                    // Current-tab tap exits the subsection first,
+                    // then scrolls to top (Dx's bar behaviour).
+                    if !path.isEmpty {
+                        if MotionPrefs.page {
+                            withAnimation(MotionPrefs.pageCurve) { path = [] }
+                        } else { path = [] }
+                        return
+                    }
+                    if sheet != nil { sheet = nil; return }
                     if MotionPrefs.scroll {
                         withAnimation(.easeInOut(duration: 0.45)) { proxy.scrollTo("pageTop", anchor: .top) }
                     } else { proxy.scrollTo("pageTop", anchor: .top) }
@@ -1127,7 +1178,7 @@ extension View {
             .scaleEffect(appeared || !enabled ? 1 : 0.985)
             .animation(enabled
                        ? MotionPrefs.entranceCurve
-                           .delay(Double(min(index, 15)) * 0.055)
+                           .delay(Double(min(index, 8)) * 0.045)
                        : nil, value: appeared)
     }
 }

@@ -246,6 +246,7 @@ struct AdhkarView: View {
             .overlay(alignment: .top) { ScrollProgressOverlay(page: 3) }
             .background(SetPal.bg(scheme))
             .toolbar(.hidden, for: .navigationBar)
+            .environment(\.pageIsActive, sheet == nil)
             .sheet(item: $sheet, onDismiss: { refresh += 1 }) { item in
                 switch item {
                 case .category(let key): AdhkarCategorySheet(categoryKey: key)

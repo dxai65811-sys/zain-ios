@@ -112,7 +112,10 @@ enum AppFont {
 }
 
 func haptic(_ on: Bool) {
-    if on { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+    let switchOn = UserDefaults.standard.object(forKey: "haptics") as? Bool ?? true
+    if on && switchOn && !MotionPrefs.reduceAll {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
 }
 
 struct SectionTitle: View {
@@ -144,18 +147,15 @@ struct GradientIcon: View {
             Circle()
                 .fill((colors.first ?? Theme.emerald).opacity(scheme == .dark ? 0.22 : 0.13))
                 .frame(width: size, height: size)
-                .overlay(ZStack {
+                .overlay(
+                    // One drawing only (was drawn twice in dark,
+                    // two animations + heavier glyph).
                     AnimatedSymbol(symbol: symbol)
                         .font(.system(size: size * 0.46, weight: .regular))
-                        .foregroundStyle(colors.first ?? Theme.emerald)
-                    // Dark ground: saturated fill colours are too dark
-                    // as icon ink; a white wash lifts contrast.
-                    if scheme == .dark {
-                        AnimatedSymbol(symbol: symbol)
-                            .font(.system(size: size * 0.46, weight: .regular))
-                            .foregroundStyle(.white.opacity(0.55))
-                    }
-                })
+                        .foregroundStyle(scheme == .dark
+                                         ? Color.white.opacity(0.85)
+                                         : (colors.first ?? Theme.emerald))
+                )
         }
     }
 }
@@ -184,6 +184,7 @@ enum ArabicSearch {
 
 /// Triple gold crescent, static (no infinite animation).
 struct TripleCrescent: View {
+    @Environment(\.accessibilityReduceMotion) private var systemReduce
     @State private var tilt = false
     var body: some View {
         ZStack {
@@ -196,11 +197,19 @@ struct TripleCrescent: View {
             }
         }
         .frame(width: 84, height: 56)
-        .rotationEffect(.degrees(MotionPrefs.crescent ? (tilt ? 5 : -5) : 0))
-        .animation(MotionPrefs.crescent
-                   ? .easeInOut(duration: 2.6).repeatForever(autoreverses: true) : nil, value: tilt)
-        .onAppear { if MotionPrefs.crescent { tilt = true } }
-        .onDisappear { tilt = false }
+        .rotationEffect(.degrees(MotionPrefs.crescent ? (tilt ? 4 : -4) : 0))
+        .task(id: "\(MotionPrefs.crescent)-\(systemReduce)") {
+            tilt = false
+            guard MotionPrefs.crescent else { return }
+            while !Task.isCancelled {
+                withAnimation(.easeInOut(duration: 2.6)) { tilt = true }
+                try? await Task.sleep(nanoseconds: 2_600_000_000)
+                if Task.isCancelled { break }
+                withAnimation(.easeInOut(duration: 2.6)) { tilt = false }
+                try? await Task.sleep(nanoseconds: 2_600_000_000)
+            }
+            tilt = false
+        }
         .background(Circle().fill(Theme.gold.opacity(0.35)).blur(radius: 18).frame(width: 64, height: 64))
         .shadow(color: Theme.gold.opacity(0.55), radius: 10)
         .accessibilityHidden(true)
@@ -274,7 +283,7 @@ struct ToastOverlay: View {
                 .scaleEffect(1 - CGFloat(depth) * 0.04)
                 .opacity(depth == 0 ? 1 : 0.88)
                 .transition(MotionPrefs.on("motionToasts")
-                            ? .offset(y: 16).combined(with: .opacity) : .opacity)
+                            ? .offset(y: 16).combined(with: .opacity) : .identity)
             }
         }
         .padding(.horizontal, 14).padding(.bottom, 96)

@@ -15,7 +15,7 @@ struct IntroView: View {
     @State private var iconIn = false
     @State private var nameIn = false
     @State private var tagIn = false
-    @State private var progress: CGFloat = 0.08
+    @State private var progress: CGFloat = 0
     @State private var finished = false
     private func finishOnce() {
         guard !finished else { return }
@@ -85,12 +85,19 @@ struct IntroView: View {
                         .position(x: geo.size.width * s.0,
                                   y: geo.size.height * s.1)
                         .opacity(tagIn ? 0.85 : 0)
-                        .animation(.easeInOut(duration: 1.6)
-                            .delay(0.25 + Double(i) * 0.13), value: tagIn)
+                        .animation(.easeInOut(duration: 0.8)
+                            .delay(0.1 + Double(i) * 0.07), value: tagIn)
                 }
                 VStack(alignment: .center, spacing: 14) {
                     Spacer()
                     ZStack {
+                        // Filled sliver (preview) fading in as the
+                        // outline draws, not outline only.
+                        CrescentSliver()
+                            .fill(goldGrad)
+                            .opacity(Double(crescent) * 0.9)
+                            .frame(width: geo.size.width * 0.34,
+                                   height: geo.size.width * 0.34)
                         CrescentSliver()
                             .trim(from: 0, to: crescent)
                             .stroke(goldGrad, style: StrokeStyle(
@@ -118,7 +125,7 @@ struct IntroView: View {
                             .foregroundStyle(scheme == .dark
                                              ? Color(red: 0.96, green: 0.94, blue: 0.87)
                                              : Color(red: 0.17, green: 0.14, blue: 0.07))
-                            .opacity(nameIn ? 1 : 0.4)
+                            .opacity(nameIn ? 1 : 0)
                             .blur(radius: nameIn ? 0 : 6)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity, alignment: .center)
@@ -154,7 +161,7 @@ struct IntroView: View {
                 }
                 .frame(width: geo.size.width, height: geo.size.height,
                        alignment: .top)
-                .padding(.top, 54)
+                .padding(.top, geo.safeAreaInsets.top + 12)
             }
         }
         .onAppear {
@@ -165,7 +172,7 @@ struct IntroView: View {
                 // Progress runs the intro's real length and reaches
                 // full before finish (was tied to tagIn at 1.45s +
                 // 1.9s, so it stopped near half when intro ended).
-                withAnimation(.linear(duration: 1.85).delay(0.1)) { progress = 1 }
+                withAnimation(.linear(duration: 1.9).delay(0.05)) { progress = 1 }
                 withAnimation(.timingCurve(0.22, 0.8, 0.3, 1, duration: 2.1)) { dawn = true }
                 withAnimation(.timingCurve(0.6, 0.05, 0.3, 1, duration: 1.25).delay(0.15)) {
                     crescent = 1
@@ -174,7 +181,7 @@ struct IntroView: View {
                     iconIn = true
                 }
                 withAnimation(.easeOut(duration: 0.95).delay(1.05)) { nameIn = true }
-                withAnimation(.easeOut(duration: 0.7).delay(1.45)) { tagIn = true }
+                withAnimation(.easeOut(duration: 0.6).delay(1.2)) { tagIn = true }
             }
         }
         .task {

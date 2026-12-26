@@ -108,6 +108,7 @@ struct MushafView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { note in
                 guard (note.userInfo?["tab"] as? Int) == 2 else { return }
+                if pendingReader != nil { pendingReader = nil; return }
                 if MotionPrefs.scroll {
                     withAnimation(.easeInOut(duration: 0.45)) { proxy.scrollTo("pageTop", anchor: .top) }
                 } else { proxy.scrollTo("pageTop", anchor: .top) }

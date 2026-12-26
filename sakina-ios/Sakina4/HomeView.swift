@@ -108,6 +108,11 @@ struct HomeView: View {
             .sheet(isPresented: $showLearn) { LearnPrayerSheet() }
             .sheet(isPresented: $showMosques) { MosquesSheet() }
             .sheet(isPresented: $showShare) { ShareSheet(items: shareItems) }
+            // Motions pause under any sheet (carousel/icons).
+            .environment(\.pageIsActive,
+                         pageIsActive && !(showCalendar || showSearch || showRamadan || showQibla
+                           || showFeatures || showLearn || showMosques
+                           || showArrange || showShare))
         }
     }
 
@@ -732,11 +737,15 @@ struct HomeView: View {
             HStack {
                 Text(L10n.t("todayCards")).font(.system(size: 18, weight: .semibold)).foregroundStyle(ink)
                 Spacer()
-                carouselArrow("chevron.right", L10n.t("prevWord")) {
-                    withAnimation { carouselIndex = max(0, (carouselIndex ?? 0) - 1) }
+                carouselArrow(L10n.isRTL ? "chevron.right" : "chevron.left", L10n.t("prevWord")) {
+                    if MotionPrefs.on("motionCarousel") {
+                        withAnimation(.easeInOut(duration: 0.45)) { carouselIndex = max(0, (carouselIndex ?? 0) - 1) }
+                    } else { carouselIndex = max(0, (carouselIndex ?? 0) - 1) }
                 }
-                carouselArrow("chevron.left", L10n.t("nextWord")) {
-                    withAnimation { carouselIndex = min(slides.count - 1, (carouselIndex ?? 0) + 1) }
+                carouselArrow(L10n.isRTL ? "chevron.left" : "chevron.right", L10n.t("nextWord")) {
+                    if MotionPrefs.on("motionCarousel") {
+                        withAnimation(.easeInOut(duration: 0.45)) { carouselIndex = min(slides.count - 1, (carouselIndex ?? 0) + 1) }
+                    } else { carouselIndex = min(slides.count - 1, (carouselIndex ?? 0) + 1) }
                 }
             }
             .padding(.bottom, 6)
@@ -788,7 +797,11 @@ struct HomeView: View {
             .clipped()
             HStack(spacing: 6) {
                 ForEach(0..<slides.count, id: \.self) { i in
-                    Button { withAnimation { carouselIndex = i } } label: {
+                    Button {
+                        if MotionPrefs.on("motionCarousel") {
+                            withAnimation(.easeInOut(duration: 0.45)) { carouselIndex = i }
+                        } else { carouselIndex = i }
+                    } label: {
                         Capsule().fill(i == (carouselIndex ?? 0) ? Theme.gold : Theme.line(scheme))
                             .frame(width: i == (carouselIndex ?? 0) ? 22 : 7, height: 7)
                     }
@@ -796,7 +809,7 @@ struct HomeView: View {
                 }
             }
             .padding(.top, 4)
-            .animation(.easeInOut(duration: 0.25), value: carouselIndex)
+            .animation(MotionPrefs.on("motionCarousel") ? .easeInOut(duration: 0.25) : nil, value: carouselIndex)
         }
         .id(refresh)
         .task(id: "\(pageActivation)-\(pageIsActive)-\(MotionPrefs.on("motionCarousel"))") {

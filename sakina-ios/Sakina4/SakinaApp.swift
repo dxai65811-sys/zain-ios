@@ -17,6 +17,7 @@ struct RootView: View {
     @State private var tab = 0
     @State private var previousTab = 0
     @State private var activations = [0, 0, 0, 0, 0]
+    @State private var activationSeq = 0
     @State private var showIntro = true
     @State private var barHidden = false
     @State private var barTip = false
@@ -36,13 +37,13 @@ struct RootView: View {
             }
             previousTab = tab
             barHidden = false
-            barScroll.lastY = 0
+            barScroll.lastY = 0; barScroll.anchorY = 0
             if MotionPrefs.page {
                 withAnimation(MotionPrefs.pageCurve) { tab = newTab }
             } else {
                 tab = newTab
             }
-            activations[newTab] += 1
+            activationSeq += 1; activations[newTab] = activationSeq
             // Tooltip only when motion is on; token so a rapid second
             // tap is not hidden early by the first tap's timer.
             if MotionPrefs.page {
@@ -64,8 +65,10 @@ struct RootView: View {
     private var pageTransition: AnyTransition {
         guard MotionPrefs.page else { return .identity }
         let forward = tab >= previousTab
-        let inX: CGFloat = forward ? -64 : 64
-        let outX: CGFloat = forward ? 42 : -42
+        // RTL: forward enters from the left; LTR mirrors it.
+        let dir: CGFloat = L10n.isRTL ? 1 : -1
+        let inX: CGFloat = (forward ? -64 : 64) * dir
+        let outX: CGFloat = (forward ? 42 : -42) * dir
         switch MotionPrefs.pageStyle {
         case "fade":
             return .opacity
@@ -113,10 +116,11 @@ struct RootView: View {
             }
         }
         .pageActivation(activations[tab])
-        .environment(\.pageIsActive, true)
+        .environment(\.pageIsActive, !showIntro)
         .id(tab)
         .transition(pageTransition)
-        .animation(MotionPrefs.page ? MotionPrefs.pageCurve : nil, value: tab)
+        // One animation only (in tabBinding): the extra
+        // .animation(value: tab) stacked a second curve (audit #4).
         .fontWeight(fontFamily == "heavy" ? .heavy : nil)
         .fontDesign(AppFont.design)
         .tint(Theme.emerald)
@@ -125,15 +129,22 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
                 if barTip && !barHidden {
-                    Text([L10n.t("homeTab"), L10n.t("prayerTimes"), L10n.t("mushaf"), L10n.t("adhkar"), L10n.t("settings")][tab])
-                        .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(Theme.emerald).clipShape(Capsule())
-                        .transition(.opacity.combined(with: .offset(y: 6)))
+                    // Tooltip sits above the selected tab, not centre.
+                    GeometryReader { geo in
+                        let slot = (geo.size.width - 12) / 5
+                        let order = L10n.isRTL ? (4 - tab) : tab
+                        Text([L10n.t("homeTab"), L10n.t("prayerTimes"), L10n.t("mushaf"), L10n.t("adhkar"), L10n.t("settings")][tab])
+                            .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(Theme.emerald).clipShape(Capsule())
+                            .fixedSize()
+                            .position(x: 6 + slot * (CGFloat(order) + 0.5), y: 14)
+                    }
+                    .frame(height: 28)
+                    .transition(.opacity.combined(with: .offset(y: 6)))
                 }
-                WebsiteTabBar(tab: tabBinding, visible: !barHidden)
+                WebsiteTabBar(tab: tabBinding, visible: !barHidden, motionActive: !showIntro)
             }
-            .animation(MotionPrefs.barCurve, value: barTip)
                 .padding(.horizontal, 14)
                 .padding(.bottom, 12)
                 .offset(y: barHidden ? 120 : 0)
@@ -151,7 +162,7 @@ struct RootView: View {
                     guard showIntro else { return }
                     if MotionPrefs.reduceAll { showIntro = false }
                     else { withAnimation(.easeOut(duration: 0.45)) { showIntro = false } }
-                    activations[tab] += 1
+                    activationSeq += 1; activations[tab] = activationSeq
                 }
                 .transition(.opacity)
             }
@@ -191,8 +202,35 @@ struct RootView: View {
             guard MotionPrefs.scroll, let info = note.userInfo,
                   let pageTab = info["tab"] as? Int, pageTab == tab,
                   let y = info["y"] as? CGFloat else { return }
-            if y < 70 || y < barScroll.lastY - 4 { if barHidden { barHidden = false } }
-            else if y > 150 && y > barScroll.lastY + 4 { if !barHidden { barHidden = true } }
+            // Anchor accumulation: slow scrolling adds up past the
+            // threshold instead of never beating a per-event delta.
+            if y < 70 {
+                if barHidden { barHidden = false }
+                barScroll.anchorY = y
+            } else if y - barScroll.anchorY > 60 {
+                if !barHidden { barHidden = true }
+                barScroll.anchorY = y
+            } else if barScroll.anchorY - y > 40 {
+                if barHidden { barHidden = false }
+                barScroll.anchorY = y
+            }
+            barScroll.lastY = y
+        }
+        .onPreferenceChange(BarScrollKey.self) { values in
+            // iOS 17 fallback (onScrollGeometryChange is iOS 18+):
+            // the top reporter already publishes the offset.
+            guard #unavailable(iOS 18.0), MotionPrefs.scroll,
+                  let y = values[tab] else { return }
+            if y < 70 {
+                if barHidden { barHidden = false }
+                barScroll.anchorY = y
+            } else if y - barScroll.anchorY > 60 {
+                if !barHidden { barHidden = true }
+                barScroll.anchorY = y
+            } else if barScroll.anchorY - y > 40 {
+                if barHidden { barHidden = false }
+                barScroll.anchorY = y
+            }
             barScroll.lastY = y
         }
         .environment(\.layoutDirection, L10n.isRTL ? .rightToLeft : .leftToRight)
@@ -207,6 +245,7 @@ struct RootView: View {
 /// updates never re-evaluate the root view; only the hide/show toggle does.
 final class BarScrollTracker: ObservableObject {
     var lastY: CGFloat = 0
+    var anchorY: CGFloat = 0
 }
 
 /// Scroll offsets per tab, reported by each page's scroll content, so the
@@ -238,38 +277,56 @@ struct BarScrollReporter: View {
 struct BarIconMotion: View {
     let tag: Int
     let symbol: String
-    @State private var phase = false
+    var visible: Bool = true
+    var motionActive: Bool = true
+    @AppStorage("motionIcons") private var iconsOn = true
+    @AppStorage("motionReduceAll") private var reduceAll = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduce
+    @State private var wave: Double = 0
     @State private var angle: Double = 0
+    private var active: Bool { visible && iconsOn && !reduceAll && !systemReduce }
+    // Sine wave from neutral: icons no longer start tilted, and the
+    // loop is a cancellable task that stops when the bar hides, the
+    // switch goes off, or Reduce Motion is on (audit 88 #5).
+    private var s: Double { sin(wave * .pi) }
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 21, weight: .regular))
-            .scaleEffect(tag == 0 && phase ? 1.28 : 1)
-            .shadow(color: tag == 0 && phase ? Theme.gold.opacity(0.9) : .clear,
-                    radius: tag == 0 && phase ? 7 : 0)
+            .scaleEffect(tag == 0 ? 1 + 0.16 * s : 1)
+            .shadow(color: tag == 0 ? Theme.gold.opacity(0.75 * s) : .clear,
+                    radius: tag == 0 ? 6 * s : 0)
             .rotationEffect(.degrees(
                 tag == 4 ? angle
-                : tag == 1 && phase ? 12
-                : tag == 1 ? -12
-                : tag == 3 && phase ? -10 : 0))
-            .rotation3DEffect(.degrees(tag == 2 ? (phase ? 32 : -32) : 0),
+                : tag == 1 ? 8 * s
+                : tag == 3 ? -7 * s : 0))
+            .rotation3DEffect(.degrees(tag == 2 ? 24 * s : 0),
                               axis: (x: 0, y: 1, z: 0), perspective: 0.6)
-            .offset(y: tag == 3 && phase ? -3.5 : 0)
-            .onAppear { start() }
+            .offset(y: tag == 3 ? -3 * s : 0)
+            .task(id: "\(active)-\(iconsOn)-\(reduceAll)-\(systemReduce)") { await loop() }
     }
-    private func start() {
-        phase = false; angle = 0
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { begin() }
-    }
-    private func begin() {
+    private func loop() async {
+        guard active else {
+            withAnimation(.easeOut(duration: 0.25)) { wave = 0 }
+            return
+        }
         if tag == 4 {
-            withAnimation(.linear(duration: 7).repeatForever(autoreverses: false)) {
-                angle = 360
+            while !Task.isCancelled {
+                withAnimation(.linear(duration: 7)) { angle += 360 }
+                try? await Task.sleep(nanoseconds: 7_000_000_000)
+                angle -= 360
             }
         } else {
             let duration: Double = tag == 0 ? 0.9 : tag == 3 ? 0.55 : 1.1
-            withAnimation(.easeInOut(duration: duration)
-                .repeatForever(autoreverses: true)) { phase = true }
+            while !Task.isCancelled {
+                withAnimation(.easeInOut(duration: duration)) { wave = 1 }
+                try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+                if Task.isCancelled { break }
+                withAnimation(.easeInOut(duration: duration)) { wave = 0 }
+                try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: 900_000_000)
+            }
         }
+        withAnimation(.easeOut(duration: 0.25)) { wave = 0 }
     }
 }
 
@@ -286,6 +343,8 @@ struct BarIconMotion: View {
 struct WebsiteTabBar: View {
     @Binding var tab: Int
     var visible: Bool = true
+    @AppStorage("motionIcons") private var iconsOn = true
+    @AppStorage("motionReduceAll") private var reduceAll = false
     @Environment(\.colorScheme) private var scheme
     @Namespace private var indicatorNS
 
@@ -324,10 +383,10 @@ struct WebsiteTabBar: View {
 
     @ViewBuilder
     func icon(_ item: Item, selected: Bool) -> some View {
-        if selected && MotionPrefs.icons {
+        if selected && iconsOn && MotionPrefs.icons {
             // Approved preview skyn-hrk-yqwnt-lbr-lhly: every selected
             // bar icon moves with its own motion, like the gear.
-            BarIconMotion(tag: item.tag, symbol: item.symbol)
+            BarIconMotion(tag: item.tag, symbol: item.symbol, visible: visible && motionActive)
         } else {
             Image(systemName: item.symbol)
                 .font(.system(size: 21, weight: .regular))

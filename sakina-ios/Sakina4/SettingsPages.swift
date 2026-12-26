@@ -450,6 +450,7 @@ struct MotionsInline: View {
     @AppStorage("motionDrag") private var dragOn = true
     @AppStorage("motionFloating") private var floatingOn = true
     @AppStorage("motionToasts") private var toastsOn = true
+    @AppStorage("motionPress") private var pressOn = true
     @Environment(\.colorScheme) private var scheme
     @EnvironmentObject var toasts: ToastCenter
     @State private var demo = ""
@@ -525,6 +526,12 @@ struct MotionsInline: View {
                                             "motionRollingDesc"),
                               binding: $rollingOn) { demo = "rolling"; demoTick += 33 }
                     SetDivider()
+                    motionRow(symbol: "hand.point.up.left.fill",
+                              colors: [SetPal.hex(0x2f, 0x7f, 0xe0), SetPal.hex(0x15, 0x5b, 0xb5)],
+                              title: L10n.t("motionPress"),
+                              desc: L10n.t("motionPressDesc"),
+                              binding: $pressOn) { demo = "press"; demoTick += 1 }
+                    SetDivider()
                     motionRow(symbol: "hand.tap.fill",
                               colors: [SetPal.hex(0xe0, 0x55, 0x6b), SetPal.hex(0xb0, 0x2a, 0x44)],
                               title: setText("الاهتزاز عند اللمس", "haptics"),
@@ -545,7 +552,7 @@ struct MotionsInline: View {
                     motionRow(symbol: "ellipsis.circle.fill",
                               colors: [SetPal.hex(0x5b, 0x4b, 0xc4), SetPal.hex(0x3a, 0x2d, 0x8f)],
                               title: L10n.t("motionFloating"), desc: L10n.t("motionFloatingDesc"),
-                              binding: $floatingOn) { demo = "floating" }
+                              binding: $floatingOn) { demo = "floating"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "bell.badge.fill",
                               colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)],
@@ -639,18 +646,20 @@ struct MotionsInline: View {
                 }
             }
             .animation(.spring(response: 0.4, dampingFraction: 0.8), value: demoTick)
-        case "scroll", "entrance":
+        case "scroll":
+            // Scroll demo = progress bar filling + rows revealing,
+            // distinct from the entrance demo below.
             VStack(spacing: 10) {
-                GeometryReader { geo in
-                    HStack(spacing: 0) {
-                        Spacer(minLength: 0)
-                        Capsule().fill(LinearGradient(colors: [Theme.gold, Theme.goldLight],
-                                                      startPoint: .trailing, endPoint: .leading))
-                            .frame(width: geo.size.width * 0.72, height: 3.5)
-                    }
-                }.frame(height: 3.5)
+                ScrollDemoBar(tick: demoTick)
                 ForEach(0..<3, id: \.self) { i in
                     RoundedRectangle(cornerRadius: 14).fill(SetPal.emerald2.opacity(0.15))
+                        .frame(height: 44).revealOnAppear(i)
+                }
+            }.id(demoTick)
+        case "entrance":
+            VStack(spacing: 10) {
+                ForEach(0..<3, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 14).fill(SetPal.gold.opacity(0.18))
                         .frame(height: 44).staggeredEntry(i)
                 }
             }.id(demoTick)
@@ -669,10 +678,54 @@ struct MotionsInline: View {
                     set: { NotificationCenter.default.post(
                         name: .goToTab, object: nil, userInfo: ["tab": $0]) }))
             }
+        case "press":
+            PressDemo(tick: demoTick)
         case "crescent":
             HStack { Spacer(); TripleCrescent(); Spacer() }.id(demoTick)
         default:
             PageDemo(tick: demoTick)
+        }
+    }
+}
+
+struct PressDemo: View {
+    let tick: Int
+    @State private var pressed = false
+    var body: some View {
+        RoundedRectangle(cornerRadius: 16)
+            .fill(LinearGradient(colors: [SetPal.emerald2, SetPal.emerald],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .frame(height: 56)
+            .overlay(Text(L10n.t("motionPress")).font(.headline).foregroundStyle(.white))
+            .scaleEffect(pressed ? 0.98 : 1)
+            .task(id: tick) {
+                pressed = false
+                for _ in 0..<2 {
+                    try? await Task.sleep(nanoseconds: 350_000_000)
+                    withAnimation(MotionPrefs.pressCurve) { pressed = true }
+                    try? await Task.sleep(nanoseconds: 350_000_000)
+                    withAnimation(MotionPrefs.pressCurve) { pressed = false }
+                }
+            }
+    }
+}
+
+struct ScrollDemoBar: View {
+    let tick: Int
+    @State private var fraction: CGFloat = 0
+    var body: some View {
+        GeometryReader { geo in
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                Capsule().fill(LinearGradient(colors: [Theme.gold, Theme.goldLight],
+                                              startPoint: .trailing, endPoint: .leading))
+                    .frame(width: geo.size.width * fraction, height: 3.5)
+            }
+        }
+        .frame(height: 3.5)
+        .task(id: tick) {
+            fraction = 0
+            withAnimation(.easeInOut(duration: 1.2)) { fraction = 0.85 }
         }
     }
 }

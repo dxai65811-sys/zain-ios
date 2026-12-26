@@ -61,6 +61,7 @@ struct PrayerView: View {
             .sheet(isPresented: $showLocation) { LocationPage() }
             .sheet(isPresented: $showCalendar) { CalendarSheet() }
             .sheet(isPresented: $showQibla) { QiblaSheet() }
+            .environment(\.pageIsActive, !(showLocation || showCalendar || showQibla))
             .onAppear {
                 if UserDefaults.standard.bool(forKey: "pendingQibla") {
                     UserDefaults.standard.set(false, forKey: "pendingQibla")
