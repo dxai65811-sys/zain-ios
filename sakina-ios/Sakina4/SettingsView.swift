@@ -231,6 +231,10 @@ struct SettingsView: View {
             .scrollProgressTracking(page: 4)
             .overlay(alignment: .top) { ScrollProgressOverlay(page: 4) }
                 .background(SetPal.bg(scheme))
+                .overlay(alignment: .top) {
+                    SetPal.bg(scheme).frame(height: 60)
+                        .offset(y: -60).allowsHitTesting(false)
+                }
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { dest in

@@ -155,8 +155,7 @@ struct StaggeredEntry: ViewModifier {
         let enabled = MotionPrefs.entrance && entranceEnabled
         content
             .opacity(shown || !enabled ? 1 : 0)
-            .offset(y: shown || !enabled ? 0 : 20)
-            .scaleEffect(shown || !enabled ? 1 : 0.985)
+            .offset(y: shown || !enabled ? 0 : 10)
             .onAppear { playIfNeeded() }
             .onChange(of: activation) { _, _ in playIfNeeded(force: true) }
     }
@@ -231,7 +230,6 @@ struct SettingsRowEntry: ViewModifier {
         let enabled = MotionPrefs.icons && MotionPrefs.entrance
         content
             .opacity(shown || !enabled ? 1 : 0)
-            .offset(y: shown || !enabled ? 0 : 14)
             .onAppear { play() }
             .onChange(of: activation) { _, _ in play() }
     }
