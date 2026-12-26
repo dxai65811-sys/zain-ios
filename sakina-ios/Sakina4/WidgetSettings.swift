@@ -604,6 +604,7 @@ struct WidgetPage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
+        .revealOnAppear(0)
     }
 
     private var addSteps: some View {

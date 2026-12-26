@@ -242,11 +242,40 @@ struct SettingsRowEntry: ViewModifier {
         }
     }
 }
+/// Website scroll reveal, performance-safe: LazyVStack builds a row
+/// only when it nears the viewport, so onAppear IS the viewport
+/// trigger — no GeometryReader per row. Rise 14 + fade, once,
+/// staggered by index, optional via motionScroll, Reduce Motion
+/// respected through MotionPrefs.
+struct RevealOnAppear: ViewModifier {
+    let index: Int
+    @State private var shown = false
+    func body(content: Content) -> some View {
+        let enabled = MotionPrefs.scroll && MotionPrefs.entrance
+        content
+            .opacity(shown || !enabled ? 1 : 0)
+            .offset(y: shown || !enabled ? 0 : 14)
+            .onAppear {
+                guard enabled, !shown else { shown = true; return }
+                DispatchQueue.main.async {
+                    withAnimation(MotionPrefs.revealCurve
+                        .delay(Double(min(index, 8)) * 0.05)) { shown = true }
+                }
+            }
+    }
+}
+extension View {
+    func revealOnAppear(_ index: Int = 0) -> some View {
+        modifier(RevealOnAppear(index: index))
+    }
+}
+
 extension View {
     func settingsRowEntry(_ index: Int) -> some View {
-        // Build 85: no per-row entry transform/opacity — stacked with
-        // list stagger + icon pop it overlapped rows on entry (video).
-        self
+        // Build 86: website reveal per row (rise+fade on viewport
+        // entry). No stacked list stagger / icon pop anymore, so
+        // rows no longer overlap.
+        revealOnAppear(index)
     }
 }
 

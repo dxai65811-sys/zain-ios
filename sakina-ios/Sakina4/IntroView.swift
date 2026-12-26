@@ -93,17 +93,17 @@ struct IntroView: View {
                         CrescentSliver()
                             .trim(from: 0, to: crescent)
                             .stroke(goldGrad, style: StrokeStyle(
-                                lineWidth: geo.size.width * 0.028,
+                                lineWidth: geo.size.width * 0.021,
                                 lineCap: .round))
-                            .frame(width: geo.size.width * 0.56,
-                                   height: geo.size.width * 0.56)
+                            .frame(width: geo.size.width * 0.42,
+                                   height: geo.size.width * 0.42)
                             .shadow(color: Color(red: 0.93, green: 0.76, blue: 0.42)
                                         .opacity(0.75), radius: 10)
                         Image("SakinaIcon")
                             .resizable().scaledToFit()
-                            .frame(width: geo.size.width * 0.347, height: geo.size.width * 0.347)
-                            .clipShape(RoundedRectangle(cornerRadius: geo.size.width * 0.347 * 0.24))
-                            .overlay(RoundedRectangle(cornerRadius: geo.size.width * 0.347 * 0.24)
+                            .frame(width: geo.size.width * 0.26, height: geo.size.width * 0.26)
+                            .clipShape(RoundedRectangle(cornerRadius: geo.size.width * 0.26 * 0.24))
+                            .overlay(RoundedRectangle(cornerRadius: geo.size.width * 0.26 * 0.24)
                                 .stroke(Color(red: 0.93, green: 0.76, blue: 0.42)
                                             .opacity(0.35), lineWidth: 1))
                             .shadow(color: .black.opacity(0.6), radius: 22, y: 18)
@@ -113,7 +113,7 @@ struct IntroView: View {
                     }
                     VStack(alignment: .center, spacing: 8) {
                         Text(L10n.lang == "ar" || L10n.lang == "ur" ? "سكينة" : "Sakina")
-                            .font(.system(size: geo.size.width * 0.153, weight: .heavy))
+                            .font(.system(size: geo.size.width * 0.115, weight: .heavy))
                             .foregroundStyle(scheme == .dark
                                              ? Color(red: 0.96, green: 0.94, blue: 0.87)
                                              : Color(red: 0.17, green: 0.14, blue: 0.07))
