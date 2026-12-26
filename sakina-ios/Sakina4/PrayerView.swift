@@ -21,7 +21,8 @@ struct PrayerView: View {
     @State private var showCalendar = false
     @State private var showQibla = false
     @State private var bellTick = 0
-    @AppStorage("prayerTblTab") private var tblTab = 0  // survives tab switches
+    @State private var tblTab = SessionState.prayerTblTab  // per-launch only (MED-app24)
+    @State private var refreshTick = 0
     @State private var tblQuery = ""
     @State private var tblDebounced = ""
     @State private var sortKey = "time"
@@ -59,10 +60,12 @@ struct PrayerView: View {
             .overlay(alignment: .top) { ScrollProgressOverlay(page: 1) }
             .background(Theme.bg(scheme))
             .navigationBarHidden(true)
-            .sheet(isPresented: $showLocation) { LocationPage() }
-            .sheet(isPresented: $showCalendar) { CalendarSheet() }
-            .sheet(isPresented: $showQibla) { QiblaSheet() }
+            .sheet(isPresented: $showLocation) { LocationPage().presentedSheetContent() }
+            .sheet(isPresented: $showCalendar) { CalendarSheet().presentedSheetContent() }
+            .sheet(isPresented: $showQibla) { QiblaSheet().presentedSheetContent() }
             .environment(\.pageIsActive, !(showLocation || showCalendar || showQibla))
+            .pageMotionTransaction()
+            .onChange(of: tblTab) { _, value in SessionState.prayerTblTab = value }
             .onAppear {
                 if UserDefaults.standard.bool(forKey: "pendingQibla") {
                     UserDefaults.standard.set(false, forKey: "pendingQibla")
@@ -78,7 +81,7 @@ struct PrayerView: View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(setText("المواقيت", "prayerTimes")).font(AppFont.ui(size: 27, weight: .bold))
+                    DynText(text: setText("المواقيت", "prayerTimes"), size: 27, weight: .bold)
                     Rectangle().fill(SetPal.gold).frame(width: 9, height: 9)
                         .rotationEffect(.degrees(45))
                 }
@@ -105,14 +108,12 @@ struct PrayerView: View {
     // MARK: Hero (website .hero)
 
     var hero: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let pair = Prefs.calculator.nextAndPrevious(at: context.date)
-            let next = pair.next
-            let diff = max(0, next.1.timeIntervalSince(context.date))
-            let prev = pair.previous?.1 ?? next.1.addingTimeInterval(-6 * 3600)
-            let span = max(1, next.1.timeIntervalSince(prev))
-            let pct = min(1, max(0, context.date.timeIntervalSince(prev) / span))
-            VStack(alignment: .leading, spacing: 0) {
+        // Static card from cached times; remain/progress/countdown
+        // tick in isolated leaves that pause offscreen/under sheets.
+        let pair = PrayerDayCache.nextAndPrevious(at: Date())
+        let next = pair.next
+        let prev = pair.previous?.1 ?? next.1.addingTimeInterval(-6 * 3600)
+        return VStack(alignment: .leading, spacing: 0) {
                 Text(L10n.t("nextPrayer"))
                     .font(AppFont.ui(size: 13)).foregroundStyle(Theme.onAccentSoft)
                 HStack(alignment: .center, spacing: 12) {
@@ -122,33 +123,36 @@ struct PrayerView: View {
                         .font(AppFont.ui(size: 30, weight: .bold)).foregroundStyle(.white)
                         .monospacedDigit()
                     Spacer(minLength: 0)
-                    Text(remainText(diff))
-                        .font(AppFont.ui(size: 13.5, weight: .bold))
-                        .foregroundStyle(SetPal.hex(0x2c, 0x1e, 0x04))
-                        .padding(.horizontal, 14).padding(.vertical, 7)
-                        .background(LinearGradient(colors: [SetPal.gold2, SetPal.gold],
-                                                   startPoint: .leading, endPoint: .trailing))
-                        .clipShape(Capsule())
+                    ActiveTicker(interval: 15) { now in
+                        Text(remainText(max(0, next.1.timeIntervalSince(now))))
+                            .font(AppFont.ui(size: 13.5, weight: .bold))
+                            .foregroundStyle(SetPal.hex(0x2c, 0x1e, 0x04))
+                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .background(LinearGradient(colors: [SetPal.gold2, SetPal.gold],
+                                                       startPoint: .leading, endPoint: .trailing))
+                            .clipShape(Capsule())
+                    }
                 }
                 .padding(.top, 2)
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.22))
-                        Capsule().fill(LinearGradient(colors: [SetPal.gold2, .white],
-                                                      startPoint: .leading, endPoint: .trailing))
-                            .frame(width: geo.size.width * CGFloat(pct))
+                ActiveTicker(interval: 5) { now in
+                    let span = max(1, next.1.timeIntervalSince(prev))
+                    let pct = min(1, max(0, now.timeIntervalSince(prev) / span))
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.22))
+                            Capsule().fill(LinearGradient(colors: [SetPal.gold2, .white],
+                                                          startPoint: .leading, endPoint: .trailing))
+                                .frame(width: geo.size.width * CGFloat(pct))
+                        }
                     }
+                    .frame(height: 4)
                 }
                 .frame(height: 4).padding(.top, 16).padding(.bottom, 14)
                 HStack(spacing: 6) {
                     Text("\(L10n.t("countdownWord")):")
                         .font(AppFont.ui(size: 14)).foregroundStyle(Theme.onAccentSoft)
-                    Text(Fmt.countdown(diff))
-                        .font(AppFont.ui(size: 14, weight: .bold)).foregroundStyle(.white)
-                        .monospacedDigit()
-                        .contentTransition(MotionPrefs.rolling ? .numericText() : .identity)
-                        .animation(MotionPrefs.rolling ? .spring(response: 0.4, dampingFraction: 0.85) : nil,
-                                   value: Int(diff))
+                    CountdownText(target: next.1, size: 14)
+                        .foregroundStyle(.white)
                 }
             }
             .padding(.horizontal, 18).padding(.top, 20).padding(.bottom, 16)
@@ -157,7 +161,12 @@ struct PrayerView: View {
                                                 Theme.emeraldDeep],
                                        startPoint: .topLeading, endPoint: .bottomTrailing))
             .clipShape(RoundedRectangle(cornerRadius: 26))
-        }
+            .task(id: next.1) {
+                let wait = next.1.timeIntervalSinceNow + 1
+                guard wait > 0, wait < 12 * 3600 else { return }
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                if !Task.isCancelled { refreshTick += 1 }
+            }
     }
 
     func remainText(_ diff: TimeInterval) -> String {
@@ -183,8 +192,8 @@ struct PrayerView: View {
     }
 
     var timesSection: some View {
-        let today = Prefs.calculator.times(on: Date())
-        let nextPrayer = Prefs.calculator.nextAndPrevious(at: Date()).next.0
+        let today = PrayerDayCache.times(on: Date())
+        let nextPrayer = PrayerDayCache.nextAndPrevious(at: Date()).next.0
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text(L10n.t("todayTimesW")).font(AppFont.ui(size: 19, weight: .bold))
@@ -198,6 +207,11 @@ struct PrayerView: View {
                     if index > 0 { SetDivider() }
                     timeRow(entry.prayer, entry.time, isNext: entry.prayer == nextPrayer)
                 }
+            }
+            if PrayerDayCache.polarFallbackToday {
+                Text(PrayerDayCache.polarNote)
+                    .font(AppFont.ui(size: 12.5)).foregroundStyle(Theme.muted(scheme))
+                    .padding(.top, 8)
             }
         }
     }
@@ -229,7 +243,7 @@ struct PrayerView: View {
                         .frame(width: 34, height: 34)
                 }
                 .buttonStyle(PressStyle())
-                .accessibilityLabel(prayer.localizedName)
+                .accessibilityLabel("\(prayer.localizedName) — \(bellOn(prayer) ? L10n.t("alertOn") : L10n.t("alertOff"))")
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -275,7 +289,7 @@ struct PrayerView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(CityNames.display(Prefs.city.name))
                         .font(AppFont.ui(size: 15.5, weight: .semibold))
-                    Text("\(L10n.t("method")): \(method.name)")
+                    Text("\(L10n.t("method")): \(method.localizedName)")
                         .font(AppFont.ui(size: 12.5)).foregroundStyle(Theme.muted(scheme))
                 }
                 Spacer()
@@ -286,6 +300,7 @@ struct PrayerView: View {
                         .frame(width: 30, height: 34)
                 }
                 .buttonStyle(PressStyle())
+                .accessibilityLabel(L10n.t("locationCity"))
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             SetDivider()
@@ -325,8 +340,8 @@ struct PrayerView: View {
     }
 
     var tblPrayers: [TblPrayer] {
-        let today = Prefs.calculator.times(on: Date())
-        let next = Prefs.calculator.nextAndPrevious(at: Date()).next.0
+        let today = PrayerDayCache.times(on: Date())
+        let next = PrayerDayCache.nextAndPrevious(at: Date()).next.0
         var rows = today.ordered.map { entry in
             TblPrayer(prayer: entry.prayer, time: entry.time,
                       status: entry.prayer == next ? "next"
@@ -354,7 +369,6 @@ struct PrayerView: View {
         let adhkar = HomeData.adhkarProgress()
         let planPages = HomeData.wirdGoal
         var rows = [
-            TblStat(name: L10n.t("prayersPassedToday"), done: HomeData.prayersPassed(), max: 5),
             TblStat(name: L10n.t("dailyWird"), done: HomeData.wirdPages, max: planPages),
             TblStat(name: L10n.t("adhkarWord"), done: adhkar.done, max: adhkar.total),
             TblStat(name: L10n.t("tasbeeh"),
@@ -418,6 +432,7 @@ struct PrayerView: View {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(Theme.muted(scheme))
                     }
+                    .accessibilityLabel(biText("مسح البحث", "Clear search"))
                 }
             }
             .padding(.horizontal, 15).padding(.vertical, 13)
@@ -462,6 +477,8 @@ struct PrayerView: View {
                                             .frame(width: 34, height: 30)
                                     }
                                     .buttonStyle(PressStyle())
+                                    .accessibilityLabel(
+                                        "\(row.prayer.localizedName) — \(bellOn(row.prayer) ? L10n.t("alertOn") : L10n.t("alertOff"))")
                                 } else {
                                     Text("—").foregroundStyle(Theme.muted(scheme))
                                 }
@@ -574,10 +591,15 @@ struct PrayerView: View {
 }
 
 
-/// Central notification scheduler: one place owns every pending request,
-/// prioritised inside the iOS 64 cap (salawat 1 + prayers 35 + reminder-10
-/// 15 + Ramadan 10 = 61 max). Turning a toggle off cancels its requests;
-/// denied permission turns the toggles back off instead of lying "enabled".
+/// Central notification scheduler: one place owns every pending
+/// request inside a 63 budget (iOS cap 64, one slot spare), prayers
+/// first: salawat reserves 1, reminder-10 reserves 15 (3 days),
+/// Ramadan reserves 6 in-window, and prayers take the rest —
+/// min(12, remaining/5) days. Turning a toggle off cancels its
+/// requests; denied permission turns the toggles back off instead
+/// of lying "enabled". `rescheduleAll(requestIfNeeded: false)` is
+/// the BG-refresh entry point (com.dx.sakina.notifRenew): it never
+/// prompts and no-ops when nothing is enabled.
 enum NotificationScheduler {
     static let prefixes = ["prayer-", "prayer10-", "ramadan-", "salawat-"]
     /// `requestIfNeeded` false on launch/foreground renewals: renewing
@@ -629,7 +651,18 @@ enum NotificationScheduler {
             // ahead of/behind the device never skips or repeats a day.
             var cityCal = Calendar(identifier: .gregorian)
             cityCal.timeZone = calc.timeZone
-            var budget = 61
+            // Budget 63, prayers first (build 92 hook).
+            let salawatOn = defaults.bool(forKey: "salawatOn")
+            let prayersOn = defaults.bool(forKey: "notifOn")
+            let reminderOn = prayersOn
+                && (defaults.object(forKey: "reminder10") as? Bool ?? true)
+            let ramadanOn = defaults.bool(forKey: "ramadanAlerts")
+                && (RamadanInfo.inRamadan || RamadanInfo.daysLeft <= 14)
+            let reserve = (salawatOn ? 1 : 0) + (reminderOn ? 15 : 0)
+                + (ramadanOn ? 6 : 0)
+            let prayerDays = prayersOn ? min(12, max(0, 63 - reserve) / 5) : 0
+            let prayerCap = prayerDays * 5
+            var budget = 63
             @discardableResult
             func add(_ id: String, _ body: String, _ fire: Date, repeats: Bool = false,
                      userInfo: [String: String] = [:]) -> Bool {
@@ -667,19 +700,17 @@ enum NotificationScheduler {
             func bellOn(_ prayer: Prayer) -> Bool {
                 defaults.object(forKey: "bell-\(prayer.rawValue)") as? Bool ?? true
             }
-            if defaults.bool(forKey: "salawatOn") {
+            if salawatOn {
                 add("salawat-hourly", "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ",
                     Date(), repeats: true)
             }
-            if defaults.bool(forKey: "notifOn") {
+            if prayersOn {
                 var count = 0
-                for offset in 0..<7 where count < 35 {
+                for offset in 0..<prayerDays where count < prayerCap {
                     guard let day = cityCal.date(byAdding: .day, value: offset, to: Date()) else { continue }
-                    for entry in calc.times(on: day).ordered
-                    where entry.prayer.isPrayer && bellOn(entry.prayer) && count < 35 {
-                        let muezzinID = defaults.string(
-                            forKey: "adhanFor_\(entry.prayer.rawValue)")
-                            ?? defaults.string(forKey: "adhanChoice") ?? "makkah"
+                    for entry in PrayerDayCache.times(calc: calc, on: day).ordered
+                    where entry.prayer.isPrayer && bellOn(entry.prayer) && count < prayerCap {
+                        let muezzinID = AdhanCatalog.resolvedID(forPrayer: entry.prayer.rawValue)
                         let muezzin = AdhanCatalog.byID(muezzinID)
                         let body = L10n.lang == "ar"
                             ? "حان وقت صلاة \(entry.prayer.localizedName) — اضغط لتشغيل الأذان داخل التطبيق بصوت «\(muezzin.short)»"
@@ -697,12 +728,11 @@ enum NotificationScheduler {
             // reminder10 defaults ON in Settings UI; read it the same
             // way here (bool(forKey:) read unset as false = UI/scheduler
             // disagreement), and only as part of prayer alerts.
-            if defaults.bool(forKey: "notifOn"),
-               defaults.object(forKey: "reminder10") as? Bool ?? true {
+            if reminderOn {
                 var count = 0
                 for offset in 0..<3 where count < 15 {
                     guard let day = cityCal.date(byAdding: .day, value: offset, to: Date()) else { continue }
-                    for entry in calc.times(on: day).ordered
+                    for entry in PrayerDayCache.times(calc: calc, on: day).ordered
                     where entry.prayer.isPrayer && bellOn(entry.prayer) && count < 15 {
                         if add("prayer10-\(offset)-\(entry.prayer.rawValue)",
                                "\(L10n.t("prayerSoon")) \(entry.prayer.localizedName)",
@@ -714,13 +744,12 @@ enum NotificationScheduler {
                     }
                 }
             }
-            if defaults.bool(forKey: "ramadanAlerts"),
-               RamadanInfo.inRamadan || RamadanInfo.daysLeft <= 14 {
+            if ramadanOn {
                 var count = 0
-                for offset in 0..<5 where count < 10 {
+                for offset in 0..<5 where count < 6 {
                     guard let day = cityCal.date(byAdding: .day, value: offset, to: Date()),
                           RamadanInfo.hijri.component(.month, from: day) == 9 else { continue }
-                    let times = calc.times(on: day)
+                    let times = PrayerDayCache.times(calc: calc, on: day)
                     if add("ramadan-iftar-\(offset)", "\(L10n.t("iftarTime")) 🌙", times.time(for: .maghrib)) { count += 1 }
                     if add("ramadan-suhoor-\(offset)", "\(L10n.t("suhoorWord")): \(L10n.t("suhoorSoon"))",
                            times.time(for: .fajr).addingTimeInterval(-1200)) { count += 1 }
@@ -735,21 +764,244 @@ enum NotificationHelper {
     static func setReminder10(_ on: Bool) { NotificationScheduler.rescheduleAll() }
 }
 
+/// Compass heading, filtered (build 92, BIG7): raw CLHeading updates
+/// arrived unfiltered at display rate and redrew the whole dial;
+/// now a circular low-pass with a minimum delta and a ~20/s publish
+/// cap feeds one smoothed value that dial and needle share, so the
+/// needle no longer lags the ticks. Also owns device location for
+/// the qibla origin (SMALL-app11) and honest accuracy/true-north
+/// state instead of presenting magnetic heading as exact.
 final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var heading: Double = 0
     @Published var denied = false
+    @Published var coordinate: CLLocationCoordinate2D? = nil
+    /// ± degrees, nil when the system reports no accuracy.
+    @Published var accuracy: Double? = nil
+    /// True when heading is referenced to true north; false means
+    /// magnetic north (declination not applied by the system).
+    @Published var isTrueNorth = false
+    /// Magnetic declination in degrees when both headings exist.
+    @Published var declination: Double? = nil
     private let manager = CLLocationManager()
-    override init() { super.init(); manager.delegate = self }
+    private var hasHeading = false
+    private var lastPublish = Date.distantPast
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        manager.distanceFilter = 50
+        manager.headingFilter = 0.5
+    }
     func start() {
         manager.requestWhenInUseAuthorization()
         if CLLocationManager.headingAvailable() { manager.startUpdatingHeading() }
+        if manager.authorizationStatus == .authorizedWhenInUse
+            || manager.authorizationStatus == .authorizedAlways {
+            manager.startUpdatingLocation()
+        }
     }
-    func stop() { manager.stopUpdatingHeading() }
+    func stop() {
+        manager.stopUpdatingHeading()
+        manager.stopUpdatingLocation()
+    }
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
-        heading = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+        let useTrue = newHeading.trueHeading >= 0
+        let raw = useTrue ? newHeading.trueHeading : newHeading.magneticHeading
+        guard raw >= 0 else { return }
+        // Throttle BEFORE publishing anything: accuracy/declination
+        // used to republish on every raw sensor tick and redraw the
+        // whole qibla sheet despite the heading filter.
+        let now = Date()
+        guard now.timeIntervalSince(lastPublish) >= 0.05 else { return }
+        if isTrueNorth != useTrue { isTrueNorth = useTrue }
+        let acc: Double? = newHeading.headingAccuracy >= 0 ? newHeading.headingAccuracy : nil
+        if accuracy != acc { accuracy = acc }
+        if useTrue {
+            var d = newHeading.trueHeading - newHeading.magneticHeading
+            if d > 180 { d -= 360 }
+            if d < -180 { d += 360 }
+            if declination == nil || abs((declination ?? 0) - d) >= 0.1 { declination = d }
+        } else if declination != nil {
+            declination = nil
+        }
+        if !hasHeading {
+            hasHeading = true
+            heading = raw
+            lastPublish = now
+            return
+        }
+        var delta = raw - heading
+        if delta > 180 { delta -= 360 }
+        if delta < -180 { delta += 360 }
+        guard abs(delta) >= 0.4 else { return }
+        var smoothed = heading + delta * 0.35
+        if smoothed < 0 { smoothed += 360 }
+        if smoothed >= 360 { smoothed -= 360 }
+        heading = smoothed
+        lastPublish = now
+    }
+    func locationManager(_ manager: CLLocationManager,
+                         didUpdateLocations locations: [CLLocation]) {
+        if let location = locations.last,
+           location.horizontalAccuracy >= 0,
+           location.horizontalAccuracy < 5000 {
+            coordinate = location.coordinate
+        }
     }
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        denied = manager.authorizationStatus == .denied || manager.authorizationStatus == .restricted
+        denied = manager.authorizationStatus == .denied
+            || manager.authorizationStatus == .restricted
+        if manager.authorizationStatus == .authorizedWhenInUse
+            || manager.authorizationStatus == .authorizedAlways {
+            manager.startUpdatingLocation()
+        }
+    }
+}
+
+/// Qibla origin: device location when authorized, selected city
+/// otherwise — and the label says which (SMALL-app11).
+struct QiblaOrigin {
+    let latitude: Double
+    let longitude: Double
+    let isDevice: Bool
+    var bearing: Double {
+        let lat1 = latitude * .pi / 180, lat2 = 21.4225 * .pi / 180
+        let dLon = (39.8262 - longitude) * .pi / 180
+        let y = sin(dLon) * cos(lat2)
+        let x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
+        var deg = atan2(y, x) * 180 / .pi
+        if deg < 0 { deg += 360 }
+        return deg
+    }
+    var distanceKm: Double {
+        let r = 6371.0
+        let lat1 = latitude * .pi / 180, lat2 = 21.4225 * .pi / 180
+        let dLat = lat2 - lat1
+        let dLon = (39.8262 - longitude) * .pi / 180
+        let a = sin(dLat / 2) * sin(dLat / 2)
+            + cos(lat1) * cos(lat2) * sin(dLon / 2) * sin(dLon / 2)
+        return 2 * r * asin(min(1, sqrt(a)))
+    }
+    static func current(device: CLLocationCoordinate2D?) -> QiblaOrigin {
+        if let device {
+            return QiblaOrigin(latitude: device.latitude,
+                               longitude: device.longitude, isDevice: true)
+        }
+        return QiblaOrigin(latitude: Prefs.city.latitude,
+                           longitude: Prefs.city.longitude, isDevice: false)
+    }
+    var label: String {
+        isDevice
+            ? biText("من موقعك الحالي", "From your current location")
+            : "\(L10n.t("qiblaFrom")) \(CityNames.display(Prefs.city.name))"
+    }
+}
+
+/// Honest compass note: accuracy, true vs magnetic north, declination.
+func compassAccuracyNote(_ compass: HeadingManager) -> String {
+    if compass.denied { return L10n.t("locationDenied") }
+    var parts: [String] = []
+    parts.append(compass.isTrueNorth
+        ? biText("الشمال الحقيقي", "True north")
+        : biText("الشمال المغناطيسي (الانحراف غير مطبّق)", "Magnetic north (declination not applied)"))
+    if let accuracy = compass.accuracy {
+        parts.append("\(biText("الدقة", "Accuracy")) ±\(L10n.num(Int(accuracy.rounded())))°")
+    } else {
+        parts.append(biText("الدقة غير متاحة — عايِر البوصلة", "Accuracy unavailable — calibrate the compass"))
+    }
+    if let declination = compass.declination {
+        parts.append("\(biText("الانحراف المغناطيسي", "Declination")) \(L10n.num(Int(declination.rounded())))°")
+    }
+    return parts.joined(separator: " • ")
+}
+
+/// Static-dial qibla compass (BIG7): the 36 ticks + cardinal labels
+/// are rasterised once (drawingGroup) and rotated as ONE layer;
+/// only the needle layer rotates separately, from the same smoothed
+/// heading with no extra animation, so needle and dial never drift
+/// apart. Material/shadow stay outside the rotating layers.
+struct StaticQiblaCompass: View {
+    let bearing: Double
+    let heading: Double
+    let distanceKm: Double
+    @Environment(\.colorScheme) private var scheme
+    var aligned: Bool {
+        var d = abs((bearing - heading).truncatingRemainder(dividingBy: 360))
+        if d > 180 { d = 360 - d }
+        return d < 5
+    }
+    var body: some View {
+        VStack(spacing: 14) {
+            ZStack {
+                Circle().fill(.ultraThinMaterial).frame(width: 250, height: 250)
+                Circle().stroke(LinearGradient(colors: [Theme.goldLight, Theme.emerald],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                                lineWidth: 2.5).frame(width: 250, height: 250)
+                dialLayer
+                    .rotationEffect(.degrees(-heading))
+                needleLayer
+                    .rotationEffect(.degrees(bearing - heading))
+                Circle().fill(Theme.emerald).frame(width: 14, height: 14)
+                    .overlay(Circle().stroke(.white, lineWidth: 2))
+            }
+            .frame(width: 260, height: 260)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(
+                "\(L10n.t("qiblaWord")) \(L10n.num(Int(bearing.rounded())))° \(L10n.t("fromNorth"))"
+                + (aligned ? " — \(biText("أنت باتجاه القبلة", "You are facing the qibla"))" : ""))
+            HStack(spacing: 10) {
+                Label("\(L10n.num(Int(bearing.rounded())))°", systemImage: "location.north.fill")
+                Label("\(L10n.num(Int(distanceKm.rounded()))) \(L10n.t("km"))",
+                      systemImage: "ruler.fill")
+                if aligned {
+                    Label(L10n.t("qiblaWord"), systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(Theme.emeraldText(scheme))
+                }
+            }
+            .font(.subheadline.bold())
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(.ultraThinMaterial).clipShape(Capsule())
+            .overlay(Capsule().stroke(Theme.gold.opacity(0.45), lineWidth: 1))
+        }
+    }
+
+    private var dialLayer: some View {
+        ZStack {
+            ForEach(0..<36, id: \.self) { i in
+                Capsule().fill(Theme.gold.opacity(i % 9 == 0 ? 0.9 : 0.35))
+                    .frame(width: 2, height: i % 9 == 0 ? 14 : 8)
+                    .offset(y: -112)
+                    .rotationEffect(.degrees(Double(i) * 10))
+            }
+            ForEach(Array([L10n.t("northWord"), L10n.t("eastWord"),
+                           L10n.t("southWord"), L10n.t("westWord")].enumerated()),
+                    id: \.offset) { idx, name in
+                Text(name).font(.caption.bold())
+                    .foregroundStyle(idx == 0 ? Theme.goldText(scheme) : .secondary)
+                    .offset(y: -92)
+                    .rotationEffect(.degrees(Double(idx) * 90))
+            }
+        }
+        .frame(width: 260, height: 260)
+        .drawingGroup()
+    }
+
+    private var needleLayer: some View {
+        ZStack {
+            Image(systemName: "location.north.fill")
+                .font(AppFont.ui(size: 84))
+                .foregroundStyle(LinearGradient(colors: [Theme.goldLight, Theme.gold],
+                                                startPoint: .top, endPoint: .bottom))
+                .shadow(color: Theme.gold.opacity(aligned ? 0.9 : 0.35),
+                        radius: aligned ? 16 : 6)
+            VStack(spacing: 2) {
+                Image(systemName: "building.columns.fill").foregroundStyle(Theme.goldText(scheme))
+                Text(L10n.t("kaabaWord")).font(.caption2.bold())
+            }
+            .offset(y: -58)
+        }
+        .frame(width: 260, height: 260)
     }
 }
 
@@ -757,38 +1009,27 @@ struct QiblaSheet: View {
     @Environment(\.colorScheme) private var scheme
     @StateObject private var compass = HeadingManager()
     @Environment(\.dismiss) private var dismiss
-    var bearing: Double {
-        let lat1 = Prefs.city.latitude * .pi / 180, lat2 = 21.4225 * .pi / 180
-        let dLon = (39.8262 - Prefs.city.longitude) * .pi / 180
-        let y = sin(dLon) * cos(lat2)
-        let x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
-        var deg = atan2(y, x) * 180 / .pi
-        if deg < 0 { deg += 360 }
-        return deg
-    }
-    /// Great-circle distance from the selected city to the Kaaba (km).
-    var distanceKm: Double {
-        let r = 6371.0
-        let lat1 = Prefs.city.latitude * .pi / 180, lat2 = 21.4225 * .pi / 180
-        let dLat = lat2 - lat1
-        let dLon = (39.8262 - Prefs.city.longitude) * .pi / 180
-        let a = sin(dLat / 2) * sin(dLat / 2)
-            + cos(lat1) * cos(lat2) * sin(dLon / 2) * sin(dLon / 2)
-        return 2 * r * asin(min(1, sqrt(a)))
-    }
+    var origin: QiblaOrigin { QiblaOrigin.current(device: compass.coordinate) }
     var body: some View {
         NavigationStack {
             VStack(spacing: 18) {
-                Text("\(L10n.t("qiblaFrom")) \(CityNames.display(Prefs.city.name))").font(.headline)
-                GlassQiblaCompass(bearing: bearing, heading: compass.heading, distanceKm: distanceKm)
-                Text("\(Int(bearing.rounded()))° \(L10n.t("fromNorth"))").font(.title3.bold())
-                Text("\(L10n.t("kaabaDistance")): \(Int(distanceKm.rounded())) كم")
+                Text(origin.label).font(.headline)
+                StaticQiblaCompass(bearing: origin.bearing, heading: compass.heading,
+                                   distanceKm: origin.distanceKm)
+                Text("\(L10n.num(Int(origin.bearing.rounded())))° \(L10n.t("fromNorth"))")
+                    .font(.title3.bold())
+                Text("\(L10n.t("kaabaDistance")): \(L10n.num(Int(origin.distanceKm.rounded()))) \(L10n.t("km"))")
                     .font(.headline).foregroundStyle(Theme.emeraldText(scheme))
-                Text(compass.denied ? L10n.t("locationDenied") : L10n.t("calibrate"))
-                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(compassAccuracyNote(compass))
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Text(L10n.t("calibrate"))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
             .padding()
             .navigationTitle(L10n.t("qiblaWord"))
+            .pageMotionTransaction()
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
             .onAppear { compass.start() }
             .onDisappear { compass.stop() }
@@ -802,13 +1043,13 @@ struct QiblaSheet: View {
 struct SunArcCard: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            let today = Prefs.calculator.times(on: context.date)
+        ActiveTicker(interval: 60) { contextDate in
+            let today = PrayerDayCache.times(on: contextDate)
             let prayers = today.ordered.filter { $0.prayer.isPrayer }
-            let next = Prefs.calculator.nextAndPrevious(at: context.date).next.0
-            let start = prayers.first?.time ?? context.date
-            let end = prayers.last?.time ?? context.date
-            let night = context.date < start || context.date > end
+            let next = PrayerDayCache.nextAndPrevious(at: contextDate).next.0
+            let start = prayers.first?.time ?? contextDate
+            let end = prayers.last?.time ?? contextDate
+            let night = contextDate < start || contextDate > end
             GeometryReader { geo in
                 let w = geo.size.width, h: CGFloat = 168
                 let span = max(1, end.timeIntervalSince(start))
@@ -851,7 +1092,7 @@ struct SunArcCard: View {
                         .fixedSize()
                         .position(x: min(max(pt.x, 34), w - 34), y: 132)
                     }
-                    let nowT = min(1, max(0, context.date.timeIntervalSince(start) / span))
+                    let nowT = min(1, max(0, contextDate.timeIntervalSince(start) / span))
                     if night {
                         Image(systemName: "moon.fill")
                             .font(AppFont.ui(size: 26))

@@ -142,8 +142,8 @@ struct LocationPage: View {
                     }
                     Text(setText("حساب العصر", "asrCalculation")).font(.headline)
                     HStack(spacing: 0) {
-                        asrButton(AsrMadhab.standard.rawValue, setText("الجمهور", "majorityWord"))
-                        asrButton(AsrMadhab.hanafi.rawValue, setText("الحنفية", "hanafiSchool"))
+                        asrButton(AsrMadhab.standard.rawValue, L10n.t("madhab_standard"))
+                        asrButton(AsrMadhab.hanafi.rawValue, L10n.t("madhab_hanafi"))
                     }
                     .padding(4)
                     .background(Theme.line(scheme).opacity(0.45))
@@ -152,6 +152,8 @@ struct LocationPage: View {
                         Text("\(L10n.t("manualAdjust")): \(minuteAdjust)")
                         Spacer()
                         Stepper("", value: $minuteAdjust, in: -30...30).labelsHidden()
+                        .accessibilityLabel(L10n.t("manualAdjust"))
+                        .accessibilityValue(L10n.num(minuteAdjust))
                     }
                     .padding(16)
                     .background(Theme.card(scheme))
@@ -250,6 +252,9 @@ struct StoragePage: View {
     @State private var confirmRestore = false
     @State private var pendingRestore: [String: Any] = [:]
     @State private var restoreError: String? = nil
+    @State private var confirmClearCache = false
+    @State private var confirmDeleteAudio = false
+    @State private var sizeTick = 0
     var body: some View {
         VStack(spacing: 0) {
             SetSheetHeader(title: setText("التخزين والنسخ الاحتياطي", "storageAndBackup"),
@@ -258,24 +263,26 @@ struct StoragePage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     SetCard {
+                        // Real measured sizes (build 92), not labels.
                         storageRow(title: setText("المصحف كاملًا", "fullQuran"),
                                    desc: setText("١١٤ سورة — ٦٢٣٦ آية، داخل التطبيق نفسه", "surahsInsideApp"),
-                                   chip: setText("محفوظ", "savedMasc"))
+                                   chip: sizeLabel(quranDataBytes))
                         SetDivider()
-                        storageRow(title: setText("الأذكار والأدعية", "adhkarAndDuas"),
-                                   desc: setText("صباح ومساء ونوم وبعد الصلاة", "morningEveningSleep"),
-                                   chip: setText("محفوظة", "savedFem"))
+                        storageRow(title: L10n.t("audioDownloadsWord"),
+                                   desc: setText("أذان وتلاوات محمّلة للاستماع دون إنترنت", "offlineAudioDesc"),
+                                   chip: sizeLabel(audioDownloadBytes))
+                        SetDivider()
+                        storageRow(title: L10n.t("cache"),
+                                   desc: setText("ملفات مؤقتة وذاكرة صوت مؤقتة", "tempAndAudioCache"),
+                                   chip: sizeLabel(cacheBytes))
                         SetDivider()
                         storageRow(title: setText("إعداداتك وتقدّمك", "yourSettingsProgress"),
                                    desc: setText("الواجهة والحركات والعلامات والعدادات", "interfaceMotionBookmarks"),
-                                   chip: setText("على جهازك", "onYourDevice"))
+                                   chip: sizeLabel(appDataBytes))
                     }
+                    .id(sizeTick)
                     HStack(spacing: 12) {
-                        Button {
-                            URLCache.shared.removeAllCachedResponses()
-                            toasts.show(setText("تم مسح المؤقت — المصحف المحفوظ وتقدّمك زي ما هما",
-                                                "cacheClearedKept"), icon: "trash.fill")
-                        } label: {
+                        Button { confirmClearCache = true } label: {
                             Text(setText("مسح المؤقت", "clearCacheShort")).font(.headline)
                                 .foregroundStyle(Theme.emeraldText(scheme))
                                 .frame(maxWidth: .infinity).padding(.vertical, 14)
@@ -295,9 +302,27 @@ struct StoragePage: View {
                         }
                         .buttonStyle(PressStyle())
                     }
+                    Text(L10n.t("clearTempNote"))
+                        .font(.caption).foregroundStyle(Theme.muted(scheme))
+                        .fixedSize(horizontal: false, vertical: true)
+                    if audioDownloadBytes > 0 {
+                        Button(role: .destructive) { confirmDeleteAudio = true } label: {
+                            Text("\(L10n.t("deleteAudioDownloads")) — \(sizeLabel(audioDownloadBytes))")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity).padding(.vertical, 13)
+                                .background(Theme.card(scheme))
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                                .overlay(RoundedRectangle(cornerRadius: 16)
+                                    .stroke(Theme.line(scheme), lineWidth: 1))
+                        }
+                        .buttonStyle(PressStyle())
+                    }
                     Text(setText("النسخة الاحتياطية ملف صغير فيه إعداداتك وتقدّمك الحالي — احفظه عندك.",
                                  "backupFileNote"))
                         .font(.caption).foregroundStyle(Theme.muted(scheme))
+                    Text(L10n.t("backupPlainNote"))
+                        .font(.caption).foregroundStyle(Theme.muted(scheme))
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(L10n.t("restoreBackup")).font(.headline)
                     TextField(L10n.t("pasteBackup"), text: $backupText, axis: .vertical)
                         .lineLimit(3...6)
@@ -338,15 +363,20 @@ struct StoragePage: View {
             }
             Button(L10n.t("cancel"), role: .cancel) { pendingRestore = [:] }
         }
-        .confirmationDialog(L10n.t("resetAppData"), isPresented: $confirmReset) {
-            Button(L10n.t("reset"), role: .destructive) {
-                NotificationScheduler.cancelAll()
-                if let domain = Bundle.main.bundleIdentifier {
-                    UserDefaults.standard.removePersistentDomain(forName: domain)
-                }
-                WidgetSync.sync()
-                toasts.show(L10n.t("doneWord"), icon: "arrow.counterclockwise")
+        .confirmationDialog(L10n.t("clearCacheConfirm"), isPresented: $confirmClearCache,
+                            titleVisibility: .visible) {
+            Button(L10n.t("clearCache"), role: .destructive) { clearTemporaryFiles() }
+            Button(L10n.t("cancel"), role: .cancel) {}
+        }
+        .confirmationDialog(L10n.t("deleteAudioDownloads"), isPresented: $confirmDeleteAudio,
+                            titleVisibility: .visible) {
+            Button(L10n.t("deleteAudioDownloads"), role: .destructive) {
+                deleteAudioDownloads()
             }
+            Button(L10n.t("cancel"), role: .cancel) {}
+        }
+        .confirmationDialog(L10n.t("resetAppData"), isPresented: $confirmReset) {
+            Button(L10n.t("reset"), role: .destructive) { resetAllAppData() }
             Button(L10n.t("cancel"), role: .cancel) {}
         }
     }
@@ -363,6 +393,111 @@ struct StoragePage: View {
                 .background(SetPal.emerald2.opacity(0.12)).clipShape(Capsule())
         }
         .padding(.horizontal, 16).padding(.vertical, 13)
+    }
+
+    // MARK: Real storage sizes + clearing (build 92)
+
+    private var audioFolder: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory,
+                                 in: .userDomainMask).first?
+            .appendingPathComponent("SakinaAudio", isDirectory: true)
+    }
+    private func directoryBytes(_ url: URL?) -> Int64 {
+        guard let url,
+              let items = FileManager.default.enumerator(
+                at: url, includingPropertiesForKeys: [.fileSizeKey],
+                options: [.skipsHiddenFiles]) else { return 0 }
+        var total: Int64 = 0
+        for case let file as URL in items {
+            total += Int64((try? file.resourceValues(
+                forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+        }
+        return total
+    }
+    private var audioDownloadBytes: Int64 { directoryBytes(audioFolder) }
+    private var cacheBytes: Int64 {
+        let caches = FileManager.default.urls(for: .cachesDirectory,
+                                              in: .userDomainMask).first
+        let tmp = URL(fileURLWithPath: NSTemporaryDirectory())
+        return directoryBytes(caches) + directoryBytes(tmp)
+            + Int64(URLCache.shared.currentDiskUsage)
+    }
+    private var quranDataBytes: Int64 {
+        guard let url = Bundle.main.url(forResource: "quran",
+                                        withExtension: "json"),
+              let size = (try? url.resourceValues(
+                forKeys: [.fileSizeKey]))?.fileSize else { return 0 }
+        return Int64(size)
+    }
+    private var appDataBytes: Int64 {
+        // Preferences plist(s): standard + App Group containers.
+        var total: Int64 = 0
+        let fm = FileManager.default
+        if let lib = fm.urls(for: .libraryDirectory,
+                             in: .userDomainMask).first {
+            total += directoryBytes(
+                lib.appendingPathComponent("Preferences", isDirectory: true))
+        }
+        if let group = fm.containerURL(
+            forSecurityApplicationGroupIdentifier: "group.com.dx.sakina") {
+            total += directoryBytes(
+                group.appendingPathComponent("Library/Preferences",
+                                             isDirectory: true))
+        }
+        return total
+    }
+    private func sizeLabel(_ bytes: Int64) -> String {
+        let f = ByteCountFormatter()
+        f.countStyle = .file
+        return f.string(fromByteCount: bytes)
+    }
+    /// Temporary files incl. streamed-audio cache; offline
+    /// downloads (Application Support/SakinaAudio) are NOT touched.
+    private func clearTemporaryFiles() {
+        URLCache.shared.removeAllCachedResponses()
+        let fm = FileManager.default
+        for base in [fm.urls(for: .cachesDirectory, in: .userDomainMask).first,
+                     URL(fileURLWithPath: NSTemporaryDirectory())] {
+            guard let base,
+                  let items = try? fm.contentsOfDirectory(
+                    at: base, includingPropertiesForKeys: nil) else { continue }
+            for item in items { try? fm.removeItem(at: item) }
+        }
+        sizeTick += 1
+        toasts.show(L10n.t("cacheCleared"), icon: "trash.fill")
+    }
+    private func deleteAudioDownloads() {
+        AudioDownloads.shared.resetState()
+        if let audioFolder {
+            try? FileManager.default.removeItem(at: audioFolder)
+        }
+        sizeTick += 1
+        toasts.show(L10n.t("doneWord"), icon: "trash.fill")
+    }
+    /// Full reset (build 92): notifications, standard + App Group
+    /// defaults, downloaded audio, caches, alternate icon.
+    private func resetAllAppData() {
+        DhikrCounts.clearPending()
+        AudioDownloads.shared.resetState()
+        AudioEngine.shared.stop()
+        NotificationScheduler.cancelAll()
+        if let domain = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: domain)
+        }
+        if let group = UserDefaults(suiteName: "group.com.dx.sakina") {
+            for key in Array(group.dictionaryRepresentation().keys) {
+                group.removeObject(forKey: key)
+            }
+        }
+        deleteAudioDownloads()
+        clearTemporaryFiles()
+        if UIApplication.shared.supportsAlternateIcons,
+           UIApplication.shared.alternateIconName != nil {
+            UIApplication.shared.setAlternateIconName(nil) { _ in }
+        }
+        WidgetSync.sync()
+        sizeTick += 1
+        toasts.show(L10n.t("doneWord"), icon: "arrow.counterclockwise")
     }
 
     private func exportBackup() {
@@ -478,6 +613,107 @@ struct StoragePage: View {
         func isJSONBool(_ v: Any) -> Bool {
             CFGetTypeID(v as CFTypeRef) == CFBooleanGetTypeID()
         }
+        // Sensitive strings are whitelist-validated (build 92): an
+        // arbitrary settingsPath opened a blank page, arbitrary
+        // orders/bookmarks/counters poisoned home/mushaf state.
+        func validSensitiveString(_ key: String, _ str: String) -> Bool {
+            func tokens(_ raw: String) -> [String] {
+                raw.isEmpty ? [] : raw.split(separator: ",").map(String.init)
+            }
+            func intTokens(_ raw: String, _ range: ClosedRange<Int>,
+                           max: Int) -> Bool {
+                let parts = tokens(raw)
+                return parts.count <= max && Set(parts).count == parts.count
+                    && parts.allSatisfy { Int($0).map(range.contains) ?? false }
+            }
+            func dateOK(_ raw: String) -> Bool {
+                if raw.isEmpty { return true }
+                let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+                f.locale = Locale(identifier: "en_US_POSIX")
+                f.isLenient = false
+                return raw.count == 10 && f.date(from: raw) != nil
+            }
+            switch key {
+            case "settingsPath":
+                // Only real destinations, at most one level (the app
+                // itself never pushes deeper from settings root).
+                let dests: Set<String> = ["interface", "widget", "about",
+                    "motions", "fonts", "language", "appearance", "storage",
+                    "location", "perks", "ramadan", "icons", "adhan",
+                    "recitations"]
+                let parts = tokens(str)
+                return parts.count <= 1 && parts.allSatisfy(dests.contains)
+            case "cityName", "customCityName":
+                let known = Set(CityPreset.all.map(\.name))
+                    .union(["موقعي الحالي", "إسطنبول", "لندن", ""])
+                return known.contains(str)
+            case "homeOrder":
+                let allowed: Set<String> = ["next", "grid", "white",
+                    "ramadan", "quick", "salawat", "wird", "verse",
+                    "moment", "progress"]
+                let parts = tokens(str)
+                return !parts.isEmpty && parts.count <= allowed.count
+                    && Set(parts).count == parts.count
+                    && parts.allSatisfy(allowed.contains)
+            case "homeOrderSimple":
+                let allowed: Set<String> = ["m-prayer", "m-circles",
+                    "m-rows", "m-steps", "m-salawat"]
+                let parts = tokens(str)
+                return !parts.isEmpty && parts.count <= allowed.count
+                    && Set(parts).count == parts.count
+                    && parts.allSatisfy(allowed.contains)
+            case "bookmarks", "recitFavourites":
+                return intTokens(str, 1...114, max: 114)
+            case "ayahBookmarks":
+                let parts = tokens(str)
+                return parts.count <= 6236 && parts.allSatisfy { part in
+                    let bits = part.split(separator: ":")
+                    guard bits.count == 2, let surah = Int(bits[0]),
+                          let ayah = Int(bits[1]) else { return false }
+                    return (1...114).contains(surah) && (1...286).contains(ayah)
+                }
+            case "khatmaDone":
+                // Year-keyed "1447:1" tokens (Ramadan khatma);
+                // bare day ints from older backups still accepted.
+                let parts = tokens(str)
+                return parts.count <= 62 && Set(parts).count == parts.count
+                    && parts.allSatisfy { part in
+                        let bits = part.split(separator: ":")
+                        if bits.count == 1 {
+                            return Int(bits[0]).map { (1...31).contains($0) } ?? false
+                        }
+                        guard bits.count == 2, let year = Int(bits[0]),
+                              let day = Int(bits[1]) else { return false }
+                        return (1300...1600).contains(year) && (1...31).contains(day)
+                    }
+            case "khatmaPlan":
+                return ["half", "full", "double"].contains(str)
+            case "dhikrCounts":
+                let parts = tokens(str)
+                return parts.count <= 200 && parts.allSatisfy { part in
+                    let bits = part.split(separator: ":")
+                    guard bits.count == 2, bits[0].count <= 8,
+                          bits[0].allSatisfy({ $0.isLetter || $0.isNumber }),
+                          let v = Int(bits[1]) else { return false }
+                    return (0...100_000).contains(v)
+                }
+            case "dhikrCountsDate", "adhkarDoneDate", "salawatDate",
+                 "khatmaWirdDate":
+                return dateOK(str)
+            case "tasbeehPhrase":
+                return ["سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", "سُبْحَانَ اللَّهِ",
+                        "الْحَمْدُ لِلَّهِ", "اللَّهُ أَكْبَرُ",
+                        "لَا إِلَهَ إِلَّا اللَّهُ", "أَسْتَغْفِرُ اللَّهَ"]
+                    .contains(str)
+            case "accountName", "khatmaPlanName":
+                return str.count <= 60
+                    && str.unicodeScalars.allSatisfy {
+                        !CharacterSet.controlCharacters.contains($0)
+                    }
+            default:
+                return str.count <= 1000
+            }
+        }
         guard backupText.utf8.count <= 1_000_000,
               let data = backupText.data(using: .utf8),
               let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -488,7 +724,8 @@ struct StoragePage: View {
         for (k, v) in dict where k != "_sakinaBackup" {
             if stringKeys.contains(k) {
                 guard let str = v as? String, str.count <= 100_000,
-                      enumValues[k]?.contains(str) ?? true else { return nil }
+                      enumValues[k]?.contains(str) ?? true,
+                      validSensitiveString(k, str) else { return nil }
                 if k == "customCityTimeZoneID",
                    TimeZone(identifier: str) == nil { return nil }
                 validated[k] = str
@@ -512,14 +749,54 @@ struct StoragePage: View {
         return validated.isEmpty ? nil : validated
     }
 
+    /// Every key a backup may carry (export list). Restore is a
+    /// true replace (build 92): keys absent from the backup are
+    /// cleared, not left over from the current install.
+    private static let backupKeys: [String] = [
+        "interface", "language", "languageExplicit", "appearance",
+        "accentTheme", "cityName", "method", "madhab", "minuteAdjust",
+        "quranFontSize", "fontFamily", "bookmarks", "homeOrder",
+        "homeOrderSimple", "accountName", "accountVerified",
+        "ayahBookmarks", "haptics", "notifOn", "reminder10", "salawatOn",
+        "ramadanAlerts", "widgetFace", "widgetStyle", "customCityName",
+        "customCityLat", "customCityLng", "customCityTimeZoneID",
+        "motionReduceAll", "motionPage", "motionPageStyle", "motionScroll",
+        "motionEntrance", "motionIcons", "motionCrescent", "motionRolling",
+        "motionCarousel", "motionDrag", "motionFloating", "motionToasts",
+        "motionPress", "motionAudio", "motionReveal", "motionBarHide",
+        "khatmaPagesTotal", "khatmaPlanName", "khatmaPlanPages",
+        "khatmaPlan", "khatmaDone", "khatmaWirdDate", "khatmaWirdToday",
+        "tasbeehCount", "tasbeehTotal", "tasbeehTarget", "tasbeehPhrase",
+        "salawatCount", "salawatTarget", "salawatDate", "dhikrCounts",
+        "dhikrCountsDate", "adhkarDoneCount", "adhkarDoneDate",
+        "lastSurah", "lastAyah", "mushafSegment", "mushafPageMode",
+        "recitFavourites", "recitLastSurah", "recitLastReader",
+        "recitLastPosition", "recitLastDuration", "recitRepeatMode",
+        "recitSpeed", "adhanChoice", "adhanVolume", "adhanFade",
+        "adhanFadeOn", "adhanVibrate", "adhanFajrSpecial", "prayerTblTab",
+        "settingsPath",
+        "bell-fajr", "bell-dhuhr", "bell-asr", "bell-maghrib", "bell-isha",
+        "adhanFor_fajr", "adhanFor_dhuhr", "adhanFor_asr",
+        "adhanFor_maghrib", "adhanFor_isha"]
+
     private func applyRestore(_ validated: [String: Any]) {
         guard !validated.isEmpty else { return }
+        // Replace, don't merge: clear absent known keys first.
+        for key in Self.backupKeys where validated[key] == nil {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
         for (k, v) in validated {
             UserDefaults.standard.set(v, forKey: k)
         }
         // Restored language must actually apply: L10n reads the App
         // Group first, so write there too and mark it explicit, or
         // the old group value silently wins over the backup (#8).
+        // Absent language = follow device (replace semantics).
+        if validated["language"] == nil {
+            UserDefaults.standard.set(false, forKey: "languageExplicit")
+            UserDefaults(suiteName: "group.com.dx.sakina")?
+                .removeObject(forKey: "sakina.language")
+        }
         if let lang = validated["language"] as? String {
             if lang.isEmpty {
                 // Backup had no explicit language: follow the device.
@@ -536,6 +813,9 @@ struct StoragePage: View {
         if let tz = validated["customCityTimeZoneID"] as? String {
             UserDefaults(suiteName: "group.com.dx.sakina")?
                 .set(tz, forKey: "sakina.timeZoneID")
+        } else {
+            UserDefaults(suiteName: "group.com.dx.sakina")?
+                .removeObject(forKey: "sakina.timeZoneID")
         }
         NotificationScheduler.rescheduleAll()
         WidgetSync.sync()
@@ -563,6 +843,8 @@ struct MotionsInline: View {
     @AppStorage("motionAudio") private var audioOn = true
     @AppStorage("motionReveal") private var revealOn = true
     @AppStorage("motionBarHide") private var barHideOn = true
+    @AppStorage("motionCompass") private var compassOn = true
+    @AppStorage("motionAyahFollow") private var ayahFollowOn = true
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @Environment(\.colorScheme) private var scheme
     @EnvironmentObject var toasts: ToastCenter
@@ -589,6 +871,7 @@ struct MotionsInline: View {
                     }
                     Spacer()
                     Toggle("", isOn: $reduceAll).labelsHidden().tint(SetPal.gold2)
+                        .accessibilityLabel(L10n.t("reduceMotion"))
                 }
                 .padding(16)
                 .background(LinearGradient(colors: [Theme.emerald,
@@ -689,6 +972,16 @@ struct MotionsInline: View {
                               colors: [SetPal.hex(0x3a, 0x4a, 0x8c), SetPal.hex(0x1b, 0x24, 0x40)],
                               title: L10n.t("motionBarHide"), desc: L10n.t("motionBarHideDesc"),
                               binding: $barHideOn) { demo = "barhide"; demoTick += 1 }
+                    SetDivider()
+                    motionRow(symbol: "location.north.line.fill",
+                              colors: [Theme.emerald, Theme.emeraldDeep],
+                              title: L10n.t("motionCompass"), desc: L10n.t("motionCompassDesc"),
+                              binding: $compassOn) { demo = "crescent"; demoTick += 1 }
+                    SetDivider()
+                    motionRow(symbol: "text.book.closed.fill",
+                              colors: [SetPal.hex(0x8b, 0x5c, 0xf6), SetPal.hex(0x63, 0x38, 0xc9)],
+                              title: L10n.t("motionAyahFollow"), desc: L10n.t("motionAyahFollowDesc"),
+                              binding: $ayahFollowOn) { demo = "entrance"; demoTick += 1 }
                 }
                 .background(Theme.card(scheme))
             }
@@ -755,6 +1048,7 @@ struct MotionsInline: View {
             Spacer()
             Toggle("", isOn: binding).labelsHidden().tint(SetPal.emerald2)
                 .disabled(!alwaysEnabled && (reduceAll || systemReduce))
+                .accessibilityLabel(title)
         }
         .padding(.horizontal, 16).padding(.vertical, 13)
         .opacity(alwaysEnabled || !(reduceAll || systemReduce) ? 1 : 0.55)
@@ -834,7 +1128,7 @@ struct MotionsInline: View {
         case "crescent":
             HStack { Spacer(); TripleCrescent(); Spacer() }.id(demoTick)
         default:
-            PageDemo(tick: demoTick).id(demoTick)
+            PageTransitionDemo(tick: demoTick).id(demoTick)
         }
     }
 }
@@ -902,49 +1196,6 @@ struct ScrollDemoBar: View {
             fraction = 0
             MotionPrefs.perform("motionScroll", .easeInOut(duration: 1.2)) { fraction = 0.85 }
         }
-    }
-}
-
-/// Real page-transition demo: two mini pages slide past each other
-/// with the website values (in ∓64 scale .985, out ±42 scale .99,
-/// .52s cubic-bezier(.32,.72,.24,1)) in the chosen style.
-struct PageDemo: View {
-    let tick: Int
-    @AppStorage("motionPageStyle") private var pageStyle = "slide"
-    @State private var forward = true
-    var body: some View {
-        ZStack {
-            demoCard(title: setText("الصفحة الأولى", "firstPage"), gold: false)
-                .offset(x: forward && pageStyle == "slide" ? 42 : 0)
-                .opacity(forward ? (pageStyle == "stack" ? 0.55 : pageStyle == "cube" ? 0.35 : 0) : 1)
-                .scaleEffect(forward ? (pageStyle == "stack" ? 0.94 : 0.99) : 1)
-                .rotation3DEffect(.degrees(forward && pageStyle == "cube" ? -52 : 0),
-                                  axis: (x: 0, y: 1, z: 0),
-                                  anchor: .trailing, perspective: 0.55)
-            demoCard(title: setText("الصفحة الثانية", "secondPage"), gold: true)
-                .offset(x: forward ? 0 : (pageStyle == "fade" || pageStyle == "cube"
-                                          ? 0 : pageStyle == "stack" ? -96 : -64))
-                .opacity(forward ? 1 : (pageStyle == "cube" ? 0.35 : 0))
-                .scaleEffect(forward ? 1 : 0.985)
-                .rotation3DEffect(.degrees(forward || pageStyle != "cube" ? 0 : 52),
-                                  axis: (x: 0, y: 1, z: 0),
-                                  anchor: .leading, perspective: 0.55)
-        }
-        .frame(height: 92).clipped()
-        .onAppear {
-            forward = false
-            DispatchQueue.main.async {
-                MotionPrefs.perform("motionPage", MotionPrefs.pageCurve) { forward = true }
-            }
-        }
-        .id(tick)
-    }
-    private func demoCard(title: String, gold: Bool) -> some View {
-        RoundedRectangle(cornerRadius: 16)
-            .fill(LinearGradient(colors: gold ? [SetPal.gold2, SetPal.gold]
-                                              : [SetPal.emerald2, SetPal.emerald],
-                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay(Text(title).font(.headline).foregroundStyle(.white))
     }
 }
 

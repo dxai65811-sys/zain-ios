@@ -22,6 +22,19 @@ struct IntroView: View {
         finished = true
         finish()
     }
+    /// Individual motion switches (build 92, BIG5): crescent draw
+    /// follows the crescent switch, dawn/stars the reveal switch,
+    /// icon pop the icons switch, name/tagline the entrance
+    /// switch. An element whose switch is off appears in its
+    /// final state instantly; Reduce Motion (or all four off)
+    /// shows the finished frame for .4s. Timings/sizes otherwise
+    /// unchanged — stars still complete (.45s delay + .5s fade)
+    /// well before the 1.55s close.
+    private var allMotionOff: Bool {
+        MotionPrefs.reduceAll
+            || (!MotionPrefs.crescent && !MotionPrefs.reveal
+                && !MotionPrefs.icons && !MotionPrefs.entrance)
+    }
 
     private var goldGrad: LinearGradient {
         LinearGradient(colors: [Color(red: 0.96, green: 0.83, blue: 0.53),
@@ -86,9 +99,11 @@ struct IntroView: View {
                         .position(x: geo.size.width * s.0,
                                   y: geo.size.height * s.1)
                         .opacity(dawn ? 0.85 : 0)
-                        .animation(MotionPrefs.reduceAll ? nil
-                                   : .easeInOut(duration: 0.5)
-                            .delay(Double(i) * 0.05), value: dawn)
+                        .animation(MotionPrefs.reveal
+                                   ? .easeInOut(duration: 0.5)
+                                       .delay(Double(i) * 0.05)
+                                   : nil, value: dawn)
+                        .accessibilityHidden(true)
                 }
                 VStack(alignment: .center, spacing: 14) {
                     Spacer()
@@ -108,7 +123,7 @@ struct IntroView: View {
                             .frame(width: geo.size.width * 0.56,
                                    height: geo.size.width * 0.56)
                             .shadow(color: Color(red: 0.93, green: 0.76, blue: 0.42)
-                                        .opacity(0.75), radius: 6)
+                                        .opacity(0.6), radius: 4)
                         Image("SakinaIcon")
                             .resizable().scaledToFit()
                             .frame(width: geo.size.width * 0.347, height: geo.size.width * 0.347)
@@ -116,7 +131,7 @@ struct IntroView: View {
                             .overlay(RoundedRectangle(cornerRadius: geo.size.width * 0.347 * 0.24)
                                 .stroke(Color(red: 0.93, green: 0.76, blue: 0.42)
                                             .opacity(0.35), lineWidth: 1))
-                            .shadow(color: .black.opacity(0.6), radius: 14, y: 10)
+                            .shadow(color: .black.opacity(0.45), radius: 8, y: 6)
                             .scaleEffect(iconIn ? 1 : 0.55)
                             .offset(y: iconIn ? 0 : 14)
                             .opacity(iconIn ? 1 : 0)
@@ -129,6 +144,9 @@ struct IntroView: View {
                                              : Color(red: 0.17, green: 0.14, blue: 0.07))
                             .opacity(nameIn ? 1 : 0)
                             .offset(y: nameIn ? 0 : 8)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .accessibilityAddTraits(.isHeader)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity, alignment: .center)
                         Text(L10n.t("calmTagline"))
@@ -139,24 +157,27 @@ struct IntroView: View {
                             .opacity(tagIn ? 0.75 : 0)
                     }
                     Spacer()
-                    GeometryReader { bar in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.25))
-                            Capsule().fill(goldGrad)
-                                .frame(width: bar.size.width * progress)
-                        }
+                    ZStack {
+                        Capsule().fill(Color.white.opacity(0.25))
+                        Capsule().fill(goldGrad)
+                            .scaleEffect(x: max(0.0001, progress), y: 1,
+                                         anchor: UnitPoint(x: L10n.isRTL ? 1 : 0,
+                                                           y: 0.5))
                     }
                     .frame(width: geo.size.width * 0.44, height: 3)
                     .padding(.bottom, 44)
+                    .accessibilityHidden(true)
                 }
                 .frame(width: geo.size.width, height: geo.size.height,
                        alignment: .center)
                 VStack {
                     Button(L10n.t("skip")) { finishOnce() }
+                        .buttonStyle(PressMotionStyle())
                         .accessibilityLabel(L10n.t("skip"))
                         .font(AppFont.ui(size: 13, weight: .bold))
                         .foregroundStyle(scheme == .dark ? .white : Color(red: 0.17, green: 0.14, blue: 0.07))
                         .padding(.horizontal, 18).padding(.vertical, 8)
+                        .frame(minHeight: 36)
                         .background(.ultraThinMaterial, in: Capsule())
                         .overlay(Capsule().stroke(goldGrad, lineWidth: 1))
                     Spacer()
@@ -167,27 +188,38 @@ struct IntroView: View {
             }
         }
         .onAppear {
-            if MotionPrefs.reduceAll {
+            if allMotionOff {
                 crescent = 1; dawn = true; iconIn = true; nameIn = true; tagIn = true
                 progress = 1
             } else {
-                // Progress runs the intro's real length. Build 90:
-                // whole intro 1.55s (was 2.15s) — same beats,
-                // compressed; home is already settled underneath.
+                // Progress runs the intro's real length: whole
+                // intro 1.55s, home settled underneath. Each
+                // element animates only if its own switch is on,
+                // otherwise it is set to its final state now.
                 withAnimation(.linear(duration: 1.35).delay(0.05)) { progress = 1 }
-                withAnimation(.timingCurve(0.22, 0.8, 0.3, 1, duration: 1.4)) { dawn = true }
-                withAnimation(.timingCurve(0.6, 0.05, 0.3, 1, duration: 0.9).delay(0.1)) {
-                    crescent = 1
-                }
-                withAnimation(.spring(response: 0.55, dampingFraction: 0.7).delay(0.3)) {
-                    iconIn = true
-                }
-                withAnimation(.easeOut(duration: 0.45).delay(0.55)) { nameIn = true }
-                withAnimation(.easeOut(duration: 0.4).delay(0.75)) { tagIn = true }
+                if MotionPrefs.reveal {
+                    withAnimation(.timingCurve(0.22, 0.8, 0.3, 1, duration: 1.4)) {
+                        dawn = true
+                    }
+                } else { dawn = true }
+                if MotionPrefs.crescent {
+                    withAnimation(.timingCurve(0.6, 0.05, 0.3, 1, duration: 0.9).delay(0.1)) {
+                        crescent = 1
+                    }
+                } else { crescent = 1 }
+                if MotionPrefs.icons {
+                    withAnimation(.spring(response: 0.55, dampingFraction: 0.7).delay(0.3)) {
+                        iconIn = true
+                    }
+                } else { iconIn = true }
+                if MotionPrefs.entrance {
+                    withAnimation(.easeOut(duration: 0.45).delay(0.55)) { nameIn = true }
+                    withAnimation(.easeOut(duration: 0.4).delay(0.75)) { tagIn = true }
+                } else { nameIn = true; tagIn = true }
             }
         }
         .task {
-            try? await Task.sleep(nanoseconds: MotionPrefs.reduceAll
+            try? await Task.sleep(nanoseconds: allMotionOff
                                   ? 400_000_000 : 1_550_000_000)
             if !Task.isCancelled { finishOnce() }
         }

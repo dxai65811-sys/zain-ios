@@ -13,6 +13,12 @@ struct MosquesSheet: View {
     @State private var loading = true
     @State private var failed = false
     @StateObject private var locator = MosqueLocator()
+    /// Snapshot the displayed results were actually searched from
+    /// (MED-app24): the header label and every distance bind to
+    /// this, so a late location fix or a city change can never
+    /// relabel results that came from somewhere else.
+    @State private var resultCenter: CLLocationCoordinate2D? = nil
+    @State private var resultLabel: String? = nil
 
     var center: CLLocationCoordinate2D {
         locator.coordinate
@@ -45,7 +51,7 @@ struct MosquesSheet: View {
                                 GradientIcon(symbol: "building.columns.fill",
                                              colors: [Theme.gold, .orange], size: 42)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.name ?? L10n.t("mosque")).font(.headline)
+                                    DynText(text: item.name ?? L10n.t("mosque"), size: 17, weight: .semibold)
                                         .foregroundStyle(.primary).lineLimit(1)
                                     if let title = item.placemark.title {
                                         Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -56,17 +62,20 @@ struct MosquesSheet: View {
                                     .foregroundStyle(Theme.emeraldText(scheme))
                             }
                         }
+                        .accessibilityLabel(
+                            "\(item.name ?? L10n.t("mosque")) — \(distanceLabel(item))")
                     }
                     .listStyle(.plain)
                 }
             }
             .navigationTitle(L10n.t("nearbyMosques"))
             .navigationBarTitleDisplayMode(.inline)
+            .pageMotionTransaction()
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 1) {
                         Text(L10n.t("nearbyMosques")).font(.headline)
-                        Text(centerLabel).font(.caption2)
+                        Text(resultLabel ?? centerLabel).font(.caption2)
                             .foregroundStyle(SetPal.muted(scheme))
                     }
                 }
@@ -79,37 +88,56 @@ struct MosquesSheet: View {
     }
 
     func distanceLabel(_ item: MKMapItem) -> String {
-        let from = CLLocation(latitude: center.latitude, longitude: center.longitude)
+        let origin = resultCenter ?? center
+        let from = CLLocation(latitude: origin.latitude, longitude: origin.longitude)
         let to = CLLocation(latitude: item.placemark.coordinate.latitude,
                             longitude: item.placemark.coordinate.longitude)
         let km = from.distance(from: to) / 1000
-        return km < 1 ? "\(L10n.num(Int(km * 1000))) \(L10n.t("km") == "كم" ? "م" : "m")" : String(format: "%.1f %@", km, L10n.t("km"))
+        if km < 1 {
+            return "\(L10n.num(Int(km * 1000))) \(L10n.t("km") == "كم" ? "م" : "m")"
+        }
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: L10n.lang)
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 1
+        formatter.maximumFractionDigits = 1
+        let value = formatter.string(from: NSNumber(value: km)) ?? L10n.num(Int(km.rounded()))
+        return "\(value) \(L10n.t("km"))"
     }
 
     func openInMaps() {
-        if let url = URL(string: "https://maps.apple.com/?q=mosque&ll=\(center.latitude),\(center.longitude)") {
+        let origin = resultCenter ?? center
+        if let url = URL(string: "https://maps.apple.com/?q=mosque&ll=\(origin.latitude),\(origin.longitude)") {
             UIApplication.shared.open(url)
         }
     }
 
     func search() async {
         await locator.locate()
+        // Capture origin + label once; results, header and distances
+        // all describe this same search.
+        let origin = center
+        let label = centerLabel
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = L10n.lang == "ar" || L10n.lang == "ur" ? "مسجد" : "mosque"
         request.resultTypes = .pointOfInterest
-        request.region = MKCoordinateRegion(center: center,
+        request.region = MKCoordinateRegion(center: origin,
                                             latitudinalMeters: 15000, longitudinalMeters: 15000)
         do {
             let response = try await MKLocalSearch(request: request).start()
-            let from = CLLocation(latitude: center.latitude, longitude: center.longitude)
+            let from = CLLocation(latitude: origin.latitude, longitude: origin.longitude)
             items = response.mapItems.sorted {
                 from.distance(from: CLLocation(latitude: $0.placemark.coordinate.latitude,
                                                longitude: $0.placemark.coordinate.longitude))
                 < from.distance(from: CLLocation(latitude: $1.placemark.coordinate.latitude,
                                                  longitude: $1.placemark.coordinate.longitude))
             }
+            resultCenter = origin
+            resultLabel = label
         } catch {
             failed = true
+            resultCenter = origin
+            resultLabel = label
         }
         loading = false
     }
@@ -145,6 +173,7 @@ final class MosqueLocator: NSObject, ObservableObject, CLLocationManagerDelegate
     }
 
     private func waitBriefly() async {
+        guard continuation == nil else { return }
         await withCheckedContinuation { cont in
             continuation = cont
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in

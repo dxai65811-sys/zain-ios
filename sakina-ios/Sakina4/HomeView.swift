@@ -40,7 +40,12 @@ struct HomeView: View {
     @State private var showArrange = false
     @State private var arrangeSimple = false
     @State private var carouselIndex: Int? = 0
-    @State private var dhikrIndex = 0
+    @State private var dhikrIndex = HomeData.dhikrDayIndex
+    @State private var salawatLocal: Int? = nil
+    @State private var carouselDragging = false
+    @State private var carouselVisible = false
+    @State private var carouselReset = 0
+    @State private var verseImageCache: [String: UIImage] = [:]
     @State private var shareItems: [Any] = []
     @State private var showShare = false
     @State private var refresh = 0
@@ -100,20 +105,35 @@ struct HomeView: View {
             // المميز cream #FAF6EC / #071A13 — exactly the website.
             .background(Theme.bg(scheme, distinctive: !distinctive))
             .navigationBarHidden(true)
-            .sheet(isPresented: $showCalendar) { CalendarSheet() }
-            .sheet(isPresented: $showSearch) { QuickSearchSheet(tab: $tab) }
-            .sheet(isPresented: $showRamadan) { RamadanView() }
-            .sheet(isPresented: $showQibla) { QiblaSheet() }
-            .sheet(isPresented: $showFeatures) { FeaturesSheet(tab: $tab) }
-            .sheet(isPresented: $showArrange) { arrangeSheet(simple: arrangeSimple) }
-            .sheet(isPresented: $showLearn) { LearnPrayerSheet() }
-            .sheet(isPresented: $showMosques) { MosquesSheet() }
+            .sheet(isPresented: $showCalendar) { CalendarSheet().presentedSheetContent() }
+            .sheet(isPresented: $showSearch) { QuickSearchSheet(tab: $tab).presentedSheetContent() }
+            .sheet(isPresented: $showRamadan) { RamadanView().presentedSheetContent() }
+            .sheet(isPresented: $showQibla) { QiblaSheet().presentedSheetContent() }
+            .sheet(isPresented: $showFeatures) { FeaturesSheet(tab: $tab).presentedSheetContent() }
+            .sheet(isPresented: $showArrange) { arrangeSheet(simple: arrangeSimple).presentedSheetContent() }
+            .sheet(isPresented: $showLearn) { LearnPrayerSheet().presentedSheetContent() }
+            .sheet(isPresented: $showMosques) { MosquesSheet().presentedSheetContent() }
             .sheet(isPresented: $showShare) { ShareSheet(items: shareItems) }
             // Motions pause under any sheet (carousel/icons).
             .environment(\.pageIsActive,
                          pageIsActive && !(showCalendar || showSearch || showRamadan || showQibla
                            || showFeatures || showLearn || showMosques
                            || showArrange || showShare))
+            .task(id: salawatLocal) {
+                guard let value = salawatLocal else { return }
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                if Task.isCancelled { return }
+                UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
+                UserDefaults.standard.set(value, forKey: "salawatCount")
+                WidgetSync.sync()
+            }
+            .pageMotionTransaction()
+            .onDisappear {
+                if let value = salawatLocal {
+                    UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
+                    UserDefaults.standard.set(value, forKey: "salawatCount")
+                }
+            }
         }
     }
 
@@ -198,13 +218,16 @@ struct HomeView: View {
     }
 
     var salawatToday: Int {
-        UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
+        if let salawatLocal { return salawatLocal }
+        return UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
             ? UserDefaults.standard.integer(forKey: "salawatCount") : 0
     }
     func bumpSalawat() {
-        UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
-        UserDefaults.standard.set(salawatToday + 1, forKey: "salawatCount")
-        refresh += 1; haptic(hapticsOn); WidgetSync.sync()
+        // Local first; persist + widget sync coalesced by the
+        // .task(id: salawatLocal) below instead of a defaults write,
+        // a whole-carousel rebuild (.id(refresh)) and a sync per tap.
+        salawatLocal = salawatToday + 1
+        haptic(hapticsOn)
     }
 
     func openAdhkar(_ category: String) {
@@ -221,17 +244,10 @@ struct HomeView: View {
             distinctiveCard(card)
                 .staggeredEntry(idx + 2)
                 .opacity(draggingCard == card ? 0.55 : 1)
-                .onDrag {
-                    guard arranging, MotionPrefs.drag else {
-                        return NSItemProvider(object: "" as NSString)
-                    }
-                    draggingCard = card
-                    return NSItemProvider(object: card as NSString)
-                }
-                .onDrop(of: [.text], delegate: CardDropDelegate(
-                    item: card, dragging: $draggingCard) { from, to in
+                .dragReorder(item: card, dragging: $draggingCard,
+                             enabled: arranging) { from, to in
                     liveReorder(from: from, to: to, simple: false)
-                })
+                }
         }
         customizeCard(simple: false)
         Text(setText("سكينة — طمأنينة في كل لحظة", "sakinaTaglineFull"))
@@ -242,7 +258,7 @@ struct HomeView: View {
     var distinctiveHeader: some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(HomeData.greeting).font(AppFont.ui(size: 27, weight: .bold)).foregroundStyle(ink)
+                DynText(text: HomeData.greeting, size: 27, weight: .bold).foregroundStyle(ink)
                 Text("\(Fmt.gregorian(Date())) — \(Fmt.hijri(Date()))")
                     .font(AppFont.ui(size: 13)).foregroundStyle(muted)
             }
@@ -285,40 +301,47 @@ struct HomeView: View {
     /// .hero — emerald gradient, gold ring ornament, remain pill, progress
     /// bar, six-times strip, extra row. No crescent here (البسيط only).
     var heroCard: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let calc = Prefs.calculator
-            let pair = calc.nextAndPrevious(at: context.date)
-            let next = pair.next
-            let prevTime = pair.previous?.1 ?? next.1.addingTimeInterval(-4 * 3600)
-            let span = max(1, next.1.timeIntervalSince(prevTime))
-            let progress = min(1, max(0, context.date.timeIntervalSince(prevTime) / span))
-            let marks = HomeData.nightMarks()
-            VStack(alignment: .leading, spacing: 0) {
+        // Static card from cached times; only the remain pill and the
+        // progress bar tick, in isolated leaves that pause offscreen,
+        // under sheets and during the intro (BIG3).
+        let pair = PrayerDayCache.nextAndPrevious(at: Date())
+        let next = pair.next
+        let prevTime = pair.previous?.1 ?? next.1.addingTimeInterval(-4 * 3600)
+        let marks = HomeData.nightMarks()
+        let todayTimes = PrayerDayCache.times(on: Date())
+        return VStack(alignment: .leading, spacing: 0) {
                 Text(L10n.t("nextPrayer")).font(AppFont.ui(size: 13))
                     .foregroundStyle(Theme.onAccentSoft)
                 HStack(alignment: .center, spacing: 12) {
                     Text(next.0.localizedName).font(AppFont.ui(size: 32, weight: .bold)).foregroundStyle(.white)
                     Text(Fmt.time(next.1)).font(AppFont.ui(size: 32, weight: .bold)).foregroundStyle(.white)
                     Spacer()
-                    Text(remainText(next.1.timeIntervalSince(context.date)))
-                        .font(AppFont.ui(size: 14, weight: .bold))
-                        .padding(.horizontal, 14).padding(.vertical, 7)
-                        .background(LinearGradient(colors: [Theme.goldLight, Theme.gold],
-                                                   startPoint: .leading, endPoint: .trailing))
-                        .foregroundStyle(Theme.hex(0x2c, 0x1e, 0x04)).clipShape(Capsule())
+                    ActiveTicker(interval: 15) { now in
+                        Text(remainText(next.1.timeIntervalSince(now)))
+                            .font(AppFont.ui(size: 14, weight: .bold))
+                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .background(LinearGradient(colors: [Theme.goldLight, Theme.gold],
+                                                       startPoint: .leading, endPoint: .trailing))
+                            .foregroundStyle(Theme.hex(0x2c, 0x1e, 0x04)).clipShape(Capsule())
+                    }
                 }
                 .padding(.top, 2)
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.22))
-                        Capsule().fill(LinearGradient(colors: [Theme.goldLight, .white],
-                                                      startPoint: .leading, endPoint: .trailing))
-                            .frame(width: geo.size.width * progress)
+                ActiveTicker(interval: 5) { now in
+                    let span = max(1, next.1.timeIntervalSince(prevTime))
+                    let progress = min(1, max(0, now.timeIntervalSince(prevTime) / span))
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(.white.opacity(0.22))
+                            Capsule().fill(LinearGradient(colors: [Theme.goldLight, .white],
+                                                          startPoint: .leading, endPoint: .trailing))
+                                .frame(width: geo.size.width * progress)
+                        }
                     }
+                    .frame(height: 4)
                 }
                 .frame(height: 4).padding(.top, 16).padding(.bottom, 14)
                 HStack(spacing: 4) {
-                    ForEach(calc.times(on: context.date).ordered, id: \.prayer) { entry in
+                    ForEach(todayTimes.ordered, id: \.prayer) { entry in
                         VStack(spacing: 2) {
                             Text(entry.prayer.localizedName).font(AppFont.ui(size: 12.5))
                                 .foregroundStyle(entry.prayer == next.0
@@ -334,7 +357,7 @@ struct HomeView: View {
                                                                    startPoint: .top, endPoint: .bottom))
                                     : AnyShapeStyle(Color.clear))
                         .clipShape(RoundedRectangle(cornerRadius: 14))
-                        .opacity(entry.prayer != next.0 && entry.time <= context.date ? 0.45 : 1)
+                        .opacity(entry.prayer != next.0 && entry.time <= Date() ? 0.45 : 1)
                     }
                 }
                 HStack(spacing: 8) {
@@ -354,7 +377,13 @@ struct HomeView: View {
                 })
             .clipShape(RoundedRectangle(cornerRadius: 26))
             .onTapGesture { tab = 1 }
-        }
+            .task(id: next.1) {
+                // Rebuild the static card once when the prayer passes.
+                let wait = next.1.timeIntervalSinceNow + 1
+                guard wait > 0, wait < 12 * 3600 else { return }
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                if !Task.isCancelled { refresh += 1 }
+            }
     }
 
     func extraCell(_ title: String, _ date: Date) -> some View {
@@ -627,20 +656,53 @@ struct HomeView: View {
     }
 
     func shareVerseImage() {
-        let card = VStack(spacing: 12) {
-            Text("سكينة").font(.title2.bold()).foregroundStyle(Theme.goldLight)
-            Text(HomeData.verseOfDay.0).font(.title.bold()).foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-            Text(HomeData.verseOfDay.1).foregroundStyle(.white.opacity(0.8))
-        }
-        .padding(28).frame(width: 360)
-        .background(LinearGradient(colors: [Theme.emerald, Theme.emeraldDeep],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing))
-        let renderer = ImageRenderer(content: card)
-        renderer.scale = 3
-        if let image = renderer.uiImage {
-            shareItems = [image]
+        let verse = HomeData.verseOfDay
+        let key = verse.0 + "|" + verse.1
+        if let cached = verseImageCache[key] {
+            shareItems = [cached]
             showShare = true
+            return
+        }
+        // Render off the main thread (was ImageRenderer scale 3 on
+        // main at tap time) and cache for repeat shares.
+        DispatchQueue.global(qos: .userInitiated).async {
+            let image = Self.renderVerseImage(text: verse.0, ref: verse.1)
+            DispatchQueue.main.async {
+                if let image {
+                    verseImageCache[key] = image
+                    shareItems = [image]
+                    showShare = true
+                }
+            }
+        }
+    }
+
+    private static func renderVerseImage(text: String, ref: String) -> UIImage? {
+        let size = CGSize(width: 720, height: 720)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { ctx in
+            let colors = [UIColor(red: 0x07 / 255, green: 0x50 / 255, blue: 0x3c / 255, alpha: 1).cgColor,
+                          UIColor(red: 0x05 / 255, green: 0x44 / 255, blue: 0x33 / 255, alpha: 1).cgColor]
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                         colors: colors as CFArray, locations: [0, 1]) {
+                ctx.cgContext.drawLinearGradient(
+                    gradient, start: .zero,
+                    end: CGPoint(x: size.width, y: size.height), options: [])
+            }
+            let gold = UIColor(red: 0xe3 / 255, green: 0xb3 / 255, blue: 0x4e / 255, alpha: 1)
+            func draw(_ string: String, font: UIFont, color: UIColor, y: CGFloat, height: CGFloat) {
+                let style = NSMutableParagraphStyle()
+                style.alignment = .center
+                style.lineBreakMode = .byWordWrapping
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: font, .foregroundColor: color, .paragraphStyle: style]
+                string.draw(in: CGRect(x: 48, y: y, width: size.width - 96, height: height),
+                            withAttributes: attrs)
+            }
+            draw("سكينة", font: .boldSystemFont(ofSize: 44), color: gold, y: 72, height: 60)
+            draw(text, font: .boldSystemFont(ofSize: 52), color: .white, y: 220, height: 300)
+            draw(ref, font: .systemFont(ofSize: 34),
+                 color: UIColor.white.withAlphaComponent(0.85), y: 560, height: 50)
         }
     }
 
@@ -684,9 +746,10 @@ struct HomeView: View {
         let percent = adhkar.total > 0 ? adhkar.done * 100 / adhkar.total : 0
         return VStack(alignment: .leading, spacing: 0) {
             Text(L10n.t("todayProgress")).font(AppFont.ui(size: 17, weight: .semibold)).foregroundStyle(ink)
-            progressRow(L10n.t("prayersPassedToday"),
+            // Time elapsed, not an achievement: no progress bar.
+            progressRow(biText("صلوات اليوم اللي عدّت (وقت اليوم)", "Today's prayers already passed (time of day)"),
                         "\(L10n.num(HomeData.prayersPassed())) \(L10n.t("ofWord")) \(L10n.num(5))",
-                        Double(HomeData.prayersPassed()) / 5)
+                        nil)
             progressRow(L10n.t("wirdWord"),
                         "\(L10n.num(HomeData.wirdPages)) \(L10n.t("ofWord")) \(L10n.num(HomeData.wirdGoal)) \(L10n.t("pagesWord"))",
                         Double(min(HomeData.wirdPages, HomeData.wirdGoal)) / Double(HomeData.wirdGoal))
@@ -697,13 +760,14 @@ struct HomeView: View {
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.line(scheme), lineWidth: 1))
     }
 
-    func progressRow(_ label: String, _ value: String, _ fraction: Double) -> some View {
+    func progressRow(_ label: String, _ value: String, _ fraction: Double?) -> some View {
         VStack(spacing: 6) {
             HStack {
                 Text(label).font(AppFont.ui(size: 14)).foregroundStyle(ink)
                 Spacer()
                 Text(value).font(AppFont.ui(size: 14, weight: .bold)).foregroundStyle(Theme.goldText(scheme))
             }
+            if let fraction {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.soft(scheme))
@@ -713,6 +777,7 @@ struct HomeView: View {
                 }
             }
             .frame(height: 5)
+            }
         }
         .padding(.top, 14)
     }
@@ -726,7 +791,7 @@ struct HomeView: View {
              [Theme.emerald2, Theme.emeraldDeep],
              { UIPasteboard.general.string = "\(HomeData.verseOfDay.0) — \(HomeData.verseOfDay.1)"
                toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill") }),
-            (L10n.t("momentDhikr"), "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
+            (L10n.t("momentDhikr"), HomeData.dhikrOfDay,
              L10n.t("dhikrSlideSub"), L10n.t("startCounting"),
              [Theme.hex(0x6a, 0x5a, 0xe0), Theme.hex(0x46, 0x36, 0xa8)],
              { openAdhkar("tasbeeh") }),
@@ -745,11 +810,13 @@ struct HomeView: View {
                 Text(L10n.t("todayCards")).font(AppFont.ui(size: 18, weight: .semibold)).foregroundStyle(ink)
                 Spacer()
                 carouselArrow(L10n.isRTL ? "chevron.right" : "chevron.left", L10n.t("prevWord")) {
+                    carouselReset += 1
                     if MotionPrefs.on("motionCarousel") {
                         withAnimation(.easeInOut(duration: 0.45)) { carouselIndex = max(0, (carouselIndex ?? 0) - 1) }
                     } else { carouselIndex = max(0, (carouselIndex ?? 0) - 1) }
                 }
                 carouselArrow(L10n.isRTL ? "chevron.left" : "chevron.right", L10n.t("nextWord")) {
+                    carouselReset += 1
                     if MotionPrefs.on("motionCarousel") {
                         withAnimation(.easeInOut(duration: 0.45)) { carouselIndex = min(slides.count - 1, (carouselIndex ?? 0) + 1) }
                     } else { carouselIndex = min(slides.count - 1, (carouselIndex ?? 0) + 1) }
@@ -799,12 +866,22 @@ struct HomeView: View {
                 }
                 .scrollTargetBehavior(.paging)
                 .scrollPosition(id: $carouselIndex)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 12)
+                        .onChanged { _ in
+                            if !carouselDragging { carouselDragging = true }
+                        }
+                        .onEnded { _ in
+                            carouselDragging = false
+                            carouselReset += 1
+                        })
             }
             .frame(height: 186)
             .clipped()
             HStack(spacing: 6) {
                 ForEach(0..<slides.count, id: \.self) { i in
                     Button {
+                        carouselReset += 1
                         if MotionPrefs.on("motionCarousel") {
                             withAnimation(.easeInOut(duration: 0.45)) { carouselIndex = i }
                         } else { carouselIndex = i }
@@ -812,19 +889,24 @@ struct HomeView: View {
                         Capsule().fill(i == (carouselIndex ?? 0) ? Theme.gold : Theme.line(scheme))
                             .frame(width: i == (carouselIndex ?? 0) ? 22 : 7, height: 7)
                     }
-                    .accessibilityLabel("\(L10n.t("cardWord")) \(i + 1)")
+                    .accessibilityLabel("\(L10n.t("cardWord")) \(L10n.num(i + 1))")
                 }
             }
             .padding(.top, 4)
             .animation(MotionPrefs.on("motionCarousel") ? .easeInOut(duration: 0.25) : nil, value: carouselIndex)
         }
-        .id(refresh)
-        .task(id: "\(pageActivation)-\(pageIsActive)-\(MotionPrefs.on("motionCarousel"))") {
-            guard pageIsActive, MotionPrefs.on("motionCarousel") else { return }
+        .onAppear { carouselVisible = true }
+        .onDisappear { carouselVisible = false }
+        // Auto-advance pauses offscreen, while dragging, under a
+        // sheet/intro, and the timer restarts after any manual
+        // interaction (arrows, dots, swipe) — BIG8. No .id(refresh):
+        // salawat taps used to rebuild the whole carousel.
+        .task(id: "\(pageActivation)-\(pageIsActive)-\(carouselVisible)-\(carouselDragging)-\(carouselReset)-\(MotionPrefs.on("motionCarousel"))") {
+            guard pageIsActive, carouselVisible, !carouselDragging,
+                  MotionPrefs.on("motionCarousel") else { return }
             while !Task.isCancelled {
-                await MotionPrefs.waitWhileSheetPresented()
-                if Task.isCancelled { break }
                 try? await Task.sleep(nanoseconds: 6_500_000_000)
+                if Task.isCancelled { break }
                 await MotionPrefs.waitWhileSheetPresented()
                 if Task.isCancelled { break }
                 withAnimation(.easeInOut(duration: 0.45)) {
@@ -851,7 +933,7 @@ struct HomeView: View {
     @ViewBuilder var simpleHome: some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(L10n.t("homeTab")).font(AppFont.ui(size: 32, weight: .bold))
+                DynText(text: L10n.t("homeTab"), size: 32, weight: .bold)
                     .foregroundStyle(dark ? ink : Theme.emerald)
                 Text(L10n.t("calmTagline")).font(AppFont.ui(size: 14.5, weight: .semibold))
                     .foregroundStyle(dark ? Theme.goldLight : Theme.hex(0xa8, 0x7c, 0x1e))
@@ -867,17 +949,10 @@ struct HomeView: View {
             simpleBlock(block)
                 .staggeredEntry(idx + 3)
                 .opacity(draggingCard == block ? 0.55 : 1)
-                .onDrag {
-                    guard arranging, MotionPrefs.drag else {
-                        return NSItemProvider(object: "" as NSString)
-                    }
-                    draggingCard = block
-                    return NSItemProvider(object: block as NSString)
-                }
-                .onDrop(of: [.text], delegate: CardDropDelegate(
-                    item: block, dragging: $draggingCard) { from, to in
+                .dragReorder(item: block, dragging: $draggingCard,
+                             enabled: arranging) { from, to in
                     liveReorder(from: from, to: to, simple: true)
-                })
+                }
         }
         reorderRow
     }
@@ -917,13 +992,10 @@ struct HomeView: View {
     /// .m-prayer — emerald gradient, triple gold crescent, glass badge,
     /// city + Hijri, remain + countdown pill, gold track.
     var simplePrayerCard: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let pair = Prefs.calculator.nextAndPrevious(at: context.date)
-            let next = pair.next
-            let prevTime = pair.previous?.1 ?? next.1.addingTimeInterval(-4 * 3600)
-            let span = max(1, next.1.timeIntervalSince(prevTime))
-            let progress = min(1, max(0, context.date.timeIntervalSince(prevTime) / span))
-            VStack(alignment: .leading, spacing: 0) {
+        let pair = PrayerDayCache.nextAndPrevious(at: Date())
+        let next = pair.next
+        let prevTime = pair.previous?.1 ?? next.1.addingTimeInterval(-4 * 3600)
+        return VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
                     Text(L10n.t("nextPrayer")).font(AppFont.ui(size: 13, weight: .semibold))
                         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -932,7 +1004,7 @@ struct HomeView: View {
                     Spacer()
                     VStack(alignment: .trailing, spacing: 1) {
                         Text(CityNames.display(Prefs.city.name))
-                        Text(Fmt.hijri(context.date))
+                        Text(Fmt.hijri(Date()))
                     }
                     .font(AppFont.ui(size: 13)).foregroundStyle(Theme.hex(0xcf, 0xe3, 0xd6))
                     .multilineTextAlignment(.trailing)
@@ -942,29 +1014,35 @@ struct HomeView: View {
                 Text(Fmt.time(next.1)).font(AppFont.ui(size: 34, weight: .bold))
                     .foregroundStyle(Theme.goldLight)
                 HStack(spacing: 12) {
-                    Text(remainText(next.1.timeIntervalSince(context.date)))
-                        .font(AppFont.ui(size: 14.5, weight: .bold))
-                        .padding(.horizontal, 18).padding(.vertical, 9)
-                        .background(.white.opacity(0.14))
-                        .foregroundStyle(Theme.hex(0xea, 0xf5, 0xee)).clipShape(Capsule())
+                    ActiveTicker(interval: 15) { now in
+                        Text(remainText(next.1.timeIntervalSince(now)))
+                            .font(AppFont.ui(size: 14.5, weight: .bold))
+                            .padding(.horizontal, 18).padding(.vertical, 9)
+                            .background(.white.opacity(0.14))
+                            .foregroundStyle(Theme.hex(0xea, 0xf5, 0xee)).clipShape(Capsule())
+                    }
                     Spacer()
                     HStack(spacing: 6) {
                         Text(L10n.t("afterWord")).font(AppFont.ui(size: 14, weight: .semibold))
-                        Text(Fmt.countdown(next.1.timeIntervalSince(context.date)))
-                            .font(AppFont.ui(size: 14, weight: .bold).monospacedDigit())
+                        CountdownText(target: next.1, size: 14)
                     }
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .overlay(Capsule().stroke(.white.opacity(0.35), lineWidth: 1))
                     .foregroundStyle(Theme.hex(0xea, 0xf5, 0xee))
                 }
                 .padding(.top, 14)
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.18))
-                        Capsule().fill(LinearGradient(colors: [Theme.goldLight, Theme.gold],
-                                                      startPoint: .leading, endPoint: .trailing))
-                            .frame(width: geo.size.width * progress)
+                ActiveTicker(interval: 5) { now in
+                    let span = max(1, next.1.timeIntervalSince(prevTime))
+                    let progress = min(1, max(0, now.timeIntervalSince(prevTime) / span))
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(.white.opacity(0.18))
+                            Capsule().fill(LinearGradient(colors: [Theme.goldLight, Theme.gold],
+                                                          startPoint: .leading, endPoint: .trailing))
+                                .frame(width: geo.size.width * progress)
+                        }
                     }
+                    .frame(height: 5)
                 }
                 .frame(height: 5).padding(.top, 16)
             }
@@ -981,12 +1059,17 @@ struct HomeView: View {
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .shadow(color: Theme.emerald.opacity(0.28), radius: 18, y: 8)
             .onTapGesture { tab = 1 }
-        }
+            .task(id: next.1) {
+                let wait = next.1.timeIntervalSinceNow + 1
+                guard wait > 0, wait < 12 * 3600 else { return }
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                if !Task.isCancelled { refresh += 1 }
+            }
     }
 
     /// #prayerBtnRow — per-prayer bell + كل المواقيت, below the card.
     var prayerBtnRow: some View {
-        let next = Prefs.calculator.nextAndPrevious(at: Date()).next.0
+        let next = PrayerDayCache.nextAndPrevious(at: Date()).next.0
         let on = bellOn(next)
         return HStack(spacing: 10) {
             Button { toggleBell(next) } label: {
@@ -1125,7 +1208,7 @@ struct HomeView: View {
 
     /// يومك ببساطة — three tappable steps with check circles.
     var yourDaySteps: some View {
-        let next = Prefs.calculator.nextAndPrevious(at: Date()).next
+        let next = PrayerDayCache.nextAndPrevious(at: Date()).next
         let stats = eveningStats
         return VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
@@ -1254,6 +1337,7 @@ struct HomeView: View {
                 Spacer()
                 Button { showArrange = false } label: {
                     Image(systemName: "xmark").font(AppFont.ui(size: 13, weight: .bold))
+                        .accessibilityLabel(L10n.t("doneWord"))
                         .foregroundStyle(muted)
                         .frame(width: 34, height: 34)
                         .background(Theme.card(scheme)).clipShape(Circle())
@@ -1295,21 +1379,17 @@ struct HomeView: View {
                     .foregroundStyle(ink)
                 Spacer()
                 arrowSquare("chevron.up") { move(card, -1, simple: simple) }
+                    .accessibilityLabel(biText("نقل لأعلى", "Move up"))
                 arrowSquare("chevron.down") { move(card, 1, simple: simple) }
+                    .accessibilityLabel(biText("نقل لأسفل", "Move down"))
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
             .background(Theme.card(scheme))
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line(scheme), lineWidth: 1))
-            .onDrag {
-                guard MotionPrefs.drag else { return NSItemProvider() }
-                draggingCard = card
-                return NSItemProvider(object: card as NSString)
-            }
-            .onDrop(of: [.text], delegate: CardDropDelegate(
-                item: card, dragging: $draggingCard) { from, to in
+            .dragReorder(item: card, dragging: $draggingCard) { from, to in
                 liveReorder(from: from, to: to, simple: simple)
-            })
+            }
         }
     }
 

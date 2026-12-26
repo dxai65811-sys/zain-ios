@@ -20,6 +20,12 @@ for i in range(1, 13):
     # AltIconN@2x/@3x output, no AltIcon1 vs AltIcon10 prefix mix-up)
     pathlib.Path(f'sakina-ios/Sakina4/AltIconPreview{i}.png').write_bytes(data)
 PY
+# Build 92: previews are UI thumbnails only — downscale so the 12 artworks
+# are not stored twice at 1024px (was +2.54MB in the IPA).
+for i in $(seq 1 12); do sips -z 256 256 "sakina-ios/Sakina4/AltIconPreview$i.png" >/dev/null 2>&1 || true; done
+# Build 92: intro is drawn in code from the app icon; the empty
+# IntroLight/IntroDark imagesets shipped empty — drop them pre-build.
+rm -rf sakina-ios/Sakina/Assets.xcassets/IntroLight.imageset sakina-ios/Sakina/Assets.xcassets/IntroDark.imageset
 cp noor-ios/Noor/quran.json sakina-ios/Sakina/quran.json
 sips -z 564 564 sakina-ios/Sakina/Assets.xcassets/SakinaIcon.imageset/icon-light.png >/dev/null 2>&1 || true
 sips -z 564 564 sakina-ios/Sakina/Assets.xcassets/SakinaIcon.imageset/icon-dark.png >/dev/null 2>&1 || true

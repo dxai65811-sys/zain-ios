@@ -40,6 +40,9 @@ enum WidgetSync {
         group.set(city.name, forKey: "sakina.cityName")
         group.set(city.latitude, forKey: "sakina.latitude")
         group.set(city.longitude, forKey: "sakina.longitude")
+        // Current city zone on EVERY sync (build 92): a zone written
+        // once at pick time went stale when the city/travel changed.
+        group.set(city.timeZone.identifier, forKey: "sakina.timeZoneID")
         group.set(standard.string(forKey: "method") ?? CalculationMethod.egyptian.rawValue, forKey: "sakina.method")
         group.set(standard.string(forKey: "madhab") ?? AsrMadhab.standard.rawValue, forKey: "sakina.madhab")
         group.set(standard.integer(forKey: "minuteAdjust"), forKey: "sakina.minuteAdjust")
@@ -47,12 +50,32 @@ enum WidgetSync {
         group.set(standard.string(forKey: "widgetStyle") ?? "emerald", forKey: "sakina.widgetStyle")
         group.set(standard.integer(forKey: "tasbeehCount"), forKey: "sakina.tasbeehCount")
         group.set(standard.integer(forKey: "tasbeehTotal"), forKey: "sakina.tasbeehTotal")
-        group.set(L10n.lang, forKey: "sakina.language")
+        // User's own tasbeeh goal for the widget ring (was fixed 33).
+        let goal = standard.object(forKey: "tasbeehTarget") as? Int ?? 33
+        group.set(max(1, goal), forKey: "sakina.tasbeehGoal")
+        // Explicit language only: writing the resolved device
+        // language froze it in the widget. No explicit choice =
+        // remove the key so the widget follows the device live.
+        let explicit = standard.string(forKey: "language") ?? ""
+        if L10n.supported.contains(explicit) {
+            group.set(explicit, forKey: "sakina.language")
+        } else {
+            group.removeObject(forKey: "sakina.language")
+        }
         let today = HomeData.todayKey
         group.set(standard.string(forKey: "salawatDate") == today ? standard.integer(forKey: "salawatCount") : 0, forKey: "sakina.salawatCount")
+        group.set(today, forKey: "sakina.salawatDate")
         group.set(standard.integer(forKey: "khatmaPagesTotal"), forKey: "sakina.khatmaPages")
         group.set(adhkarDone, forKey: "sakina.adhkarDone")
         group.set(today, forKey: "sakina.adhkarDoneDate")
+        // ALL adhkar sections (build 92): the 6 main categories plus
+        // waking/home/mosque/travel, which DhikrCounts does not count.
+        // Same completion rule: every item at/above its target today.
+        let extra = ["waking", "home", "mosque", "travel"].filter {
+            DhikrCounts.isComplete($0)
+        }.count
+        group.set(adhkarDone + extra, forKey: "sakina.adhkarDoneTotal")
+        group.set(today, forKey: "sakina.adhkarDoneTotalDate")
         WidgetCenter.shared.reloadAllTimelines()
     }
 }
@@ -123,7 +146,7 @@ struct WidgetPage: View {
                 Text(setText("ويدجت سكينة", "sakinaWidgetsWord"))
                     .font(AppFont.ui(size: 28, weight: .bold))
             }
-            Text(setTextFmt("معاينة تفاعلية لوجهتي الويدجت. الواجهة المختارة للمعاينة دلوقتي «\(face == "calm" ? "الهدوء" : "الأقوى")» — بمواقيت مدينتك \(Prefs.city.name) وعدّاد حي للصلاة القادمة. الإضافة الفعلية على شاشتك تتم من التطبيق نفسه.", "widgetPreviewLong", "\(face == "calm" ? "الهدوء" : "الأقوى")", "\(Prefs.city.name)"))
+            Text(setTextFmt("معاينة تفاعلية لوجهتي الويدجت. الواجهة المختارة دلوقتي «\(face == "calm" ? "الهدوء" : "الأقوى")» هي اللي بتظهر على الويدجت الفعلي على شاشتك — بمواقيت مدينتك \(CityNames.display(Prefs.city.name)) وعدّاد حي للصلاة القادمة. إضافة الويدجت من الشاشة الرئيسية بالضغط المطوّل.", "widgetPreviewLong", "\(face == "calm" ? setText("الهدوء", "widgetCalm") : setText("الأقوى", "widgetStrong"))", "\(CityNames.display(Prefs.city.name))"))
                 .font(.subheadline).foregroundStyle(SetPal.muted(scheme))
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -131,7 +154,7 @@ struct WidgetPage: View {
 
     private var faceChooser: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(setText("واجهة الويدجت المختارة للمعاينة — اضغط للتبديل", "widgetFacePreviewTap"))
+            Text(setText("واجهة الويدجت الفعلية على شاشتك — اضغط للتبديل", "widgetFacePreviewTap"))
                 .font(AppFont.ui(size: 14, weight: .bold)).foregroundStyle(SetPal.muted(scheme))
                 .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .top, spacing: 12) {
@@ -188,7 +211,7 @@ struct WidgetPage: View {
                         Image(systemName: "checkmark")
                             .font(AppFont.ui(size: 12, weight: .heavy)).foregroundStyle(.white)
                             .frame(width: 27, height: 27)
-                            .background(SetPal.hex(0x0e, 0x6b, 0x4f)).clipShape(Circle())
+                            .background(SetPal.emerald2).clipShape(Circle())
                             .padding(8)
                             .transition(.scale.combined(with: .opacity))
                     }
@@ -205,28 +228,30 @@ struct WidgetPage: View {
                         : setText("مختارة للمعاينة", "chosenForPreview"))
                      : setText("اخترها", "chooseItFem"))
                     .font(AppFont.ui(size: 12, weight: .bold))
-                    .foregroundStyle(selected ? SetPal.hex(0x0e, 0x6b, 0x4f)
+                    .foregroundStyle(selected ? SetPal.emerald2
                                      : SetPal.muted(scheme))
                     .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(selected ? SetPal.hex(0xdf, 0xf2, 0xe8)
-                                : SetPal.hex(0xf1, 0xe9, 0xd6))
+                    .background(selected ? SetPal.emerald2.opacity(0.14)
+                                : SetPal.line(scheme).opacity(0.5))
                     .clipShape(Capsule())
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(SetPal.hex(0xff, 0xfd, 0xf7))
+            .background(SetPal.card(scheme))
             .clipShape(RoundedRectangle(cornerRadius: 20))
             .overlay(RoundedRectangle(cornerRadius: 20)
-                .stroke(selected ? SetPal.hex(0x0e, 0x6b, 0x4f)
-                        : SetPal.hex(0xe2, 0xd8, 0xc4),
+                .stroke(selected ? SetPal.emerald2
+                        : SetPal.line(scheme),
                         lineWidth: 2))
-            .shadow(color: selected ? SetPal.hex(0x0e, 0x6b, 0x4f).opacity(0.25) : .clear,
+            .shadow(color: selected ? SetPal.emerald2.opacity(0.25) : .clear,
                     radius: 8, y: 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
         .animation(MotionPrefs.anim("motionPress", .easeInOut(duration: 0.2)), value: selected)
+        .accessibilityLabel("\(title). \(desc)")
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
     // MARK: Stage controls
@@ -306,7 +331,7 @@ struct WidgetPage: View {
     }
     private var countdownLine: String {
         let next = Prefs.calculator.nextAndPrevious(at: Date()).next
-        return "\(setText("متبقي", "remaining")) \(Fmt.countdown(next.1.timeIntervalSince(Date()))) — \(Prefs.city.name)"
+        return "\(setText("متبقي", "remaining")) \(Fmt.countdown(next.1.timeIntervalSince(Date()))) — \(CityNames.display(Prefs.city.name))"
     }
     private var tasbeehCount: Int { UserDefaults.standard.integer(forKey: "tasbeehCount") }
     private var tasbeehTotal: Int { UserDefaults.standard.integer(forKey: "tasbeehTotal") }
@@ -319,6 +344,9 @@ struct WidgetPage: View {
         // Live from today's tap counters (0 on a new day), not the
         // published copy, so the preview is right even before a sync.
         let done = DhikrCounts.completedCategoryCount
+            + ["waking", "home", "mosque", "travel"].filter {
+                DhikrCounts.isComplete($0)
+            }.count
         return setTextFmt("أنجزت \(L10n.num(done)) أقسام اليوم", "completedSectionsToday", "\(L10n.num(done))")
     }
     private var salawatCount: Int {
@@ -433,7 +461,7 @@ struct WidgetPage: View {
         case "whiteDays": return setText("١٣ و١٤ و١٥ من الشهر الهجري", "whiteDaysDatesShort")
         case "khatma":
             let pages = UserDefaults.standard.integer(forKey: "khatmaPagesTotal")
-            return "\(L10n.num(min(100, pages * 100 / 604)))٪"
+            return L10n.percent(min(100, pages * 100 / 604))
         case "salawat": return setText("صلواتك اليوم", "yourSalawatToday")
         default: return countdownLine
         }
@@ -467,7 +495,7 @@ struct WidgetPage: View {
                             dark: Bool) -> some View {
         VStack(spacing: 4) {
             Image(systemName: symbol).font(AppFont.ui(size: 15, weight: .bold))
-                .foregroundStyle(dark ? SetPal.gold2 : SetPal.gold)
+                .foregroundStyle(dark ? SetPal.gold2 : SetPal.emerald2)
             Text(value).font(AppFont.ui(size: 12, weight: .bold))
                 .foregroundStyle(dark ? .white : Theme.ink(.light))
                 .lineLimit(1).minimumScaleFactor(0.6)
@@ -545,7 +573,7 @@ struct WidgetPage: View {
             }
         }
         .padding(4)
-        .background(SetPal.hex(0xf1, 0xe9, 0xd6))
+        .background(SetPal.line(scheme).opacity(0.45))
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 

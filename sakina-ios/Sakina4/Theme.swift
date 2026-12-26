@@ -159,48 +159,134 @@ enum AppFont {
     static var family: String {
         UserDefaults.standard.string(forKey: "fontFamily") ?? "default"
     }
-    static var design: Font.Design {
+    /// Mirror font table (build 92): each family is a
+    /// (design, weight, width) triple so families actually differ
+    /// from each other instead of collapsing to three designs.
+    /// Width rides in the UIFont descriptor (UIFont.Width, iOS 16+)
+    /// because AppFont returns a Font — the .fontWidth view
+    /// modifier would need every call site changed; `width` below
+    /// exposes the same value for callers that want the modifier.
+    private struct Spec {
+        let design: Font.Design
+        let weight: Font.Weight
+        var width: UIFont.Width = .standard
+        var quranDelta: CGFloat = 0
+    }
+    private static var spec: Spec {
         switch family {
-        case "rounded": return .rounded
-        case "serif", "georgia", "palatino", "times": return .serif
-        case "courier": return .monospaced
-        default: return .default
+        case "serif": return Spec(design: .serif, weight: .semibold)
+        case "rounded": return Spec(design: .rounded, weight: .regular)
+        case "georgia": return Spec(design: .serif, weight: .light, quranDelta: 2)
+        case "palatino": return Spec(design: .serif, weight: .medium)
+        case "avenir": return Spec(design: .default, weight: .medium, width: .expanded)
+        case "helvetica": return Spec(design: .default, weight: .light)
+        case "times": return Spec(design: .serif, weight: .regular, width: .condensed)
+        case "courier": return Spec(design: .monospaced, weight: .regular)
+        case "heavy": return Spec(design: .default, weight: .heavy)
+        default: return Spec(design: .serif, weight: .regular)
         }
+    }
+    static var design: Font.Design { spec.design }
+    static var width: Font.Width {
+        switch family {
+        case "avenir": return .expanded
+        case "times": return .condensed
+        default: return .standard
+        }
+    }
+    private static func rank(_ weight: Font.Weight) -> Int {
+        switch weight {
+        case .ultraLight: return 0
+        case .thin: return 1
+        case .light: return 2
+        case .medium: return 4
+        case .semibold: return 5
+        case .bold: return 6
+        case .heavy: return 7
+        case .black: return 8
+        default: return 3
+        }
+    }
+    /// Family weight is a floor: ui/display text is bumped up to
+    /// at least the table weight, never lightened below what the
+    /// caller asked for (a bold heading stays bold in Georgia).
+    private static func bumped(_ caller: Font.Weight) -> Font.Weight {
+        rank(spec.weight) > rank(caller) ? spec.weight : caller
     }
     /// Sized interface text in the chosen design. An explicitly passed
     /// design (e.g. .rounded numerals) still wins.
+    /// Build 92 (BIG15): sizes scale with Dynamic Type instead of
+    /// being fixed points — .system(size:) ignores the user's text
+    /// size entirely. Scaling is capped by tier so display sizes
+    /// and fixed tiles don't explode at accessibility sizes:
+    /// ≤17pt caps at 1.6×, ≤28pt at 1.4×, larger at 1.2×.
+    /// RootView re-renders on dynamicTypeSize change so these
+    /// UIFont-backed fonts refresh live.
     static func ui(size: CGFloat, weight: Font.Weight = .regular,
                    design: Font.Design? = nil) -> Font {
-        .system(size: size, weight: weight, design: design ?? self.design)
+        // Explicit design (rounded numerals) keeps standard width;
+        // family design carries the table width + weight floor.
+        scaled(size: size, weight: bumped(weight),
+               design: design ?? spec.design,
+               width: design == nil ? spec.width : .standard)
     }
-    /// Display headings: serif in the default/serif families (the
-    /// website look), otherwise the chosen design — never a hard-coded
-    /// serif that ignores the user's font choice.
+    static func scaled(size: CGFloat, weight: Font.Weight,
+                       design: Font.Design,
+                       width: UIFont.Width = .standard) -> Font {
+        let uiWeight: UIFont.Weight
+        switch weight {
+        case .ultraLight: uiWeight = .ultraLight
+        case .thin: uiWeight = .thin
+        case .light: uiWeight = .light
+        case .medium: uiWeight = .medium
+        case .semibold: uiWeight = .semibold
+        case .bold: uiWeight = .bold
+        case .heavy: uiWeight = .heavy
+        case .black: uiWeight = .black
+        default: uiWeight = .regular
+        }
+        var font = UIFont.systemFont(ofSize: size, weight: uiWeight, width: width)
+        let uiDesign: UIFontDescriptor.SystemDesign?
+        switch design {
+        case .rounded: uiDesign = .rounded
+        case .serif: uiDesign = .serif
+        case .monospaced: uiDesign = .monospaced
+        default: uiDesign = nil
+        }
+        if let uiDesign,
+           let descriptor = font.fontDescriptor.withDesign(uiDesign) {
+            font = UIFont(descriptor: descriptor, size: size)
+        }
+        let cap: CGFloat = size <= 17 ? 1.6 : size <= 28 ? 1.4 : 1.2
+        let style: UIFont.TextStyle = size <= 12 ? .caption1
+            : size <= 15 ? .subheadline
+            : size <= 20 ? .body
+            : size <= 28 ? .title3 : .largeTitle
+        return Font(UIFontMetrics(forTextStyle: style)
+            .scaledFont(for: font, maximumPointSize: size * cap))
+    }
+    /// Display headings: table design/width, weight bumped to at
+    /// least the table weight (caller bold is preserved).
     static func display(size: CGFloat, weight: Font.Weight = .bold) -> Font {
-        switch family {
-        case "rounded": return .system(size: size, weight: weight, design: .rounded)
-        case "courier": return .system(size: size, weight: weight, design: .monospaced)
-        case "avenir", "helvetica": return .system(size: size, weight: weight)
-        case "heavy": return .system(size: size, weight: .heavy)
-        default: return .system(size: size, weight: weight, design: .serif)
-        }
+        scaled(size: size, weight: bumped(weight),
+               design: spec.design, width: spec.width)
     }
+    /// Qur'an text: exact table weight/design/width, Georgia +2pt.
     static func quran(size: CGFloat) -> Font {
-        switch family {
-        case "rounded": return .system(size: size, design: .rounded)
-        case "heavy": return .system(size: size, weight: .heavy)
-        case "courier": return .system(size: size, design: .monospaced)
-        case "avenir", "helvetica": return .system(size: size, design: .default)
-        // serif/georgia/palatino/times/default: system serif design,
-        // rendered in the system Arabic face (see note above).
-        default: return .system(size: size, design: .serif)
-        }
+        scaled(size: size + spec.quranDelta, weight: spec.weight,
+               design: spec.design, width: spec.width)
     }
 }
 
+/// Haptics gate (build 92, SMALL-motion6 decision): Reduce Motion
+/// — system or the app's reduce-all — also silences haptics, not
+/// just motion. A user who asked the system for less sensory
+/// motion should not get a buzz on every press/counter tap; the
+/// haptics switch alone re-enables them only when Reduce Motion
+/// is off. Centralised here so every call site inherits it.
 func haptic(_ on: Bool) {
     let switchOn = UserDefaults.standard.object(forKey: "haptics") as? Bool ?? true
-    if on && switchOn {
+    if on && switchOn && !MotionPrefs.reduceAll {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 }
@@ -210,7 +296,9 @@ struct SectionTitle: View {
     var body: some View {
         HStack(spacing: 8) {
             Rectangle().fill(Theme.gold).frame(width: 8, height: 8).rotationEffect(.degrees(45))
+                .accessibilityHidden(true)
             Text(title).font(.title3.bold())
+                .accessibilityAddTraits(.isHeader)
             Spacer()
         }
     }
@@ -224,26 +312,31 @@ struct GradientIcon: View {
     var size: CGFloat = 32
     var gradient: Bool = false
     @Environment(\.colorScheme) private var scheme
+    /// Tile grows with Dynamic Type (capped 1.35×) so the glyph
+    /// never overflows a fixed tile at accessibility sizes.
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+    private var tile: CGFloat { size * min(scale, 1.35) }
     var body: some View {
-        if gradient {
-            RoundedRectangle(cornerRadius: size * 0.28)
-                .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: size, height: size)
-                .overlay(AnimatedSymbol(symbol: symbol).font(.system(size: size * 0.48, weight: .semibold)).foregroundStyle(.white))
-        } else {
-            Circle()
-                .fill((colors.first ?? Theme.emerald).opacity(scheme == .dark ? 0.22 : 0.13))
-                .frame(width: size, height: size)
-                .overlay(
-                    // One drawing only (was drawn twice in dark,
-                    // two animations + heavier glyph).
-                    AnimatedSymbol(symbol: symbol)
-                        .font(.system(size: size * 0.46, weight: .regular))
-                        .foregroundStyle(scheme == .dark
-                                         ? Color.white.opacity(0.85)
-                                         : (colors.first ?? Theme.emerald))
-                )
+        Group {
+            if gradient {
+                RoundedRectangle(cornerRadius: tile * 0.28)
+                    .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: tile, height: tile)
+                    .overlay(AnimatedSymbol(symbol: symbol).font(.system(size: tile * 0.48, weight: .semibold)).foregroundStyle(.white))
+            } else {
+                Circle()
+                    .fill((colors.first ?? Theme.emerald).opacity(scheme == .dark ? 0.22 : 0.13))
+                    .frame(width: tile, height: tile)
+                    .overlay(
+                        AnimatedSymbol(symbol: symbol)
+                            .font(.system(size: tile * 0.46, weight: .regular))
+                            .foregroundStyle(scheme == .dark
+                                             ? Color.white.opacity(0.85)
+                                             : (colors.first ?? Theme.emerald))
+                    )
+            }
         }
+        .accessibilityHidden(true)
     }
 }
 
@@ -269,11 +362,27 @@ enum ArabicSearch {
     }
 }
 
-/// Triple gold crescent, static (no infinite animation).
+/// Triple gold crescent with a gentle tilt sway (crescent
+/// switch). Build 92: the blurred glow circle rotating with the
+/// crescent forced an offscreen blur pass every frame
+/// (MED-motion5) — replaced by a static radial gradient; shadow
+/// radius 10→6. The sway pauses IMMEDIATELY under a sheet and
+/// snaps to rest (BIG2): sleeps are interruptible and the task
+/// restarts on cover, instead of finishing a ~5.2s cycle unseen.
+/// Sheet content (sheetDepth ≥ depth) keeps swaying.
 struct TripleCrescent: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @Environment(\.pageIsActive) private var envActive
-    @State private var tilt = false
+    @Environment(\.sheetDepth) private var sheetDepth
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var sheets = SheetMonitor.shared
+    @State private var angle: Double = 0
+    @State private var retained = false
+    private var covered: Bool { sheets.depth > sheetDepth }
+    private var active: Bool {
+        MotionPrefs.crescent && envActive && !covered
+            && scenePhase == .active
+    }
     var body: some View {
         ZStack {
             ForEach(0..<3, id: \.self) { i in
@@ -285,34 +394,137 @@ struct TripleCrescent: View {
             }
         }
         .frame(width: 84, height: 56)
-        .rotationEffect(.degrees(MotionPrefs.crescent ? (tilt ? 4 : -4) : 0))
-        .task(id: "\(MotionPrefs.crescent)-\(systemReduce)-\(envActive)") {
-            tilt = false
-            guard MotionPrefs.crescent, envActive else { return }
-            while !Task.isCancelled {
-                await MotionPrefs.waitWhileSheetPresented()
-                if Task.isCancelled { break }
-                withAnimation(.easeInOut(duration: 2.6)) { tilt = true }
-                try? await Task.sleep(nanoseconds: 2_600_000_000)
-                if Task.isCancelled { break }
-                withAnimation(.easeInOut(duration: 2.6)) { tilt = false }
-                try? await Task.sleep(nanoseconds: 2_600_000_000)
-            }
-            tilt = false
-        }
-        .background(Circle().fill(Theme.gold.opacity(0.35)).blur(radius: 18).frame(width: 64, height: 64))
-        .shadow(color: Theme.gold.opacity(0.55), radius: 10)
+        .rotationEffect(.degrees(angle))
+        .background(
+            Circle()
+                .fill(RadialGradient(colors: [Theme.gold.opacity(0.35), .clear],
+                                     center: .center, startRadius: 4, endRadius: 34))
+                .frame(width: 68, height: 68)
+        )
+        .shadow(color: Theme.gold.opacity(0.45), radius: 6)
         .accessibilityHidden(true)
+        .onAppear {
+            if !retained { retained = true; sheets.retain() }
+        }
+        .onDisappear {
+            if retained { retained = false; sheets.release() }
+        }
+        .task(id: "\(active)-\(systemReduce)") {
+            angle = 0
+            guard active else { return }
+            while !Task.isCancelled {
+                withAnimation(.easeInOut(duration: 2.2)) { angle = 4 }
+                guard await MotionPrefs.sleepUnlessCovered(seconds: 2.2,
+                                                           ownDepth: sheetDepth)
+                else { break }
+                withAnimation(.easeInOut(duration: 2.2)) { angle = -4 }
+                guard await MotionPrefs.sleepUnlessCovered(seconds: 2.2,
+                                                           ownDepth: sheetDepth)
+                else { break }
+            }
+            angle = 0
+        }
     }
 }
 
+/// Rolling counter number. Build 92 (MED-motion10): .32s roll
+/// (was .55s, so rapid taps stacked rolls), monospaced digits so
+/// the width never jitters layout, Dynamic Type via AppFont.
 struct RollingNumber: View {
     let value: Int
     var size: CGFloat = 24
     var body: some View {
-        Text("\(value)").font(.system(size: size, weight: .bold, design: .rounded))
+        Text("\(value)")
+            .font(AppFont.ui(size: size, weight: .bold, design: .rounded))
+            .monospacedDigit()
             .contentTransition(MotionPrefs.rolling ? .numericText() : .identity)
-            .animation(MotionPrefs.rolling ? .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.55) : nil, value: value)
+            .animation(MotionPrefs.rolling
+                       ? .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.32) : nil,
+                       value: value)
+    }
+}
+
+/// Per-second countdown LEAF (build 92, BIG3): only this text
+/// re-renders each second — not the whole card — and the
+/// TimelineView is removed entirely while the page is inactive
+/// (intro up / other tab), a sheet covers it, or the app is not
+/// active, so no per-second work runs unseen. Static text is
+/// shown in that state and refreshes on return. Call sites with
+/// a whole-card TimelineView should swap their countdown text
+/// for this leaf (see report).
+struct CountdownText: View {
+    let target: Date
+    var size: CGFloat = 24
+    var weight: Font.Weight = .bold
+    @Environment(\.pageIsActive) private var pageIsActive
+    @Environment(\.sheetDepth) private var sheetDepth
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var sheets = SheetMonitor.shared
+    @State private var retained = false
+    private var live: Bool {
+        pageIsActive && scenePhase == .active && sheets.depth <= sheetDepth
+    }
+    var body: some View {
+        Group {
+            if live {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    label(Fmt.countdown(target.timeIntervalSince(context.date)))
+                }
+            } else {
+                label(Fmt.countdown(target.timeIntervalSinceNow))
+            }
+        }
+        .onAppear {
+            if !retained { retained = true; sheets.retain() }
+        }
+        .onDisappear {
+            if retained { retained = false; sheets.release() }
+        }
+    }
+    private func label(_ text: String) -> some View {
+        Text(text)
+            .font(AppFont.ui(size: size, weight: weight, design: .rounded))
+            .monospacedDigit()
+    }
+}
+
+/// Next-prayer countdown leaf: the prayer calculation itself is
+/// inside the leaf, so per-second ticks never rebuild the card
+/// or rerun card-level prayer maths (BIG3). Same pause rules as
+/// CountdownText.
+struct PrayerCountdownText: View {
+    var size: CGFloat = 24
+    var weight: Font.Weight = .bold
+    @Environment(\.pageIsActive) private var pageIsActive
+    @Environment(\.sheetDepth) private var sheetDepth
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var sheets = SheetMonitor.shared
+    @State private var retained = false
+    private var live: Bool {
+        pageIsActive && scenePhase == .active && sheets.depth <= sheetDepth
+    }
+    var body: some View {
+        Group {
+            if live {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    label(at: context.date)
+                }
+            } else {
+                label(at: Date())
+            }
+        }
+        .onAppear {
+            if !retained { retained = true; sheets.retain() }
+        }
+        .onDisappear {
+            if retained { retained = false; sheets.release() }
+        }
+    }
+    private func label(at date: Date) -> some View {
+        let next = Prefs.calculator.nextAndPrevious(at: date).next
+        return Text(Fmt.countdown(next.1.timeIntervalSince(date)))
+            .font(AppFont.ui(size: size, weight: weight, design: .rounded))
+            .monospacedDigit()
     }
 }
 
@@ -348,7 +560,7 @@ final class ToastCenter: ObservableObject {
 }
 
 /// Sonner-style stack: newest at the bottom, older items scaled
-/// .96/step and offset -5pt/step behind it, rise 16px in .34s.
+/// .96/step behind it, rise 16pt in .24s (toastCurve).
 struct ToastOverlay: View {
     @ObservedObject var toasts: ToastCenter
     var body: some View {
@@ -362,11 +574,16 @@ struct ToastOverlay: View {
                     if let undo = toast.undo {
                         Button(L10n.t("undo")) { undo(); toasts.dismiss(toast.id) }
                             .font(.subheadline.bold()).foregroundStyle(Theme.goldLight)
+                            .buttonStyle(PressMotionStyle())
                     }
                     Button { toasts.dismiss(toast.id) } label: {
                         Image(systemName: "xmark").font(.caption.bold())
                             .foregroundStyle(.white.opacity(0.7))
+                            .frame(minWidth: 28, minHeight: 28)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(PressMotionStyle())
+                    .accessibilityLabel(L10n.lang == "ar" ? "إغلاق" : "Close")
                 }
                 .padding(.horizontal, 16).padding(.vertical, 12)
                 .background(Color.black.opacity(0.85)).clipShape(RoundedRectangle(cornerRadius: 18))

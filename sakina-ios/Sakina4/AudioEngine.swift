@@ -450,6 +450,13 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
 
     @Published private(set) var states: [String: State] = [:]
     private var tasks: [Int: String] = [:]
+    private var tasksByID: [String: URLSessionDownloadTask] = [:]
+    /// Existence+validity cache: rows ask state/localURL on every
+    /// render, and stat-ing (let alone sniffing) the file each time
+    /// made the 114-row recitations list do file I/O per redraw.
+    /// Value is the validated size, nil = known absent/invalid.
+    private var fileCache: [String: Int64?] = [:]
+    private let lock = NSLock()
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.default
         // Bounded waits: a dead network must end in .failed (with the
@@ -477,17 +484,42 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
         return folder.appendingPathComponent(String(safe) + ".mp3")
     }
 
+    /// A file only counts as downloaded when it is plausibly the MP3
+    /// we asked for: non-trivial size and an ID3 tag or MPEG frame
+    /// sync at the head. An empty file or an HTML error page saved
+    /// by an older build is NOT a download (it used to show ✓ and
+    /// then fail to play offline). Shortest real track (Al-Kawthar)
+    /// is well over 10 KB, so the floor cannot reject real audio.
+    static func validatedSize(at url: URL) -> Int64? {
+        guard let size = (try? FileManager.default.attributesOfItem(
+                atPath: url.path))?[.size] as? Int64, size >= 10_000,
+              let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 3), head.count == 3 else { return nil }
+        let b = [UInt8](head)
+        let isID3 = b == [0x49, 0x44, 0x33]                       // "ID3"
+        let isFrameSync = b[0] == 0xFF && (b[1] & 0xE0) == 0xE0   // MPEG audio
+        return (isID3 || isFrameSync) ? size : nil
+    }
+
+    private func cachedSize(for id: String) -> Int64? {
+        lock.lock(); let hit = fileCache[id]; lock.unlock()
+        if let hit { return hit }
+        let size = Self.validatedSize(at: fileURL(for: id))
+        lock.lock(); fileCache[id] = size; lock.unlock()
+        return size
+    }
+    private func setCache(_ id: String, _ size: Int64?) {
+        lock.lock(); fileCache[id] = size; lock.unlock()
+    }
+
     func localURL(for id: String) -> URL? {
-        let url = fileURL(for: id)
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        cachedSize(for: id) != nil ? fileURL(for: id) : nil
     }
 
     func state(for id: String) -> State {
         if let state = states[id] { return state }
-        if let url = localURL(for: id),
-           let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int64 {
-            return .downloaded(size)
-        }
+        if let size = cachedSize(for: id) { return .downloaded(size) }
         return .none
     }
 
@@ -496,23 +528,54 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
         if localURL(for: id) != nil { return }
         DispatchQueue.main.async { self.states[id] = .downloading(0) }
         let task = session.downloadTask(with: url)
+        lock.lock()
         tasks[task.taskIdentifier] = id
+        tasksByID[id] = task
+        lock.unlock()
         task.resume()
     }
 
+    /// Cache a chosen recording for offline use (e.g. the muezzin
+    /// picked per prayer) without the user hunting the download
+    /// button. No-op when already cached or already downloading.
+    func ensureCached(id: String, from url: URL) { download(id: id, from: url) }
+
+    /// User-cancelled download: back to .none (not .failed), and any
+    /// partial file is discarded by URLSession itself.
+    func cancel(id: String) {
+        lock.lock(); let task = tasksByID[id]; lock.unlock()
+        guard let task else { return }
+        task.cancel()
+        DispatchQueue.main.async { self.states[id] = State.none }
+    }
+
+    /// Forget all download state (storage delete / full reset):
+    /// cancels tasks and drops the validity cache so rows stop
+    /// showing ✓ for files that no longer exist.
+    func resetState() {
+        lock.lock()
+        let active = Array(tasksByID.values)
+        tasks = [:]; tasksByID = [:]; fileCache = [:]
+        lock.unlock()
+        active.forEach { $0.cancel() }
+        DispatchQueue.main.async { self.states = [:] }
+    }
+
     func delete(id: String) {
+        cancel(id: id)
         if AudioEngine.shared.isCurrent(id), AudioEngine.shared.isLocalFile {
             AudioEngine.shared.stop()
         }
         try? FileManager.default.removeItem(at: fileURL(for: id))
+        setCache(id, nil)
         DispatchQueue.main.async { self.states[id] = State.none }
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                     didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
                     totalBytesExpectedToWrite: Int64) {
-        guard let id = tasks[downloadTask.taskIdentifier],
-              totalBytesExpectedToWrite > 0 else { return }
+        lock.lock(); let id = tasks[downloadTask.taskIdentifier]; lock.unlock()
+        guard let id, totalBytesExpectedToWrite > 0 else { return }
         let fraction = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
         DispatchQueue.main.async {
             if case .downloading(let old) = self.states[id] ?? .none,
@@ -523,19 +586,31 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                     didFinishDownloadingTo location: URL) {
-        guard let id = tasks[downloadTask.taskIdentifier] else { return }
+        lock.lock(); let id = tasks[downloadTask.taskIdentifier]; lock.unlock()
+        guard let id else { return }
         let destination = fileURL(for: id)
         do {
-            if let response = downloadTask.response as? HTTPURLResponse,
-               !(200...299).contains(response.statusCode) {
-                throw NSError(domain: "SakinaAudio", code: response.statusCode)
+            if let response = downloadTask.response as? HTTPURLResponse {
+                guard (200...299).contains(response.statusCode) else {
+                    throw NSError(domain: "SakinaAudio", code: response.statusCode)
+                }
+                // Reject HTML/JSON error pages served with a 200.
+                // octet-stream is allowed: some CDNs label MP3s so,
+                // and the magic-byte check below still applies.
+                if let mime = response.mimeType?.lowercased(),
+                   !mime.hasPrefix("audio/"), mime != "application/octet-stream" {
+                    throw NSError(domain: "SakinaAudio", code: -2)
+                }
+            }
+            guard let size = Self.validatedSize(at: location) else {
+                throw NSError(domain: "SakinaAudio", code: -3)
             }
             try? FileManager.default.removeItem(at: destination)
             try FileManager.default.moveItem(at: location, to: destination)
-            let size = (try? FileManager.default.attributesOfItem(
-                atPath: destination.path))?[.size] as? Int64 ?? 0
+            setCache(id, size)
             DispatchQueue.main.async { self.states[id] = .downloaded(size) }
         } catch {
+            setCache(id, nil)
             DispatchQueue.main.async {
                 self.states[id] = .failed(L10n.t("audioLoadFailed"))
             }
@@ -544,8 +619,20 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
 
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     didCompleteWithError error: Error?) {
-        guard let id = tasks.removeValue(forKey: task.taskIdentifier),
-              let error else { return }
+        lock.lock()
+        let id = tasks.removeValue(forKey: task.taskIdentifier)
+        if let id { tasksByID[id] = nil }
+        lock.unlock()
+        guard let id, let error else { return }
+        // A deliberate cancel is not a failure.
+        if (error as NSError).code == NSURLErrorCancelled {
+            DispatchQueue.main.async {
+                if case .downloading = self.states[id] ?? .none {
+                    self.states[id] = State.none
+                }
+            }
+            return
+        }
         DispatchQueue.main.async {
             if case .downloaded = self.states[id] ?? .none { return }
             self.states[id] = .failed(error.localizedDescription)

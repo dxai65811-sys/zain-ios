@@ -248,9 +248,10 @@ struct SettingsView: View {
     @AppStorage("accountVerified") private var accountVerified = false
     @Environment(\.colorScheme) private var scheme
     @EnvironmentObject var toasts: ToastCenter
-    @State private var path: [String] =
-        (UserDefaults.standard.string(forKey: "settingsPath") ?? "")
-            .split(separator: ",").map(String.init)
+    // Always start at the settings root (build 92): restoring the
+    // saved deep page on every launch trapped users in a subpage.
+    // settingsPath is still written for backup compatibility.
+    @State private var path: [String] = []
     @State private var sheet: SetSheetKind? = nil
     @State private var showMotions = false
     @State private var notifStatus = ""
@@ -328,6 +329,7 @@ struct SettingsView: View {
                 case "adhan": AdhanPage()
                 case "recitations": RecitationsPage()
                 default: EmptyView()
+                    .onAppear { path = [] }
                 }
                 }
                 .environment(\.entranceEnabled, false)
@@ -336,6 +338,8 @@ struct SettingsView: View {
             }
             .sheet(item: $sheet) { which in
                 sheetContent(which)
+                    .presentedSheetContent()
+                    .pageMotionTransaction()
                     .presentationDetents(which == .appearance
                                          ? [.height(540), .large] : [.large])
                     .presentationDragIndicator(.visible)
@@ -387,7 +391,7 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(18)
-            .background(LinearGradient(colors: [SetPal.hex(0x0e, 0x5c, 0x43), SetPal.hex(0x07, 0x3d, 0x2b)],
+            .background(LinearGradient(colors: [SetPal.emerald2, SetPal.emerald],
                                        startPoint: .topLeading, endPoint: .bottomTrailing))
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .contentShape(Rectangle())
@@ -460,7 +464,7 @@ struct SettingsView: View {
             sheetRow(kind: .storage, symbol: "internaldrive.fill",
                      colors: [SetPal.hex(0x8b, 0x5c, 0xf6), SetPal.hex(0x63, 0x38, 0xc9)],
                      title: setText("التخزين والنسخ الاحتياطي", "storageAndBackup"),
-                     subtitle: setText("داخلي ومؤقت — ونسخة من إعداداتك", "internalCacheSettings"), index: 13)
+                     subtitle: L10n.t("storageSubtitle"), index: 13)
             navRow(symbol: "info.circle.fill",
                    colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)],
                    title: L10n.t("aboutSakina"),
@@ -481,6 +485,7 @@ struct SettingsView: View {
             }
             Spacer()
             Toggle("", isOn: $salawatOn).labelsHidden().tint(SetPal.emerald2)
+                .accessibilityLabel(setText("الصلاة على النبي ﷺ", "salawat"))
         }
         .padding(.horizontal, 16).padding(.vertical, 13)
         .background(SetPal.card(scheme))
@@ -508,6 +513,8 @@ struct SettingsView: View {
                             .background(SetPal.gold.opacity(0.15)).clipShape(Capsule())
                     }
                     Slider(value: fontPercent, in: 90...120, step: 5).tint(SetPal.gold)
+                        .accessibilityLabel(L10n.t("fontSize"))
+                        .accessibilityValue(fontBadge)
                     HStack {
                         Text(setText("صغير", "smallWord")).font(.caption)
                             .foregroundStyle(SetPal.muted(scheme))
@@ -595,6 +602,7 @@ struct SettingsView: View {
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
         .padding(.bottom, 8)
         .settingsRowEntry(index)
+        .accessibilityLabel("\(title). \(subtitle)")
     }
 
     private func sheetRow(kind: SetSheetKind, symbol: String, colors: [Color],
@@ -656,16 +664,25 @@ struct SettingsView: View {
         case .ummAlQura: return setText("أم القرى", "method_ummAlQura")
         case .muslimWorldLeague: return setText("رابطة العالم الإسلامي", "method_muslimWorldLeague")
         case .turkey: return setText("الشؤون الدينية التركية", "method_turkey")
-        default: return (CalculationMethod(rawValue: method) ?? .egyptian).name
+        default: return (CalculationMethod(rawValue: method) ?? .egyptian).localizedName
         }
     }
     private var languageName: String {
-        ["ar": "العربية", "en": "English", "tr": "Türkçe", "fr": "Français",
-         "ur": "اردو", "id": "Bahasa Indonesia", "ms": "Bahasa Melayu"][language] ?? language
+        if !L10n.supported.contains(language) {
+            return L10n.t("deviceLanguage")
+        }
+        return ["ar": "العربية", "en": "English", "tr": "Türkçe",
+                "fr": "Français", "ur": "اردو",
+                "id": "Bahasa Indonesia", "ms": "Bahasa Melayu"][language]
+            ?? L10n.t("deviceLanguage")
     }
     private func applyPendingDest() {
         guard let dest = UserDefaults.standard.string(forKey: "settingsDest"), !dest.isEmpty else { return }
         UserDefaults.standard.set("", forKey: "settingsDest")
+        let known: Set<String> = ["interface", "widget", "about", "motions",
+            "fonts", "language", "appearance", "storage", "location",
+            "perks", "ramadan", "icons", "adhan", "recitations"]
+        guard known.contains(dest) else { path = []; return }
         path = [dest]
     }
 }
@@ -679,6 +696,9 @@ struct IconsPage: View {
     @State private var carousel = true
     @State private var selected = 0
     @State private var current: String? = UIApplication.shared.alternateIconName
+    private var iconsSupported: Bool {
+        UIApplication.shared.supportsAlternateIcons
+    }
     private var selectedIsCurrent: Bool { current == "AltIcon\(selected + 1)" }
     private var names: [String] {
         [setText("زمردي", "iconNameEmerald"), setText("أسود وذهبي", "iconNameBlackGold"),
@@ -692,6 +712,11 @@ struct IconsPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text(setText("الأيقونات", "iconsSection")).font(AppFont.ui(size: 28, weight: .bold))
+                if !iconsSupported {
+                    Text(L10n.t("iconsUnsupported"))
+                        .font(.subheadline).foregroundStyle(SetPal.muted(scheme))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Picker("", selection: $carousel) {
                     Text(setText("كاروسيل", "carouselWord")).tag(true); Text(setText("شبكة", "gridWord")).tag(false)
                 }.pickerStyle(.segmented)
@@ -720,7 +745,7 @@ struct IconsPage: View {
                                         .overlay(alignment: .topTrailing) {
                                             if current == "AltIcon\(i + 1)" {
                                                 Image(systemName: "checkmark.circle.fill")
-                                                    .foregroundStyle(.white, SetPal.hex(0x0e, 0x6b, 0x4f))
+                                                    .foregroundStyle(.white, SetPal.emerald2)
                                                     .offset(x: 5, y: -5)
                                             }
                                         }
@@ -745,10 +770,11 @@ struct IconsPage: View {
                         .font(.headline).foregroundStyle(.white)
                         .frame(maxWidth: .infinity).padding(.vertical, 14)
                         .background(selectedIsCurrent ? SetPal.muted(scheme)
-                                    : SetPal.hex(0x0e, 0x6b, 0x4f))
+                                    : SetPal.emerald2))
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                 }
-                .disabled(selectedIsCurrent)
+                .disabled(selectedIsCurrent || !iconsSupported)
+                .accessibilityLabel(names[selected])
                 Button(current == nil
                        ? setText("الأيقونة الأصلية هي المستخدمة الآن", "originalIconInUse")
                        : setText("الرجوع للأيقونة الأصلية", "backToOriginalIcon")) {
@@ -765,7 +791,7 @@ struct IconsPage: View {
                         }
                     }
                 }
-                .disabled(current == nil)
+                .disabled(current == nil || !iconsSupported)
                 .frame(maxWidth: .infinity)
             }.padding(16).padding(.bottom, 118)
         }
@@ -788,7 +814,7 @@ struct IconsPage: View {
         }
         .font(AppFont.ui(size: 11, weight: .bold)).foregroundStyle(.white)
         .padding(.horizontal, 9).padding(.vertical, 5)
-        .background(SetPal.hex(0x0e, 0x6b, 0x4f)).clipShape(Capsule())
+        .background(SetPal.emerald2).clipShape(Capsule())
         .padding(8)
     }
     /// Real alternate-icon artwork: ci/build.sh decodes each
@@ -815,8 +841,12 @@ struct IconsPage: View {
             Image(uiImage: ui).resizable().scaledToFill()
         } else {
             ZStack {
-                LinearGradient(colors: [SetPal.hex(0x03, 0x21, 0x17), SetPal.hex(0x0e, 0x6b, 0x4f)], startPoint: .top, endPoint: .bottom)
-                Image(systemName: "moon.stars.fill").font(AppFont.ui(size: 44)).foregroundStyle(Theme.goldText(scheme))
+                LinearGradient(colors: [SetPal.emerald, SetPal.emerald2], startPoint: .top, endPoint: .bottom)
+                VStack(spacing: 6) {
+                    Image(systemName: "moon.stars.fill").font(AppFont.ui(size: 44)).foregroundStyle(Theme.goldText(scheme))
+                    Text(L10n.t("iconPreviewUnavailable")).font(.caption2)
+                        .foregroundStyle(.white.opacity(0.85))
+                }
             }
         }
     }
@@ -1323,12 +1353,15 @@ struct LanguagePage: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var toasts: ToastCenter
-    private let langs: [(String, String, String)] = [
-        ("ar", "العربية", "اللغة الحالية"), ("en", "English", "الإنجليزية"),
-        ("tr", "Türkçe", "التركية"), ("fr", "Français", "الفرنسية"),
-        ("ur", "اردو", "الأردية"), ("id", "Bahasa Indonesia", "الإندونيسية"),
-        ("ms", "Bahasa Melayu", "الملايوية")
-    ]
+    private var langs: [(String, String, String)] {
+        // Device option first (build 92): choosing a language used
+        // to be one-way. "" = follow the iPhone language live.
+        [("", L10n.t("deviceLanguage"), L10n.t("deviceLanguageDesc")),
+         ("ar", "العربية", "Arabic"), ("en", "English", "English"),
+         ("tr", "Türkçe", "Turkish"), ("fr", "Français", "French"),
+         ("ur", "اردو", "Urdu"), ("id", "Bahasa Indonesia", "Indonesian"),
+         ("ms", "Bahasa Melayu", "Malay")]
+    }
     var body: some View {
         VStack(spacing: 0) {
             SetSheetHeader(title: L10n.t("language"),
@@ -1340,8 +1373,16 @@ struct LanguagePage: View {
                         if index > 0 { SetDivider() }
                         Button {
                             language = lang.0
-                            UserDefaults.standard.set(true, forKey: "languageExplicit")
-                            UserDefaults(suiteName: "group.com.dx.sakina")?.set(lang.0, forKey: "sakina.language")
+                            if lang.0.isEmpty {
+                                UserDefaults.standard.set(false, forKey: "languageExplicit")
+                                UserDefaults(suiteName: "group.com.dx.sakina")?
+                                    .removeObject(forKey: "sakina.language")
+                            } else {
+                                UserDefaults.standard.set(true, forKey: "languageExplicit")
+                                UserDefaults(suiteName: "group.com.dx.sakina")?
+                                    .set(lang.0, forKey: "sakina.language")
+                            }
+                            WidgetSync.sync()
                             toasts.show("\(L10n.t("languageChanged")): \(lang.1)", icon: "globe")
                             dismiss()
                         } label: {
@@ -1356,7 +1397,9 @@ struct LanguagePage: View {
                                         .foregroundStyle(SetPal.muted(scheme))
                                 }
                                 Spacer()
-                                if L10n.lang == lang.0 {
+                                if language == lang.0
+                                    || (lang.0.isEmpty
+                                        && !L10n.supported.contains(language)) {
                                     Text(setText("الحالية", "currentWord")).font(.caption2.bold())
                                         .foregroundStyle(Theme.emeraldText(scheme))
                                         .padding(.horizontal, 10).padding(.vertical, 4)
@@ -1371,9 +1414,16 @@ struct LanguagePage: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(PressStyle())
+                        .accessibilityLabel(lang.1)
+                        .accessibilityAddTraits(
+                            language == lang.0 ? [.isSelected] : [])
                     }
                 }
                 .padding(.horizontal, 20)
+                Text(L10n.t("langNote")).font(.caption)
+                    .foregroundStyle(SetPal.muted(scheme))
+                    .padding(.horizontal, 20).padding(.top, 12)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .background(SetPal.bg(scheme))
@@ -1390,19 +1440,32 @@ struct FontsPage: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var toasts: ToastCenter
+    // Ten genuinely distinct options (build 92): each is a unique
+    // system design + weight (+ width) combination that renders
+    // Arabic on-device. Latin family names are gone — those fonts
+    // have no Arabic glyphs, so previews promised a shape the text
+    // never had. Keys are unchanged for backup compatibility.
+    // previewFont below is the exact applied combination; AppFont
+    // (Theme.swift) must mirror this table — see build-92 report.
     private var fonts: [(String, String, String)] {
         [("default", setText("الكلاسيكي", "fontClassic"),
-          setText("خط نظام آيفون الكلاسيكي للمصحف", "fontDescClassic")),
+          setText("سيريف المصحف مع واجهة نظام عادية", "fontDescClassic")),
          ("serif", setText("المزخرف", "fontDecorated"),
-          setText("واضح ومريح للقراءة الطويلة", "fontDescSerif")),
+          setText("سيريف عريض واضح ومريح للقراءة الطويلة", "fontDescSerif")),
          ("rounded", setText("المستدير", "fontRoundedName"),
-          setText("عصري ونظيف للواجهة والأذكار", "fontDescRounded")),
-         ("georgia", "Georgia", setText("خط لاتيني كلاسيكي أنيق", "fontDescGeorgia")),
-         ("palatino", "Palatino", setText("خط كتب هادئ ومقروء", "fontDescPalatino")),
-         ("avenir", "Avenir Next", setText("خط عصري هندسي", "fontDescAvenir")),
-         ("helvetica", "Helvetica Neue", setText("خط نظيف بسيط", "fontDescHelvetica")),
-         ("times", "Times New Roman", setText("خط الصحف الكلاسيكي", "fontDescTimes")),
-         ("courier", "Courier New", setText("خط آلة كاتبة مميز", "fontDescCourier")),
+          setText("مستدير عصري ونظيف للواجهة والأذكار", "fontDescRounded")),
+         ("georgia", setText("سيريف أنيق", "fontElegantName"),
+          setText("سيريف خفيف أنيق بحجم أكبر قليلًا", "fontDescGeorgia")),
+         ("palatino", setText("سيريف الكتب", "fontBookName"),
+          setText("سيريف متوسط هادئ ومقروء كالكتب", "fontDescPalatino")),
+         ("avenir", setText("عصري هندسي", "fontGeometricName"),
+          setText("هندسي متوسط بعرض أوسع", "fontDescAvenir")),
+         ("helvetica", setText("نظيف بسيط", "fontCleanName"),
+          setText("نظيف خفيف بسيط للواجهة", "fontDescHelvetica")),
+         ("times", setText("سيريف الصحف", "fontNewspaperName"),
+          setText("سيريف مضغوط كالصحف الكلاسيكية", "fontDescTimes")),
+         ("courier", setText("آلة كاتبة", "fontTypewriterName"),
+          setText("أحادي العرض مميز كالآلة الكاتبة", "fontDescCourier")),
          ("heavy", setText("عريض غامق", "fontHeavyName"),
           setText("خط عريض غامق واضح لكل التطبيق", "fontDescHeavy"))]
     }
@@ -1447,9 +1510,11 @@ struct FontsPage: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(PressStyle())
+                        .accessibilityLabel("\(font.1). \(font.2)")
+                        .accessibilityAddTraits(
+                            fontFamily == font.0 ? [.isSelected] : [])
                     }
-                    Text(setText("حجم الخط من منزلق «حجم الخط» في الإعدادات، ومن داخل قارئ المصحف. الخطوط من نظام آيفون وتقرب شكل خطوط الموقع.",
-                                 "fontNoteLong"))
+                    Text(L10n.t("fontNote"))
                         .font(.caption).foregroundStyle(SetPal.muted(scheme))
                 }
                 .padding(.horizontal, 20)
@@ -1459,18 +1524,33 @@ struct FontsPage: View {
         .navigationTitle(L10n.t("fonts"))
         .navigationBarTitleDisplayMode(.inline)
     }
+    /// Exact applied combination per option (design/weight/width),
+    /// so the preview is what the whole app gets — no custom Latin
+    /// fonts, no silent Arabic fallback.
     private func previewFont(_ key: String) -> Font {
         switch key {
-        case "rounded": return .system(size: fontSize, design: .rounded)
-        case "serif": return .system(size: fontSize + 2, design: .serif)
-        case "georgia": return .custom("Georgia", size: fontSize)
-        case "palatino": return .custom("Palatino-Roman", size: fontSize)
-        case "avenir": return .custom("AvenirNext-Regular", size: fontSize)
-        case "helvetica": return .custom("HelveticaNeue", size: fontSize)
-        case "times": return .custom("TimesNewRomanPSMT", size: fontSize)
-        case "courier": return .custom("CourierNewPSMT", size: fontSize)
-        case "heavy": return .system(size: fontSize, weight: .heavy)
-        default: return .system(size: fontSize, design: .serif)
+        case "serif":
+            return .system(size: fontSize, weight: .semibold, design: .serif)
+        case "rounded":
+            return .system(size: fontSize, weight: .regular, design: .rounded)
+        case "georgia":
+            return .system(size: fontSize + 2, weight: .light, design: .serif)
+        case "palatino":
+            return .system(size: fontSize, weight: .medium, design: .serif)
+        case "avenir":
+            return .system(size: fontSize, weight: .medium, design: .default)
+                .width(.expanded)
+        case "helvetica":
+            return .system(size: fontSize, weight: .light, design: .default)
+        case "times":
+            return .system(size: fontSize, weight: .regular, design: .serif)
+                .width(.condensed)
+        case "courier":
+            return .system(size: fontSize, weight: .regular, design: .monospaced)
+        case "heavy":
+            return .system(size: fontSize, weight: .heavy, design: .default)
+        default: // classic: serif mushaf, regular weight
+            return .system(size: fontSize, weight: .regular, design: .serif)
         }
     }
 }
@@ -1504,6 +1584,7 @@ struct AlarmPage: View {
                             }
                             Spacer()
                             Toggle("", isOn: $notifOn).labelsHidden().tint(SetPal.emerald2)
+                                .accessibilityLabel(L10n.t("prayerAlerts"))
                         }
                         .padding(.horizontal, 16).padding(.vertical, 13)
                         .onChange(of: notifOn) { _, on in
@@ -1518,6 +1599,9 @@ struct AlarmPage: View {
                         }
                     }
                     .opacity(notifOn ? 1 : 0.55)
+                    Text(L10n.t("notifRenewNote")).font(.caption)
+                        .foregroundStyle(SetPal.muted(scheme))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 20)
             }
@@ -1536,7 +1620,7 @@ struct AlarmPage: View {
             SetIcon(symbol: "bell.fill",
                     colors: [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)])
             VStack(alignment: .leading, spacing: 2) {
-                Text(prayer.name).font(AppFont.ui(size: 15.5, weight: .semibold))
+                Text(prayer.localizedName).font(AppFont.ui(size: 15.5, weight: .semibold))
                 Text(prayer.isPrayer ? Fmt.time(time)
                      : "\(Fmt.time(time)) — \(setText("علامة وقت، بدون تنبيه", "timeMarkNoAlert"))")
                     .font(AppFont.ui(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
@@ -1550,12 +1634,13 @@ struct AlarmPage: View {
                         refresh += 1
                         NotificationScheduler.rescheduleAll()
                         toasts.show(newValue
-                                    ? setTextFmt("تنبيه \(prayer.name) مفعّل عند الأذان", "alertEnabledAtAdhan", "\(prayer.name)")
-                                    : setTextFmt("تم إيقاف تنبيه \(prayer.name)", "alertTurnedOffFmt", "\(prayer.name)"),
+                                    ? setTextFmt("تنبيه \(prayer.localizedName) مفعّل عند الأذان", "alertEnabledAtAdhan", "\(prayer.localizedName)")
+                                    : setTextFmt("تم إيقاف تنبيه \(prayer.localizedName)", "alertTurnedOffFmt", "\(prayer.localizedName)"),
                                 icon: "bell.fill")
                     }))
                 .labelsHidden().tint(SetPal.emerald2)
                 .disabled(!notifOn)
+                .accessibilityLabel(prayer.localizedName)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 13)

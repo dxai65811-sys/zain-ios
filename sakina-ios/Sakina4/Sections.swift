@@ -13,6 +13,17 @@ enum AdhanCatalog {
         let id, ar, en, short, desc, initials: String
         let url: URL
         let seed: Int
+        /// Localised name (muezzin_<id> in all 7 languages);
+        /// Arabic catalog name if the key is ever missing
+        /// (L10n.t returns the key itself then).
+        var displayName: String {
+            let key = "muezzin_\(id)"; let value = L10n.t(key)
+            return value == key ? ar : value
+        }
+        var shortName: String {
+            let key = "muezzinShort_\(id)"; let value = L10n.t(key)
+            return value == key ? short : value
+        }
     }
     static let all: [Muezzin] = [
         Muezzin(id: "makkah", ar: "أذان مكة المكرمة", en: "Makkah Adhan",
@@ -36,6 +47,42 @@ enum AdhanCatalog {
     ]
     static func byID(_ id: String) -> Muezzin { all.first { $0.id == id } ?? all[0] }
     static func trackID(_ id: String) -> String { "adhan-\(id)" }
+
+    /// Per-prayer defaults exactly as «أصوات الأذان» displays them.
+    /// This is the ONLY definition: the page, the notification-tap
+    /// player and (via the persisted keys) the scheduler must all
+    /// agree, so displayed == played. Previously the page showed
+    /// these while playback silently fell back to Makkah/the global
+    /// choice when nothing had been saved yet.
+    static let defaultPerPrayer = ["fajr": "fajr", "dhuhr": "makkah",
+                                   "asr": "madinah", "maghrib": "mishary",
+                                   "isha": "qahtani"]
+    static let prayerKeys = ["fajr", "dhuhr", "asr", "maghrib", "isha"]
+
+    /// The muezzin for a prayer, persisting the displayed default
+    /// explicitly on first read so every other reader of
+    /// "adhanFor_<prayer>" (scheduler body text included) sees the
+    /// same value the page shows.
+    @discardableResult
+    static func resolvedID(forPrayer prayer: String) -> String {
+        let defaults = UserDefaults.standard
+        if let saved = defaults.string(forKey: "adhanFor_\(prayer)"),
+           all.contains(where: { $0.id == saved }) { return saved }
+        let fallback = defaultPerPrayer[prayer]
+            ?? defaults.string(forKey: "adhanChoice") ?? "makkah"
+        let id = byID(fallback).id
+        if prayerKeys.contains(prayer) {
+            defaults.set(id, forKey: "adhanFor_\(prayer)")
+        }
+        return id
+    }
+
+    /// Persist every displayed per-prayer default up front.
+    static func persistPerPrayerDefaults() -> [String: String] {
+        Dictionary(uniqueKeysWithValues: prayerKeys.map {
+            ($0, resolvedID(forPrayer: $0))
+        })
+    }
 }
 
 enum RecitationCatalog {
@@ -43,6 +90,16 @@ enum RecitationCatalog {
         let id, ar, en, short, style, initials: String
         let base: String
         let colors: [Color]
+        /// Localised name (reader_<id> in all 7 languages);
+        /// Arabic catalog name if the key is ever missing.
+        var displayName: String {
+            let key = "reader_\(id)"; let value = L10n.t(key)
+            return value == key ? ar : value
+        }
+        var shortName: String {
+            let key = "readerShort_\(id)"; let value = L10n.t(key)
+            return value == key ? short : value
+        }
     }
     static let all: [Reader] = [
         Reader(id: "mishary", ar: "مشاري راشد العفاسي", en: "Mishary Alafasy",
@@ -90,30 +147,41 @@ struct WaveformBars: View {
     @State private var phase = false
     @Environment(\.pageIsActive) private var envActive
     var body: some View {
+        // One Canvas draw, not `bars` Capsule views: the adhan page
+        // used to build ~284 capsule views at once (hero + 6 rows).
+        // Static when not playing — the pulse only animates the
+        // whole canvas scale, and only for the playing track.
         GeometryReader { geo in
-            HStack(alignment: .center, spacing: 2) {
-                ForEach(0..<bars, id: \.self) { i in
-                    Capsule()
-                        .fill(Double(i) / Double(max(1, bars - 1)) <= progress
-                              ? AnyShapeStyle(LinearGradient(
-                                    colors: [Theme.goldLight, Theme.gold],
-                                    startPoint: .top, endPoint: .bottom))
-                              : AnyShapeStyle(onDark ? Color.white.opacity(0.28)
-                                                     : Theme.emerald.opacity(0.30)))
-                        .frame(width: max(2, (geo.size.width - CGFloat(bars - 1) * 2) / CGFloat(bars)),
-                               height: barHeight(i))
-                        .scaleEffect(y: active && MotionPrefs.audio && envActive
-                                     ? (phase ? 1.12 : 0.82) : 1)
-                }
+        Canvas { context, size in
+            let spacing: CGFloat = 2
+            let barWidth = max(2, (size.width - CGFloat(bars - 1) * spacing)
+                               / CGFloat(max(1, bars)))
+            for i in 0..<bars {
+                let h = barHeight(i)
+                let x = CGFloat(i) * (barWidth + spacing)
+                let rect = CGRect(x: x, y: (size.height - h) / 2,
+                                  width: barWidth, height: h)
+                let played = Double(i) / Double(max(1, bars - 1)) <= progress
+                let fill: GraphicsContext.Shading = played
+                    ? .linearGradient(Gradient(colors: [Theme.goldLight, Theme.gold]),
+                                      startPoint: CGPoint(x: x, y: rect.minY),
+                                      endPoint: CGPoint(x: x, y: rect.maxY))
+                    : .color(onDark ? Color.white.opacity(0.28)
+                                    : Theme.emerald.opacity(0.30))
+                context.fill(Path(roundedRect: rect, cornerRadius: barWidth / 2),
+                             with: fill)
             }
-            .frame(width: geo.size.width, height: height)
-            .animation(active && MotionPrefs.audio && envActive
-                       ? .easeInOut(duration: 0.8) : nil, value: phase)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onEnded { value in
-                guard let onSeek, geo.size.width > 0 else { return }
-                onSeek(min(1, max(0, value.location.x / geo.size.width)))
-            })
+        }
+        .frame(width: geo.size.width, height: height)
+        .scaleEffect(y: active && MotionPrefs.audio && envActive
+                     ? (phase ? 1.12 : 0.82) : 1)
+        .animation(active && MotionPrefs.audio && envActive
+                   ? .easeInOut(duration: 0.8) : nil, value: phase)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).onEnded { value in
+            guard let onSeek, geo.size.width > 0 else { return }
+            onSeek(min(1, max(0, value.location.x / geo.size.width)))
+        })
         }
         .frame(height: height)
         .environment(\.layoutDirection, .leftToRight)
@@ -155,20 +223,61 @@ struct AudioSeekRow: View {
     var timeSize: CGFloat = 12
     let onTap: (Double) -> Void
     @ObservedObject private var engine = AudioEngine.shared
-    @ObservedObject private var clock = AudioEngine.shared.clock
-    private var isCurrent: Bool { engine.trackID == trackID }
     var body: some View {
+        // Only the current track's row observes the 4x/sec clock;
+        // every other row is static and does not redraw on ticks.
+        if engine.trackID == trackID {
+            LiveAudioSeekRow(active: active, bars: bars, seed: seed,
+                             height: height, onDark: onDark,
+                             timeColor: timeColor, timeSize: timeSize,
+                             onTap: onTap)
+        } else {
+            seekRow(progress: 0, current: "0:00", total: "--:--",
+                    loading: false)
+        }
+    }
+    fileprivate func seekRow(progress: Double, current: String,
+                             total: String, loading: Bool) -> some View {
         VStack(spacing: 2) {
-            WaveformBars(active: active,
-                         progress: isCurrent ? engine.progress : 0,
+            WaveformBars(active: active, progress: progress,
                          bars: bars, seed: seed, height: height,
                          onDark: onDark, onSeek: onTap)
             HStack {
-                Text(isCurrent ? audioTimeLabel(clock.currentTime) : "0:00")
+                Text(current)
                 Spacer()
-                if isCurrent, engine.isLoading { Text(L10n.t("audioLoading")) }
+                if loading { Text(L10n.t("audioLoading")) }
                 Spacer()
-                Text(isCurrent && clock.duration > 0
+                Text(total)
+            }
+            .font(AppFont.ui(size: timeSize).monospacedDigit())
+            .foregroundStyle(timeColor)
+            .environment(\.layoutDirection, .leftToRight)
+        }
+    }
+}
+
+private struct LiveAudioSeekRow: View {
+    var active: Bool
+    var bars: Int
+    var seed: Int
+    var height: CGFloat
+    var onDark: Bool
+    var timeColor: Color
+    var timeSize: CGFloat
+    let onTap: (Double) -> Void
+    @ObservedObject private var engine = AudioEngine.shared
+    @ObservedObject private var clock = AudioEngine.shared.clock
+    var body: some View {
+        VStack(spacing: 2) {
+            WaveformBars(active: active, progress: engine.progress,
+                         bars: bars, seed: seed, height: height,
+                         onDark: onDark, onSeek: onTap)
+            HStack {
+                Text(audioTimeLabel(clock.currentTime))
+                Spacer()
+                if engine.isLoading { Text(L10n.t("audioLoading")) }
+                Spacer()
+                Text(clock.duration > 0
                      ? audioTimeLabel(clock.duration) : "--:--")
             }
             .font(AppFont.ui(size: timeSize).monospacedDigit())
@@ -176,6 +285,12 @@ struct AudioSeekRow: View {
             .environment(\.layoutDirection, .leftToRight)
         }
     }
+}
+
+/// One percent format everywhere (counters were mixing L10n.num,
+/// raw Latin digits and ٪/% between rows of the same page).
+func pctLabel(_ fraction: Double) -> String {
+    L10n.percent(Int(min(1, max(0, fraction)) * 100))
 }
 
 /// Section header pattern from the standalone previews:
@@ -237,18 +352,22 @@ struct AdhanPage: View {
     @State private var navHidden = false
     @State private var lastScrollY: CGFloat = 0
     @State private var banner: String? = nil
+    /// Slider writes coalesced: @AppStorage wrote to defaults on
+    /// every slider tick. Draft drives UI/engine live; the stored
+    /// value is written once, debounced / on release.
+    @State private var volumeDraftState: Double? = nil
+    private var volumeDraft: Double { volumeDraftState ?? volume }
+    @State private var volumeWrite: DispatchWorkItem? = nil
 
     private let prayers = ["fajr", "dhuhr", "asr", "maghrib", "isha"]
     private let prayerIcons = ["fajr": "sunrise.fill", "dhuhr": "sun.max.fill",
                                "asr": "sun.min.fill", "maghrib": "sunset.fill",
                                "isha": "moon.fill"]
-    private let defaults = ["fajr": "fajr", "dhuhr": "makkah", "asr": "madinah",
-                            "maghrib": "mishary", "isha": "qahtani"]
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     header.scrollReveal(0)
                     streamNote.scrollReveal(1).padding(.top, 16)
                     if let error = engine.errorMessage,
@@ -294,18 +413,18 @@ struct AdhanPage: View {
             .overlay(alignment: .bottom) { floatingNav(proxy) }
             .overlay(alignment: .top) { notificationBanner }
             .navigationTitle(L10n.t("adhanSounds")).navigationBarTitleDisplayMode(.inline)
+            .subpageBarReset()
             .onAppear {
-                for p in prayers {
-                    perPrayer[p] = UserDefaults.standard.string(forKey: "adhanFor_\(p)")
-                        ?? defaults[p] ?? choice
-                }
+                // Displayed == played: persist the shown defaults
+                // explicitly so scheduler/delegate read the same.
+                perPrayer = AdhanCatalog.persistPerPrayerDefaults()
             }
         }
     }
 
     private var chosen: AdhanCatalog.Muezzin { AdhanCatalog.byID(choice) }
     private func nameOf(_ m: AdhanCatalog.Muezzin) -> String {
-        L10n.lang == "ar" || L10n.lang == "ur" ? m.ar : m.en
+        m.displayName
     }
     private func track(_ m: AdhanCatalog.Muezzin) -> String { AdhanCatalog.trackID(m.id) }
     private func isPlaying(_ m: AdhanCatalog.Muezzin) -> Bool { engine.isPlayingTrack(track(m)) }
@@ -323,7 +442,10 @@ struct AdhanPage: View {
     private func select(_ m: AdhanCatalog.Muezzin) {
         choice = m.id
         if vibrate { haptic(true) }
-        toasts.show(setTextFmt("تم اختيار «\(m.short)» — بيشتغل داخل التطبيق عند الضغط على إشعار الصلاة", "adhanChosenNotifTap", "\(m.short)"),
+        // Cache the chosen recording so the notification tap can
+        // play it offline instead of depending on a live stream.
+        downloads.ensureCached(id: track(m), from: m.url)
+        toasts.show(setTextFmt("تم اختيار «\(m.shortName)» كصوت رئيسي — صوت كل صلاة من قسم «الصوت لكل صلاة»", "adhanChosenNotifTap", "\(m.shortName)"),
                     icon: "speaker.wave.2.fill")
         NotificationScheduler.rescheduleAll()
     }
@@ -493,7 +615,7 @@ struct AdhanPage: View {
                             case .downloaded(let size):
                                 Text("\(L10n.t("downloadedWord")) · \(audioSizeLabel(size))")
                             case .downloading(let f):
-                                Text("\(L10n.t("downloadingWord")) \(L10n.num(Int(f * 100)))٪")
+                                Text("\(L10n.t("downloadingWord")) \(pctLabel(f))")
                             case .failed:
                                 Text(L10n.t("audioLoadFailed")).foregroundStyle(.red)
                             case .none:
@@ -582,13 +704,15 @@ struct AdhanPage: View {
             switch state {
             case .downloaded:
                 downloads.delete(id: track(m))
-                toasts.show(setTextFmt("تم حذف تحميل «\(m.short)»", "downloadDeletedNamed", "\(m.short)"),
+                toasts.show(setTextFmt("تم حذف تحميل «\(m.shortName)»", "downloadDeletedNamed", "\(m.shortName)"),
                             icon: "trash.fill")
             case .downloading:
-                break
+                downloads.cancel(id: track(m))
+                toasts.show(setTextFmt("أُلغي تحميل «\(m.shortName)»", "downloadCancelledNamed", "\(m.shortName)"),
+                            icon: "xmark.circle.fill")
             case .none, .failed:
                 downloads.download(id: track(m), from: m.url)
-                toasts.show(setTextFmt("جارٍ تحميل «\(m.short)»", "downloadingNamed", "\(m.short)"),
+                toasts.show(setTextFmt("جارٍ تحميل «\(m.shortName)»", "downloadingNamed", "\(m.shortName)"),
                             icon: "arrow.down.circle.fill")
             }
         } label: {
@@ -597,8 +721,11 @@ struct AdhanPage: View {
                 case .downloaded:
                     Image(systemName: "checkmark").foregroundStyle(Theme.emeraldText(scheme))
                 case .downloading(let f):
-                    Text("\(Int(f * 100))٪").font(AppFont.ui(size: 11, weight: .bold))
-                        .foregroundStyle(Theme.emeraldText(scheme))
+                    VStack(spacing: 0) {
+                        Text(pctLabel(f)).font(AppFont.ui(size: 10, weight: .bold))
+                        Image(systemName: "xmark").font(AppFont.ui(size: 9, weight: .bold))
+                    }
+                    .foregroundStyle(Theme.emeraldText(scheme))
                 case .none, .failed:
                     Image(systemName: "arrow.down.to.line").foregroundStyle(Theme.emeraldText(scheme))
                 }
@@ -637,18 +764,21 @@ struct AdhanPage: View {
                             Button {
                                 perPrayer[key] = m.id
                                 UserDefaults.standard.set(m.id, forKey: "adhanFor_\(key)")
+                                downloads.ensureCached(id: track(m), from: m.url)
                                 if key == "fajr", m.id != "fajr" { fajrSpecial = false }
-                                toasts.show(setTextFmt("عند الضغط على إشعار \(Prayer(rawValue: key)?.localizedName ?? key) هيشتغل الأذان داخل التطبيق بصوت «\(m.short)»", "adhanOnNotifTap", "\(Prayer(rawValue: key)?.localizedName ?? key)", "\(m.short)"), icon: "speaker.wave.2.fill")
+                                toasts.show(setTextFmt("عند الضغط على إشعار \(Prayer(rawValue: key)?.localizedName ?? key) هيشتغل الأذان داخل التطبيق بصوت «\(m.shortName)»", "adhanOnNotifTap", "\(Prayer(rawValue: key)?.localizedName ?? key)", "\(m.shortName)"), icon: "speaker.wave.2.fill")
                                 NotificationScheduler.rescheduleAll()
                             } label: {
-                                if perPrayer[key] == m.id {
-                                    Label(m.short, systemImage: "checkmark")
-                                } else { Text(m.short) }
+                                if (perPrayer[key]
+                                    ?? AdhanCatalog.defaultPerPrayer[key]) == m.id {
+                                    Label(m.shortName, systemImage: "checkmark")
+                                } else { Text(m.shortName) }
                             }
                         }
                     } label: {
                         HStack(spacing: 6) {
-                            Text(AdhanCatalog.byID(perPrayer[key] ?? choice).short)
+                            Text(AdhanCatalog.byID(perPrayer[key]
+                                ?? AdhanCatalog.defaultPerPrayer[key] ?? choice).shortName)
                                 .font(AppFont.ui(size: 13.5)).lineLimit(1)
                             Image(systemName: "chevron.up.chevron.down")
                                 .font(AppFont.ui(size: 10, weight: .semibold))
@@ -674,8 +804,9 @@ struct AdhanPage: View {
                 perPrayer[p] = choice
                 UserDefaults.standard.set(choice, forKey: "adhanFor_\(p)")
             }
+            downloads.ensureCached(id: track(chosen), from: chosen.url)
             if choice != "fajr" { fajrSpecial = false }
-            toasts.show(setTextFmt("تم تطبيق «\(chosen.short)» على كل الصلوات", "adhanAppliedAll", "\(chosen.short)"),
+            toasts.show(setTextFmt("تم تطبيق «\(chosen.shortName)» على كل الصلوات", "adhanAppliedAll", "\(chosen.shortName)"),
                         icon: "checkmark.circle.fill")
             NotificationScheduler.rescheduleAll()
         } label: {
@@ -687,6 +818,11 @@ struct AdhanPage: View {
                 .overlay(RoundedRectangle(cornerRadius: 16)
                     .stroke(Theme.line(scheme), lineWidth: 1))
         }.buttonStyle(PressStyle())
+    }
+
+    private func commitVolume() {
+        volumeWrite?.cancel(); volumeWrite = nil
+        if let v = volumeDraftState, v != volume { volume = v }
     }
 
     private func settingRow(icon: String, title: String, desc: String,
@@ -719,16 +855,29 @@ struct AdhanPage: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(setText("مستوى الصوت", "volumeLevel"))
                             .font(AppFont.ui(size: 14.5, weight: .semibold))
-                        Text(setText("يُطبَّق على معاينة الأذان داخل التطبيق", "adhanPreviewOnly"))
+                        Text(setText("يُطبَّق على تشغيل الأذان داخل التطبيق — المعاينة والضغط على الإشعار (مش صوت الإشعار نفسه)", "adhanPreviewOnly"))
+                            .fixedSize(horizontal: false, vertical: true)
                             .font(AppFont.ui(size: 12)).foregroundStyle(Theme.muted(scheme))
                     }
                     Spacer()
-                    Text("\(L10n.num(Int(volume * 100)))٪")
+                    Text(pctLabel(volumeDraft))
                         .font(AppFont.ui(size: 15, weight: .bold).monospacedDigit())
                         .foregroundStyle(Theme.goldText(scheme))
                 }
-                Slider(value: $volume, in: 0...1).tint(SetPal.emerald2)
-                    .onChange(of: volume) { _, v in engine.setVolume(v) }
+                Slider(value: Binding(get: { volumeDraft },
+                                      set: { volumeDraftState = $0 }),
+                       in: 0...1, onEditingChanged: { editing in
+                    if !editing { commitVolume() }
+                }).tint(SetPal.emerald2)
+                    .onChange(of: volumeDraftState) { _, v in
+                        guard let v else { return }
+                        engine.setVolume(v)
+                        volumeWrite?.cancel()
+                        let work = DispatchWorkItem { commitVolume() }
+                        volumeWrite = work
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6,
+                                                      execute: work)
+                    }
             }
             .padding(14)
             SetDivider()
@@ -762,7 +911,7 @@ struct AdhanPage: View {
             .padding(.horizontal, 14).padding(.bottom, 14)
             SetDivider()
             settingRow(icon: "iphone.radiowaves.left.and.right", title: L10n.t("vibration"),
-                       desc: setText("يهتز الهاتف عند تجربة إشعار الأذان واختيار الصوت", "adhanVibrateDesc"),
+                       desc: setText("يهتز الهاتف عند الضغط على إشعار الأذان، وتجربته، واختيار الصوت", "adhanVibrateDesc"),
                        toggle: $vibrate)
                 .onChange(of: vibrate) { _, on in if on { haptic(true) } }
             SetDivider()
@@ -773,6 +922,9 @@ struct AdhanPage: View {
                     if on {
                         perPrayer["fajr"] = "fajr"
                         UserDefaults.standard.set("fajr", forKey: "adhanFor_fajr")
+                        downloads.ensureCached(
+                            id: AdhanCatalog.trackID("fajr"),
+                            from: AdhanCatalog.byID("fajr").url)
                         NotificationScheduler.rescheduleAll()
                     }
                 }
@@ -879,22 +1031,35 @@ struct AdhanPage: View {
     private func previewNotification() {
         let next = Prefs.calculator.nextAndPrevious(at: Date()).next
         let key = next.0.rawValue
-        let m = AdhanCatalog.byID(perPrayer[key] ?? choice)
+        // Same resolved muezzin the real prayer tap would play.
+        let m = AdhanCatalog.byID(AdhanCatalog.resolvedID(forPrayer: key))
+        perPrayer[key] = m.id
         banner = "\(next.0.localizedName)|\(m.id)"
         if vibrate {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-            guard granted else { return }
-            let content = UNMutableNotificationContent()
-            content.title = setTextFmt("حان وقت صلاة \(next.0.localizedName)", "prayerTimeForFmt", "\(next.0.localizedName)")
-            content.body = setTextFmt("اضغط لتشغيل الأذان كاملًا داخل التطبيق بصوت \(nameOf(m)) — صوت الإشعار نفسه افتراضي النظام", "tapPlayFullAdhanNote", "\(nameOf(m))")
-            content.sound = .default
-            content.userInfo = ["kind": "prayer", "prayer": key, "muezzin": m.id]
-            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
-            center.add(UNNotificationRequest(identifier: "adhan-preview",
-                                             content: content, trigger: trigger))
+            DispatchQueue.main.async {
+                guard granted else {
+                    // Permission denied: the preview is an in-app
+                    // action, not a notification — play the adhan
+                    // here instead of silently doing nothing.
+                    self.banner = nil
+                    self.play(m)
+                    self.toasts.show(setText("الإشعارات مقفولة من إعدادات iOS — شغّلنا الأذان داخل التطبيق للتجربة", "notifDeniedPreviewPlays"),
+                                     icon: "bell.slash.fill")
+                    return
+                }
+                let content = UNMutableNotificationContent()
+                content.title = setTextFmt("حان وقت صلاة \(next.0.localizedName)", "prayerTimeForFmt", "\(next.0.localizedName)")
+                content.body = setTextFmt("اضغط لتشغيل الأذان كاملًا داخل التطبيق بصوت \(self.nameOf(m)) — صوت الإشعار نفسه افتراضي النظام", "tapPlayFullAdhanNote", "\(self.nameOf(m))")
+                content.sound = .default
+                content.userInfo = ["kind": "prayer", "prayer": key, "muezzin": m.id]
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
+                center.add(UNNotificationRequest(identifier: "adhan-preview",
+                                                 content: content, trigger: trigger))
+            }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 6.5) {
             if banner?.hasSuffix(m.id) == true { banner = nil }
@@ -938,7 +1103,7 @@ struct AdhanPage: View {
             .shadow(color: .black.opacity(0.2), radius: 14, y: 8)
             .padding(.horizontal, 12).padding(.top, 10)
             .contentShape(Rectangle())
-            .onTapGesture { select(m); play(m); self.banner = nil }
+            .onTapGesture { play(m); self.banner = nil }
             .transition(.move(edge: .top).combined(with: .opacity))
             .animation(MotionPrefs.anim("motionToasts", .timingCurve(0.2, 0.9, 0.25, 1.15, duration: 0.55)), value: banner)
         }
@@ -1000,25 +1165,41 @@ struct RecitationsPage: View {
     @AppStorage("recitLastDuration") private var lastDuration = 0.0
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("motionAudio") private var motionOn = true
+    /// Precomputed once when the mushaf loads: normalised
+    /// name+transliteration per surah. `filtered` used to re-run
+    /// Arabic normalisation over all 114 names (and re-parse the
+    /// favourites string, and stat files) on every render.
+    @State private var searchIndex: [Int: String] = [:]
+    @State private var favSet: Set<Int> = []
+    /// Downloaded surah numbers for the current reader, refreshed
+    /// when download state changes — not file-checked per row.
+    @State private var downloadedSet: Set<Int> = []
 
     private var reader: String { lastReader }
-    private var favs: Set<Int> { Set(favRaw.split(separator: ",").compactMap { Int($0) }) }
+    private var favs: Set<Int> { favSet }
+    private func refreshDownloaded() {
+        downloadedSet = Set(surahs.map(\.n).filter {
+            downloads.localURL(for: track($0)) != nil
+        })
+    }
     private var filtered: [Surah] {
-        surahs.filter { s in
+        let q = debouncedQuery.trimmingCharacters(in: .whitespaces)
+        let normQ = q.isEmpty ? "" : ArabicSearch.norm(q)
+        let lowerQ = q.lowercased()
+        return surahs.filter { s in
             let filterOK: Bool = {
                 switch filter {
-                case "fav": return favs.contains(s.n)
-                case "downloaded":
-                    return downloads.localURL(
-                        for: RecitationCatalog.trackID(reader: reader, surah: s.n)) != nil
+                case "fav": return favSet.contains(s.n)
+                case "downloaded": return downloadedSet.contains(s.n)
                 default: return true
                 }
             }()
-            let q = debouncedQuery.trimmingCharacters(in: .whitespaces)
-            let queryOK = q.isEmpty || ArabicSearch.matches(s.name, q)
-                || s.en.lowercased().contains(q.lowercased())
+            guard filterOK else { return false }
+            if q.isEmpty { return true }
+            if let hay = searchIndex[s.n] { return hay.contains(normQ) }
+            return ArabicSearch.matches(s.name, q)
+                || s.en.lowercased().contains(lowerQ)
                 || "\(s.n)" == q || L10n.num(s.n) == q
-            return filterOK && queryOK
         }
     }
     private var currentSurah: Surah? { surahs.first { $0.n == (current ?? (lastSurah > 0 ? lastSurah : 18)) } }
@@ -1034,7 +1215,7 @@ struct RecitationsPage: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     header.scrollReveal(0)
                     continueCard.scrollReveal(1).padding(.top, 18)
                     if let error = engine.errorMessage,
@@ -1049,11 +1230,20 @@ struct RecitationsPage: View {
                     readersGrid.scrollReveal(2)
                     AudioSectionHead(
                         title: setText("السور", "searchSurahs"),
-                        hint: "\(L10n.num(filtered.count)) \(setText("سورة", "surah")) · \(RecitationCatalog.byID(reader).short)")
+                        hint: "\(L10n.num(filtered.count)) \(setText("سورة", "surah")) · \(RecitationCatalog.byID(reader).shortName)")
                         .padding(.top, 24).padding(.bottom, 12)
                     searchBar
                     filterChips.padding(.top, 12).padding(.bottom, 4)
-                    surahList.padding(.top, 8)
+                    // Rows are direct children of the outer
+                    // LazyVStack: a nested LazyVStack is one lazy
+                    // item, so all 114 rows built at once.
+                    if surahs.isEmpty || filtered.isEmpty {
+                        surahList.padding(.top, 8)
+                    } else {
+                        ForEach(filtered) { s in
+                            surahRow(s).padding(.top, 9)
+                        }
+                    }
                     playerCard.id("player").padding(.top, 22)
                     ayahCard.padding(.top, 18)
                     Text(setText("◆ سكينة — التلاوات", "sakinaRecitations"))
@@ -1068,9 +1258,27 @@ struct RecitationsPage: View {
             .scrollProgressTracking()
             .overlay(alignment: .bottom) { miniPlayer(proxy) }
             .navigationTitle(L10n.t("recitations")).navigationBarTitleDisplayMode(.inline)
+            .subpageBarReset()
             .task {
-                if surahs.isEmpty { surahs = await Task.detached { QuranStore.load() }.value }
+                if surahs.isEmpty {
+                    let loaded = await Task.detached { QuranStore.load() }.value
+                    surahs = loaded
+                    searchIndex = await Task.detached {
+                        Dictionary(uniqueKeysWithValues: loaded.map {
+                            ($0.n, ArabicSearch.norm($0.name) + " "
+                                + ArabicSearch.norm($0.en) + " \($0.n) "
+                                + L10n.num($0.n))
+                        })
+                    }.value
+                    refreshDownloaded()
+                }
             }
+            .onAppear {
+                favSet = Set(favRaw.split(separator: ",").compactMap { Int($0) })
+                refreshDownloaded()
+            }
+            .onChange(of: downloads.states) { _, _ in refreshDownloaded() }
+            .onChange(of: lastReader) { _, _ in refreshDownloaded() }
             .task(id: query) {
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 if !Task.isCancelled { debouncedQuery = query }
@@ -1107,7 +1315,7 @@ struct RecitationsPage: View {
         let surahName = surahs.first { $0.n == n }?.name ?? "\(n)"
         engine.play(id: id, url: url,
                     title: "\(L10n.t("surah")) \(surahName)",
-                    subtitle: RecitationCatalog.byID(r).ar,
+                    subtitle: RecitationCatalog.byID(r).displayName,
                     startAt: startAt, rate: speed, volume: 1) {
             advance()
         }
@@ -1144,6 +1352,7 @@ struct RecitationsPage: View {
             set.insert(n)
             toasts.show(setTextFmt("أُضيفت سورة \(surahs.first { $0.n == n }?.name ?? "") إلى المفضلة", "surahAddedFav", "\(surahs.first { $0.n == n }?.name ?? "")"), icon: "heart.fill")
         }
+        favSet = set
         favRaw = set.sorted().map(String.init).joined(separator: ",")
     }
 
@@ -1193,8 +1402,8 @@ struct RecitationsPage: View {
                 .font(AppFont.ui(size: 27, weight: .heavy)).foregroundStyle(.white)
                 .padding(.top, 6)
             Text(lastPosition > 0
-                         ? "\(RecitationCatalog.byID(lastReader).ar) · \(setText("تقريبًا عند الآية", "approxAyahShort")) \(L10n.num(ayah))"
-                         : RecitationCatalog.byID(lastReader).ar)
+                         ? "\(RecitationCatalog.byID(lastReader).displayName) · \(setText("تقريبًا عند الآية", "approxAyahShort")) \(L10n.num(ayah))"
+                         : RecitationCatalog.byID(lastReader).displayName)
                 .font(AppFont.ui(size: 14)).foregroundStyle(Theme.onAccentSoft)
                 .padding(.top, 3)
             GeometryReader { geo in
@@ -1211,7 +1420,7 @@ struct RecitationsPage: View {
                      ? setTextFmt("تبقّى \(L10n.num(max(1, Int((lastDuration - lastPosition) / 60)))) دقيقة", "minutesRemainingFmt", "\(L10n.num(max(1, Int((lastDuration - lastPosition) / 60))))")
                      : setText("ابدأ من الأول", "startFromBeginning"))
                 Spacer()
-                Text("\(L10n.num(Int(progress * 100)))٪")
+                Text(pctLabel(progress))
             }
             .font(AppFont.ui(size: 12.5)).foregroundStyle(Theme.onAccentSoft)
             .padding(.top, 7)
@@ -1262,7 +1471,7 @@ struct RecitationsPage: View {
                 Button {
                     let wasPlaying = anyPlaying
                     lastReader = r.id
-                    toasts.show(setTextFmt("القارئ: \(r.ar)", "readerColon", "\(r.ar)"), icon: "person.fill")
+                    toasts.show(setTextFmt("القارئ: \(r.displayName)", "readerColon", "\(r.displayName)"), icon: "person.fill")
                     if let c = current, wasPlaying { play(c, reader: r.id, restart: true) }
                 } label: {
                     VStack(alignment: .leading, spacing: 9) {
@@ -1286,7 +1495,7 @@ struct RecitationsPage: View {
                                     .background(SetPal.emerald2).clipShape(Circle())
                             }
                         }
-                        Text(L10n.lang == "ar" || L10n.lang == "ur" ? r.ar : r.en)
+                        Text(r.displayName)
                             .font(AppFont.ui(size: 15.5, weight: .bold)).foregroundStyle(.primary)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1371,9 +1580,7 @@ struct RecitationsPage: View {
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line(scheme), lineWidth: 1))
         } else {
-            LazyVStack(spacing: 9) {
-                ForEach(filtered) { s in surahRow(s) }
-            }
+            EmptyView() // rows render in the outer LazyVStack
         }
     }
 
@@ -1417,8 +1624,11 @@ struct RecitationsPage: View {
                     case .downloaded:
                         Image(systemName: "checkmark").foregroundStyle(Theme.emeraldText(scheme))
                     case .downloading(let f):
-                        Text("\(Int(f * 100))٪").font(AppFont.ui(size: 10, weight: .bold))
-                            .foregroundStyle(Theme.emeraldText(scheme))
+                        VStack(spacing: 0) {
+                            Text(pctLabel(f)).font(AppFont.ui(size: 9, weight: .bold))
+                            Image(systemName: "xmark").font(AppFont.ui(size: 8, weight: .bold))
+                        }
+                        .foregroundStyle(Theme.emeraldText(scheme))
                     case .none, .failed:
                         Image(systemName: "arrow.down.to.line")
                             .foregroundStyle(Theme.muted(scheme))
@@ -1439,14 +1649,14 @@ struct RecitationsPage: View {
         .contentShape(Rectangle())
         .onTapGesture {
             play(s.n)
-            toasts.show("\(L10n.t("surah")) \(s.name) · \(RecitationCatalog.byID(reader).short)",
+            toasts.show("\(L10n.t("surah")) \(s.name) · \(RecitationCatalog.byID(reader).shortName)",
                         icon: "play.fill")
         }
     }
     private func downloadSuffix(_ state: AudioDownloads.State) -> String {
         switch state {
         case .downloaded(let size): return " · \(audioSizeLabel(size))"
-        case .downloading(let f): return " · \(L10n.t("downloadingWord")) \(Int(f * 100))٪"
+        case .downloading(let f): return " · \(L10n.t("downloadingWord")) \(pctLabel(f))"
         case .failed: return " · \(L10n.t("audioLoadFailed"))"
         case .none: return ""
         }
@@ -1458,7 +1668,9 @@ struct RecitationsPage: View {
             toasts.show(setTextFmt("تم حذف تحميل سورة \(s.name)", "surahDownloadDeleted", "\(s.name)"),
                         icon: "trash.fill")
         case .downloading:
-            break
+            downloads.cancel(id: track(s.n))
+            toasts.show(setTextFmt("أُلغي تحميل سورة \(s.name)", "surahDownloadCancelled", "\(s.name)"),
+                        icon: "xmark.circle.fill")
         case .none, .failed:
             downloads.download(id: track(s.n),
                                from: RecitationCatalog.url(reader: reader, surah: s.n))
@@ -1475,7 +1687,7 @@ struct RecitationsPage: View {
                 .font(AppFont.ui(size: 12.5, weight: .heavy)).foregroundStyle(Theme.goldText(scheme))
             Text(s.map { "\(L10n.t("surah")) \($0.name)" } ?? "")
                 .font(AppFont.ui(size: 30, weight: .heavy)).padding(.top, 4)
-            Text(RecitationCatalog.byID(reader).ar)
+            Text(RecitationCatalog.byID(reader).displayName)
                 .font(AppFont.ui(size: 15)).foregroundStyle(Theme.muted(scheme)).padding(.top, 2)
             Text(L10n.t("audioStreamNote"))
                 .font(AppFont.ui(size: 12, weight: .bold)).foregroundStyle(Theme.goldText(scheme))
@@ -1533,11 +1745,14 @@ struct RecitationsPage: View {
                            active: repeatMode != 0) {
                     repeatMode = (repeatMode + 1) % 3
                 }
-                toolButton(icon: "moon.zzz.fill", label: sleepLabel,
-                           active: sleepEnds != nil) { cycleSleep() }
+                toolButton(icon: "moon.zzz.fill",
+                           active: sleepEnds != nil,
+                           action: { cycleSleep() }) {
+                    SleepTimerLabel(ends: sleepEnds)
+                }
                 toolButton(icon: downloadIcon(n),
                            label: downloadLabel(n),
-                           active: downloads.localURL(for: track(n)) != nil) {
+                           active: downloadedSet.contains(n)) {
                     if let s { downloadTap(s, state: downloads.state(for: track(n))) }
                 }
                 toolButton(icon: favs.contains(n) ? "heart.fill" : "heart",
@@ -1551,14 +1766,7 @@ struct RecitationsPage: View {
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.line(scheme), lineWidth: 1))
     }
-    private var speedLabel: String {
-        speed == 1 ? "١×" : String(format: "%g×", speed)
-    }
-    private var sleepLabel: String {
-        guard let sleepEnds else { return setText("مؤقّت النوم", "sleepTimer") }
-        let remain = max(0, Int(sleepEnds.timeIntervalSinceNow))
-        return setTextFmt("النوم \(remain / 60):\(String(format: "%02d", remain % 60))", "sleepTimerClock", "\(remain / 60)", "\(String(format: "%02d", remain % 60))")
-    }
+    private var speedLabel: String { L10n.speedLabel(speed) }
     private func cycleSleep() {
         let options = [0, 5, 10, 15, 30]
         let currentMin = sleepEnds.map { max(0, Int(ceil($0.timeIntervalSinceNow / 60))) } ?? 0
@@ -1582,12 +1790,13 @@ struct RecitationsPage: View {
         }
     }
     private func downloadIcon(_ n: Int) -> String {
-        downloads.localURL(for: track(n)) != nil ? "checkmark" : "arrow.down.to.line"
+        if case .downloading = downloads.state(for: track(n)) { return "xmark" }
+        return downloadedSet.contains(n) ? "checkmark" : "arrow.down.to.line"
     }
     private func downloadLabel(_ n: Int) -> String {
         switch downloads.state(for: track(n)) {
         case .downloaded: return setText("محمّلة", "downloadedFem2")
-        case .downloading(let f): return "\(Int(f * 100))٪"
+        case .downloading(let f): return pctLabel(f)
         case .none, .failed: return setText("تحميل", "downloadWord2")
         }
     }
@@ -1604,10 +1813,17 @@ struct RecitationsPage: View {
     private func toolButton(icon: String, label: String, active: Bool,
                             activeColor: Color? = nil,
                             action: @escaping () -> Void) -> some View {
+        toolButton(icon: icon, active: active, activeColor: activeColor,
+                   action: action) { Text(label) }
+    }
+    private func toolButton<Label: View>(icon: String, active: Bool,
+                            activeColor: Color? = nil,
+                            action: @escaping () -> Void,
+                            @ViewBuilder label: () -> Label) -> some View {
         Button(action: action) {
             VStack(spacing: 5) {
                 Image(systemName: icon).font(AppFont.ui(size: 21))
-                Text(label).font(AppFont.ui(size: 11.5, weight: .bold)).lineLimit(1)
+                label().font(AppFont.ui(size: 11.5, weight: .bold)).lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
             .foregroundStyle(active ? (activeColor ?? Theme.gold) : Theme.muted(scheme))
@@ -1631,7 +1847,7 @@ struct RecitationsPage: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("\(L10n.t("surah")) \(s.name)")
                             .font(AppFont.ui(size: 15, weight: .bold)).lineLimit(1)
-                        Text(RecitationCatalog.byID(reader).ar)
+                        Text(RecitationCatalog.byID(reader).displayName)
                             .font(AppFont.ui(size: 12)).foregroundStyle(Theme.muted(scheme))
                             .lineLimit(1)
                     }
@@ -1666,6 +1882,27 @@ struct RecitationsPage: View {
             }
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .animation(MotionPrefs.anim("motionEntrance", .timingCurve(0.22, 1, 0.36, 1, duration: 0.5)), value: miniVisible)
+        }
+    }
+}
+
+/// Live sleep-timer countdown, isolated so its 1-second tick
+/// redraws only this label, not the player card / page. The old
+/// label was computed once per page render and never ticked.
+struct SleepTimerLabel: View {
+    let ends: Date?
+    var body: some View {
+        if let ends {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let remain = max(0, Int(ends.timeIntervalSince(context.date)))
+                Text(setTextFmt("النوم \(L10n.num(remain / 60)):\(String(format: "%02d", remain % 60))",
+                                "sleepTimerClock",
+                                "\(L10n.num(remain / 60))",
+                                "\(String(format: "%02d", remain % 60))"))
+                    .monospacedDigit()
+            }
+        } else {
+            Text(setText("مؤقّت النوم", "sleepTimer"))
         }
     }
 }
@@ -1717,7 +1954,7 @@ var body: some View {
         Text(L10n.t("approxAyahTiming"))
             .font(AppFont.ui(size: 12)).foregroundStyle(Theme.muted(scheme))
             .padding(.top, 6)
-        VStack(spacing: 8) {
+        LazyVStack(spacing: 8) {
             ForEach(window, id: \.self) { i in
                 if let s {
                     Text("\(s.ayahs[i]) ﴿\(L10n.num(i + 1))﴾")
@@ -1739,7 +1976,7 @@ var body: some View {
                         .overlay(RoundedRectangle(cornerRadius: 15)
                             .stroke(i == active ? Theme.gold : Color.clear, lineWidth: 1.5))
                         .scaleEffect(i == active ? 1.015 : 1)
-                        .animation(MotionPrefs.anim("motionRolling",
+                        .animation(MotionPrefs.anim("motionAyahFollow",
                             .timingCurve(0.22, 1, 0.36, 1, duration: 0.45)),
                                    value: active)
                 }
@@ -1831,7 +2068,7 @@ struct GlassQiblaCompass: View {
                                                     startPoint: .top, endPoint: .bottom))
                     .shadow(color: Theme.gold.opacity(aligned ? 0.9 : 0.35), radius: aligned ? 16 : 6)
                     .rotationEffect(.degrees(bearing - heading))
-                    .animation(MotionPrefs.anim("motionEntrance", .easeOut(duration: 0.25)), value: heading)
+                    .animation(MotionPrefs.anim("motionCompass", .easeOut(duration: 0.25)), value: heading)
                 VStack(spacing: 2) {
                     Image(systemName: "building.columns.fill").foregroundStyle(Theme.goldText(scheme))
                     Text(L10n.t("kaabaWord")).font(.caption2.bold())

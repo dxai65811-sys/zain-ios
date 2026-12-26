@@ -164,59 +164,136 @@ enum AdhkarCats {
     }
 }
 
-/// Today's tap counters, shared with home progress. A new day starts empty.
+/// Today's tap counters, shared with home progress. A new day
+/// (selected city's day, BIG13) starts empty. Writes are coalesced
+/// (MED-motion6): taps update an in-memory pending map merged into
+/// every read, persisted after 0.7s idle, every 10 taps, on section
+/// completion, or on flush() when a sheet closes — not a defaults
+/// write + widget publish per tap.
 enum DhikrCounts {
+    static let allCategories = ["morning", "evening", "sleep", "prayer",
+                                "duas", "ramadan", "waking", "home",
+                                "mosque", "travel"]
+    private static var pending: [String: Int] = [:]
+    private static var pendingTaps = 0
+    private static var flushWork: DispatchWorkItem?
+
     static var today: [String: Int] {
-        guard UserDefaults.standard.string(forKey: "dhikrCountsDate") == HomeData.todayKey else {
-            return [:]
-        }
         var result: [String: Int] = [:]
-        let raw = UserDefaults.standard.string(forKey: "dhikrCounts") ?? ""
-        for part in raw.split(separator: ",") {
-            let pieces = part.split(separator: ":")
-            if pieces.count == 2, let v = Int(pieces[1]) { result[String(pieces[0])] = v }
+        if UserDefaults.standard.string(forKey: "dhikrCountsDate") == HomeData.todayKey {
+            let raw = UserDefaults.standard.string(forKey: "dhikrCounts") ?? ""
+            for part in raw.split(separator: ",") {
+                let pieces = part.split(separator: ":")
+                if pieces.count == 2, let v = Int(pieces[1]) {
+                    result[String(pieces[0])] = v
+                }
+            }
         }
+        for (id, value) in pending { result[id] = value }
         return result
     }
+
+    private static var lastKnownTotal: Int? = nil
+
     static func set(_ id: String, _ value: Int) {
-        // Previous published count (today only), to reload the widget
-        // timelines only when the completed-sections count changes.
+        if lastKnownTotal == nil { lastKnownTotal = allSectionsCompletedCount }
+        pending[id] = value
+        pendingTaps += 1
+        // A tap that completes (or un-completes) any of the TEN
+        // sections flushes + syncs immediately, so the widget total
+        // never waits on the coalescing timer (build 92 hook).
+        let target = allCategories.lazy
+            .flatMap { AdhkarData.items(for: $0) }
+            .first { $0.id == id }?.target
+        if let target, value >= target || value == target - 1 {
+            let total = allSectionsCompletedCount
+            if total != lastKnownTotal {
+                lastKnownTotal = total
+                flush()
+                return
+            }
+        }
+        if pendingTaps >= 10 {
+            flush()
+            return
+        }
+        flushWork?.cancel()
+        let work = DispatchWorkItem { flush() }
+        flushWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: work)
+    }
+
+    /// Persist pending taps now; reload widget timelines only when
+    /// the completed-sections total actually changed.
+    static func flush() {
+        flushWork?.cancel()
+        flushWork = nil
+        guard !pending.isEmpty else { return }
         let previous = UserDefaults.standard.string(forKey: "adhkarDoneDate") == HomeData.todayKey
             ? UserDefaults.standard.integer(forKey: "adhkarDoneCount") : 0
-        var dict = today
-        dict[id] = value
+        let dict = today
+        pending = [:]
+        pendingTaps = 0
         UserDefaults.standard.set(HomeData.todayKey, forKey: "dhikrCountsDate")
-        UserDefaults.standard.set(dict.map { "\($0.key):\($0.value)" }.sorted().joined(separator: ","),
-                                  forKey: "dhikrCounts")
-        if publishDoneCount() != previous { WidgetSync.sync() }
+        UserDefaults.standard.set(
+            dict.filter { $0.value > 0 }
+                .map { "\($0.key):\($0.value)" }.sorted().joined(separator: ","),
+            forKey: "dhikrCounts")
+        publishDoneCount()
+        lastKnownTotal = allSectionsCompletedCount
+        if lastKnownTotal != previous { WidgetSync.sync() }
     }
+
+    /// Drop pending taps without persisting (full data reset):
+    /// a queued flush must not resurrect counts after the wipe.
+    static func clearPending() {
+        flushWork?.cancel(); flushWork = nil
+        pending = [:]; pendingTaps = 0; lastKnownTotal = nil
+    }
+
+    /// Reset one section's counters (MED-app22), persisted at once.
+    static func resetSection(_ category: String) {
+        for item in AdhkarData.items(for: category) { pending[item.id] = 0 }
+        flush()
+    }
+
     static func isComplete(_ category: String) -> Bool {
         let counts = today
-        return AdhkarData.items(for: category).allSatisfy { (counts[$0.id] ?? 0) >= $0.target }
+        return AdhkarData.items(for: category)
+            .allSatisfy { (counts[$0.id] ?? 0) >= $0.target }
     }
-    /// Completed main sections today (the six listed categories) —
-    /// the «أقسام منجزة اليوم» number the adhkar/dhikr widgets show.
-    /// Derived live from today's tap counters, so it is 0 on a new
-    /// day even before anything is tapped.
+    /// Completed MAIN sections today (the six listed categories).
+    /// WidgetSettings adds the four extra sections itself, so this
+    /// keeps its 6-section meaning to avoid double counting there.
     static var completedCategoryCount: Int {
         AdhkarCats.list.filter { isComplete($0.key) }.count
     }
-    /// Writes the completed-sections count + date to standard
-    /// defaults (fallback) and the App Group the widgets read.
-    /// Called on every counter change and from WidgetSync, so a
-    /// count completed before this fix is healed on the next sync
-    /// and yesterday's count never survives into today.
+    /// Completed sections across ALL categories, including
+    /// waking/home/mosque/travel (build 92 widget hook).
+    static var allSectionsCompletedCount: Int {
+        allCategories.filter { isComplete($0) }.count
+    }
+    /// Publishes the completed-sections counts. `adhkarDoneCount`
+    /// (standard defaults) and App Group `sakina.adhkarDoneTotal`
+    /// carry the ALL-sections total; `sakina.adhkarDone` keeps the
+    /// 6-main-sections count WidgetSettings expects (it adds the
+    /// four extra sections to the return value itself, so returning
+    /// the total would double-count them there). Returns main count.
     @discardableResult
     static func publishDoneCount() -> Int {
-        let done = completedCategoryCount
+        let main = completedCategoryCount
+        let total = allSectionsCompletedCount
         let today = HomeData.todayKey
-        UserDefaults.standard.set(done, forKey: "adhkarDoneCount")
+        UserDefaults.standard.set(total, forKey: "adhkarDoneCount")
         UserDefaults.standard.set(today, forKey: "adhkarDoneDate")
         if let group = UserDefaults(suiteName: "group.com.dx.sakina") {
-            group.set(done, forKey: "sakina.adhkarDone")
+            group.set(main, forKey: "sakina.adhkarDone")
             group.set(today, forKey: "sakina.adhkarDoneDate")
+            group.set(total, forKey: "sakina.adhkarDoneTotal")
+            group.set(today, forKey: "sakina.adhkarDoneTotalDate")
+            group.set(allCategories.count, forKey: "sakina.adhkarSectionsTotal")
         }
-        return done
+        return main
     }
 }
 
@@ -277,25 +354,29 @@ struct AdhkarView: View {
             .background(SetPal.bg(scheme))
             .toolbar(.hidden, for: .navigationBar)
             .environment(\.pageIsActive, sheet == nil)
+            .pageMotionTransaction()
             .sheet(item: $sheet, onDismiss: { refresh += 1 }) { item in
-                switch item {
-                case .category(let key): AdhkarCategorySheet(categoryKey: key)
-                case .tasbeeh: TasbeehSheet()
-                case .salawat: SalawatSheet()
-                case .qibla: AdhkarQiblaSheet()
-                case .calendar: CalendarSheet()
-                case .mosques: MosquesSheet()
-                case .khatma: KhatmaSheet()
+                Group {
+                    switch item {
+                    case .category(let key): AdhkarCategorySheet(categoryKey: key)
+                    case .tasbeeh: TasbeehSheet()
+                    case .salawat: SalawatSheet()
+                    case .qibla: AdhkarQiblaSheet()
+                    case .calendar: CalendarSheet()
+                    case .mosques: MosquesSheet()
+                    case .khatma: KhatmaSheet()
+                    }
                 }
+                .presentedSheetContent()
             }
             .onAppear {
                 applyPending()
                 // Heal a widget count completed before it was ever
                 // published (or left over from yesterday).
                 let group = UserDefaults(suiteName: "group.com.dx.sakina")
-                let stale = group?.string(forKey: "sakina.adhkarDoneDate") != HomeData.todayKey
-                    || (group?.integer(forKey: "sakina.adhkarDone") ?? 0)
-                        != DhikrCounts.completedCategoryCount
+                let stale = group?.string(forKey: "sakina.adhkarDoneTotalDate") != HomeData.todayKey
+                    || (group?.integer(forKey: "sakina.adhkarDoneTotal") ?? 0)
+                        != DhikrCounts.allSectionsCompletedCount
                 DhikrCounts.publishDoneCount()
                 if stale { WidgetSync.sync() }
             }
@@ -309,7 +390,7 @@ struct AdhkarView: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(setText("الأذكار", "adhkar")).font(AppFont.ui(size: 27, weight: .bold))
+                    DynText(text: setText("الأذكار", "adhkar"), size: 27, weight: .bold)
                     Rectangle().fill(SetPal.gold).frame(width: 9, height: 9)
                         .rotationEffect(.degrees(45))
                 }
@@ -488,6 +569,7 @@ struct AdhkarSheetChrome<Content: View>: View {
                             .frame(width: 36, height: 36)
                             .background(SetPal.emerald.opacity(0.08)).clipShape(Circle())
                     }
+                    .accessibilityLabel(L10n.t("doneWord"))
                 }
                 .padding(.bottom, 16)
                 content
@@ -520,67 +602,124 @@ struct AdhkarCategorySheet: View {
     let categoryKey: String
     @Environment(\.colorScheme) private var scheme
     @AppStorage("haptics") private var hapticsOn = true
+    /// Set by quick search (Extras) to land on one dhikr: scroll to
+    /// it, highlight it, then clear (build 92 hook).
+    @AppStorage("pendingDhikrID") private var pendingDhikrID = ""
     @EnvironmentObject var toasts: ToastCenter
     @State private var counts: [String: Int] = [:]
+    @State private var highlightedID: String? = nil
 
     var meta: AdhkarCategory { AdhkarCats.meta(categoryKey) }
     var items: [DhikrItem] { AdhkarData.items(for: categoryKey) }
     var doneItems: Int { items.filter { (counts[$0.id] ?? 0) >= $0.target }.count }
 
     var body: some View {
-        AdhkarSheetChrome(title: meta.title,
-                          subtitle: "\(meta.sheetSubtitle) — \(L10n.t("tapDhikrCount"))") {
-            VStack(spacing: 10) {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(SetPal.emerald.opacity(0.10))
-                        Capsule()
-                            .fill(LinearGradient(colors: [SetPal.gold2, SetPal.gold],
-                                                 startPoint: .leading, endPoint: .trailing))
-                            .frame(width: geo.size.width * CGFloat(doneItems) / CGFloat(max(1, items.count)))
-                    }
-                }
-                .frame(height: 6)
-                .padding(.bottom, 6)
-                ForEach(items) { item in
-                    let done = counts[item.id] ?? 0
-                    let remaining = max(0, item.target - done)
-                    let finished = remaining == 0
-                    Button { tap(item) } label: {
-                        HStack(spacing: 12) {
-                            Text(item.text)
-                                .font(AppFont.quran(size: 19))
-                                .foregroundStyle(.primary)
-                                .multilineTextAlignment(.leading)
-                                .lineSpacing(7)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            ZStack {
-                                Circle().fill(finished ? SetPal.emerald
-                                              : SetPal.emerald.opacity(scheme == .dark ? 0.22 : 0.10))
-                                    .frame(width: 52, height: 52)
-                                if finished {
-                                    Image(systemName: "checkmark")
-                                        .font(AppFont.ui(size: 20, weight: .bold)).foregroundStyle(.white)
-                                } else {
-                                    Text(arNum(remaining))
-                                        .font(AppFont.ui(size: 16, weight: .bold))
-                                        .foregroundStyle(Theme.emeraldText(scheme))
-                                }
-                            }
+        ScrollViewReader { proxy in
+            AdhkarSheetChrome(title: meta.title,
+                              subtitle: "\(meta.sheetSubtitle) — \(L10n.t("tapDhikrCount"))") {
+                VStack(spacing: 10) {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(SetPal.emerald.opacity(0.10))
+                            Capsule()
+                                .fill(LinearGradient(colors: [SetPal.gold2, SetPal.gold],
+                                                     startPoint: .leading, endPoint: .trailing))
+                                .frame(width: geo.size.width * CGFloat(doneItems) / CGFloat(max(1, items.count)))
                         }
-                        .padding(.horizontal, 16).padding(.vertical, 14)
-                        .background(SetPal.card(scheme))
-                        .clipShape(RoundedRectangle(cornerRadius: 18))
-                        .overlay(RoundedRectangle(cornerRadius: 18)
-                            .stroke(SetPal.line(scheme), lineWidth: 1))
-                        .opacity(finished ? 0.55 : 1)
                     }
-                    .buttonStyle(PressStyle())
+                    .frame(height: 6)
+                    .padding(.bottom, 6)
+                    ForEach(items) { item in
+                        dhikrRow(item).id(item.id)
+                    }
+                    HStack(spacing: 10) {
+                        Button { resetSection() } label: {
+                            Text(L10n.t("resetSection"))
+                                .font(AppFont.ui(size: 14, weight: .bold))
+                                .foregroundStyle(.red)
+                                .frame(maxWidth: .infinity).padding(.vertical, 13)
+                                .background(Color.red.opacity(0.08)).clipShape(Capsule())
+                        }
+                        .buttonStyle(PressStyle())
+                        AdhkarDoneButton()
+                    }
+                    .padding(.top, 4)
                 }
-                AdhkarDoneButton().padding(.top, 4)
+            }
+            .onAppear {
+                counts = DhikrCounts.today
+                consumePending(proxy: proxy)
+            }
+            .onChange(of: pendingDhikrID) { _, _ in consumePending(proxy: proxy) }
+            .onDisappear { DhikrCounts.flush() }
+        }
+    }
+
+    func consumePending(proxy: ScrollViewProxy) {
+        let target = pendingDhikrID
+        guard !target.isEmpty, items.contains(where: { $0.id == target }) else { return }
+        pendingDhikrID = ""
+        highlightedID = target
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            MotionPrefs.perform("motionScroll", .easeInOut(duration: 0.45)) {
+                proxy.scrollTo(target, anchor: .center)
             }
         }
-        .onAppear { counts = DhikrCounts.today }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+            if highlightedID == target { highlightedID = nil }
+        }
+    }
+
+    func dhikrRow(_ item: DhikrItem) -> some View {
+        let done = counts[item.id] ?? 0
+        let remaining = max(0, item.target - done)
+        let finished = remaining == 0
+        return HStack(spacing: 10) {
+            Button { tap(item) } label: {
+                HStack(spacing: 12) {
+                    Text(item.text)
+                        .font(AppFont.quran(size: 19))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                        .lineSpacing(7)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    ZStack {
+                        Circle().fill(finished ? SetPal.emerald
+                                      : SetPal.emerald.opacity(scheme == .dark ? 0.22 : 0.10))
+                            .frame(width: 52, height: 52)
+                        if finished {
+                            Image(systemName: "checkmark")
+                                .font(AppFont.ui(size: 20, weight: .bold)).foregroundStyle(.white)
+                        } else {
+                            Text(arNum(remaining))
+                                .font(AppFont.ui(size: 16, weight: .bold))
+                                .foregroundStyle(Theme.emeraldText(scheme))
+                        }
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("\(item.text) — \(arNum(done)) \(L10n.t("of")) \(arNum(item.target))")
+            if done > 0 {
+                Button { decrement(item) } label: {
+                    Image(systemName: "minus.circle.fill")
+                        .font(AppFont.ui(size: 24))
+                        .foregroundStyle(SetPal.muted(scheme))
+                        .frame(width: 36, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(biText("إنقاص واحد", "Decrease by one"))
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 14)
+        .background(highlightedID == item.id
+                    ? SetPal.gold.opacity(0.22) : SetPal.card(scheme))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18)
+            .stroke(highlightedID == item.id ? SetPal.gold : SetPal.line(scheme),
+                    lineWidth: highlightedID == item.id ? 2 : 1))
+        .opacity(finished ? 0.55 : 1)
     }
 
     func tap(_ item: DhikrItem) {
@@ -590,8 +729,31 @@ struct AdhkarCategorySheet: View {
         counts[item.id] = next
         DhikrCounts.set(item.id, next)
         haptic(hapticsOn)
+        if next >= item.target { DhikrCounts.flush() }
         if doneItems >= items.count {
+            DhikrCounts.flush()
             toasts.show("\(L10n.t("mayAccept")) — \(L10n.t("completedWord")) \(meta.title)", icon: "checkmark.seal.fill")
+        }
+    }
+
+    func decrement(_ item: DhikrItem) {
+        let done = counts[item.id] ?? 0
+        guard done > 0 else { return }
+        counts[item.id] = done - 1
+        DhikrCounts.set(item.id, done - 1)
+        haptic(hapticsOn)
+    }
+
+    func resetSection() {
+        let before = counts
+        for item in items { counts[item.id] = 0 }
+        DhikrCounts.resetSection(categoryKey)
+        toasts.show(L10n.t("sectionResetDone"), icon: "arrow.counterclockwise") {
+            counts = before
+            for item in items {
+                DhikrCounts.set(item.id, before[item.id] ?? 0)
+            }
+            DhikrCounts.flush()
         }
     }
 }
@@ -614,6 +776,7 @@ struct CounterSheet: View {
     @EnvironmentObject var toasts: ToastCenter
 
     var progress: Double {
+        guard target > 0 else { return 0 }
         let inCycle = count % target
         return Double(inCycle == 0 && count > 0 ? target : inCycle) / Double(target)
     }
@@ -623,8 +786,8 @@ struct CounterSheet: View {
             VStack(spacing: 14) {
                 if choices.count > 1 {
                     FlowChips(items: choices, selected: phrase) { picked in
+                        // Changing phrase keeps the count (MED-app22).
                         phrase = picked
-                        count = 0
                         onReset()
                     }
                 } else {
@@ -634,8 +797,8 @@ struct CounterSheet: View {
                 HStack(spacing: 8) {
                     ForEach([33, 100, 500], id: \.self) { value in
                         Button {
+                            // Changing goal keeps the count.
                             target = value
-                            count = 0
                             onReset()
                         } label: {
                             Text(arNum(value)).font(AppFont.ui(size: 15, weight: .bold))
@@ -655,7 +818,6 @@ struct CounterSheet: View {
                         .stroke(SetPal.gold, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                         .frame(width: 196, height: 196)
                         .rotationEffect(.degrees(-90))
-                        .animation(MotionPrefs.anim("motionRolling", .easeOut(duration: 0.2)), value: progress)
                     Button { increment() } label: {
                         ZStack {
                             Circle().fill(RadialGradient(
@@ -665,19 +827,30 @@ struct CounterSheet: View {
                                 .shadow(color: SetPal.hex(0x04, 0x3d, 0x2c).opacity(0.4), radius: 18, y: 10)
                             VStack(spacing: 4) {
                                 Text(arNum(count)).font(AppFont.ui(size: 52, weight: .bold))
-                                .contentTransition(MotionPrefs.rolling ? .numericText() : .identity)
-                                .animation(MotionPrefs.rolling ? .spring(response: 0.35, dampingFraction: 0.8) : nil, value: count)
                                     .foregroundStyle(.white)
+                                    .monospacedDigit()
                                 Text("\(L10n.t("of")) \(arNum(target)) — \(L10n.t("tapToCount"))")
                                     .font(AppFont.ui(size: 13))
                                     .foregroundStyle(SetPal.hex(0xbf, 0xe3, 0xd2))
                             }
                         }
                     }
-                    .buttonStyle(PressStyle())
+                    // Plain style: no scale animation stacked on
+                    // every rapid tap (MED-motion10).
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(phrase) — \(arNum(count)) \(L10n.t("of")) \(arNum(target))")
                 }
                 .padding(.vertical, 4)
                 HStack(spacing: 10) {
+                    Button { decrement() } label: {
+                        Image(systemName: "minus")
+                            .font(AppFont.ui(size: 16, weight: .bold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 52).padding(.vertical, 13)
+                            .background(SetPal.emerald.opacity(0.10)).clipShape(Capsule())
+                    }
+                    .buttonStyle(PressStyle())
+                    .accessibilityLabel(biText("إنقاص واحد", "Decrease by one"))
                     Button {
                         count = 0
                         onReset()
@@ -704,9 +877,15 @@ struct CounterSheet: View {
         count += 1
         onCount()
         haptic(hapticsOn)
-        if count % target == 0 {
+        if target > 0, count % target == 0 {
             toasts.show("\(L10n.t("completedWord")) \(arNum(target)) — \(L10n.t("mayAccept"))", icon: "checkmark.seal.fill")
         }
+    }
+    func decrement() {
+        guard count > 0 else { return }
+        count -= 1
+        onReset()
+        haptic(hapticsOn)
     }
 }
 
@@ -740,29 +919,52 @@ struct FlowChips: View {
 }
 
 struct TasbeehSheet: View {
-    @AppStorage("tasbeehCount") private var count = 0
-    @AppStorage("tasbeehTotal") private var total = 0
-    @AppStorage("tasbeehTarget") private var target = 33
-    @AppStorage("tasbeehPhrase") private var phrase = "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ"
+    // Local state while counting; AppStorage writes + widget sync
+    // coalesced (MED-motion6/10) instead of per tap.
+    @State private var count = 0
+    @State private var total = 0
+    @State private var target = 33
+    @State private var phrase = "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ"
+    @State private var loaded = false
     let phrases = ["سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", "سُبْحَانَ اللَّهِ", "الْحَمْدُ لِلَّهِ",
                    "اللَّهُ أَكْبَرُ", "لَا إِلَهَ إِلَّا اللَّهُ", "أَسْتَغْفِرُ اللَّهَ"]
     var body: some View {
         CounterSheet(title: setText("السبحة", "tasbeeh"), choices: phrases,
                      phrase: $phrase, count: $count, target: $target,
-                     onCount: {
-                         total += 1
-                         WidgetSync.sync()
-                     },
-                     onReset: { WidgetSync.sync() })
+                     onCount: { total += 1 },
+                     onReset: {})
+            .onAppear {
+                guard !loaded else { return }
+                loaded = true
+                let d = UserDefaults.standard
+                count = d.integer(forKey: "tasbeehCount")
+                total = d.integer(forKey: "tasbeehTotal")
+                target = max(1, d.object(forKey: "tasbeehTarget") as? Int ?? 33)
+                phrase = d.string(forKey: "tasbeehPhrase") ?? phrase
+            }
+            .task(id: "\(count)-\(total)-\(target)-\(phrase)") {
+                guard loaded else { return }
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                if !Task.isCancelled { persist(sync: true) }
+            }
+            .onDisappear { if loaded { persist(sync: true) } }
+    }
+    func persist(sync: Bool) {
+        let d = UserDefaults.standard
+        d.set(count, forKey: "tasbeehCount")
+        d.set(total, forKey: "tasbeehTotal")
+        d.set(target, forKey: "tasbeehTarget")
+        d.set(phrase, forKey: "tasbeehPhrase")
+        if sync { WidgetSync.sync() }
     }
 }
 
 struct SalawatSheet: View {
-    @AppStorage("salawatCount") private var storedCount = 0
-    @AppStorage("salawatTarget") private var target = 100
+    @State private var target = 100
     @AppStorage("salawatOn") private var salawatOn = false
     @State private var phrase = "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ"
     @State private var count = 0
+    @State private var loaded = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -770,12 +972,21 @@ struct SalawatSheet: View {
                      phrase: $phrase, count: $count, target: $target,
                      note: L10n.t("salawatNote2"),
                      extra: AnyView(reminderRow),
-                     onCount: { save() },
-                     onReset: { save() })
+                     onCount: {},
+                     onReset: {})
             .onAppear {
+                guard !loaded else { return }
+                loaded = true
+                target = max(1, UserDefaults.standard.object(forKey: "salawatTarget") as? Int ?? 100)
                 count = UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
-                    ? storedCount : 0
+                    ? UserDefaults.standard.integer(forKey: "salawatCount") : 0
             }
+            .task(id: "\(count)-\(target)") {
+                guard loaded else { return }
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                if !Task.isCancelled { save(sync: true) }
+            }
+            .onDisappear { if loaded { save(sync: true) } }
     }
 
     var reminderRow: some View {
@@ -791,6 +1002,7 @@ struct SalawatSheet: View {
             Toggle("", isOn: $salawatOn)
                 .labelsHidden()
                 .tint(SetPal.emerald)
+                .accessibilityLabel(L10n.t("salawatReminderTitle"))
                 .onChange(of: salawatOn) { _, on in SalawatReminder.setEnabled(on) }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -799,10 +1011,11 @@ struct SalawatSheet: View {
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
     }
 
-    func save() {
+    func save(sync: Bool) {
         UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
-        storedCount = count
-        WidgetSync.sync()
+        UserDefaults.standard.set(count, forKey: "salawatCount")
+        UserDefaults.standard.set(target, forKey: "salawatTarget")
+        if sync { WidgetSync.sync() }
     }
 }
 
@@ -811,37 +1024,18 @@ struct SalawatSheet: View {
 struct AdhkarQiblaSheet: View {
     @StateObject private var compass = HeadingManager()
     @Environment(\.colorScheme) private var scheme
-
-    var bearing: Double {
-        let lat1 = Prefs.city.latitude * .pi / 180, lat2 = 21.4225 * .pi / 180
-        let dLon = (39.8262 - Prefs.city.longitude) * .pi / 180
-        let y = sin(dLon) * cos(lat2)
-        let x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
-        var deg = atan2(y, x) * 180 / .pi
-        if deg < 0 { deg += 360 }
-        return deg
-    }
-    var distanceKm: Double {
-        let r = 6371.0
-        let lat1 = Prefs.city.latitude * .pi / 180, lat2 = 21.4225 * .pi / 180
-        let dLat = lat2 - lat1
-        let dLon = (39.8262 - Prefs.city.longitude) * .pi / 180
-        let a = sin(dLat / 2) * sin(dLat / 2)
-            + cos(lat1) * cos(lat2) * sin(dLon / 2) * sin(dLon / 2)
-        return 2 * r * asin(min(1, sqrt(a)))
-    }
+    var origin: QiblaOrigin { QiblaOrigin.current(device: compass.coordinate) }
 
     var body: some View {
         AdhkarSheetChrome(title: setText("القبلة", "qiblaWord"),
-                          subtitle: "\(L10n.t("qiblaFrom")) \(CityNames.display(Prefs.city.name)) — \(arNum(Int(bearing.rounded())))° \(L10n.t("fromNorth"))") {
+                          subtitle: "\(origin.label) — \(arNum(Int(origin.bearing.rounded())))° \(L10n.t("fromNorth"))") {
             VStack(spacing: 14) {
-                GlassQiblaCompass(bearing: bearing, heading: compass.heading, distanceKm: distanceKm)
+                StaticQiblaCompass(bearing: origin.bearing, heading: compass.heading,
+                                   distanceKm: origin.distanceKm)
                     .frame(maxWidth: .infinity)
-                Text("\(setText("المسافة إلى الكعبة", "qiblaDistanceWord")): \(L10n.num(Int(distanceKm.rounded()))) \(L10n.t("km"))")
+                Text("\(setText("المسافة إلى الكعبة", "qiblaDistanceWord")): \(L10n.num(Int(origin.distanceKm.rounded()))) \(L10n.t("km"))")
                     .font(AppFont.ui(size: 15, weight: .bold)).foregroundStyle(Theme.emeraldText(scheme))
-                Text(compass.denied
-                     ? setText("البوصلة محتاجة إذن الموقع — فعّله من إعدادات الجهاز", "compassNeedLocation")
-                     : setText("البوصلة الحية شغالة — حرّك هاتفك حتى يستقر السهم على الكعبة", "compassLiveWord"))
+                Text(compassAccuracyNote(compass))
                     .font(AppFont.ui(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
                     .multilineTextAlignment(.center)
                 AdhkarDoneButton()

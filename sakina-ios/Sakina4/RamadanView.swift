@@ -2,18 +2,30 @@ import SwiftUI
 import UserNotifications
 
 enum RamadanInfo {
-    static var hijri: Calendar { Calendar(identifier: .islamicUmmAlQura) }
+    /// Hijri calendar in the SELECTED CITY's zone (BIG13): Ramadan
+    /// starts/ends at the city's midnight, not the device's.
+    static var hijri: Calendar { CityDay.hijri }
     static var nextRamadanStart: Date {
         let now = Date()
         let year = hijri.component(.year, from: now)
-        var comps = DateComponents(); comps.year = year; comps.month = 9; comps.day = 1
-        if let date = hijri.date(from: comps), date > now { return date }
+        var comps = DateComponents()
+        comps.year = year; comps.month = 9; comps.day = 1
+        comps.timeZone = CityDay.timeZone
+        if let date = hijri.date(from: comps), date > CityDay.startOfDay(now) {
+            return CityDay.startOfDay(date)
+        }
         comps.year = year + 1
-        return hijri.date(from: comps) ?? now
+        return hijri.date(from: comps).map { CityDay.startOfDay($0) } ?? now
     }
     static var daysLeft: Int {
-        max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: Date()),
-                                                to: Calendar.current.startOfDay(for: nextRamadanStart)).day ?? 0)
+        max(0, CityDay.gregorian.dateComponents(
+            [.day], from: CityDay.startOfDay(),
+            to: CityDay.startOfDay(nextRamadanStart)).day ?? 0)
+    }
+    /// Hijri year of the Ramadan currently shown (this year's if in
+    /// Ramadan, otherwise the upcoming one) — khatma key (MED-app24).
+    static var ramadanYear: Int {
+        hijri.component(.year, from: inRamadan ? Date() : nextRamadanStart)
     }
     static var inRamadan: Bool { hijri.component(.month, from: Date()) == 9 }
     static var daysLabel: String {
@@ -39,10 +51,12 @@ struct RamadanView: View {
             content
                 .navigationTitle(L10n.t("ramadanWord"))
                 .navigationBarTitleDisplayMode(.inline)
+                .subpageBarReset()
         } else {
             NavigationStack {
                 content
                     .navigationTitle(L10n.t("ramadanWord"))
+                    .pageMotionTransaction()
                     .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
             }
         }
@@ -73,7 +87,7 @@ struct RamadanView: View {
                 .padding(.horizontal, 10).padding(.vertical, 4)
                 .background(Theme.gold.opacity(0.18)).clipShape(Capsule())
             HStack(spacing: 8) {
-                Text(L10n.t("ramadanWord")).font(AppFont.ui(size: 30, weight: .bold))
+                DynText(text: L10n.t("ramadanWord"), size: 30, weight: .bold)
                 Rectangle().fill(Theme.gold).frame(width: 9, height: 9).rotationEffect(.degrees(45))
             }
             Text(setText("قسم موسمي", "seasonalSection")).font(.subheadline).foregroundStyle(.secondary)
@@ -84,11 +98,13 @@ struct RamadanView: View {
             TripleCrescent()
             Text(RamadanInfo.inRamadan ? L10n.t("ramadanMubarak") : L10n.t("ramadanNear")).font(.title.bold()).foregroundStyle(.white)
             if !RamadanInfo.inRamadan {
-                RollingNumber(value: RamadanInfo.daysLeft, size: 44).foregroundStyle(Theme.goldLight)
+                Text(L10n.num(RamadanInfo.daysLeft))
+                    .font(AppFont.ui(size: 44, weight: .bold, design: .rounded))
+                    .foregroundStyle(Theme.goldLight)
                 Text("\(L10n.num(RamadanInfo.daysLeft)) \(L10n.t("daysWord")) • \(Fmt.gregorian(RamadanInfo.nextRamadanStart))")
                     .font(.subheadline).foregroundStyle(.white.opacity(0.85))
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let left = max(0, RamadanInfo.nextRamadanStart.timeIntervalSince(context.date))
+                ActiveTicker(interval: 1) { now in
+                    let left = max(0, RamadanInfo.nextRamadanStart.timeIntervalSince(now))
                     HStack(spacing: 8) {
                         countdownBox(Int(left) / 86400, setText("يوم", "dayWord"))
                         countdownBox((Int(left) % 86400) / 3600, setText("ساعة", "hourWord"))
@@ -114,25 +130,25 @@ struct RamadanView: View {
         .background(.white.opacity(0.10)).clipShape(RoundedRectangle(cornerRadius: 12))
     }
     var iftarSuhoor: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            let today = Prefs.calculator.times(on: context.date)
-            let maghrib = today.time(for: .maghrib)
-            let fajr = today.time(for: .fajr)
-            HStack(spacing: 12) {
-                timeCard(L10n.t("iftarWord"), "sunset.fill", maghrib, context.date)
-                timeCard(L10n.t("imsakWord"), "moon.fill", fajr.addingTimeInterval(-600), context.date)
-            }
+        let today = PrayerDayCache.times(on: Date())
+        return HStack(spacing: 12) {
+            timeCard(L10n.t("iftarWord"), "sunset.fill", today.time(for: .maghrib))
+            timeCard(L10n.t("imsakWord"), "moon.fill",
+                     today.time(for: .fajr).addingTimeInterval(-600))
         }
     }
 
-    func timeCard(_ title: String, _ symbol: String, _ time: Date, _ now: Date) -> some View {
+    func timeCard(_ title: String, _ symbol: String, _ time: Date) -> some View {
         VStack(spacing: 6) {
             GradientIcon(symbol: symbol, colors: [Theme.emerald, Theme.gold], size: 40)
             Text(title).font(.headline)
             Text(Fmt.time(time)).font(.title3.bold().monospacedDigit()).foregroundStyle(Theme.emeraldText(scheme))
-            if time > now {
-                Text("\(L10n.t("remainingWord")) \(Fmt.countdown(time.timeIntervalSince(now)))")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            // Seconds shown, so seconds tick — in this leaf only.
+            ActiveTicker(interval: 1) { now in
+                if time > now {
+                    Text("\(L10n.t("remainingWord")) \(localCountdown(time.timeIntervalSince(now)))")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
             }
         }
         .padding(14).frame(maxWidth: .infinity)
@@ -160,7 +176,8 @@ struct RamadanView: View {
         if RamadanInfo.inRamadan {
             var comps = cal.dateComponents([.year], from: Date())
             comps.month = 9; comps.day = 1
-            return cal.date(from: comps) ?? Date()
+            comps.timeZone = CityDay.timeZone
+            return cal.date(from: comps).map { CityDay.startOfDay($0) } ?? Date()
         }
         return RamadanInfo.nextRamadanStart
     }
@@ -169,11 +186,13 @@ struct RamadanView: View {
         max(1, RamadanInfo.hijri.range(of: .day, in: .month, for: ramadanStart)?.count ?? 30)
     }
     var imsakiaDays: [Date] {
-        let all = (0..<ramadanLength).compactMap {
-            Calendar.current.date(byAdding: .day, value: $0, to: ramadanStart)
+        let all = (0..<ramadanLength).map {
+            CityDay.addingDays($0, to: ramadanStart)
         }
         if showAllImsakia || all.isEmpty { return all }
-        let todayIdx = min(all.firstIndex { Calendar.current.isDateInToday($0) } ?? 0, all.count - 1)
+        let todayIdx = min(all.firstIndex {
+            CityDay.gregorian.isDate($0, inSameDayAs: Date())
+        } ?? 0, all.count - 1)
         return Array(all[todayIdx..<min(todayIdx + 7, all.count)])
     }
 
@@ -183,7 +202,7 @@ struct RamadanView: View {
             Text("\(CityNames.display(Prefs.city.name)) • \(Prefs.calculator.method.localizedName)")
                 .font(.caption).foregroundStyle(.secondary)
             ForEach(Array(imsakiaDays.enumerated()), id: \.offset) { idx, day in
-                let times = Prefs.calculator.times(on: day)
+                let times = PrayerDayCache.times(on: day)
                 HStack {
                     Text("\(L10n.num(RamadanInfo.hijri.component(.day, from: day))) \(L10n.t("ramadanWord"))").font(.subheadline.bold())
                     Spacer()
@@ -220,6 +239,38 @@ struct RamadanView: View {
         .padding(16).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
     }
 
+    /// Khatma days for THIS Ramadan's Hijri year only. Entries are
+    /// stored "year:day"; legacy bare "day" entries count only while
+    /// actually in Ramadan (they were last year's otherwise, and
+    /// showed the upcoming Ramadan as already done — MED-app24).
+    var khatmaDoneDays: Set<Int> {
+        let year = RamadanInfo.ramadanYear
+        var days = Set<Int>()
+        for part in doneRaw.split(separator: ",") {
+            let bits = part.split(separator: ":")
+            if bits.count == 2, let y = Int(bits[0]), let d = Int(bits[1]) {
+                if y == year { days.insert(d) }
+            } else if bits.count == 1, let d = Int(bits[0]),
+                      RamadanInfo.inRamadan {
+                days.insert(d)
+            }
+        }
+        return days
+    }
+    func khatmaRaw(days: Set<Int>) -> String {
+        // Keep other years' entries, replace this year's.
+        let year = RamadanInfo.ramadanYear
+        var kept: [String] = []
+        for part in doneRaw.split(separator: ",") {
+            let bits = part.split(separator: ":")
+            if bits.count == 2, let y = Int(bits[0]), y != year {
+                kept.append(String(part))
+            }
+        }
+        return (kept + days.sorted().map { "\(year):\($0)" })
+            .joined(separator: ",")
+    }
+
     var juzPerDay: Double { plan == "half" ? 0.5 : plan == "double" ? 2 : 1 }
 
     var khatma: some View {
@@ -233,22 +284,26 @@ struct RamadanView: View {
             .pickerStyle(.segmented)
             Text("\(L10n.t("dailyWird")): \(juzPerDay == 0.5 ? L10n.t("halfJuz") : juzPerDay == 2 ? L10n.t("twoJuz") : L10n.t("oneJuz"))")
                 .font(.subheadline).foregroundStyle(.secondary)
-            let done = Set(doneRaw.split(separator: ",").map(String.init))
+            let done = khatmaDoneDays
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 8) {
                 ForEach(1...ramadanLength, id: \.self) { day in
                     Button {
                         var set = done
-                        if set.contains("\(day)") { set.remove("\(day)") } else { set.insert("\(day)") }
+                        if set.contains(day) { set.remove(day) } else { set.insert(day) }
                         let before = doneRaw
-                        doneRaw = set.sorted().joined(separator: ",")
+                        doneRaw = khatmaRaw(days: set)
                         toasts.show("\(L10n.t("dayWird")) \(L10n.num(day))", icon: "book.fill") { doneRaw = before }
                     } label: {
                         Text(L10n.num(day)).font(.subheadline.bold())
                             .frame(width: 42, height: 42)
-                            .background(done.contains("\(day)") ? Theme.emerald : Theme.gold.opacity(0.15))
-                            .foregroundStyle(done.contains("\(day)") ? .white : .primary)
+                            .background(done.contains(day) ? Theme.emerald : Theme.gold.opacity(0.15))
+                            .foregroundStyle(done.contains(day) ? .white : .primary)
                             .clipShape(Circle())
                     }
+                    .accessibilityLabel(
+                        "\(L10n.t("dayWird")) \(L10n.num(day))"
+                        + (done.contains(day)
+                           ? " — \(L10n.t("doneBadge"))" : ""))
                 }
             }
             ProgressView(value: Double(done.count), total: Double(ramadanLength)).tint(Theme.gold)

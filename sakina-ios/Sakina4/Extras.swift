@@ -33,6 +33,8 @@ struct CalendarSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
         }
+        .pageMotionTransaction()
+        .presentedSheetContent()
     }
 
     var head: some View {
@@ -190,6 +192,84 @@ struct CalendarSheet: View {
     }
 }
 
+/// Search index built once (off the main thread) when quick search
+/// opens: normalised ayah text for all 6236 ayahs + every adhkar
+/// text. Queries then scan pre-normalised strings instead of
+/// re-normalising the mushaf per keystroke/render.
+struct QuickSearchIndex {
+    struct AyahHit: Identifiable {
+        let surah: Int; let ayah: Int
+        let surahName: String; let text: String
+        var id: String { "\(surah):\(ayah)" }
+    }
+    struct DhikrHit: Identifiable {
+        let category: String; let itemID: String; let text: String
+        var id: String { "\(category):\(itemID)" }
+    }
+    var ayahNorm: [(surah: Int, ayah: Int, name: String, text: String, norm: String)] = []
+    var dhikrNorm: [(category: String, itemID: String, text: String, norm: String)] = []
+    var surahNorm: [Int: String] = [:]
+
+    /// ArabicSearch.norm plus Qur'anic annotation marks
+    /// (U+06D6…U+06ED, e.g. ۚ ۖ) that ayah text carries.
+    static func norm(_ text: String) -> String {
+        var stripped = ""
+        for scalar in text.unicodeScalars
+        where !(0x06D6...0x06ED).contains(scalar.value) {
+            stripped.unicodeScalars.append(scalar)
+        }
+        return ArabicSearch.norm(stripped)
+    }
+
+    static func build(surahs: [Surah]) -> QuickSearchIndex {
+        var index = QuickSearchIndex()
+        for surah in surahs {
+            index.surahNorm[surah.n] = norm(surah.name) + " "
+                + norm(surah.en) + " \(surah.n) " + L10n.num(surah.n)
+            for (offset, text) in surah.ayahs.enumerated() {
+                index.ayahNorm.append((surah.n, offset + 1, surah.name,
+                                       text, norm(text)))
+            }
+        }
+        let categories: [(String, [DhikrItem])] = [
+            ("morning", AdhkarData.morning), ("evening", AdhkarData.evening),
+            ("sleep", AdhkarData.sleep), ("prayer", AdhkarData.afterPrayer),
+            ("duas", AdhkarData.duas), ("ramadan", AdhkarData.ramadan),
+            ("waking", AdhkarData.waking), ("home", AdhkarData.home),
+            ("mosque", AdhkarData.mosque), ("travel", AdhkarData.travel),
+        ]
+        for (key, items) in categories {
+            for item in items {
+                index.dhikrNorm.append((key, item.id, item.text, norm(item.text)))
+            }
+        }
+        return index
+    }
+
+    func searchAyahs(_ query: String, cap: Int = 30) -> [AyahHit] {
+        let q = Self.norm(query.trimmingCharacters(in: .whitespaces))
+        guard q.count >= 2 else { return [] }
+        var hits: [AyahHit] = []
+        for entry in ayahNorm where entry.norm.contains(q) {
+            hits.append(AyahHit(surah: entry.surah, ayah: entry.ayah,
+                                surahName: entry.name, text: entry.text))
+            if hits.count >= cap { break }
+        }
+        return hits
+    }
+    func searchAdhkar(_ query: String, cap: Int = 20) -> [DhikrHit] {
+        let q = Self.norm(query.trimmingCharacters(in: .whitespaces))
+        guard q.count >= 2 else { return [] }
+        var hits: [DhikrHit] = []
+        for entry in dhikrNorm where entry.norm.contains(q) {
+            hits.append(DhikrHit(category: entry.category,
+                                 itemID: entry.itemID, text: entry.text))
+            if hits.count >= cap { break }
+        }
+        return hits
+    }
+}
+
 struct QuickSearchSheet: View {
     @Binding var tab: Int
     @Environment(\.dismiss) private var dismiss
@@ -201,6 +281,10 @@ struct QuickSearchSheet: View {
     @State private var showMosques = false
     @State private var showFeatures = false
     @State private var surahs: [Surah] = []
+    @State private var index: QuickSearchIndex? = nil
+    @State private var ayahHits: [QuickSearchIndex.AyahHit] = []
+    @State private var dhikrHits: [QuickSearchIndex.DhikrHit] = []
+    @State private var searching = false
 
     var sections: [(String, String, Int)] {
         [(L10n.t("homeTab"), "house.fill", 0), (L10n.t("prayerTimes"), "clock.fill", 1),
@@ -213,8 +297,16 @@ struct QuickSearchSheet: View {
          (L10n.t("fonts"), "textformat", 4), (L10n.t("language"), "globe", 4),
          (L10n.t("appearance"), "circle.lefthalf.filled", 4), (L10n.t("storage"), "internaldrive.fill", 4),
          (L10n.t("accountCard"), "person.crop.circle.fill", 4), (L10n.t("locationCity"), "location.fill", 4),
+         (L10n.t("adhanSounds"), "speaker.wave.2.fill", 4),
+         (L10n.t("recitations"), "headphones", 4),
+         (L10n.t("iconsSection"), "app.badge.fill", 4),
          (L10n.t("morningAdhkar"), "sunrise.fill", 3), (L10n.t("eveningAdhkar"), "sunset.fill", 3),
-         (L10n.t("sleepAdhkar"), "moon.fill", 3), (L10n.t("salawat"), "heart.fill", 3),
+         (L10n.t("sleepAdhkar"), "moon.fill", 3), (L10n.t("afterPrayer"), "checkmark.circle.fill", 3),
+         (L10n.t("duas"), "hands.sparkles.fill", 3),
+         (L10n.t("wakingAdhkar"), "sunrise.fill", 3), (L10n.t("homeAdhkar"), "house.fill", 3),
+         (L10n.t("mosqueAdhkar"), "building.columns.fill", 3),
+         (L10n.t("travelAdhkar"), "airplane", 3),
+         (L10n.t("salawat"), "heart.fill", 3),
          (L10n.t("allFeatures"), "square.grid.2x2.fill", 0), (L10n.t("dailyWird"), "book.closed.fill", 2),
          (L10n.t("whiteDays"), "moon.stars.fill", -2), (L10n.t("nearbyMosques"), "building.columns.fill", 0)]
     }
@@ -223,9 +315,18 @@ struct QuickSearchSheet: View {
             : sections.filter { ArabicSearch.matches($0.0, debouncedQuery) }
     }
     var filteredSurahs: [Surah] {
-        if debouncedQuery.isEmpty { return [] }
-        let q = debouncedQuery
-        return surahs.filter { ArabicSearch.matches($0.name, q) || $0.en.lowercased().contains(q.lowercased()) || "\($0.n)" == q }
+        let q = debouncedQuery.trimmingCharacters(in: .whitespaces)
+        if q.isEmpty { return [] }
+        let normQ = QuickSearchIndex.norm(q)
+        return surahs.filter {
+            index?.surahNorm[$0.n]?.contains(normQ)
+                ?? ArabicSearch.matches($0.name, q)
+        }
+    }
+    private var nothingFound: Bool {
+        !debouncedQuery.trimmingCharacters(in: .whitespaces).isEmpty
+            && !searching && filteredSections.isEmpty
+            && filteredSurahs.isEmpty && ayahHits.isEmpty && dhikrHits.isEmpty
     }
     var body: some View {
         NavigationStack {
@@ -245,11 +346,7 @@ struct QuickSearchSheet: View {
                 if !filteredSurahs.isEmpty {
                     Section(L10n.t("searchSurahs")) {
                         ForEach(filteredSurahs) { surah in
-                            Button {
-                                UserDefaults.standard.set(surah.n, forKey: "pendingSurah")
-                                UserDefaults.standard.set(1, forKey: "pendingAyah")
-                                tab = 2; dismiss()
-                            } label: {
+                            Button { openSurah(surah.n, ayah: 1) } label: {
                                 HStack(spacing: 12) {
                                     GradientIcon(symbol: "book.fill", colors: [.indigo, .purple], size: 34)
                                     VStack(alignment: .leading, spacing: 1) {
@@ -262,7 +359,49 @@ struct QuickSearchSheet: View {
                         }
                     }
                 }
-                if filteredSections.isEmpty && filteredSurahs.isEmpty {
+                if !ayahHits.isEmpty {
+                    Section(setText("آيات", "ayahs")) {
+                        ForEach(ayahHits) { hit in
+                            Button { openSurah(hit.surah, ayah: hit.ayah) } label: {
+                                HStack(spacing: 12) {
+                                    GradientIcon(symbol: "text.book.closed.fill",
+                                                 colors: [Theme.emerald, Theme.gold], size: 34)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(hit.text).foregroundStyle(.primary)
+                                            .lineLimit(2)
+                                        Text("\(L10n.t("surah")) \(hit.surahName) • \(L10n.num(hit.ayah))")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if !dhikrHits.isEmpty {
+                    Section(L10n.t("adhkar")) {
+                        ForEach(dhikrHits) { hit in
+                            Button { openDhikr(hit) } label: {
+                                HStack(spacing: 12) {
+                                    GradientIcon(symbol: "sparkles",
+                                                 colors: [Theme.violet, Theme.gold], size: 34)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(hit.text).foregroundStyle(.primary)
+                                            .lineLimit(2)
+                                        Text(AdhkarCats.meta(hit.category).title)
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if searching {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text(setText("جارٍ البحث…", "searchingWord"))
+                            .foregroundStyle(.secondary)
+                    }
+                } else if nothingFound {
                     Text(L10n.t("noResults")).foregroundStyle(.secondary)
                 }
             }
@@ -272,29 +411,76 @@ struct QuickSearchSheet: View {
             .searchable(text: $query, prompt: L10n.t("quickSearch"))
             .navigationTitle(L10n.t("quickSearch"))
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
-            .sheet(isPresented: $showRamadan) { RamadanView() }
-            .sheet(isPresented: $showCalendar) { CalendarSheet() }
-            .sheet(isPresented: $showMosques) { MosquesSheet() }
+            // Destinations presented over search: closing them
+            // (their «تم») closes search too, instead of leaving the
+            // user on a search sheet they must dismiss a second time.
+            .sheet(isPresented: $showRamadan, onDismiss: { dismiss() }) { RamadanView().presentedSheetContent() }
+            .sheet(isPresented: $showCalendar, onDismiss: { dismiss() }) { CalendarSheet() }
+            .sheet(isPresented: $showMosques, onDismiss: { dismiss() }) { MosquesSheet().presentedSheetContent() }
             // onNavigate dismisses this search sheet as well, so a
             // destination chosen inside «كل المميزات» is not left
             // covered by the search sheet underneath it.
-            .sheet(isPresented: $showFeatures) {
+            .sheet(isPresented: $showFeatures, onDismiss: { dismiss() }) {
                 FeaturesSheet(tab: $tab, onNavigate: { dismiss() })
+                    .presentedSheetContent()
             }
             .task(id: query) {
-                // Debounce: don't rescan sections+surahs per keystroke.
+                // Debounce: don't rescan per keystroke.
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 if !Task.isCancelled { debouncedQuery = query }
             }
-            .task { if surahs.isEmpty { surahs = await Task.detached { QuranStore.load() }.value } }
+            .task {
+                if surahs.isEmpty {
+                    let loaded = await Task.detached { QuranStore.load() }.value
+                    surahs = loaded
+                    index = await Task.detached {
+                        QuickSearchIndex.build(surahs: loaded)
+                    }.value
+                }
+            }
+            .task(id: "\(debouncedQuery)|\(index == nil)") {
+                let q = debouncedQuery
+                guard let index,
+                      q.trimmingCharacters(in: .whitespaces).count >= 2 else {
+                    ayahHits = []; dhikrHits = []; searching = false
+                    return
+                }
+                searching = true
+                let result = await Task.detached {
+                    (index.searchAyahs(q), index.searchAdhkar(q))
+                }.value
+                if !Task.isCancelled {
+                    ayahHits = result.0
+                    dhikrHits = result.1
+                    searching = false
+                }
+            }
         }
+        .pageMotionTransaction()
+        .presentedSheetContent()
+    }
+    private func openSurah(_ surah: Int, ayah: Int) {
+        UserDefaults.standard.set(surah, forKey: "pendingSurah")
+        UserDefaults.standard.set(ayah, forKey: "pendingAyah")
+        tab = 2; dismiss()
+    }
+    private func openDhikr(_ hit: QuickSearchIndex.DhikrHit) {
+        // adhkarCategory is the existing hook AdhkarView consumes;
+        // pendingDhikrID records the exact item for a future
+        // scroll/highlight hook in AdhkarCategorySheet.
+        UserDefaults.standard.set(hit.itemID, forKey: "pendingDhikrID")
+        UserDefaults.standard.set(hit.category, forKey: "adhkarCategory")
+        tab = 3; dismiss()
     }
     /// Results land on the exact destination, not the tab root.
     func openSection(_ title: String, _ target: Int) {
         let adhkarCats: [String: String] = [
             L10n.t("morningAdhkar"): "morning", L10n.t("eveningAdhkar"): "evening",
-            L10n.t("sleepAdhkar"): "sleep", L10n.t("tasbeeh"): "tasbeeh",
-            L10n.t("salawat"): "salawat"]
+            L10n.t("sleepAdhkar"): "sleep", L10n.t("afterPrayer"): "prayer",
+            L10n.t("duas"): "duas", L10n.t("wakingAdhkar"): "waking",
+            L10n.t("homeAdhkar"): "home", L10n.t("mosqueAdhkar"): "mosque",
+            L10n.t("travelAdhkar"): "travel",
+            L10n.t("tasbeeh"): "tasbeeh", L10n.t("salawat"): "salawat"]
         if let cat = adhkarCats[title] {
             UserDefaults.standard.set(cat, forKey: "adhkarCategory"); tab = 3; dismiss(); return
         }
@@ -308,7 +494,9 @@ struct QuickSearchSheet: View {
             L10n.t("about"): "about", L10n.t("motionSection"): "motions",
             L10n.t("fonts"): "fonts", L10n.t("language"): "language",
             L10n.t("appearance"): "appearance", L10n.t("storage"): "storage",
-            L10n.t("accountCard"): "perks", L10n.t("locationCity"): "location"]
+            L10n.t("accountCard"): "perks", L10n.t("locationCity"): "location",
+            L10n.t("adhanSounds"): "adhan", L10n.t("recitations"): "recitations",
+            L10n.t("iconsSection"): "icons"]
         if let key = settingsDests[title] {
             UserDefaults.standard.set(key, forKey: "settingsDest"); tab = 4; dismiss(); return
         }

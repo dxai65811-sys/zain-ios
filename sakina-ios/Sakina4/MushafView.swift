@@ -94,11 +94,35 @@ enum QuranStore {
     }
 }
 
+/// Static surah/juz number badge: no pulse, no per-row task (BIG1).
+struct SurahNumberBadge: View {
+    var text: String = ""
+    var symbol: String? = nil
+    var colors: [Color] = [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)]
+    var body: some View {
+        RoundedRectangle(cornerRadius: 10)
+            .fill(LinearGradient(colors: colors,
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .frame(width: 38, height: 38)
+            .overlay(Group {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(AppFont.ui(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                } else {
+                    Text(text).font(AppFont.ui(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+            })
+            .accessibilityHidden(true)
+    }
+}
+
 struct MushafView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var surahs: [Surah] = []
     @State private var loaded = false
-    @AppStorage("mushafQuery") private var query = ""
+    @State private var query = SessionState.mushafQuery  // per-launch only
     @State private var debouncedQuery = ""
     @AppStorage("bookmarks") private var bookmarksRaw = ""
     @AppStorage("ayahBookmarks") private var ayahBookmarksRaw = ""
@@ -194,6 +218,8 @@ struct MushafView: View {
                 })) { surah in
                 SurahReader(surah: surah, startAyah: pendingAyah, allSurahs: surahs)
             }
+            .pageMotionTransaction()
+            .onChange(of: query) { _, value in SessionState.mushafQuery = value }
             .onAppear { debouncedQuery = query; openPending() }
             .task(id: query) {
                 try? await Task.sleep(nanoseconds: 250_000_000)
@@ -235,13 +261,15 @@ struct MushafView: View {
         .buttonStyle(PressStyle())
         .padding(.top, 12)
         .sheet(isPresented: $showRecitations) {
-            NavigationStack { RecitationsPage() }
+            NavigationStack { RecitationsPage().subpageBarReset() }
+                .pageMotionTransaction()
+                .presentedSheetContent()
         }
     }
     var header: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                Text(setText("المصحف", "mushaf")).font(AppFont.ui(size: 27, weight: .bold))
+                DynText(text: setText("المصحف", "mushaf"), size: 27, weight: .bold)
                 Rectangle().fill(SetPal.gold).frame(width: 9, height: 9)
                     .rotationEffect(.degrees(45))
             }
@@ -333,6 +361,7 @@ struct MushafView: View {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(SetPal.muted(scheme))
                     }
+                    .accessibilityLabel(biText("مسح البحث", "Clear search"))
                 }
             }
             .padding(.horizontal, 15).padding(.vertical, 13)
@@ -362,9 +391,7 @@ struct MushafView: View {
             SurahReader(surah: surah, allSurahs: surahs)
         } label: {
             HStack(spacing: 13) {
-                SetIcon(symbol: "book.fill",
-                        colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)],
-                        text: L10n.num(surah.n))
+                SurahNumberBadge(text: L10n.num(surah.n))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(L10n.t("surah")) \(surah.displayName)")
                         .font(AppFont.ui(size: 15.5, weight: .semibold)).foregroundStyle(.primary)
@@ -396,9 +423,8 @@ struct MushafView: View {
                         SurahReader(surah: surah, startAyah: start.1, allSurahs: surahs)
                     } label: {
                         HStack(spacing: 13) {
-                            SetIcon(symbol: "book.fill",
-                                    colors: [SetPal.gold2, SetPal.gold],
-                                    text: L10n.num(idx + 1))
+                            SurahNumberBadge(text: L10n.num(idx + 1),
+                                             colors: [SetPal.gold2, SetPal.gold])
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("\(L10n.t("juzWord")) \(L10n.num(idx + 1))")
                                     .font(AppFont.ui(size: 15.5, weight: .semibold))
@@ -449,8 +475,8 @@ struct MushafView: View {
                                 SurahReader(surah: surah, startAyah: pair.1, allSurahs: surahs)
                             } label: {
                                 HStack(spacing: 13) {
-                                    SetIcon(symbol: "bookmark.fill",
-                                            colors: [SetPal.gold2, SetPal.gold])
+                                    SurahNumberBadge(symbol: "bookmark.fill",
+                                                     colors: [SetPal.gold2, SetPal.gold])
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text("\(L10n.t("surah")) \(surah.displayName)")
                                             .font(AppFont.ui(size: 15.5, weight: .semibold))
@@ -486,6 +512,7 @@ struct MushafView: View {
             guard bits.count == 2, let s = Int(bits[0]), let a = Int(bits[1]) else { return nil }
             return (s, a)
         }
+        .sorted { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }
     }
 }
 
@@ -508,15 +535,19 @@ struct SurahReader: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("mushafPageMode") private var pageMode = true
     @AppStorage("ayahBookmarks") private var ayahBookmarksRaw = ""
-    @AppStorage("quranFontSize") private var fontSize = 24.0
+    @AppStorage("quranFontSize") private var storedFontSize = 24.0
+    @State private var fontSize = 24.0
     @AppStorage("bookmarks") private var bookmarksRaw = ""
     @EnvironmentObject var toasts: ToastCenter
     /// Topmost visible ayah (list mode) / chunk-start ayah (page
     /// mode), tracked for continue-reading. lastSavedAyah guards
     /// the initial/resume position from being re-saved as a scroll.
     @State private var visibleID: Int? = nil
+    /// Exact saved ayah (never a chunk start unless the user really
+    /// stopped at a chunk start) — MED-app14.
     @State private var lastSavedAyah = 1
     @State private var resumeUntil = Date.distantPast
+    @State private var hasMoved = false
 
     var bookmarked: Bool { Set(bookmarksRaw.split(separator: ",").map(String.init)).contains("\(surah.n)") }
     var prevSurah: Surah? { allSurahs.first(where: { $0.n == surah.n - 1 }) }
@@ -570,12 +601,15 @@ struct SurahReader: View {
                                         .foregroundStyle(Theme.goldText(scheme))
                                     Spacer()
                                     Button {
-                                        UIPasteboard.general.string = ayah
+                                        UIPasteboard.general.string =
+                                            "\(ayah) — \(surah.displayName) \(L10n.num(idx + 1))"
                                         toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
                                     } label: { Image(systemName: "doc.on.doc") }
-                                    ShareLink(item: ayah) {
+                                    .accessibilityLabel(L10n.t("copyWord"))
+                                    ShareLink(item: "\(ayah) — \(surah.displayName) \(L10n.num(idx + 1))") {
                                         Image(systemName: "square.and.arrow.up")
                                     }
+                                    .accessibilityLabel(L10n.t("shareWord"))
                                 }
                             }
                             .padding(12)
@@ -590,7 +624,11 @@ struct SurahReader: View {
                             .padding(.bottom, 10)
                             .contextMenu {
                                 Button { toggleAyahBookmark(idx + 1) } label: {
-                                    Label(L10n.t("bookmarkAdded"), systemImage: "bookmark")
+                                    Label(ayahBookmarksRaw.split(separator: ",")
+                                            .contains("\(surah.n):\(idx + 1)")
+                                          ? L10n.t("removeBookmark")
+                                          : L10n.t("addBookmark"),
+                                          systemImage: "bookmark")
                                 }
                             }
                         }
@@ -613,10 +651,13 @@ struct SurahReader: View {
             .scrollPosition(id: $visibleID, anchor: .top)
             .background(SetPal.bg(scheme))
             .onAppear {
-                lastSavedAyah = pageMode ? chunkStart(for: startAyah) : startAyah
+                fontSize = storedFontSize
+                lastSavedAyah = min(max(1, startAyah), max(1, surah.ayahs.count))
+                hasMoved = false
                 if startAyah > 1 {
-                    // Resume at the saved ayah; ignore the positions
-                    // scrolled past on the way there.
+                    // Resume at the chunk containing the exact saved
+                    // ayah (page mode) or the ayah itself (list);
+                    // ignore positions scrolled past on the way.
                     resumeUntil = Date().addingTimeInterval(1.4)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                         MotionPrefs.perform("motionScroll", .easeInOut(duration: 0.45)) {
@@ -626,24 +667,43 @@ struct SurahReader: View {
                     }
                 }
             }
-            .onChange(of: visibleID) { _, newValue in
-                guard let ayah = newValue, ayah != lastSavedAyah,
-                      Date() >= resumeUntil else { return }
-                lastSavedAyah = ayah
+            // Deliberate reading only (MED-app14 + MED-motion6): the
+            // position saves after a 1.2s dwell at a settled ayah,
+            // debounced by task cancellation — fast scroll-through
+            // and casual peeking never overwrite the saved place,
+            // and defaults are written once per stop, not per ayah.
+            .task(id: visibleID) {
+                guard let visible = visibleID, Date() >= resumeUntil else { return }
+                let initial = pageMode ? chunkStart(for: startAyah) : startAyah
+                if visible != initial { hasMoved = true }
+                guard hasMoved else { return }
+                // Page mode: the chunk containing the exact saved
+                // ayah must not drag it back to the chunk start.
+                if pageMode, visible == chunkStart(for: lastSavedAyah) { return }
+                let candidate = min(max(1, visible), surah.ayahs.count)
+                guard candidate != lastSavedAyah else { return }
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                if Task.isCancelled { return }
+                lastSavedAyah = candidate
                 UserDefaults.standard.set(surah.n, forKey: "lastSurah")
-                UserDefaults.standard.set(min(max(1, ayah), surah.ayahs.count),
-                                          forKey: "lastAyah")
+                UserDefaults.standard.set(candidate, forKey: "lastAyah")
+            }
+            .task(id: fontSize) {
+                // Coalesce font-size writes (MED-motion6).
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if !Task.isCancelled, fontSize != storedFontSize {
+                    storedFontSize = fontSize
+                }
             }
             .onChange(of: pageMode) { _, isPage in
-                // Keep the same place across modes: chunk ids are
-                // chunk-start ayahs, list ids are ayahs.
-                let target = isPage ? chunkStart(for: lastSavedAyah) : lastSavedAyah
-                lastSavedAyah = target
-                visibleID = target
+                // Keep the exact ayah across modes; only the scroll
+                // target changes (chunk id vs ayah id).
+                visibleID = isPage ? chunkStart(for: lastSavedAyah) : lastSavedAyah
             }
         }
         .navigationTitle("\(L10n.t("surah")) \(surah.displayName)")
         .navigationBarTitleDisplayMode(.inline)
+        .subpageBarReset()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { pageMode.toggle() } label: {
@@ -652,17 +712,9 @@ struct SurahReader: View {
                 .accessibilityLabel(pageMode ? L10n.t("listMode") : L10n.t("pageMode"))
             }
         }
-        .onAppear {
-            // Only an explicit position (continue / juz' / bookmark /
-            // search deep link) is saved on open; opening a surah
-            // from the list to peek must not erase the saved place.
-            // Scrolling saves from onChange(of: visibleID) above.
-            if startAyah > 1 {
-                UserDefaults.standard.set(surah.n, forKey: "lastSurah")
-                UserDefaults.standard.set(min(max(1, startAyah), surah.ayahs.count),
-                                          forKey: "lastAyah")
-            }
-        }
+        // No save on open: continue/juz'/bookmark jumps and casual
+        // peeks alike only become the saved place after a dwell
+        // (see .task(id: visibleID) above).
     }
 
     var toolsRow: some View {
@@ -670,15 +722,15 @@ struct SurahReader: View {
             toolButton(L10n.t("readerSmaller")) { fontSize = max(16, fontSize - 2) }
             toolButton(L10n.t("readerBigger")) { fontSize = min(40, fontSize + 2) }
             toolButton(bookmarked ? L10n.t("removeBookmark") : L10n.t("addBookmark")) {
-                var set = Set(bookmarksRaw.split(separator: ",").map(String.init))
-                if bookmarked { set.remove("\(surah.n)") } else { set.insert("\(surah.n)") }
-                bookmarksRaw = set.sorted().joined(separator: ",")
-                toasts.show(bookmarked ? L10n.t("bookmarkRemoved") : L10n.t("bookmarkAdded"),
+                let wasBookmarked = bookmarked
+                var set = Set(bookmarksRaw.split(separator: ",").compactMap { Int($0) })
+                if wasBookmarked { set.remove(surah.n) } else { set.insert(surah.n) }
+                bookmarksRaw = set.sorted().map(String.init).joined(separator: ",")
+                toasts.show(wasBookmarked ? L10n.t("bookmarkRemoved") : L10n.t("bookmarkAdded"),
                             icon: "bookmark.fill")
             }
             toolButton(L10n.t("copyWord"), primary: true) {
-                UIPasteboard.general.string =
-                    "\(L10n.t("surah")) \(surah.name)\n" + surah.ayahs.joined(separator: " ")
+                UIPasteboard.general.string = surahCopyText
                 toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
             }
         }
@@ -742,11 +794,40 @@ struct SurahReader: View {
     }
     private static var chunkCache: [String: [(Int, String)]] = [:]
     func chunkStart(for ayah: Int) -> Int { ((max(1, ayah) - 1) / 10) * 10 + 1 }
+    /// One basmala rule everywhere (MED-app15): a copied ayah never
+    /// carries the basmala prefix (displayAyah); a copied surah
+    /// carries it once as a header — except Al-Fatiha, where it IS
+    /// ayah 1, and At-Tawba, which has none.
+    var surahCopyText: String {
+        var lines = ["\(L10n.t("surah")) \(surah.name)"]
+        if surah.n != 1 && surah.n != 9 {
+            lines.append("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ")
+        }
+        lines.append(surah.ayahs.indices
+            .map { "\(surah.displayAyah(at: $0)) ﴿\(L10n.num($0 + 1))﴾" }
+            .joined(separator: " "))
+        return lines.joined(separator: "\n")
+    }
+
     func toggleAyahBookmark(_ ayah: Int) {
-        var set = Set(ayahBookmarksRaw.split(separator: ",").map(String.init))
+        var pairs = Set(ayahBookmarkPairsLocal)
         let key = "\(surah.n):\(ayah)"
-        if set.contains(key) { set.remove(key) } else { set.insert(key) }
-        ayahBookmarksRaw = set.sorted().joined(separator: ",")
-        toasts.show(L10n.t("bookmarkAdded"), icon: "bookmark.fill")
+        let wasBookmarked = pairs.contains(key)
+        if wasBookmarked { pairs.remove(key) } else { pairs.insert(key) }
+        ayahBookmarksRaw = pairs
+            .compactMap { pair -> (Int, Int)? in
+                let bits = pair.split(separator: ":")
+                guard bits.count == 2, let s = Int(bits[0]), let a = Int(bits[1])
+                else { return nil }
+                return (s, a)
+            }
+            .sorted { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }
+            .map { "\($0.0):\($0.1)" }
+            .joined(separator: ",")
+        toasts.show(wasBookmarked ? L10n.t("bookmarkRemoved") : L10n.t("bookmarkAdded"),
+                    icon: "bookmark.fill")
+    }
+    var ayahBookmarkPairsLocal: [String] {
+        ayahBookmarksRaw.split(separator: ",").map(String.init)
     }
 }

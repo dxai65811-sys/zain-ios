@@ -16,6 +16,19 @@ struct PrayerCalculator {
     var minuteAdjustment: Int = 0
 
     func times(on date: Date, calendar: Calendar = .current) -> DayPrayerTimes {
+        let result = computeTimes(on: date, calendar: calendar, latitude: latitude)
+        // Polar latitudes: some events never occur (nil -> callers used
+        // to fall back to midnight). Recompute at the nearest latitude
+        // where the sun still rises/sets (Aqrab al-Bilad, 48.5°) so
+        // every prayer has a real, ordered time.
+        if result.times.count < Prayer.allCases.count, abs(latitude) > 48.5 {
+            return computeTimes(on: date, calendar: calendar,
+                                latitude: latitude > 0 ? 48.5 : -48.5)
+        }
+        return result
+    }
+
+    private func computeTimes(on date: Date, calendar: Calendar, latitude: Double) -> DayPrayerTimes {
         var cal = calendar
         cal.timeZone = timeZone
         let components = cal.dateComponents([.year, .month, .day], from: date)
@@ -34,13 +47,13 @@ struct PrayerCalculator {
 
         var hours: [Prayer: Double] = [:]
         for _ in 0..<2 {
-            hours[.fajr] = angleTime(angle: method.fajrAngle, portion: portion[.fajr] ?? 0.2, jDate: jDate, counterClockwise: true)
-            hours[.sunrise] = angleTime(angle: 0.833, portion: portion[.sunrise] ?? 0.25, jDate: jDate, counterClockwise: true)
+            hours[.fajr] = angleTime(angle: method.fajrAngle, portion: portion[.fajr] ?? 0.2, jDate: jDate, counterClockwise: true, latitude: latitude)
+            hours[.sunrise] = angleTime(angle: 0.833, portion: portion[.sunrise] ?? 0.25, jDate: jDate, counterClockwise: true, latitude: latitude)
             hours[.dhuhr] = midDay(portion: portion[.dhuhr] ?? 0.5, jDate: jDate)
-            hours[.asr] = asrTime(portion: portion[.asr] ?? 0.54, jDate: jDate)
-            hours[.maghrib] = angleTime(angle: 0.833, portion: portion[.maghrib] ?? 0.75, jDate: jDate, counterClockwise: false)
+            hours[.asr] = asrTime(portion: portion[.asr] ?? 0.54, jDate: jDate, latitude: latitude)
+            hours[.maghrib] = angleTime(angle: 0.833, portion: portion[.maghrib] ?? 0.75, jDate: jDate, counterClockwise: false, latitude: latitude)
             if let ishaAngle = method.ishaAngle {
-                hours[.isha] = angleTime(angle: ishaAngle, portion: portion[.isha] ?? 0.75, jDate: jDate, counterClockwise: false)
+                hours[.isha] = angleTime(angle: ishaAngle, portion: portion[.isha] ?? 0.75, jDate: jDate, counterClockwise: false, latitude: latitude)
             }
             for prayer in Prayer.allCases {
                 if let value = hours[prayer] { portion[prayer] = value / 24 }
@@ -67,7 +80,10 @@ struct PrayerCalculator {
             guard let value = hours[prayer] else { continue }
             // لا لفّ حول منتصف الليل: عشاء 25:00 يعني 1:00 فجر الغد، لا فجر اليوم.
             let localHours = value + tzOffset - longitude / 15
-            result[prayer] = roundedToMinute(startOfDay.addingTimeInterval(localHours * 3600 + Double(minuteAdjustment) * 60))
+            // Manual adjustment shifts the five prayers only — sunrise is
+            // an astronomical marker, not a prayer, and stays put.
+            let adj = prayer == .sunrise ? 0 : Double(minuteAdjustment) * 60
+            result[prayer] = roundedToMinute(startOfDay.addingTimeInterval(localHours * 3600 + adj))
         }
 
         return DayPrayerTimes(date: startOfDay, times: result)
@@ -142,7 +158,7 @@ struct PrayerCalculator {
         fixHour(12 - sunPosition(julianDay: jDate + portion).equationOfTime)
     }
 
-    private func angleTime(angle: Double, portion: Double, jDate: Double, counterClockwise: Bool) -> Double? {
+    private func angleTime(angle: Double, portion: Double, jDate: Double, counterClockwise: Bool, latitude: Double) -> Double? {
         let declination = sunPosition(julianDay: jDate + portion).declination
         let noon = midDay(portion: portion, jDate: jDate)
         let cosH = (-dsin(angle) - dsin(declination) * dsin(latitude))
@@ -152,10 +168,10 @@ struct PrayerCalculator {
         return counterClockwise ? noon - hourAngle : noon + hourAngle
     }
 
-    private func asrTime(portion: Double, jDate: Double) -> Double? {
+    private func asrTime(portion: Double, jDate: Double, latitude: Double) -> Double? {
         let declination = sunPosition(julianDay: jDate + portion).declination
         let angle = -darccot(madhab.shadowFactor + dtan(abs(latitude - declination)))
-        return angleTime(angle: angle, portion: portion, jDate: jDate, counterClockwise: false)
+        return angleTime(angle: angle, portion: portion, jDate: jDate, counterClockwise: false, latitude: latitude)
     }
 
     private func applyHighLatitudeAdjustment(_ hours: inout [Prayer: Double]) {

@@ -1,10 +1,49 @@
 import SwiftUI
+import BackgroundTasks
 
 @main
 struct SakinaApp: App {
-    init() { AdhanNotificationDelegate.install() }
+    init() {
+        AdhanNotificationDelegate.install()
+        NotificationRenewal.register()
+    }
     var body: some Scene {
         WindowGroup { RootView() }
+    }
+}
+
+/// Background renewal of the prayer-notification window (build
+/// 92): without it the ~7-day scheduled window only renews when
+/// the app is opened. Registered at launch (identifier is in
+/// Info.plist BGTaskSchedulerPermittedIdentifiers via
+/// project.yml), submitted when the app backgrounds and
+/// resubmitted +6h from the handler itself. The handler only
+/// reschedules — never prompts (requestIfNeeded: false) — and
+/// completes immediately; iOS decides actual run timing, so
+/// this extends coverage but is not a guarantee.
+enum NotificationRenewal {
+    static let identifier = "com.dx.sakina.notifRenew"
+    static func register() {
+        BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: identifier, using: nil
+        ) { task in
+            guard let refresh = task as? BGAppRefreshTask else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+            refresh.expirationHandler = {
+                refresh.setTaskCompleted(success: false)
+            }
+            NotificationScheduler.rescheduleAll(requestIfNeeded: false)
+            submit()
+            refresh.setTaskCompleted(success: true)
+        }
+    }
+    static func submit() {
+        let request = BGAppRefreshTaskRequest(identifier: identifier)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 6 * 3600)
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
+        try? BGTaskScheduler.shared.submit(request)
     }
 }
 
@@ -23,6 +62,12 @@ struct RootView: View {
     @State private var barHidden = false
     @State private var barTip = false
     @State private var barTipToken = 0
+    /// Tabs whose tooltip already showed this session (build 92,
+    /// MED-motion2: tooltip once per tab, not on every tap).
+    @State private var barTipShown: Set<Int> = []
+    @ObservedObject private var sheets = SheetMonitor.shared
+    @State private var sheetsRetained = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage("motionScroll") private var scrollMotion = true
     @AppStorage("motionBarHide") private var barHideMotion = true
     @Environment(\.accessibilityReduceMotion) private var systemReduce
@@ -52,18 +97,26 @@ struct RootView: View {
             } else {
                 tab = newTab
             }
-            // Brief tooltip (was 1.1s + .45s fades over content);
-            // token so a rapid second tap is not hidden early.
-            if MotionPrefs.page {
-                barTipToken += 1
-                let token = barTipToken
-                withAnimation(.easeOut(duration: 0.15)) { barTip = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
-                    if barTipToken == token {
-                        withAnimation(.easeOut(duration: 0.15)) { barTip = false }
+            // Tooltip once per tab per session, appearing only
+            // after the .28s page slide settles so transitions
+            // don't stack (page+cards+icons+indicator+tooltip on
+            // every tap was MED-motion2). Token cancels stale
+            // show/hide on a rapid next tap.
+            barTipToken += 1
+            let token = barTipToken
+            barTip = false
+            if MotionPrefs.page && !barTipShown.contains(newTab) {
+                barTipShown.insert(newTab)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
+                    guard barTipToken == token else { return }
+                    withAnimation(.easeOut(duration: 0.15)) { barTip = true }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                        if barTipToken == token {
+                            withAnimation(.easeOut(duration: 0.15)) { barTip = false }
+                        }
                     }
                 }
-            } else { barTip = false }
+            }
         })
     }
 
@@ -146,19 +199,33 @@ struct RootView: View {
             WebsiteTabBar(tab: tabBinding, visible: !barHidden, motionActive: !showIntro)
                 .overlay(alignment: .top) {
                     if barTip && !barHidden {
-                        GeometryReader { geo in
-                            let slot = (geo.size.width - 12) / 5
-                            let order = L10n.isRTL ? (4 - tab) : tab
-                            Text([L10n.t("homeTab"), L10n.t("prayerTimes"), L10n.t("mushaf"), L10n.t("adhkar"), L10n.t("settings")][tab])
-                                .font(AppFont.ui(size: 12, weight: .bold)).foregroundStyle(.white)
-                                .padding(.horizontal, 12).padding(.vertical, 6)
-                                .background(Theme.emerald).clipShape(Capsule())
-                                .fixedSize()
-                                .position(x: 6 + slot * (CGFloat(order) + 0.5), y: -18)
+                        // Five equal slots matching the bar buttons;
+                        // no GeometryReader measure per tap
+                        // (SMALL-motion3).
+                        HStack(spacing: 0) {
+                            ForEach(0..<5, id: \.self) { slot in
+                                let order = tab // HStack already mirrors in RTL; reversing again put the tip over the mirrored tab
+                                Color.clear
+                                    .frame(maxWidth: .infinity)
+                                    .overlay {
+                                        if slot == order {
+                                            Text([L10n.t("homeTab"), L10n.t("prayerTimes"), L10n.t("mushaf"), L10n.t("adhkar"), L10n.t("settings")][tab])
+                                                .font(AppFont.ui(size: 12, weight: .bold))
+                                                .foregroundStyle(.white)
+                                                .padding(.horizontal, 12)
+                                                .padding(.vertical, 6)
+                                                .background(Theme.emerald)
+                                                .clipShape(Capsule())
+                                                .fixedSize()
+                                                .offset(y: -18)
+                                        }
+                                    }
+                            }
                         }
                         .frame(height: 28)
                         .transition(.opacity)
                         .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                     }
                 }
                 .padding(.horizontal, 14)
@@ -181,13 +248,17 @@ struct RootView: View {
                     // flipping already restarts what must restart,
                     // and the bump re-fired entrance replays so
                     // home ghosted in a second time after the intro.
-                    if MotionPrefs.reduceAll { showIntro = false }
-                    else { withAnimation(.easeOut(duration: 0.22)) { showIntro = false } }
+                    if MotionPrefs.reduceAll || !MotionPrefs.page {
+                        showIntro = false
+                    } else {
+                        withAnimation(.easeOut(duration: 0.22)) { showIntro = false }
+                    }
                 }
                 .transition(.opacity)
             }
         }
         .onAppear {
+            if !sheetsRetained { sheetsRetained = true; sheets.retain() }
             MotionMigration.runOnce()
             // Migration: a forced Arabic default from older builds must not
             // override the device language unless the user explicitly chose.
@@ -203,7 +274,20 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 NotificationScheduler.rescheduleAll(requestIfNeeded: false)
+            } else if phase == .background {
+                NotificationRenewal.submit()
             }
+        }
+        .onChange(of: sheets.depth) { _, depth in
+            // Sheet dismissed: bar comes back instead of staying
+            // hidden from pre-sheet scrolling (MED-motion1).
+            if depth == 0 { barHidden = false }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .subpagePushed)) { _ in
+            // Pushed subpage: show the bar (it used to stay hidden
+            // because subpages never reported scroll offsets).
+            barHidden = false
+            barScroll.lastY = 0; barScroll.anchorY = 0
         }
         .onReceive(NotificationCenter.default.publisher(for: .goToTab)) { note in
             if let target = note.userInfo?["tab"] as? Int { tabBinding.wrappedValue = target }
@@ -245,6 +329,10 @@ struct RootView: View {
         // Reduce Motion (system or app) disables every animation
         // transaction, including navigation push and sheet
         // presentation, which no per-view switch could reach (#1).
+        // Page-motion OFF is scoped instead via
+        // pageMotionTransaction() on each NavigationStack, so it
+        // stops push/sheet animation without killing press/icon
+        // motion app-wide (build 92, BIG5).
         .transaction { t in
             if systemReduce || reduceAll {
                 t.animation = nil
@@ -252,10 +340,21 @@ struct RootView: View {
             }
         }
         .environment(\.layoutDirection, L10n.isRTL ? .rightToLeft : .leftToRight)
+        .environment(\.locale, Locale(identifier: L10n.lang))
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
-        // Rebuild on language/font/theme change so the chosen font
-        // design and accent colours apply app-wide, not per page.
-        .id("\(L10n.lang)|\(fontFamily)|\(accentTheme)")
+        // Build 92 (BIG6): NO .id() on the root for language/font/
+        // theme. The old identity swap rebuilt the whole app,
+        // losing tab + navigation place and replaying every
+        // entrance/icon motion. @AppStorage language/fontFamily/
+        // accentTheme above already re-renders this view, and
+        // Theme/L10n/AppFont read the new values in place, so the
+        // change applies app-wide with state preserved.
+        // Reading dynamicTypeSize (via this no-op animation value)
+        // re-renders the root when text size changes so AppFont's
+        // scaled fonts refresh live.
+        .animation(nil, value: dynamicTypeSize)
+        .onChange(of: language) { _, _ in barTip = false }
+        .onChange(of: accentTheme) { _, _ in barTip = false }
     }
 }
 
@@ -264,15 +363,6 @@ struct RootView: View {
 final class BarScrollTracker: ObservableObject {
     var lastY: CGFloat = 0
     var anchorY: CGFloat = 0
-}
-
-/// Scroll offsets per tab, reported by each page's scroll content, so the
-/// bar can hide/show exactly like the website's ScrollTrigger system.
-struct BarScrollKey: PreferenceKey {
-    static var defaultValue: [Int: CGFloat] = [:]
-    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
-        value.merge(nextValue()) { _, new in new }
-    }
 }
 
 /// Zero-height reporter placed at the top of a page's scroll content.
@@ -298,10 +388,14 @@ struct BarIconMotion: View {
     @AppStorage("motionReduceAll") private var reduceAll = false
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.sheetDepth) private var sheetDepth
+    @ObservedObject private var sheets = SheetMonitor.shared
     @State private var wave: Double = 0
     @State private var angle: Double = 0
+    @State private var retained = false
     private var active: Bool {
-        visible && iconsOn && !reduceAll && !systemReduce && scenePhase == .active
+        visible && iconsOn && !reduceAll && !systemReduce
+            && scenePhase == .active && sheets.depth <= sheetDepth
     }
     // Sine wave from neutral: icons no longer start tilted, and the
     // loop is a cancellable task that stops when the bar hides, the
@@ -320,35 +414,48 @@ struct BarIconMotion: View {
             .rotation3DEffect(.degrees(tag == 2 ? 18 * s : 0),
                               axis: (x: 0, y: 1, z: 0), perspective: 0.6)
             .offset(y: tag == 3 ? -2 * s : 0)
+            .onAppear {
+                if !retained { retained = true; sheets.retain() }
+            }
+            .onDisappear {
+                if retained { retained = false; sheets.release() }
+            }
+            .accessibilityHidden(true)
             .task(id: active) { await loop() }
     }
     private func loop() async {
-        guard active else { wave = 0; angle = 0; return }
-        // One brief cycle, then a long rest; signed wave so sway
-        // goes both ways; gear resets to zero at rest. Sheet
-        // state checked once per cycle (cached), never polled —
-        // the gear used to wake every 500ms for 7s to poll it.
+        // Rest pose first: when a sheet covers the bar (or the
+        // switch turns off) the task restarts and the icon snaps
+        // to neutral immediately instead of finishing its cycle
+        // under the sheet (build 92, BIG2). Sleeps are also
+        // interruptible as a second guard.
+        wave = 0; angle = 0
+        guard active else { return }
         while !Task.isCancelled {
-            if MotionPrefs.sheetPresented {
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
-                continue
-            }
             if tag == 4 {
                 withAnimation(.linear(duration: 3.6)) { angle = 360 }
-                try? await Task.sleep(nanoseconds: 3_600_000_000)
+                guard await MotionPrefs.sleepUnlessCovered(seconds: 3.6,
+                                                           ownDepth: sheetDepth)
+                else { break }
                 angle = 0
             } else {
                 let duration: Double = tag == 0 ? 0.7 : tag == 3 ? 0.45 : 0.85
                 withAnimation(.easeInOut(duration: duration)) { wave = 1 }
-                try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
-                if Task.isCancelled { break }
+                guard await MotionPrefs.sleepUnlessCovered(seconds: duration,
+                                                           ownDepth: sheetDepth)
+                else { break }
                 withAnimation(.easeInOut(duration: duration * 2)) { wave = -1 }
-                try? await Task.sleep(nanoseconds: UInt64(duration * 2 * 1_000_000_000))
-                if Task.isCancelled { break }
+                guard await MotionPrefs.sleepUnlessCovered(seconds: duration * 2,
+                                                           ownDepth: sheetDepth)
+                else { break }
                 withAnimation(.easeInOut(duration: duration)) { wave = 0 }
-                try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+                guard await MotionPrefs.sleepUnlessCovered(seconds: duration,
+                                                           ownDepth: sheetDepth)
+                else { break }
             }
-            try? await Task.sleep(nanoseconds: 2_400_000_000)
+            guard await MotionPrefs.sleepUnlessCovered(seconds: 2.4,
+                                                       ownDepth: sheetDepth)
+            else { break }
         }
         wave = 0; angle = 0
     }
@@ -359,11 +466,13 @@ struct BarIconMotion: View {
 /// over blur, 1pt line border, shadow 0 14 34 rgba(4,30,20,.22).
 /// Order الرئيسية / المواقيت / المصحف / الأذكار / الإعدادات — no raised
 /// centre disc. Buttons flex equally, icon 21, label 11.5 semibold,
-/// padding 8/6, muted; the emerald indicator (radius 17, shadow
-/// 0 8 20 rgba(11,79,58,.35); dark emerald2) slides elastically to the
-/// selected button, whose icon+label turn white. The settings gear
-/// spins slowly (7s/rev) while selected, like the site. Hiding on
-/// scroll is wired in RootView.
+/// padding 8/6, muted; the emerald indicator (radius 17; dark
+/// emerald2) slides elastically to the selected button, whose
+/// icon+label turn white. The settings gear spins one revolution
+/// in 3.6s then rests 2.4s while selected. Hiding on scroll is
+/// wired in RootView. Build 92 (MED-motion5): one material layer
+/// (was material + 88% card fill stacked) and cheaper shadows,
+/// since the bar floats over scrolling content.
 struct WebsiteTabBar: View {
     @Binding var tab: Int
     var visible: Bool = true
@@ -394,15 +503,11 @@ struct WebsiteTabBar: View {
         }
         .padding(6)
         .background(
-            ZStack {
-                RoundedRectangle(cornerRadius: 24).fill(.ultraThinMaterial)
-                RoundedRectangle(cornerRadius: 24)
-                    .fill(Theme.card(scheme).opacity(0.88))
-            }
+            RoundedRectangle(cornerRadius: 24).fill(.ultraThinMaterial)
         )
         .overlay(RoundedRectangle(cornerRadius: 24)
             .stroke(Theme.line(scheme), lineWidth: 1))
-        .shadow(color: Theme.hex(0x04, 0x1e, 0x14).opacity(0.22), radius: 12, y: 8)
+        .shadow(color: Theme.hex(0x04, 0x1e, 0x14).opacity(0.18), radius: 8, y: 5)
         .animation(MotionPrefs.page ? MotionPrefs.indicatorCurve : nil, value: tab)
     }
 
@@ -437,14 +542,14 @@ struct WebsiteTabBar: View {
                 if selected {
                     RoundedRectangle(cornerRadius: 17)
                         .fill(scheme == .dark ? Theme.emerald2 : Theme.emerald)
-                        .shadow(color: Theme.hex(0x0b, 0x4f, 0x3a).opacity(0.35),
-                                radius: 6, y: 4)
+                        .shadow(color: Theme.hex(0x0b, 0x4f, 0x3a).opacity(0.30),
+                                radius: 4, y: 2)
                         .matchedGeometryEffect(id: "tabIndicator", in: indicatorNS)
                 }
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressMotionStyle())
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -459,21 +564,30 @@ extension Notification.Name {
 extension View {
     /// Reports this ScrollView's real content offset for the website bar
     /// hide/show system. Attach to the ScrollView itself. Quantized
-    /// to 2pt so scrolling does not post a notification per frame
-    /// into the root view (hide/show thresholds are 40/60pt).
+    /// to 4pt so scrolling does not post a notification per frame
+    /// into the root view (hide/show thresholds are 40/60pt), and
+    /// silent while the bar-hide switch is off.
     func barScrollTracking(tab: Int) -> some View {
         modifier(BarScrollTracking(tab: tab))
     }
 }
 struct BarScrollTracking: ViewModifier {
     let tab: Int
+    @AppStorage("motionBarHide") private var barHideOn = true
+    @AppStorage("motionReduceAll") private var reduceAll = false
     @State private var lastY: CGFloat = -100
+    private var tracking: Bool { barHideOn && !reduceAll }
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content.onScrollGeometryChange(for: CGFloat.self) { geo in
-                geo.contentOffset.y + geo.contentInsets.top
+                // Constant while off: no action, no notification,
+                // no root updates (build 92, MED-motion1).
+                guard tracking else { return 0 }
+                return geo.contentOffset.y + geo.contentInsets.top
             } action: { _, y in
-                guard abs(y - lastY) >= 2 else { return }
+                guard tracking else { return }
+                ScrollActivity.shared.note(y: y)
+                guard abs(y - lastY) >= 4 else { return }
                 lastY = y
                 NotificationCenter.default.post(
                     name: .barScrollOffset, object: nil,

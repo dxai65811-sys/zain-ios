@@ -2,12 +2,226 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
+/// Arabic in Arabic, English otherwise (for strings with no L10n key
+/// yet — a missing key would render the key itself in other languages).
+func biText(_ ar: String, _ en: String) -> String {
+    L10n.lang == "ar" ? ar : en
+}
+
+/// «Today» in the SELECTED CITY's time zone (build 92, BIG13): adhkar,
+/// wird, Ramadan and day counters must roll over at the city's
+/// midnight, not the device's — choosing London on a Cairo phone
+/// previously reset adhkar at Cairo midnight while prayer times
+/// already followed London.
+enum CityDay {
+    static var timeZone: TimeZone { Prefs.city.timeZone }
+    static var gregorian: Calendar {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        return cal
+    }
+    static var hijri: Calendar {
+        var cal = Calendar(identifier: .islamicUmmAlQura)
+        cal.timeZone = timeZone
+        return cal
+    }
+    static func key(_ date: Date = Date()) -> String {
+        let c = gregorian.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+    static func startOfDay(_ date: Date = Date()) -> Date {
+        gregorian.startOfDay(for: date)
+    }
+    static func addingDays(_ days: Int, to date: Date) -> Date {
+        gregorian.date(byAdding: .day, value: days, to: date) ?? date
+    }
+    /// Deterministic day number in the city's zone (verse/dhikr of day).
+    static var ordinal: Int {
+        gregorian.ordinality(of: .day, in: .era, for: Date()) ?? 1
+    }
+}
+
+/// Prayer times computed ONCE per day/city/method and cached
+/// (build 92, BIG3): countdown leaves used to recompute the solar
+/// maths every second inside whole-card TimelineViews.
+/// Also owns two correctness rules the raw calculator cannot express
+/// from here (SMALL-app16): the manual minute adjustment shifts the
+/// five prayers but never sunrise (a time mark, not a prayer), and
+/// polar latitudes where the sun never rises/sets fall back to the
+/// nearest-latitude rule (48.5°) instead of silently returning
+/// midnight for the missing times. The same rules belong in
+/// Shared/PrayerCalculator so widgets/settings inherit them.
+enum PrayerDayCache {
+    struct Day {
+        let times: DayPrayerTimes
+        let polarFallback: Bool
+    }
+    private static var cache: [String: Day] = [:]
+    private static let lock = NSLock()
+
+    static func day(calc: PrayerCalculator = Prefs.calculator, on date: Date) -> Day {
+        var cityCal = Calendar(identifier: .gregorian)
+        cityCal.timeZone = calc.timeZone
+        let c = cityCal.dateComponents([.year, .month, .day], from: date)
+        let key = "\(calc.latitude),\(calc.longitude),\(calc.method.rawValue),"
+            + "\(calc.madhab.rawValue),\(calc.timeZone.identifier),\(calc.minuteAdjustment),"
+            + "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
+        lock.lock()
+        if let hit = cache[key] { lock.unlock(); return hit }
+        lock.unlock()
+
+        var raw = calc
+        raw.minuteAdjustment = 0
+        var result = raw.times(on: date)
+        var polar = abs(calc.latitude) > 66.5
+            || Prayer.allCases.contains { result.times[$0] == nil }
+        if polar {
+            // Aqrab al-Ayyam / nearest latitude: keep longitude and
+            // zone, clamp latitude to where day/night still divide.
+            var clamped = PrayerCalculator(
+                latitude: calc.latitude < 0 ? -48.5 : 48.5,
+                longitude: calc.longitude, method: calc.method,
+                madhab: calc.madhab, timeZone: calc.timeZone,
+                minuteAdjustment: 0)
+            clamped.timeZone = calc.timeZone
+            result = clamped.times(on: date)
+            polar = true
+        }
+        if calc.minuteAdjustment != 0 {
+            var shifted = result.times
+            for prayer in Prayer.allCases where prayer.isPrayer {
+                if let time = shifted[prayer] {
+                    shifted[prayer] = time.addingTimeInterval(
+                        Double(calc.minuteAdjustment) * 60)
+                }
+            }
+            result = DayPrayerTimes(date: result.date, times: shifted)
+        }
+        let day = Day(times: result, polarFallback: polar)
+        lock.lock()
+        if cache.count > 64 { cache.removeAll() }
+        cache[key] = day
+        lock.unlock()
+        return day
+    }
+
+    static func times(calc: PrayerCalculator = Prefs.calculator, on date: Date) -> DayPrayerTimes {
+        day(calc: calc, on: date).times
+    }
+
+    /// Next/previous from cached days only — no solar recomputation.
+    static func nextAndPrevious(calc: PrayerCalculator = Prefs.calculator,
+                                at now: Date) -> (next: (Prayer, Date), previous: (Prayer, Date)?) {
+        let today = times(calc: calc, on: now)
+        for entry in today.ordered where entry.prayer.isPrayer && entry.time > now {
+            let previous = today.ordered.last { $0.prayer.isPrayer && $0.time <= now }
+            if let previous { return ((entry.prayer, entry.time), (previous.prayer, previous.time)) }
+            var cityCal = Calendar(identifier: .gregorian)
+            cityCal.timeZone = calc.timeZone
+            let yesterday = cityCal.date(byAdding: .day, value: -1, to: now) ?? now
+            let isha = times(calc: calc, on: yesterday).time(for: .isha)
+            return ((entry.prayer, entry.time), (.isha, isha))
+        }
+        var cityCal = Calendar(identifier: .gregorian)
+        cityCal.timeZone = calc.timeZone
+        let tomorrow = cityCal.date(byAdding: .day, value: 1, to: now) ?? now
+        return ((.fajr, times(calc: calc, on: tomorrow).time(for: .fajr)),
+                (.isha, today.time(for: .isha)))
+    }
+
+    static var polarFallbackToday: Bool { day(on: Date()).polarFallback }
+    static var polarNote: String {
+        biText("خط عرض قطبي: المواقيت محسوبة بقاعدة أقرب خط عرض (٤٨٫٥°) لأن الشمس لا تشرق/تغرب هنا في هذا اليوم",
+               "Polar latitude: times use the nearest-latitude rule (48.5°) because the sun does not rise/set here today")
+    }
+}
+
+/// Per-launch UI state (build 92, MED-app24): mushaf search and the
+/// prayer table tab survive tab switches within a launch but reset
+/// on the next launch instead of persisting forever in AppStorage.
+enum SessionState {
+    static var mushafQuery = ""
+    static var prayerTblTab = 0
+}
+
+/// Isolated ticking leaf (build 92, BIG3): only this small subtree
+/// rebuilds per interval, and the loop pauses when the page is
+/// inactive (other tab / sheet / intro), the view scrolls offscreen,
+/// or the app leaves the foreground. Replaces whole-card
+/// TimelineViews that rebuilt gradients, strips and prayer maths
+/// every second even under a sheet.
+struct ActiveTicker<Content: View>: View {
+    let interval: TimeInterval
+    @ViewBuilder var content: (Date) -> Content
+    @Environment(\.pageIsActive) private var pageIsActive
+    @Environment(\.sheetDepth) private var sheetDepth
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var sheets = SheetMonitor.shared
+    @State private var now = Date()
+    @State private var visible = false
+    @State private var retained = false
+
+    /// Live on the active page, or inside the topmost sheet
+    /// (sheetDepth > 0) even though the covered page reports
+    /// pageIsActive == false; paused under a sheet/intro/offscreen.
+    private var running: Bool {
+        visible && scenePhase == .active
+            && sheets.depth <= sheetDepth
+            && (pageIsActive || sheetDepth > 0)
+    }
+
+    var body: some View {
+        content(now)
+            .onAppear {
+                visible = true; now = Date()
+                if !retained { retained = true; sheets.retain() }
+            }
+            .onDisappear {
+                visible = false
+                if retained { retained = false; sheets.release() }
+            }
+            .task(id: running) {
+                guard running else { return }
+                now = Date()
+                while !Task.isCancelled {
+                    let step = max(0.2, interval)
+                    try? await Task.sleep(nanoseconds: UInt64(step * 1_000_000_000))
+                    if Task.isCancelled { break }
+                    now = Date()
+                }
+            }
+    }
+}
+
+/// Countdown text with digits in the app language (Fmt.countdown
+/// always renders Western digits — SMALL-app10).
+func localCountdown(_ seconds: TimeInterval) -> String {
+    let s = max(0, Int(seconds.isFinite ? seconds : 0))
+    func two(_ v: Int) -> String { v < 10 ? "\(L10n.num(0))\(L10n.num(v))" : L10n.num(v) }
+    return "\(L10n.num(s / 3600)):\(two((s % 3600) / 60)):\(two(s % 60))"
+}
+
+/// Text that scales with Dynamic Type (capped so card layouts hold),
+/// for headings/labels that used fixed AppFont sizes (BIG15).
+struct DynText: View {
+    let text: String
+    var size: CGFloat = 17
+    var weight: Font.Weight = .regular
+    var quran = false
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+    var body: some View {
+        Text(text)
+            .font(quran ? AppFont.quran(size: min(size * scale, size * 1.6))
+                        : AppFont.ui(size: min(size * scale, size * 1.6), weight: weight))
+    }
+}
+
 /// Real, computed home data shared by both interfaces. No placeholder values:
 /// every number below comes from the prayer calculator, the Hijri calendar,
 /// or counters the user actually advanced on this device.
 enum HomeData {
     static var greeting: String {
-        let h = Calendar.current.component(.hour, from: Date())
+        let h = CityDay.gregorian.component(.hour, from: Date())
         if h < 12 { return L10n.t("goodMorning") }
         if h < 18 { return L10n.t("goodDay") }
         return L10n.t("goodEvening")
@@ -16,9 +230,8 @@ enum HomeData {
     /// Duha (sunrise + 20 min), Islamic midnight and last third of the night,
     /// computed from today's Maghrib and tomorrow's Fajr.
     static func nightMarks() -> (duha: Date, midnight: Date, lastThird: Date) {
-        let calc = Prefs.calculator
-        let today = calc.times(on: Date())
-        let tomorrow = calc.times(on: Date().addingTimeInterval(86400))
+        let today = PrayerDayCache.times(on: Date())
+        let tomorrow = PrayerDayCache.times(on: CityDay.addingDays(1, to: Date()))
         let maghrib = today.time(for: .maghrib)
         let fajr = tomorrow.time(for: .fajr)
         let night = max(0, fajr.timeIntervalSince(maghrib))
@@ -28,14 +241,13 @@ enum HomeData {
     }
 
     static func prayersPassed() -> Int {
-        Prefs.calculator.times(on: Date()).ordered
+        PrayerDayCache.times(on: Date()).ordered
             .filter { $0.prayer.isPrayer && $0.time <= Date() }.count
     }
 
-    static var todayKey: String {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: Date())
-    }
+    /// City-zone day key: adhkar/wird/salawat counters roll over at
+    /// the selected city's midnight (BIG13).
+    static var todayKey: String { CityDay.key() }
 
     /// Daily wird goal = the khatma plan's pages/day. Legacy plans
     /// stored 4/2/20 pages for month/two-months/Ramadan, which never
@@ -81,7 +293,7 @@ enum HomeData {
     }
 
     static func hijriDay(_ date: Date = Date()) -> Int {
-        Calendar(identifier: .islamicUmmAlQura).component(.day, from: date)
+        CityDay.hijri.component(.day, from: date)
     }
 
     /// Days until the next white day (13th) when not inside 13–15.
@@ -89,35 +301,73 @@ enum HomeData {
         let day = hijriDay()
         if (13...15).contains(day) { return 0 }
         if day < 13 { return 13 - day }
-        // Next month: approximate with the real calendar by scanning forward.
+        // Next month: scan forward by city-zone days.
         for offset in 1...32 {
-            if hijriDay(Date().addingTimeInterval(Double(offset) * 86400)) == 13 { return offset }
+            if hijriDay(CityDay.addingDays(offset, to: Date())) == 13 { return offset }
         }
         return 0
     }
 
-    static let verses: [(String, String)] = [
-        ("﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾", "الشرح ٦"),
-        ("﴿أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ﴾", "الرعد ٢٨"),
-        ("﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾", "طه ١١٤"),
-        ("﴿إِنَّ اللَّهَ مَعَ الصَّابِرِينَ﴾", "البقرة ١٥٣"),
-        ("﴿فَاذْكُرُونِي أَذْكُرْكُمْ﴾", "البقرة ١٥٢"),
-        ("﴿وَمَن يَتَّقِ اللَّهَ يَجْعَل لَّهُ مَخْرَجًا﴾", "الطلاق ٢"),
-        ("﴿إِنَّ اللَّهَ مَعَ الصَّابِرِينَ﴾", "البقرة ١٥٣")
+    /// Verse-of-the-day pool: curated (surah, ayah) references
+    /// resolved from quran.json itself (build 92, SMALL-app12) —
+    /// was 7 hard-coded texts with Al-Baqarah 153 duplicated.
+    /// Deterministic by city-zone day; text follows the one basmala
+    /// rule (displayAyah: no basmala prefix on a copied ayah).
+    static let verseRefs: [(Int, Int)] = [
+        (94, 6), (13, 28), (20, 114), (2, 153), (2, 152), (65, 2),
+        (2, 286), (3, 139), (3, 160), (8, 46), (9, 51), (10, 62),
+        (11, 88), (12, 87), (14, 7), (16, 97), (17, 82), (18, 10),
+        (21, 87), (22, 78), (24, 35), (25, 74), (29, 69), (30, 21),
+        (31, 17), (33, 56), (36, 82), (39, 53), (40, 60), (41, 30),
+        (42, 19), (46, 13), (47, 7), (49, 13), (51, 56), (55, 13),
+        (57, 4), (59, 22), (62, 10), (64, 11), (65, 3), (67, 2),
+        (73, 8), (76, 9), (78, 9), (87, 14), (89, 27), (93, 5),
+        (94, 5), (95, 4), (96, 5), (99, 7), (103, 3), (108, 2),
+        (112, 1), (113, 1), (114, 1), (2, 45), (3, 200), (4, 103)
     ]
+    private static var verseCache: (key: String, verse: (String, String))?
+    private static var surahsCache: [Surah]?
 
     static var verseOfDay: (String, String) {
-        let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
-        return verses[day % verses.count]
+        let key = CityDay.key() + "|" + L10n.lang
+        if let cached = verseCache, cached.key == key { return cached.verse }
+        let ref = verseRefs[abs(CityDay.ordinal) % verseRefs.count]
+        if surahsCache == nil { surahsCache = QuranStore.load() }
+        let verse: (String, String)
+        if let surah = surahsCache?.first(where: { $0.n == ref.0 }),
+           surah.ayahs.indices.contains(ref.1 - 1) {
+            verse = ("﴿\(surah.displayAyah(at: ref.1 - 1))﴾",
+                     "\(surah.displayName) \(L10n.num(ref.1))")
+        } else {
+            verse = ("﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾",
+                     "\(biText("الشرح", "Ash-Sharh")) \(L10n.num(6))")
+        }
+        verseCache = (key, verse)
+        return verse
     }
 
-    static let dhikrs: [String] = [
-        "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ",
-        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
-        "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ",
-        "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ",
-        "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ"
-    ]
+    /// Dhikr-of-the-day pool: every adhkar text in the app,
+    /// de-duplicated (the mu'awwidhat repeat across categories),
+    /// deterministic by city-zone day (SMALL-app12).
+    private static var dhikrPoolCache: [String]?
+    static var dhikrs: [String] {
+        if let dhikrPoolCache { return dhikrPoolCache }
+        var seen = Set<String>()
+        var pool: [String] = []
+        for category in ["morning", "evening", "sleep", "prayer", "duas",
+                         "ramadan", "waking", "home", "mosque", "travel"] {
+            for item in AdhkarData.items(for: category) where seen.insert(item.text).inserted {
+                pool.append(item.text)
+            }
+        }
+        let result = pool.isEmpty ? ["سُبْحَانَ اللَّهِ وَبِحَمْدِهِ"] : pool
+        dhikrPoolCache = result
+        return result
+    }
+    static var dhikrDayIndex: Int {
+        dhikrs.isEmpty ? 0 : abs(CityDay.ordinal) % dhikrs.count
+    }
+    static var dhikrOfDay: String { dhikrs[dhikrDayIndex] }
 }
 
 /// Hourly salawat reminder, scheduled for real through UserNotifications.
@@ -187,11 +437,12 @@ struct FeaturesSheet: View {
             }
             .background(Theme.bg(scheme, distinctive: false))
             .navigationTitle(L10n.t("allFeatures"))
+            .pageMotionTransaction()
             .toolbar { Button(L10n.t("doneWord")) { dismiss() } }
-            .sheet(isPresented: $showRamadan) { RamadanView() }
-            .sheet(isPresented: $showCalendar) { CalendarSheet() }
-            .sheet(isPresented: $showQibla) { QiblaSheet() }
-            .sheet(isPresented: $showMosques) { MosquesSheet() }
+            .sheet(isPresented: $showRamadan) { RamadanView().presentedSheetContent() }
+            .sheet(isPresented: $showCalendar) { CalendarSheet().presentedSheetContent() }
+            .sheet(isPresented: $showQibla) { QiblaSheet().presentedSheetContent() }
+            .sheet(isPresented: $showMosques) { MosquesSheet().presentedSheetContent() }
         }
     }
     func leave() {
@@ -233,7 +484,7 @@ struct LearnPrayerSheet: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 10) {
-                    ForEach(Prefs.calculator.times(on: Date()).ordered, id: \.prayer) { entry in
+                    ForEach(PrayerDayCache.times(on: Date()).ordered, id: \.prayer) { entry in
                         HStack(spacing: 12) {
                             GradientIcon(symbol: entry.prayer.systemImage,
                                          colors: [Theme.emerald, .teal], size: 40)
@@ -247,11 +498,17 @@ struct LearnPrayerSheet: View {
                     }
                     Text("\(CityNames.display(Prefs.city.name)) • \(Fmt.hijri(Date()))")
                         .font(.subheadline).foregroundStyle(.secondary)
+                    if PrayerDayCache.polarFallbackToday {
+                        Text(PrayerDayCache.polarNote)
+                            .font(.caption).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
                 }
                 .padding(16)
             }
             .background(Theme.bg(scheme, distinctive: false))
             .navigationTitle(L10n.t("learnPrayer"))
+            .pageMotionTransaction()
             .toolbar { Button(L10n.t("doneWord")) { dismiss() } }
         }
     }
