@@ -1,9 +1,12 @@
 import SwiftUI
 
-/// «هلال الفجر» intro (design 1, chosen by Dx 2026-12-26): a golden
-/// crescent draws itself around the app icon, dawn light rises from
-/// below, and «سكينة» appears gradually. ~2s, tap to skip,
-/// light/dark aware with the matching icon variant.
+/// «هلال الفجر» intro (design 1, chosen by Dx 2026-12-26), matched
+/// to preview `skyn-3-tsmymt-ntrw`: stroked two-arc crescent sliver
+/// (outer r72 / inner r88 in a 168 box, tips east, no tilt) behind a
+/// rounded-square icon, amber dawn wash + horizon, 10 star dots,
+/// system-font wordmark. Sizes scaled by % of preview frame width
+/// (ring 56%, icon 34.7%, wordmark 15.3%) — copying preview px as
+/// points made build 83 look ~24% smaller than the preview.
 struct IntroView: View {
     @Environment(\.colorScheme) private var scheme
     let finish: () -> Void
@@ -12,102 +15,178 @@ struct IntroView: View {
     @State private var iconIn = false
     @State private var nameIn = false
     @State private var tagIn = false
+    @State private var finished = false
+    private func finishOnce() {
+        guard !finished else { return }
+        finished = true
+        finish()
+    }
+
+    private var goldGrad: LinearGradient {
+        LinearGradient(colors: [Color(red: 0.96, green: 0.83, blue: 0.53),
+                                Color(red: 0.85, green: 0.64, blue: 0.25),
+                                Color(red: 0.65, green: 0.45, blue: 0.12)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+    private let stars: [(CGFloat, CGFloat, CGFloat)] = [
+        (0.12, 0.14, 3), (0.84, 0.10, 2), (0.70, 0.22, 3), (0.22, 0.30, 2),
+        (0.90, 0.34, 3), (0.08, 0.44, 2), (0.60, 0.08, 2), (0.36, 0.12, 3),
+        (0.78, 0.46, 2), (0.16, 0.58, 2)]
 
     var body: some View {
-        ZStack {
-            LinearGradient(colors: scheme == .dark
-                           ? [Color(red: 0.02, green: 0.09, blue: 0.07),
-                              Color(red: 0.01, green: 0.05, blue: 0.04)]
-                           : [Color(red: 0.98, green: 0.95, blue: 0.87),
-                              Color(red: 0.93, green: 0.97, blue: 0.93)],
-                           startPoint: .top, endPoint: .bottom)
+        GeometryReader { geo in
+            let w = geo.size.width
+            ZStack {
+                LinearGradient(colors: scheme == .dark
+                               ? [Color(red: 0.016, green: 0.07, blue: 0.05),
+                                  Color(red: 0.027, green: 0.14, blue: 0.10),
+                                  Color(red: 0.04, green: 0.21, blue: 0.15)]
+                               : [Color(red: 0.99, green: 0.97, blue: 0.93),
+                                  Color(red: 0.97, green: 0.93, blue: 0.82),
+                                  Color(red: 0.95, green: 0.87, blue: 0.68)],
+                               startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+                // Dawn wash + horizon (same both themes in preview).
+                VStack {
+                    Spacer()
+                    Ellipse()
+                        .fill(RadialGradient(
+                            colors: [Color(red: 1, green: 0.75, blue: 0.35).opacity(0.5),
+                                     .clear],
+                            center: .center, startRadius: 10, endRadius: w * 0.6))
+                        .frame(width: w * 1.2, height: 118)
+                        .blur(radius: 10)
+                        .opacity(dawn ? 1 : 0)
+                        .offset(y: -geo.size.height * 0.10)
+                }
                 .ignoresSafeArea()
-            // Dawn light rising from the horizon.
-            VStack {
-                Spacer()
-                Ellipse()
-                    .fill(RadialGradient(
-                        colors: [Theme.goldLight.opacity(scheme == .dark ? 0.50 : 0.65),
-                                 Theme.gold.opacity(0.22), .clear],
-                        center: .center, startRadius: 10, endRadius: 240))
-                    .frame(width: 560, height: 320)
-                    .offset(y: dawn ? 110 : 300)
-                    .opacity(dawn ? 1 : 0)
-            }
-            .ignoresSafeArea()
-            VStack(spacing: 22) {
-                Spacer()
-                ZStack {
+                VStack {
+                    Spacer()
                     Circle()
                         .fill(RadialGradient(
-                            colors: [Theme.goldLight.opacity(0.45),
-                                     Theme.gold.opacity(0.10), .clear],
-                            center: .center, startRadius: 10, endRadius: 130))
-                        .frame(width: 260, height: 260)
-                        .opacity(iconIn ? 1 : 0)
-                    Image("SakinaIcon")
-                        .resizable().scaledToFill()
-                        .frame(width: 132, height: 132)
-                        .clipShape(Circle())
-                        .overlay(Circle().stroke(Theme.gold.opacity(0.6), lineWidth: 1.5))
-                        .scaleEffect(iconIn ? 1 : 0.82)
-                        .opacity(iconIn ? 1 : 0)
-                    // Golden crescent drawing around the icon: a thick
-                    // arc with round caps, opening toward the upper
-                    // leading side, star sparkle at its tip.
+                            colors: [Color(red: 1, green: 0.80, blue: 0.43).opacity(0.95),
+                                     Color(red: 0.94, green: 0.67, blue: 0.24).opacity(0.55),
+                                     .clear],
+                            center: .center, startRadius: 10, endRadius: w * 0.75))
+                        .frame(width: w * 1.5, height: w * 1.5)
+                        .blur(radius: 6)
+                        .offset(y: dawn ? w * 0.62 : w * 1.05)
+                        .opacity(dawn ? 1 : 0.25)
+                }
+                .ignoresSafeArea()
+                // 10 twinkling star dots at preview positions.
+                ForEach(Array(stars.enumerated()), id: \.offset) { i, s in
                     Circle()
-                        .trim(from: 0, to: crescent * 0.80)
-                        .stroke(LinearGradient(
-                            colors: [Theme.goldLight, Theme.gold, Theme.goldLight],
-                            startPoint: .topLeading, endPoint: .bottomTrailing),
-                            style: StrokeStyle(lineWidth: 11, lineCap: .round))
-                        .frame(width: 186, height: 186)
-                        .rotationEffect(.degrees(38))
-                        .shadow(color: Theme.gold.opacity(0.55), radius: 8)
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(Theme.gold)
-                        .offset(x: 74, y: -74)
-                        .scaleEffect(crescent > 0.92 ? 1 : 0.2)
-                        .opacity(crescent > 0.92 ? 1 : 0)
+                        .fill(scheme == .dark
+                              ? Color(red: 1, green: 0.91, blue: 0.72)
+                              : Color(red: 0.79, green: 0.59, blue: 0.23))
+                        .frame(width: s.2 + 1, height: s.2 + 1)
+                        .position(x: geo.size.width * s.0,
+                                  y: geo.size.height * s.1)
+                        .opacity(tagIn ? 0.85 : 0)
+                        .animation(.easeInOut(duration: 1.6)
+                            .delay(0.25 + Double(i) * 0.13), value: tagIn)
                 }
-                VStack(spacing: 8) {
-                    Text(L10n.lang == "ar" || L10n.lang == "ur" ? "سكينة" : "Sakina")
-                        .font(.system(size: 46, weight: .bold))
-                        .foregroundStyle(scheme == .dark ? .white : Theme.emeraldDeep)
-                        .opacity(nameIn ? 1 : 0)
-                        .offset(y: nameIn ? 0 : 14)
-                        .blur(radius: nameIn ? 0 : 6)
-                    Capsule()
-                        .fill(LinearGradient(colors: [Theme.gold, Theme.goldLight],
-                                             startPoint: .leading, endPoint: .trailing))
-                        .frame(width: nameIn ? 72 : 0, height: 4)
-                    Text(L10n.t("calmTagline")).font(.headline)
-                        .foregroundStyle(Theme.gold)
-                        .opacity(tagIn ? 1 : 0)
-                        .offset(y: tagIn ? 0 : 8)
+                VStack(spacing: 20) {
+                    Spacer()
+                    ZStack {
+                        CrescentSliver()
+                            .trim(from: 0, to: crescent)
+                            .stroke(goldGrad,
+                                    style: StrokeStyle(lineWidth: w * 0.0167,
+                                                       lineCap: .round))
+                            .frame(width: w * 0.56, height: w * 0.56)
+                            .shadow(color: Color(red: 0.93, green: 0.76, blue: 0.42)
+                                        .opacity(0.75), radius: 10)
+                        Image("SakinaIcon")
+                            .resizable().scaledToFill()
+                            .frame(width: w * 0.347, height: w * 0.347)
+                            .clipShape(RoundedRectangle(cornerRadius: w * 0.347 * 0.24))
+                            .overlay(RoundedRectangle(cornerRadius: w * 0.347 * 0.24)
+                                .stroke(Color(red: 0.93, green: 0.76, blue: 0.42)
+                                            .opacity(0.35), lineWidth: 1))
+                            .shadow(color: .black.opacity(0.6), radius: 22, y: 18)
+                            .scaleEffect(iconIn ? 1 : 0.55)
+                            .offset(y: iconIn ? 0 : 14)
+                            .opacity(iconIn ? 1 : 0)
+                    }
+                    VStack(spacing: 8) {
+                        Text(L10n.lang == "ar" || L10n.lang == "ur" ? "سكينة" : "Sakina")
+                            .font(.system(size: w * 0.153, weight: .heavy))
+                            .foregroundStyle(scheme == .dark
+                                             ? Color(red: 0.96, green: 0.94, blue: 0.87)
+                                             : Color(red: 0.17, green: 0.14, blue: 0.07))
+                            .opacity(nameIn ? 1 : 0.4)
+                            .blur(radius: nameIn ? 0 : 6)
+                        Text(L10n.t("calmTagline"))
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(scheme == .dark
+                                             ? Color(red: 0.96, green: 0.94, blue: 0.87)
+                                             : Color(red: 0.17, green: 0.14, blue: 0.07))
+                            .opacity(tagIn ? 0.75 : 0)
+                    }
+                    Spacer()
+                    Button(L10n.t("skip")) { finishOnce() }
+                        .accessibilityLabel(L10n.t("skip"))
+                        .font(.subheadline.bold()).foregroundStyle(.secondary)
+                        .frame(minWidth: 120, minHeight: 48)
+                        .padding(.bottom, 30)
                 }
-                Spacer()
-                Button(L10n.t("skip")) { finish() }
-                    .font(.subheadline.bold()).foregroundStyle(.secondary)
-                    .frame(minWidth: 120, minHeight: 48)
-                    .padding(.bottom, 30)
+                .padding(.bottom, geo.size.height * 0.06)
             }
         }
         .onAppear {
             if MotionPrefs.reduceAll {
                 crescent = 1; dawn = true; iconIn = true; nameIn = true; tagIn = true
             } else {
-                withAnimation(.easeOut(duration: 0.9)) { iconIn = true; dawn = true }
-                withAnimation(.easeInOut(duration: 1.25).delay(0.15)) { crescent = 1 }
-                withAnimation(.easeOut(duration: 0.8).delay(0.75)) { nameIn = true }
-                withAnimation(.easeOut(duration: 0.6).delay(1.25)) { tagIn = true }
+                withAnimation(.timingCurve(0.22, 0.8, 0.3, 1, duration: 2.1)) { dawn = true }
+                withAnimation(.timingCurve(0.6, 0.05, 0.3, 1, duration: 1.25).delay(0.15)) {
+                    crescent = 1
+                }
+                withAnimation(.spring(response: 0.7, dampingFraction: 0.62).delay(0.45)) {
+                    iconIn = true
+                }
+                withAnimation(.easeOut(duration: 0.95).delay(1.05)) { nameIn = true }
+                withAnimation(.easeOut(duration: 0.7).delay(1.45)) { tagIn = true }
             }
         }
         .task {
-            try? await Task.sleep(nanoseconds: MotionPrefs.reduceAll ? 900_000_000 : 2_100_000_000)
-            if !Task.isCancelled { finish() }
+            try? await Task.sleep(nanoseconds: MotionPrefs.reduceAll
+                                  ? 400_000_000 : 2_150_000_000)
+            if !Task.isCancelled { finishOnce() }
         }
-        .onTapGesture { finish() }
+        .onTapGesture { finishOnce() }
+    }
+}
+
+/// Preview crescent: closed sliver between outer arc r72 (centre
+/// 89.4,84) and inner arc r88 (centre 63.5,84) in a 168 box, tips
+/// at (126,22)/(126,146) east, belly west, no rotation.
+struct CrescentSliver: Shape {
+    func path(in rect: CGRect) -> Path {
+        let s = rect.width / 168
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * s, y: rect.minY + y * s)
+        }
+        var path = Path()
+        path.move(to: pt(126, 22))
+        // Outer arc: long way through west to bottom tip.
+        let c1 = (89.4, 84.0), r1 = 72.0
+        let a1 = atan2(22 - c1.1, 126 - c1.0)
+        for i in 1...64 {
+            let a = a1 - (Double.pi * 2 - 2 * abs(a1)) * Double(i) / 64
+            path.addLine(to: pt(CGFloat(c1.0 + r1 * cos(a)),
+                                CGFloat(c1.1 + r1 * sin(a))))
+        }
+        // Inner arc back: long way through west to top tip.
+        let c2 = (63.5, 84.0), r2 = 88.0
+        let a2 = atan2(146 - c2.1, 126 - c2.0)
+        for i in 1...64 {
+            let a = a2 + (Double.pi * 2 - 2 * a2) * Double(i) / 64
+            path.addLine(to: pt(CGFloat(c2.0 + r2 * cos(a)),
+                                CGFloat(c2.1 + r2 * sin(a))))
+        }
+        path.closeSubpath()
+        return path
     }
 }
