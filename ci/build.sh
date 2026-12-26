@@ -55,16 +55,11 @@ for i in range(1, 13):
     # Loose preview copy (distinct name: no clash with actool's
     # AltIconN@2x/@3x output, no AltIcon1 vs AltIcon10 prefix mix-up)
     pathlib.Path(f'sakina-ios/Sakina4/AltIconPreview{i}.png').write_bytes(data)
-# iPhone-only app (TARGETED_DEVICE_FAMILY=1): "universal" icon sets
-# made actool emit dead iPad renditions for all 14 icons into
-# Assets.car. Pin every appiconset to iphone; alternate icons are
-# retained (ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES).
-for contents in assets.glob('*.appiconset/Contents.json'):
-    spec = json.loads(contents.read_text())
-    for image in spec.get('images', []):
-        image['idiom'] = 'iphone'
-    contents.write_text(json.dumps(spec))
-print('icons decoded; appiconsets pinned to iphone idiom')
+# NOTE: do NOT pin appiconsets to iphone idiom: with the
+# single-size 1024 Contents.json that makes every alternate
+# icon an 'unassigned child' and actool drops them from
+# Assets.car (build 94 verification). Universal ships.
+print('icons decoded')
 PY
 # Previews are ~110pt grid thumbnails: 192px is enough at @2x and
 # close at @3x; was 256px stored 12 times.
@@ -146,7 +141,7 @@ fi
 # --- Verify the archive before packaging ---
 APP=sakina-ios/build/Sakina.xcarchive/Products/Applications/Sakina.app
 ls -R "$APP/PlugIns" || true
-python3 - "$APP" <<'PY' || { echo "ARCHIVE VERIFICATION FAILED - ABORT"; ls -R "$APP" >> sakina-build.log 2>&1 || true; gh release create "log-$(date +%Y%m%d%H%M%S)-$RANDOM" sakina-build.log --title "Sakina build log" --notes "Archive verification failed" || true; exit 1; }
+python3 - "$APP" >> sakina-build.log 2>&1 <<'PY' || { echo "ARCHIVE VERIFICATION FAILED - ABORT"; ls -R "$APP" >> sakina-build.log 2>&1 || true; gh release create "log-$(date +%Y%m%d%H%M%S)-$RANDOM" sakina-build.log --title "Sakina build log" --notes "Archive verification failed" || true; exit 1; }
 import pathlib, plistlib, sys
 app = pathlib.Path(sys.argv[1])
 appex = app / 'PlugIns/SakinaWidgets.appex'
