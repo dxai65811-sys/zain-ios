@@ -8,10 +8,15 @@ struct SakinaApp: App {
         // SMALL7: restore the migration flag/marker from the
         // backup marker BEFORE the migration decides whether
         // to re-run its force-enable repair.
-        Self.restoreMigrationMarkerIfNeeded()
-        // Before any view reads motion defaults.
+        // Before any view reads motion defaults (defaults only,
+        // cheap). Marker FILE verification is deferred off the
+        // launch path (build 101): atomic file writes + retries
+        // in App.init can stall cold launch before first frame.
         MotionMigration.runOnce()
-        Self.verifyMigrationMarker()
+        DispatchQueue.global(qos: .utility).async {
+            Self.restoreMigrationMarkerIfNeeded()
+            Self.verifyMigrationMarker()
+        }
         AdhanNotificationDelegate.install()
         NotificationRenewal.register()
     }
@@ -248,7 +253,6 @@ struct RootView: View {
     @State private var activations = [0, 0, 0, 0, 0]
     @State private var activationSeq = 0
     @State private var showIntro = true
-    @State private var introCloseScheduled = false
     @State private var barHidden = false
     @State private var barTip = false
     /// Tabs whose tooltip already showed this session: tooltip
@@ -455,28 +459,6 @@ struct RootView: View {
         finishTransition()
     }
 
-    /// Build 100: RootView owns intro closing with plain
-    /// DispatchQueue timers scheduled once on appear — no
-    /// SwiftUI .task, no scenePhase keying, no 50ms state
-    /// loop re-rendering the intro (build 99's cap lived
-    /// inside that loop and never fired on Dx's phone).
-    /// Two independent timers: normal close + hard safety.
-    private func closeIntro() {
-        guard showIntro else { return }
-        entranceForCurrent = true
-        ScrollActivity.shared.reset()
-        activationSeq += 1
-        activations[tab] = activationSeq
-        showIntro = false
-    }
-    private func scheduleIntroClose() {
-        guard !introCloseScheduled else { return }
-        introCloseScheduled = true
-        let normal = (MotionPrefs.reduceAll || !MotionPrefs.entrance) ? 0.7 : 2.05
-        DispatchQueue.main.asyncAfter(deadline: .now() + normal) { closeIntro() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { closeIntro() }
-    }
-
     @ViewBuilder
     private func pageView(_ t: Int) -> some View {
         switch t {
@@ -507,10 +489,11 @@ struct RootView: View {
         ZStack {
             pageGround.ignoresSafeArea()
             ForEach(0..<5, id: \.self) { t in
-                // Build 99 (BIG2): NO page mounts under the
-                // intro — home used to build (and load data)
-                // on the main thread behind it from frame one.
-                if t == tab && !showIntro {
+                // Old intro system (restored build 101, Dx:
+                // «رجع الانترو القديم»): page mounts under the
+                // intro exactly as build 97, pageIsActive false
+                // until it lifts.
+                if t == tab {
                     pageView(t)
                         .pageActivation(activations[t])
                         .environment(\.motionEpochKey,
@@ -574,7 +557,7 @@ struct RootView: View {
             // as a row it grew the stack and shoved the bar up
             // 36pt, then dropped it back — visible bar jump on
             // every tap, on top of covering content for ~2s.
-            if !showIntro { WebsiteTabBar(tab: tabBinding, visible: !barHidden, motionActive: !showIntro && !transitioning && !barHidden)
+            WebsiteTabBar(tab: tabBinding, visible: !barHidden, motionActive: !showIntro && !transitioning && !barHidden)
                 .overlay(alignment: .top) {
                     if barTip && !barHidden {
                         // Five equal slots matching the bar buttons;
@@ -622,15 +605,26 @@ struct RootView: View {
                 .accessibilityHidden(barHidden)
                 .animation(MotionPrefs.barHide ? MotionPrefs.barCurve : nil,
                            value: barHidden)
-            }
         }
         // ToastOverlay receives the center explicitly: overlay content is not a
         // descendant of the environmentObject modifier above, and reading a
         // missing @EnvironmentObject is a fatal error at launch.
-        .overlay(alignment: .bottom) { if !showIntro { ToastOverlay(toasts: toasts) } }
+        .overlay(alignment: .bottom) { ToastOverlay(toasts: toasts) }
         .overlay {
             if showIntro {
-                IntroView { closeIntro() }
+                IntroView {
+                    guard showIntro else { return }
+                    entranceForCurrent = true
+                    ScrollActivity.shared.reset()
+                    activationSeq += 1
+                    activations[tab] = activationSeq
+                    if MotionPrefs.reduceAll || !MotionPrefs.entrance {
+                        showIntro = false
+                    } else {
+                        withAnimation(.easeInOut(duration: 0.45)) { showIntro = false }
+                    }
+                }
+                .transition(.opacity)
             }
         }
         .onOpenURL { url in
@@ -647,7 +641,6 @@ struct RootView: View {
             if target != tab { tabBinding.wrappedValue = target }
         }
         .onAppear {
-            scheduleIntroClose()
             syncSheetMonitor()
             // Build 99 (SMALL1): Arabic is the default unless
             // the user explicitly chose a language. An English

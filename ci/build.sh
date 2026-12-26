@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sakina unsigned-IPA build (build 100).
+# Sakina unsigned-IPA build (build 101).
 # Source layout: sakina-ios/project.yml references L10n.swift,
 # quran.json, Shared/Prayer*.swift and the .lproj folders in place,
 # so CI no longer copies them into Sakina4. The only generated
@@ -13,7 +13,7 @@
 # usually rewrites or drops it, in which case widgets honestly
 # fall back to Cairo/Egyptian defaults (see WidgetStore) and the
 # app says so in Settings > Widgets. CI cannot fix that.
-# set -e (build 100, SMALL6): an icon-decode or strings failure
+# set -e (build 101, SMALL6): an icon-decode or strings failure
 # used to sail on and surface as a broken archive (or not at
 # all). Commands allowed to fail carry explicit || true, and
 # the xcodebuild/archive-verify steps keep their handlers that
@@ -44,7 +44,7 @@ xcodegen --version || true
 python3 - <<'PY' || { echo "CONSISTENCY CHECK FAILED - ABORT"; exit 1; }
 import pathlib, re, collections, sys
 proj = pathlib.Path('sakina-ios/project.yml').read_text()
-assert 'CURRENT_PROJECT_VERSION: "100"' in proj, 'build number is not 100'
+assert 'CURRENT_PROJECT_VERSION: "101"' in proj, 'build number is not 101'
 for f in ['sakina-ios/Sakina/Sakina.entitlements',
           'sakina-ios/SakinaWidgets/SakinaWidgets.entitlements']:
     assert 'group.com.dx.sakina' in pathlib.Path(f).read_text(), f
@@ -54,7 +54,7 @@ l10n = pathlib.Path('sakina-ios/Sakina/L10n.swift').read_text()
 ks = re.findall(r'^\s*"([A-Za-z0-9_]+)":\[', l10n, re.M)
 dups = [k for k, c in collections.Counter(ks).items() if c > 1]
 assert not dups, f'L10n duplicate keys: {dups}'
-print(f'consistency ok: build 100, App Group in both entitlements, {len(ks)} L10n keys, no duplicates')
+print(f'consistency ok: build 101, App Group in both entitlements, {len(ks)} L10n keys, no duplicates')
 PY
 
 # --- Icons ---
@@ -74,7 +74,7 @@ for i in range(1, 13):
     d = assets / f'AltIcon{i}.appiconset'
     d.mkdir(parents=True, exist_ok=True)
     (d / f'AltIcon{i}-1024.png').write_bytes(data)
-    # Dark variant (build 100): same artwork declared for
+    # Dark variant (build 101): same artwork declared for
     # dark luminosity so iOS does not auto-darken it.
     (d / f'AltIcon{i}-dark-1024.png').write_bytes(data)
     # Loose preview copy (distinct name: no clash with actool's
@@ -86,7 +86,7 @@ for i in range(1, 13):
 # Assets.car (build 94 verification). Universal ships.
 print('icons decoded')
 PY
-# Previews are ~110pt grid thumbnails: 128px stored 12 times (build 100).
+# Previews are ~110pt grid thumbnails: 128px stored 12 times (build 101).
 for i in $(seq 1 12); do sips -z 128 128 "sakina-ios/Sakina4/AltIconPreview$i.png" >/dev/null 2>&1 || true; done
 # Dead imagesets: IntroLight/IntroDark shipped empty, and SakinaIcon
 # is only referenced by the old Sakina/ContentView.swift, which is
@@ -134,7 +134,7 @@ PY
 # checkout so the bundle is formal; source files should follow.
 python3 - <<'PY' || { echo "STRINGS FORMALISE FAILED - ABORT"; exit 1; }
 import pathlib, re
-# Both trees (build 100, SMALL9): Sakina4/*.lproj are the ones
+# Both trees (build 101, SMALL9): Sakina4/*.lproj are the ones
 # XcodeGen actually bundles; Sakina/*.lproj are copied over
 # them below, so both must be formal and non-empty.
 for root in ['sakina-ios/Sakina', 'sakina-ios/Sakina4']:
@@ -175,7 +175,7 @@ fi
 # --- Verify the archive before packaging ---
 APP=sakina-ios/build/Sakina.xcarchive/Products/Applications/Sakina.app
 ls -R "$APP/PlugIns" || true
-# LSRequiresIPhoneOS (build 100, SMALL): declared in both
+# LSRequiresIPhoneOS (build 101, SMALL): declared in both
 # Info.plists + project.yml, but build 98's archive shipped
 # without it, so guarantee it in the archived plists before
 # verification/codesign instead of trusting plist processing.
@@ -190,7 +190,7 @@ app = pathlib.Path(sys.argv[1])
 appex = app / 'PlugIns/SakinaWidgets.appex'
 assert appex.is_dir(), 'widget extension missing from archive'
 info = plistlib.load(open(app / 'Info.plist', 'rb'))
-assert str(info.get('CFBundleVersion')) == "100", info.get('CFBundleVersion')
+assert str(info.get('CFBundleVersion')) == "101", info.get('CFBundleVersion')
 assert 'processing' not in info.get('UIBackgroundModes', []), info.get('UIBackgroundModes')
 for rel in ['quran.json', 'PrivacyInfo.xcprivacy',
             'PlugIns/SakinaWidgets.appex/PrivacyInfo.xcprivacy']:
@@ -210,11 +210,11 @@ car = (app / 'Assets.car').read_bytes()
 for i in range(1, 13):
     assert f'AltIcon{i}'.encode() in car, f'AltIcon{i} missing from Assets.car'
     assert (app / f'AltIconPreview{i}.png').exists(), f'preview {i} missing'
-# Widget gallery hardening checks (build 100, BIG8):
+# Widget gallery hardening checks (build 101, BIG8):
 winfo = plistlib.load(open(appex / 'Info.plist', 'rb'))
 assert winfo.get('NSExtension', {}).get('NSExtensionPointIdentifier') == 'com.apple.widgetkit-extension', winfo.get('NSExtension')
 assert winfo.get('CFBundleIdentifier') == 'com.dx.sakina.widgets', winfo.get('CFBundleIdentifier')
-assert str(winfo.get('CFBundleVersion')) == "100", winfo.get('CFBundleVersion')
+assert str(winfo.get('CFBundleVersion')) == "101", winfo.get('CFBundleVersion')
 assert info.get('CFBundleIdentifier') == 'com.dx.sakina', info.get('CFBundleIdentifier')
 assert info.get('LSRequiresIPhoneOS') is True, info.get('LSRequiresIPhoneOS')
 assert winfo.get('LSRequiresIPhoneOS') is True, winfo.get('LSRequiresIPhoneOS')
@@ -229,8 +229,8 @@ for lang in ['ar', 'en', 'tr', 'fr', 'ur', 'id', 'ms']:
     f = appex / f'{lang}.lproj' / 'InfoPlist.strings'
     assert f.exists() and f.stat().st_size > 10, f'missing widget {lang}.lproj'
 print(f'widget verified: appex {exe.stat().st_size} bytes, 9 kinds, '
-      f'point identifier, nested bundle id, build 100')
-print(f'verified: build 100, appex + privacy manifests, quran.json, '
+      f'point identifier, nested bundle id, build 101')
+print(f'verified: build 101, appex + privacy manifests, quran.json, '
       f'12 alternate icons + previews, Assets.car {len(car) / 1048576:.2f} MB')
 PY
 
@@ -249,4 +249,4 @@ cp -R "$APP" Payload/
 zip -r Sakina-unsigned.ipa Payload
 rm -rf Payload
 ls -lh Sakina-unsigned.ipa
-gh release create "ipa-$(date +%Y%m%d%H%M%S)" Sakina-unsigned.ipa --title "Sakina 4.0 IPA" --notes "Unsigned IPA (build 100). Sign with AltStore, SideStore, or Xcode before installing. Widget data sharing needs the signer to preserve the group.com.dx.sakina App Group entitlement in both the app and the widget extension; without it widgets use Cairo/Egyptian defaults."
+gh release create "ipa-$(date +%Y%m%d%H%M%S)" Sakina-unsigned.ipa --title "Sakina 4.0 IPA" --notes "Unsigned IPA (build 101). Sign with AltStore, SideStore, or Xcode before installing. Widget data sharing needs the signer to preserve the group.com.dx.sakina App Group entitlement in both the app and the widget extension; without it widgets use Cairo/Egyptian defaults."

@@ -27,11 +27,11 @@ import SwiftUI
 /// reschedule) is deferred until after the intro in RootView.
 struct IntroView: View {
     let finish: () -> Void
+    @Environment(\.scenePhase) private var scenePhase
     @State private var discIn = false
     @State private var nameIn = false
     @State private var tagIn = false
     @State private var finished = false
-    @State private var started = false
     private func finishOnce() {
         guard !finished else { return }
         finished = true
@@ -48,25 +48,6 @@ struct IntroView: View {
     private var discMotion: Bool { MotionPrefs.crescent }
     private var textMotion: Bool { MotionPrefs.entrance }
     private var anyMotion: Bool { discMotion || textMotion }
-
-    private func startIfActive() {
-        guard !started else { return }
-        started = true
-        if discMotion {
-            withAnimation(.timingCurve(0.32, 0.9, 0.3, 1,
-                                       duration: 1.6)) {
-                discIn = true
-            }
-        } else { discIn = true }
-        if textMotion {
-            withAnimation(.easeOut(duration: 1.1).delay(0.35)) {
-                nameIn = true
-            }
-            withAnimation(.easeOut(duration: 1.1).delay(0.55)) {
-                tagIn = true
-            }
-        } else { nameIn = true; tagIn = true }
-    }
 
     private let stars: [(CGFloat, CGFloat, CGFloat)] = [
         (0.18, 0.16, 2), (0.78, 0.12, 1.6), (0.64, 0.28, 1.8),
@@ -128,14 +109,15 @@ struct IntroView: View {
                                                  green: 165 / 255,
                                                  blue: 75 / 255)
                                         .opacity(0.55),
-                                    radius: 18)
+                                    radius: 35)
                         CrescentMoon()
                             .fill(Color(red: 246 / 255, green: 227 / 255,
-                                        blue: 174 / 255))
+                                        blue: 174 / 255),
+                                  style: FillStyle(eoFill: true))
                             .frame(width: disc * 88 / 132,
                                    height: disc * 88 / 132)
-                            .shadow(color: .black.opacity(0.25),
-                                    radius: 3, y: 2)
+                            .shadow(color: .black.opacity(0.4),
+                                    radius: 9, y: 6)
                     }
                     .scaleEffect(discIn || !discMotion ? 1 : 0.82)
                     .offset(y: discIn || !discMotion ? 0 : 46)
@@ -154,8 +136,6 @@ struct IntroView: View {
                         .accessibilityHidden(!(nameIn || !textMotion))
                     Text(L10n.t("calmTagline"))
                         .font(AppFont.ui(size: 15, weight: .semibold))
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(Theme.hex(0xcf, 0xe3, 0xd6))
                         .opacity(tagIn || !textMotion ? 1 : 0)
                         .offset(y: tagIn || !textMotion ? 0 : 12)
@@ -173,7 +153,7 @@ struct IntroView: View {
                         .offset(y: tagIn || !textMotion ? 0 : 12)
                         .accessibilityHidden(!(tagIn || !textMotion))
                     Button(L10n.t("skip")) { finishOnce() }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressMotionStyle())
                         .accessibilityLabel(L10n.t("skip"))
                         .font(AppFont.ui(size: 15, weight: .bold))
                         .foregroundStyle(.white)
@@ -183,10 +163,9 @@ struct IntroView: View {
                             Color.white.opacity(0.4), lineWidth: 1))
                         .padding(.top, 26)
                         .opacity(tagIn || !textMotion ? 1 : 0)
-                        // Build 99: skip is ALWAYS tappable (the
-                        // whole intro is a tap target too); only
-                        // VoiceOver waits for the fade-in.
-                        .allowsHitTesting(true)
+                        // Invisible skip must not be tappable or
+                        // VoiceOver-reachable before it fades in.
+                        .allowsHitTesting(tagIn || !textMotion)
                         .accessibilityHidden(!(tagIn || !textMotion))
                     Spacer()
                 }
@@ -194,40 +173,74 @@ struct IntroView: View {
                 .frame(width: geo.size.width, height: geo.size.height)
             }
         }
-        .onAppear { startIfActive() }
+        .onAppear {
+            if discMotion {
+                withAnimation(.timingCurve(0.32, 0.9, 0.3, 1,
+                                           duration: 1.6)) {
+                    discIn = true
+                }
+            } else { discIn = true }
+            if textMotion {
+                withAnimation(.easeOut(duration: 1.1).delay(0.35)) {
+                    nameIn = true
+                }
+                withAnimation(.easeOut(duration: 1.1).delay(0.55)) {
+                    tagIn = true
+                }
+            } else { nameIn = true; tagIn = true }
+        }
+        .task {
+            if anyMotion {
+                // Disc ends 1.6s, tagline 0.55+1.1=1.65s. Force
+                // the finished frame then (no animation), hold
+                // it briefly so it is actually seen complete,
+                // then close into RootView's .45s exit fade.
+                try? await Task.sleep(nanoseconds: 1_650_000_000)
+                guard !Task.isCancelled else { return }
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) {
+                    discIn = true; nameIn = true; tagIn = true
+                }
+                try? await Task.sleep(nanoseconds: 400_000_000)
+            } else {
+                discIn = true; nameIn = true; tagIn = true
+                try? await Task.sleep(nanoseconds: 700_000_000)
+            }
+            if !Task.isCancelled { finishOnce() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Backgrounded mid-intro: land on the finished frame
+            // so the return never shows a half-faded intro (and
+            // RootView keeps deferring its heavy reschedule
+            // until the intro actually finishes).
+            guard phase != .active else { return }
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) {
+                discIn = true; nameIn = true; tagIn = true
+            }
+        }
         .onTapGesture { finishOnce() }
     }
 }
 
-/// Website moon, true two-arc crescent (build 99, BIG3):
-/// outer circle centre (12,12) r8.5, inner cut centre
-/// (14.8,9.2) r7.6 (thinner belly than build 98). The path
-/// is ONLY the two arcs between the circle intersections
-/// (tips at outer angles 18.4 and -108.4 degrees), so no
-/// part of the cut circle can protrude and fill as an
-/// eclipse segment the way even-odd two-circle fill did.
+/// Website moon (#i-moon, 24 box): outer circle centre (12,12)
+/// r8.5 cut by an offset inner circle, tips toward the
+/// north-east, belly south-west. Even-odd fill of the two
+/// circles gives a true crescent fully inside its box.
 struct CrescentMoon: Shape {
     func path(in rect: CGRect) -> Path {
         let s = min(rect.width, rect.height) / 24
         let ox = rect.minX + (rect.width - 24 * s) / 2
         let oy = rect.minY + (rect.height - 24 * s) / 2
-        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: ox + x * s, y: oy + y * s)
+        func circle(_ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat) -> Path {
+            Path(ellipseIn: CGRect(x: ox + (cx - r) * s,
+                                   y: oy + (cy - r) * s,
+                                   width: 2 * r * s, height: 2 * r * s))
         }
-        var path = Path()
-        // Outer arc: east-southeast tip, through south and
-        // west (the belly), to the north-northwest tip.
-        path.addArc(center: pt(12, 12), radius: 8.5 * s,
-                    startAngle: .degrees(18.4),
-                    endAngle: .degrees(-108.4),
-                    clockwise: true)
-        // Inner arc back: through west/south of the cut
-        // centre, closing the crescent at the first tip.
-        path.addArc(center: pt(14.8, 9.2), radius: 7.6 * s,
-                    startAngle: .degrees(-136.1),
-                    endAngle: .degrees(46.1),
-                    clockwise: false)
-        path.closeSubpath()
+        var path = circle(12, 12, 8.5)
+        path.addPath(circle(15.2, 8.8, 7.4))
         return path
     }
 }
