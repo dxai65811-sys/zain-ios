@@ -83,9 +83,10 @@ struct WidgetPage: View {
                     faceChooser.entryStep(1, appeared)
                     // Controls only get the entry transform — never the
                     // huge stage subtree (offscreen pass per frame).
-                    if face == "strong" { styleRow.entryStep(2, appeared) }
-                    // Dx order build 85: live phone preview removed
-                    // entirely to lighten the section (crash 81-84).
+                    stageControls.entryStep(2, appeared)
+                    stageArea.id("widgetStage")
+                    // Dx correction build 85: comparison removed only;
+                    // preview stays, lightweight (minute timers, on demand).
                     allWidgetsHeader
                     // Each row is its own lazy child; one VStack child
                     // containing all rows defeated laziness entirely.
@@ -241,9 +242,9 @@ struct WidgetPage: View {
                 .font(.system(size: 18, weight: .bold))
             segmented(options: [("calm", setText("الهدوء كاملة", "widgetCalm"), "١"),
                                 ("strong", setText("الأقوى كاملة", "widgetStrong"), "٢"),
-                                ("compare", setText("المقارنة", "widgetSection"), nil)],
+],
                       selection: $previewTab) { value in
-                verdictShown = value == "compare"
+                verdictShown = false
                 if value == "calm" || value == "strong" { face = value }
             }
             segmented(options: [("home", setText("الشاشة الرئيسية", "widgetSection"), nil),
