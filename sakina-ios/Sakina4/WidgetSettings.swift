@@ -103,15 +103,6 @@ struct WidgetPage: View {
             // Build 86: preview auto-mounts progressively after the
             // push settles (list above is already visible). On-demand
             // only in 85 read as "no widgets" to Dx.
-            if !stageReady {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-                    stageReady = true; stageStep = 1
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                        stageStep = 2
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { stageStep = 3 }
-                    }
-                }
-            }
             guard !appeared else { return }
             if MotionPrefs.entrance {
                 DispatchQueue.main.async {
@@ -274,115 +265,41 @@ struct WidgetPage: View {
     /// placeholder keeps the section's place without building the
     /// preview subtree during navigation.
     @ViewBuilder private var stageArea: some View {
-        if stageReady {
-            stage
-        } else {
-            VStack(spacing: 12) {
-                Image(systemName: "moon.fill")
-                    .font(.system(size: 30)).foregroundStyle(SetPal.gold)
-                Text(setText("معاينة الويدجت على الشاشة", "widgetSection"))
-                    .font(.system(size: 15, weight: .bold))
-                Button {
-                    stageReady = true; stageStep = 1
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                        stageStep = 2
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { stageStep = 3 }
-                    }
-                } label: {
-                    Text(setText("عرض المعاينة", "widgetSection"))
-                        .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
-                        .padding(.horizontal, 22).padding(.vertical, 11)
-                        .background(SetPal.emerald).clipShape(Capsule())
-                }
-                .buttonStyle(PressStyle())
+        // Build 87: heavy phone stage auto-mount crashed on device
+        // (86). Lightweight static preview cards only — no
+        // TimelineView, no sun-arc stage, nothing mounts on entry.
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                lightWidgetCard(title: setText("الصلاة القادمة", "widgetSection"),
+                                symbol: "moon.stars.fill", dark: face == "strong")
+                lightWidgetCard(title: setText("أذكار اليوم", "widgetSection"),
+                                symbol: "sparkles", dark: face == "strong")
             }
-            .frame(maxWidth: .infinity, minHeight: 220)
-            .background(SetPal.card(scheme))
-            .clipShape(RoundedRectangle(cornerRadius: 26))
-            .overlay(RoundedRectangle(cornerRadius: 26)
-                .stroke(SetPal.line(scheme), lineWidth: 1))
+            HStack(spacing: 12) {
+                lightWidgetCard(title: setText("القبلة", "widgetSection"),
+                                symbol: "location.north.fill", dark: face == "strong")
+                lightWidgetCard(title: setText("التاريخ الهجري", "widgetSection"),
+                                symbol: "calendar", dark: face == "strong")
+            }
         }
     }
 
-    private func segmented(options: [(String, String, String?)],
-                           selection: Binding<String>,
-                           onSelect: ((String) -> Void)? = nil) -> some View {
-        HStack(spacing: 4) {
-            ForEach(options, id: \.0) { value, label, number in
-                let active = selection.wrappedValue == value
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { selection.wrappedValue = value }
-                    onSelect?(value)
-                    haptic(true)
-                } label: {
-                    HStack(spacing: 6) {
-                        if let number {
-                            Text(number).font(.system(size: 11, weight: .heavy))
-                                .foregroundStyle(active ? .white : SetPal.muted(scheme))
-                                .frame(width: 19, height: 19)
-                                .background(active
-                                            ? AnyShapeStyle(LinearGradient(
-                                                colors: [SetPal.gold, SetPal.gold2],
-                                                startPoint: .top, endPoint: .bottom))
-                                            : AnyShapeStyle(SetPal.line(scheme)))
-                                .clipShape(Circle())
-                        }
-                        Text(label).font(.system(size: 13.5, weight: .bold))
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                    .foregroundStyle(active ? .white : SetPal.muted(scheme))
-                    .frame(maxWidth: .infinity).padding(.vertical, 10)
-                    .background(active ? SetPal.emerald : Color.clear)
-                    .clipShape(RoundedRectangle(cornerRadius: 11))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(4)
-        .background(SetPal.hex(0xf1, 0xe9, 0xd6))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-    }
-
-    private var styleRow: some View {
+    private func lightWidgetCard(title: String, symbol: String, dark: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(setText("أسلوب الواجهة الثانية — جرّب التلاتة", "widgetStyle"))
-                .font(.system(size: 14, weight: .bold)).foregroundStyle(SetPal.muted(scheme))
-            HStack(spacing: 8) {
-                stylePill("emerald", setText("زمردي", "widgetEmerald"),
-                          SetPal.hex(0x0e, 0x6b, 0x4f),
-                          setText("الأسلوب الزمردي — هوية سكينة", "widgetEmerald"))
-                stylePill("blackGold", setText("أسود وذهبي", "widgetBlackGold"),
-                          Color.black,
-                          setText("أسلوب أسود وذهبي فاخر", "widgetBlackGold"))
-                stylePill("glass", setText("زجاج سائل", "widgetGlass"),
-                          SetPal.hex(0xbf, 0xe3, 0xc9),
-                          setText("زجاج سائل شفاف فوق الخلفية", "widgetGlass"))
-            }
+            Image(systemName: symbol)
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(dark ? SetPal.gold : SetPal.hex(0x0e, 0x6b, 0x4f))
+            Text(title).font(.system(size: 15, weight: .bold))
+                .foregroundStyle(dark ? .white : .primary)
+            Text(Prefs.city.name).font(.system(size: 12))
+                .foregroundStyle(dark ? Color.white.opacity(0.75) : SetPal.muted(scheme))
         }
-    }
-    private func stylePill(_ id: String, _ label: String, _ dot: Color,
-                           _ toast: String) -> some View {
-        let active = style == id
-        return Button {
-            withAnimation(.easeInOut(duration: 0.35)) { style = id }
-            haptic(true)
-            toasts.show(toast, icon: "paintpalette.fill")
-        } label: {
-            HStack(spacing: 7) {
-                Circle().fill(dot).frame(width: 17, height: 17)
-                    .overlay(Circle().stroke(SetPal.gold, lineWidth: 1))
-                Text(label).font(.system(size: 13, weight: .bold))
-                    .lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .foregroundStyle(active ? .white : SetPal.muted(scheme))
-            .frame(maxWidth: .infinity).padding(.vertical, 10)
-            .background(active ? SetPal.emerald : SetPal.card(scheme))
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(active ? SetPal.emerald : SetPal.line(scheme), lineWidth: 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle())
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(dark ? SetPal.hex(0x03, 0x21, 0x17) : Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20)
+            .stroke(SetPal.gold.opacity(0.35), lineWidth: 1))
     }
 
     // MARK: Stage (live phone preview)

@@ -19,7 +19,6 @@ enum MotionPrefs {
         if Date().timeIntervalSince(cacheStamp) > 0.25 {
             cache = [:]; cacheStamp = Date()
             cache["__reduce"] = UserDefaults.standard.bool(forKey: "motionReduceAll")
-                || UIAccessibility.isReduceMotionEnabled
         }
         if cache["__reduce"] == true { return false }
         if let v = cache[key] { return v }
@@ -450,8 +449,8 @@ struct AnimatedSymbol: View {
     private var idleScale: CGFloat {
         guard MotionPrefs.icons, pageActive, envActive, phase else { return 1 }
         switch kind {
-        case "heart": return 1.18
-        case "pin": return 1.14
+        case "heart": return 1.28
+        case "pin": return 1.2
         default: return 1
         }
     }
@@ -466,8 +465,8 @@ struct AnimatedSymbol: View {
     private var idleRotation: Double {
         guard MotionPrefs.icons, pageActive, envActive, phase else { return 0 }
         switch kind {
-        case "rock": return -8
-        case "bell": return 10
+        case "rock": return -13
+        case "bell": return 17
         case "spin": return spinAngle
         default: return 0
         }
@@ -476,34 +475,24 @@ struct AnimatedSymbol: View {
         guard MotionPrefs.icons, pageActive, envActive, phase else { return 0 }
         switch kind {
         case "type": return -4.5
-        case "pin": return -7
+        case "pin": return -9
         case "db": return 2.5
         default: return 0
         }
     }
     private func start() {
-        guard MotionPrefs.icons else { popped = true; return }
-        if let popIndex {
-            popped = false
-            DispatchQueue.main.async {
-                withAnimation(MotionPrefs.iconPopCurve
-                    .delay(Double(min(popIndex, 13)) * 0.07)) { popped = true }
-            }
-        }
-        // Build 85: one gentle idle cycle per page entry, then rest.
-        // repeatForever on ~14 Settings icons kept the whole list
-        // redrawing permanently and read as slow/not smooth on device
-        // even in Release. Pop entrance + shine sweep remain.
-        guard pageActive, envActive, kind != "none" else { return }
-        phase = false
+        guard MotionPrefs.icons, pageActive, envActive else { return }
         let delay = Double(min(popIndex ?? 0, 13)) * 0.18
-        if kind == "spin" {
-            spinAngle = 0
-            withAnimation(.linear(duration: 3.8).delay(delay)
-                .repeatForever(autoreverses: false)) { spinAngle = 360 }
-        } else {
-            withAnimation(.easeInOut(duration: 1.9).delay(delay)
-                .repeatForever(autoreverses: true)) { phase = true }
+        phase = false
+        spinAngle = 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            if kind == "spin" {
+                withAnimation(.linear(duration: 3.8).delay(delay)
+                    .repeatForever(autoreverses: false)) { spinAngle = 360 }
+            } else {
+                withAnimation(.easeInOut(duration: 1.9).delay(delay)
+                    .repeatForever(autoreverses: true)) { phase = true }
+            }
         }
     }
 }

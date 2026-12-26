@@ -87,7 +87,7 @@ struct IntroView: View {
                         .animation(.easeInOut(duration: 1.6)
                             .delay(0.25 + Double(i) * 0.13), value: tagIn)
                 }
-                VStack(alignment: .center, spacing: 20) {
+                VStack(alignment: .center, spacing: 14) {
                     Spacer()
                     ZStack {
                         CrescentSliver()
@@ -95,15 +95,15 @@ struct IntroView: View {
                             .stroke(goldGrad, style: StrokeStyle(
                                 lineWidth: geo.size.width * 0.021,
                                 lineCap: .round))
-                            .frame(width: geo.size.width * 0.42,
-                                   height: geo.size.width * 0.42)
+                            .frame(width: geo.size.width * 0.34,
+                                   height: geo.size.width * 0.34)
                             .shadow(color: Color(red: 0.93, green: 0.76, blue: 0.42)
                                         .opacity(0.75), radius: 10)
                         Image("SakinaIcon")
                             .resizable().scaledToFit()
-                            .frame(width: geo.size.width * 0.26, height: geo.size.width * 0.26)
-                            .clipShape(RoundedRectangle(cornerRadius: geo.size.width * 0.26 * 0.24))
-                            .overlay(RoundedRectangle(cornerRadius: geo.size.width * 0.26 * 0.24)
+                            .frame(width: geo.size.width * 0.20, height: geo.size.width * 0.20)
+                            .clipShape(RoundedRectangle(cornerRadius: geo.size.width * 0.20 * 0.24))
+                            .overlay(RoundedRectangle(cornerRadius: geo.size.width * 0.20 * 0.24)
                                 .stroke(Color(red: 0.93, green: 0.76, blue: 0.42)
                                             .opacity(0.35), lineWidth: 1))
                             .shadow(color: .black.opacity(0.6), radius: 22, y: 18)
@@ -113,7 +113,7 @@ struct IntroView: View {
                     }
                     VStack(alignment: .center, spacing: 8) {
                         Text(L10n.lang == "ar" || L10n.lang == "ur" ? "سكينة" : "Sakina")
-                            .font(.system(size: geo.size.width * 0.115, weight: .heavy))
+                            .font(.system(size: geo.size.width * 0.09, weight: .heavy))
                             .foregroundStyle(scheme == .dark
                                              ? Color(red: 0.96, green: 0.94, blue: 0.87)
                                              : Color(red: 0.17, green: 0.14, blue: 0.07))
@@ -136,7 +136,7 @@ struct IntroView: View {
                                 .frame(width: bar.size.width * (tagIn ? 1 : 0.08))
                         }
                     }
-                    .frame(width: geo.size.width * 0.42, height: 3)
+                    .frame(width: geo.size.width * 0.34, height: 3)
                     .animation(.linear(duration: 1.9), value: tagIn)
                     .padding(.bottom, 44)
                 }
