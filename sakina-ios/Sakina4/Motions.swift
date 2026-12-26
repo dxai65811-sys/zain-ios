@@ -494,9 +494,9 @@ struct IconShine: ViewModifier {
         content
             .overlay(
                 GeometryReader { geo in
-                    LinearGradient(colors: [.clear, .white.opacity(0.5), .clear],
+                    LinearGradient(colors: [.clear, .white.opacity(0.75), .clear],
                                    startPoint: .leading, endPoint: .trailing)
-                        .frame(width: geo.size.width * 0.45)
+                        .frame(width: geo.size.width * 0.55)
                         .rotationEffect(.degrees(18))
                         .offset(x: sweep ? geo.size.width * 1.3 : -geo.size.width * 0.7)
                 }
@@ -507,12 +507,15 @@ struct IconShine: ViewModifier {
             .onChange(of: pageActive) { _, active in
                 if active { start() } else { sweep = false }
             }
+            .onChange(of: envActive) { _, active in
+                if active { start() } else { sweep = false }
+            }
     }
     private func start() {
         guard MotionPrefs.icons, pageActive, envActive else { return }
         sweep = false
-        withAnimation(.easeInOut(duration: 4.8)
-            .delay(Double(min(index, 13)) * 0.6)
+        withAnimation(.easeInOut(duration: 3.2)
+            .delay(Double(min(index, 13)) * 0.08)
             .repeatForever(autoreverses: false)) { sweep = true }
     }
 }
