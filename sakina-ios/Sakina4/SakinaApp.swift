@@ -517,6 +517,7 @@ struct RootView: View {
         }
     }
 
+    @ViewBuilder
     private var mainContent: some View {
         let _ = dynamicTypeSize
         // Only the selected page exists, ever (build 98
