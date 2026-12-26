@@ -910,10 +910,10 @@ extension View {
 ///   iOS 17), never when a lazy row is merely built below
 ///   the fold, so nothing animates unseen and nothing
 ///   sits blank waiting for a gate/rescue timer.
-/// - Stagger delay only for the first screen
-///   (index <= 5, .055 each, max .275s); scroll arrivals
-///   (index > 5) start immediately — the build-104
-///   ~1.1s blank gap is gone.
+/// - Stagger delay for the first screen (index <= 5,
+///   .055 each, max .275s); scroll arrivals cascade in
+///   small batches (.04 steps, max .12s) like the
+///   website video — the build-104 ~1.1s blank is gone.
 /// - Fast-scroll arrivals appear settled instead of
 ///   rising under the finger.
 /// - Hit testing and VoiceOver return only once the
@@ -941,7 +941,11 @@ private struct SimpleEntrance: ViewModifier {
 
     private var delay: Double {
         if replay != nil { return Double(min(max(index, 0), 5)) * 0.055 }
-        return index <= 5 ? Double(max(index, 0)) * 0.055 : 0
+        if index <= 5 { return Double(max(index, 0)) * 0.055 }
+        // Scroll arrivals stagger in small batches like
+        // the website video (fade/rise cascade), capped
+        // at .12s so no card sits blank while scrolling.
+        return Double(max(index, 0) % 4) * 0.04
     }
     private var xOffset: CGFloat {
         guard side, !shown, enabled else { return 0 }
