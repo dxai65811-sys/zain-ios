@@ -600,34 +600,76 @@ struct SettingsView: View {
 /// light/dark variants; alternate-icon picker lands next batch.
 struct IconsPage: View {
     @Environment(\.colorScheme) private var scheme
+    @EnvironmentObject var toasts: ToastCenter
+    @State private var carousel = true
+    @State private var selected = 0
+    @State private var current: String? = UIApplication.shared.alternateIconName
+    private let names = ["زمردي","أسود وذهبي","كحلي","وردي ليلي","فاتح ذهبي","فيروزي","برونزي","بنفسجي","عنبري","أخضر فجر","لافندر","ليلي ذهبي"]
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(setText("الأيقونات", "iconsSection"))
-                    .font(.system(size: 28, weight: .bold))
-                HStack(spacing: 16) {
-                    Image("SakinaIcon").resizable().scaledToFit()
-                        .frame(width: 96, height: 96)
-                        .clipShape(RoundedRectangle(cornerRadius: 22))
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(setText("أيقونة سكينة الحالية", "iconsSection"))
-                            .font(.system(size: 16, weight: .bold))
-                        Text(setText("تتبع مظهر جهازك: فاتح وداكن تلقائيًا. أيقونات بديلة قريبًا في تحديث الأيقونات.", "iconsSection"))
-                            .font(.system(size: 13)).foregroundStyle(SetPal.muted(scheme))
-                            .fixedSize(horizontal: false, vertical: true)
+                Text(setText("الأيقونات", "iconsSection")).font(.system(size: 28, weight: .bold))
+                Picker("", selection: $carousel) {
+                    Text("كاروسيل").tag(true); Text("شبكة").tag(false)
+                }.pickerStyle(.segmented)
+                if carousel {
+                    TabView(selection: $selected) {
+                        ForEach(0..<12, id: \.self) { i in
+                            VStack(spacing: 12) {
+                                iconImage(i).frame(width: 180, height: 180)
+                                    .clipShape(RoundedRectangle(cornerRadius: 40))
+                                Text("\(i + 1) / 12 — \(names[i])").font(.headline)
+                            }.tag(i)
+                        }
+                    }.tabViewStyle(.page(indexDisplayMode: .always)).frame(height: 280)
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 14)], spacing: 14) {
+                        ForEach(0..<12, id: \.self) { i in
+                            Button { selected = i } label: {
+                                VStack(spacing: 6) {
+                                    iconImage(i).frame(width: 76, height: 76)
+                                        .clipShape(RoundedRectangle(cornerRadius: 18))
+                                        .overlay(RoundedRectangle(cornerRadius: 18)
+                                            .stroke(selected == i ? SetPal.gold : .clear, lineWidth: 3))
+                                    Text(names[i]).font(.caption).lineLimit(1)
+                                }
+                            }.buttonStyle(.plain)
+                        }
                     }
                 }
-                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                .background(SetPal.card(scheme))
-                .clipShape(RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(SetPal.line(scheme), lineWidth: 1))
-                .revealOnAppear(0)
-            }
-            .padding(16).padding(.bottom, 118)
+                Button {
+                    let name = "AltIcon\(selected + 1)"
+                    UIApplication.shared.setAlternateIconName(name) { err in
+                        DispatchQueue.main.async {
+                            if err == nil { current = name; toasts.show(setText("تم تغيير أيقونة التطبيق", "iconsSection"), icon: "checkmark.circle.fill") }
+                            else { toasts.show(setText("تعذّر تغيير الأيقونة", "iconsSection"), icon: "exclamationmark.circle.fill") }
+                        }
+                    }
+                } label: {
+                    Text(setText("تطبيق الأيقونة", "iconsSection")).font(.headline).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, 14)
+                        .background(SetPal.hex(0x0e, 0x6b, 0x4f)).clipShape(RoundedRectangle(cornerRadius: 16))
+                }
+                Button(setText("الرجوع للأيقونة الأصلية", "iconsSection")) {
+                    UIApplication.shared.setAlternateIconName(nil) { _ in
+                        DispatchQueue.main.async { current = nil }
+                    }
+                }.frame(maxWidth: .infinity)
+            }.padding(16).padding(.bottom, 118)
         }
         .background(SetPal.bg(scheme))
         .navigationTitle(setText("الأيقونات", "iconsSection"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+    @ViewBuilder private func iconImage(_ i: Int) -> some View {
+        if let ui = UIImage(named: "AltIcon\(i + 1)") {
+            Image(uiImage: ui).resizable().scaledToFill()
+        } else {
+            ZStack {
+                LinearGradient(colors: [SetPal.hex(0x03, 0x21, 0x17), SetPal.hex(0x0e, 0x6b, 0x4f)], startPoint: .top, endPoint: .bottom)
+                Image(systemName: "moon.stars.fill").font(.system(size: 44)).foregroundStyle(SetPal.gold)
+            }
+        }
     }
 }
 

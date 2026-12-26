@@ -171,7 +171,7 @@ struct BarIconMotion: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 21, weight: .regular))
-            .scaleEffect(tag == 0 && phase ? 1.18 : 1)
+            .scaleEffect(tag == 0 && phase ? 1.28 : 1)
             .shadow(color: tag == 0 && phase ? Theme.gold.opacity(0.9) : .clear,
                     radius: tag == 0 && phase ? 7 : 0)
             .rotationEffect(.degrees(
@@ -185,6 +185,10 @@ struct BarIconMotion: View {
             .onAppear { start() }
     }
     private func start() {
+        phase = false; angle = 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { begin() }
+    }
+    private func begin() {
         if tag == 4 {
             withAnimation(.linear(duration: 7).repeatForever(autoreverses: false)) {
                 angle = 360
