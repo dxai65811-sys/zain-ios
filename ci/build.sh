@@ -197,7 +197,7 @@ app = pathlib.Path(sys.argv[1])
 appex = app / 'PlugIns/SakinaWidgets.appex'
 assert appex.is_dir(), 'widget extension missing from archive'
 info = plistlib.load(open(app / 'Info.plist', 'rb'))
-assert str(info.get('CFBundleVersion')) == "102", info.get('CFBundleVersion')
+assert str(info.get('CFBundleVersion')) == "103", info.get('CFBundleVersion')
 assert 'processing' not in info.get('UIBackgroundModes', []), info.get('UIBackgroundModes')
 for rel in ['quran.json', 'PrivacyInfo.xcprivacy',
             'PlugIns/SakinaWidgets.appex/PrivacyInfo.xcprivacy']:
@@ -228,7 +228,7 @@ for i in range(1, 13):
 winfo = plistlib.load(open(appex / 'Info.plist', 'rb'))
 assert winfo.get('NSExtension', {}).get('NSExtensionPointIdentifier') == 'com.apple.widgetkit-extension', winfo.get('NSExtension')
 assert winfo.get('CFBundleIdentifier') == 'com.dx.sakina.widgets', winfo.get('CFBundleIdentifier')
-assert str(winfo.get('CFBundleVersion')) == "102", winfo.get('CFBundleVersion')
+assert str(winfo.get('CFBundleVersion')) == "103", winfo.get('CFBundleVersion')
 assert info.get('CFBundleIdentifier') == 'com.dx.sakina', info.get('CFBundleIdentifier')
 assert info.get('LSRequiresIPhoneOS') is True, info.get('LSRequiresIPhoneOS')
 assert winfo.get('LSRequiresIPhoneOS') is True, winfo.get('LSRequiresIPhoneOS')
@@ -244,7 +244,7 @@ for lang in ['ar', 'en', 'tr', 'fr', 'ur', 'id', 'ms']:
     assert f.exists() and f.stat().st_size > 10, f'missing widget {lang}.lproj'
 print(f'widget verified: appex {exe.stat().st_size} bytes, 9 kinds, '
       f'point identifier, nested bundle id, build 102')
-print(f'verified: build 102, appex + privacy manifests, quran.json, '
+print(f'verified: build 103, appex + privacy manifests, quran.json, '
       f'12 alternate icons + previews, Assets.car {len(car) / 1048576:.2f} MB')
 PY
 
