@@ -57,7 +57,7 @@ struct PrayerView: View {
             .barScrollTracking(tab: 1)
             .scrollProgressTracking(page: 1)
             .overlay(alignment: .top) { ScrollProgressOverlay(page: 1) }
-            .background(SetPal.bg(scheme))
+            .background(Theme.bg(scheme))
             .navigationBarHidden(true)
             .sheet(isPresented: $showLocation) { LocationPage() }
             .sheet(isPresented: $showCalendar) { CalendarSheet() }
@@ -78,12 +78,12 @@ struct PrayerView: View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(setText("المواقيت", "prayerTimes")).font(.system(size: 27, weight: .bold))
+                    Text(setText("المواقيت", "prayerTimes")).font(AppFont.ui(size: 27, weight: .bold))
                     Rectangle().fill(SetPal.gold).frame(width: 9, height: 9)
                         .rotationEffect(.degrees(45))
                 }
                 Text("\(Fmt.gregorian(Date())) — \(Fmt.hijri(Date()))")
-                    .font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
+                    .font(AppFont.ui(size: 12.5)).foregroundStyle(Theme.muted(scheme))
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -91,11 +91,11 @@ struct PrayerView: View {
                 HStack(spacing: 6) {
                     Circle().fill(SetPal.emerald2).frame(width: 7, height: 7)
                     Text(CityNames.display(Prefs.city.name))
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(AppFont.ui(size: 13.5, weight: .semibold))
                 }
                 .padding(.horizontal, 13).padding(.vertical, 8)
-                .background(SetPal.card(scheme)).clipShape(Capsule())
-                .overlay(Capsule().stroke(SetPal.line(scheme), lineWidth: 1))
+                .background(Theme.card(scheme)).clipShape(Capsule())
+                .overlay(Capsule().stroke(Theme.line(scheme), lineWidth: 1))
             }
             .buttonStyle(PressStyle())
         }
@@ -114,16 +114,16 @@ struct PrayerView: View {
             let pct = min(1, max(0, context.date.timeIntervalSince(prev) / span))
             VStack(alignment: .leading, spacing: 0) {
                 Text(L10n.t("nextPrayer"))
-                    .font(.system(size: 13)).foregroundStyle(SetPal.hex(0xbf, 0xe3, 0xd2))
+                    .font(AppFont.ui(size: 13)).foregroundStyle(Theme.onAccentSoft)
                 HStack(alignment: .center, spacing: 12) {
                     Text(next.0.localizedName)
-                        .font(.system(size: 32, weight: .bold)).foregroundStyle(.white)
+                        .font(AppFont.ui(size: 32, weight: .bold)).foregroundStyle(.white)
                     Text(Fmt.time(next.1))
-                        .font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
+                        .font(AppFont.ui(size: 30, weight: .bold)).foregroundStyle(.white)
                         .monospacedDigit()
                     Spacer(minLength: 0)
                     Text(remainText(diff))
-                        .font(.system(size: 13.5, weight: .bold))
+                        .font(AppFont.ui(size: 13.5, weight: .bold))
                         .foregroundStyle(SetPal.hex(0x2c, 0x1e, 0x04))
                         .padding(.horizontal, 14).padding(.vertical, 7)
                         .background(LinearGradient(colors: [SetPal.gold2, SetPal.gold],
@@ -142,9 +142,9 @@ struct PrayerView: View {
                 .frame(height: 4).padding(.top, 16).padding(.bottom, 14)
                 HStack(spacing: 6) {
                     Text("\(L10n.t("countdownWord")):")
-                        .font(.system(size: 14)).foregroundStyle(SetPal.hex(0xbf, 0xe3, 0xd2))
+                        .font(AppFont.ui(size: 14)).foregroundStyle(Theme.onAccentSoft)
                     Text(Fmt.countdown(diff))
-                        .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                        .font(AppFont.ui(size: 14, weight: .bold)).foregroundStyle(.white)
                         .monospacedDigit()
                         .contentTransition(MotionPrefs.rolling ? .numericText() : .identity)
                         .animation(MotionPrefs.rolling ? .spring(response: 0.4, dampingFraction: 0.85) : nil,
@@ -153,8 +153,8 @@ struct PrayerView: View {
             }
             .padding(.horizontal, 18).padding(.top, 20).padding(.bottom, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(LinearGradient(colors: [SetPal.hex(0x0a, 0x6b, 0x50),
-                                                SetPal.hex(0x04, 0x3d, 0x2c)],
+            .background(LinearGradient(colors: [Theme.emerald2,
+                                                Theme.emeraldDeep],
                                        startPoint: .topLeading, endPoint: .bottomTrailing))
             .clipShape(RoundedRectangle(cornerRadius: 26))
         }
@@ -187,10 +187,10 @@ struct PrayerView: View {
         let nextPrayer = Prefs.calculator.nextAndPrevious(at: Date()).next.0
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text(L10n.t("todayTimesW")).font(.system(size: 19, weight: .bold))
+                Text(L10n.t("todayTimesW")).font(AppFont.ui(size: 19, weight: .bold))
                 Spacer()
-                Text(L10n.t("tapPrayerBell")).font(.system(size: 12.5))
-                    .foregroundStyle(SetPal.muted(scheme))
+                Text(L10n.t("tapPrayerBell")).font(AppFont.ui(size: 12.5))
+                    .foregroundStyle(Theme.muted(scheme))
             }
             .padding(.horizontal, 2).padding(.top, 24).padding(.bottom, 12)
             SetCard {
@@ -206,26 +206,26 @@ struct PrayerView: View {
         HStack(spacing: 13) {
             SetIcon(symbol: prayer == .sunrise ? "sun.max.fill" : "moon.fill",
                     colors: isNext
-                        ? [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)]
-                        : [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)])
+                        ? [Theme.goldLight, SetPal.hex(0xa8, 0x7c, 0x1e)]
+                        : [Theme.emerald2, Theme.emeraldDeep])
             VStack(alignment: .leading, spacing: 2) {
                 Text(prayer.localizedName)
-                    .font(.system(size: 15.5, weight: .semibold)).foregroundStyle(.primary)
+                    .font(AppFont.ui(size: 15.5, weight: .semibold)).foregroundStyle(.primary)
                 if isNext {
-                    Text(L10n.t("nextPrayer")).font(.system(size: 12.5))
-                        .foregroundStyle(SetPal.muted(scheme))
+                    Text(L10n.t("nextPrayer")).font(AppFont.ui(size: 12.5))
+                        .foregroundStyle(Theme.muted(scheme))
                 } else if !prayer.isPrayer {
-                    Text(L10n.t("timeMark")).font(.system(size: 12.5))
-                        .foregroundStyle(SetPal.muted(scheme))
+                    Text(L10n.t("timeMark")).font(AppFont.ui(size: 12.5))
+                        .foregroundStyle(Theme.muted(scheme))
                 }
             }
             Spacer()
-            Text(Fmt.time(time)).font(.system(size: 15.5, weight: .semibold)).monospacedDigit()
+            Text(Fmt.time(time)).font(AppFont.ui(size: 15.5, weight: .semibold)).monospacedDigit()
             if prayer.isPrayer {
                 Button { toggleBell(prayer) } label: {
                     Image(systemName: bellOn(prayer) ? "bell.fill" : "bell.slash")
-                        .font(.system(size: 15))
-                        .foregroundStyle(bellOn(prayer) ? SetPal.gold : SetPal.muted(scheme))
+                        .font(AppFont.ui(size: 15))
+                        .foregroundStyle(bellOn(prayer) ? SetPal.gold : Theme.muted(scheme))
                         .frame(width: 34, height: 34)
                 }
                 .buttonStyle(PressStyle())
@@ -247,21 +247,21 @@ struct PrayerView: View {
             markCard(L10n.t("midnight"), marks.midnight, "moon.fill",
                      [SetPal.hex(0x5b, 0x4b, 0xc4), SetPal.hex(0x3a, 0x2e, 0x8a)])
             markCard(L10n.t("lastThird"), marks.lastThird, "sparkles",
-                     [SetPal.hex(0x12, 0x3c, 0x2e), SetPal.hex(0x05, 0x44, 0x33)])
+                     [Theme.emeraldDeep, Theme.emeraldDeep])
         }
         .padding(.top, 14)
     }
     func markCard(_ title: String, _ time: Date, _ symbol: String, _ colors: [Color]) -> some View {
         VStack(spacing: 5) {
             SetIcon(symbol: symbol, colors: colors)
-            Text(title).font(.system(size: 12.5, weight: .semibold))
+            Text(title).font(AppFont.ui(size: 12.5, weight: .semibold))
                 .lineLimit(1).minimumScaleFactor(0.8)
-            Text(Fmt.time(time)).font(.system(size: 13, weight: .bold)).monospacedDigit()
+            Text(Fmt.time(time)).font(AppFont.ui(size: 13, weight: .bold)).monospacedDigit()
                 .foregroundStyle(Theme.emeraldText(scheme))
         }
         .frame(maxWidth: .infinity).padding(.vertical, 13)
-        .background(SetPal.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
+        .background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line(scheme), lineWidth: 1))
     }
 
     // MARK: City / method / calendar
@@ -271,18 +271,18 @@ struct PrayerView: View {
         return SetCard {
             HStack(spacing: 13) {
                 SetIcon(symbol: "location.fill",
-                        colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)])
+                        colors: [Theme.emerald2, Theme.emeraldDeep])
                 VStack(alignment: .leading, spacing: 2) {
                     Text(CityNames.display(Prefs.city.name))
-                        .font(.system(size: 15.5, weight: .semibold))
+                        .font(AppFont.ui(size: 15.5, weight: .semibold))
                     Text("\(L10n.t("method")): \(method.name)")
-                        .font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
+                        .font(AppFont.ui(size: 12.5)).foregroundStyle(Theme.muted(scheme))
                 }
                 Spacer()
                 Button { showLocation = true } label: {
                     Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(SetPal.muted(scheme))
+                        .font(AppFont.ui(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.muted(scheme))
                         .frame(width: 30, height: 34)
                 }
                 .buttonStyle(PressStyle())
@@ -292,7 +292,7 @@ struct PrayerView: View {
             HStack(spacing: 10) {
                 Button { showCalendar = true } label: {
                     Label(L10n.t("calendar"), systemImage: "calendar")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(AppFont.ui(size: 14, weight: .semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 11)
                         .background(SetPal.emerald).foregroundStyle(.white)
                         .clipShape(RoundedRectangle(cornerRadius: 13))
@@ -300,7 +300,7 @@ struct PrayerView: View {
                 .buttonStyle(PressStyle())
                 Button { showQibla = true } label: {
                     Label(L10n.t("qiblaWord"), systemImage: "location.north.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(AppFont.ui(size: 14, weight: .semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 11)
                         .background(SetPal.gold).foregroundStyle(.white)
                         .clipShape(RoundedRectangle(cornerRadius: 13))
@@ -388,13 +388,13 @@ struct PrayerView: View {
             else { sortKey = key; sortDir = 1 }
         } label: {
             HStack(spacing: 3) {
-                Text(title).font(.system(size: 12.5, weight: .bold))
+                Text(title).font(AppFont.ui(size: 12.5, weight: .bold))
                 if sortKey == key {
                     Image(systemName: sortDir == 1 ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
-                        .font(.system(size: 8))
+                        .font(AppFont.ui(size: 8))
                 }
             }
-            .foregroundStyle(SetPal.muted(scheme))
+            .foregroundStyle(Theme.muted(scheme))
         }
         .buttonStyle(.plain)
     }
@@ -402,28 +402,28 @@ struct PrayerView: View {
     var tableSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text(L10n.t("tableWord")).font(.system(size: 19, weight: .bold))
+                Text(L10n.t("tableWord")).font(AppFont.ui(size: 19, weight: .bold))
                 Spacer()
-                Text(L10n.t("sortColumnsHint")).font(.system(size: 12.5))
-                    .foregroundStyle(SetPal.muted(scheme))
+                Text(L10n.t("sortColumnsHint")).font(AppFont.ui(size: 12.5))
+                    .foregroundStyle(Theme.muted(scheme))
             }
             .padding(.horizontal, 2).padding(.top, 24).padding(.bottom, 12)
             HStack(spacing: 9) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 16)).foregroundStyle(SetPal.muted(scheme))
+                    .font(AppFont.ui(size: 16)).foregroundStyle(Theme.muted(scheme))
                 TextField("\(L10n.t("tableSearchHint"))…", text: $tblQuery)
-                    .font(.system(size: 15)).autocorrectionDisabled()
+                    .font(AppFont.ui(size: 15)).autocorrectionDisabled()
                 if !tblQuery.isEmpty {
                     Button { tblQuery = "" } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(SetPal.muted(scheme))
+                            .foregroundStyle(Theme.muted(scheme))
                     }
                 }
             }
             .padding(.horizontal, 15).padding(.vertical, 13)
-            .background(SetPal.card(scheme))
+            .background(Theme.card(scheme))
             .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(SetPal.line(scheme), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line(scheme), lineWidth: 1))
             .task(id: tblQuery) {
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 if !Task.isCancelled { tblDebounced = tblQuery }
@@ -433,7 +433,7 @@ struct PrayerView: View {
                 tblPill(1, L10n.t("myAchievement"))
             }
             .padding(4)
-            .background(SetPal.line(scheme).opacity(0.45))
+            .background(Theme.line(scheme).opacity(0.45))
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .padding(.top, 10).padding(.bottom, 12)
             SetCard {
@@ -450,25 +450,25 @@ struct PrayerView: View {
                         SetDivider()
                         HStack(spacing: 8) {
                             Text(row.prayer.localizedName)
-                                .font(.system(size: 14.5, weight: .semibold))
+                                .font(AppFont.ui(size: 14.5, weight: .semibold))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             statusPill(row.status).frame(width: 74)
                             Group {
                                 if row.prayer.isPrayer {
                                     Button { toggleBell(row.prayer) } label: {
                                         Image(systemName: bellOn(row.prayer) ? "bell.fill" : "bell.slash")
-                                            .font(.system(size: 14))
-                                            .foregroundStyle(bellOn(row.prayer) ? SetPal.gold : SetPal.muted(scheme))
+                                            .font(AppFont.ui(size: 14))
+                                            .foregroundStyle(bellOn(row.prayer) ? SetPal.gold : Theme.muted(scheme))
                                             .frame(width: 34, height: 30)
                                     }
                                     .buttonStyle(PressStyle())
                                 } else {
-                                    Text("—").foregroundStyle(SetPal.muted(scheme))
+                                    Text("—").foregroundStyle(Theme.muted(scheme))
                                 }
                             }
                             .frame(width: 52)
                             Text(Fmt.time(row.time))
-                                .font(.system(size: 14, weight: .semibold)).monospacedDigit()
+                                .font(AppFont.ui(size: 14, weight: .semibold)).monospacedDigit()
                                 .frame(width: 74, alignment: .trailing)
                         }
                         .padding(.horizontal, 16).padding(.vertical, 10)
@@ -485,23 +485,23 @@ struct PrayerView: View {
                     ForEach(tblStats) { row in
                         SetDivider()
                         HStack(spacing: 8) {
-                            Text(row.name).font(.system(size: 14.5, weight: .semibold))
+                            Text(row.name).font(AppFont.ui(size: 14.5, weight: .semibold))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .lineLimit(2)
                             Text("\(L10n.num(row.done)) \(L10n.t("ofWord")) \(L10n.num(row.max))")
-                                .font(.system(size: 13)).foregroundStyle(SetPal.muted(scheme))
+                                .font(AppFont.ui(size: 13)).foregroundStyle(Theme.muted(scheme))
                                 .frame(width: 92)
                             HStack(spacing: 7) {
                                 GeometryReader { geo in
                                     ZStack(alignment: .leading) {
-                                        Capsule().fill(SetPal.line(scheme).opacity(0.6))
+                                        Capsule().fill(Theme.line(scheme).opacity(0.6))
                                         Capsule().fill(SetPal.emerald2)
                                             .frame(width: geo.size.width * CGFloat(row.pct) / 100)
                                     }
                                 }
                                 .frame(height: 6)
                                 Text("\(L10n.num(row.pct))٪")
-                                    .font(.system(size: 13, weight: .bold)).monospacedDigit()
+                                    .font(AppFont.ui(size: 13, weight: .bold)).monospacedDigit()
                             }
                             .frame(width: 110)
                         }
@@ -513,8 +513,8 @@ struct PrayerView: View {
     }
 
     var emptyRow: some View {
-        Text(L10n.t("noTableResults")).font(.system(size: 14))
-            .foregroundStyle(SetPal.muted(scheme))
+        Text(L10n.t("noTableResults")).font(AppFont.ui(size: 14))
+            .foregroundStyle(Theme.muted(scheme))
             .frame(maxWidth: .infinity).padding(.vertical, 24)
     }
 
@@ -526,8 +526,8 @@ struct PrayerView: View {
                 sortDir = tag == 0 ? 1 : -1
             }
         } label: {
-            Text(title).font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(tblTab == tag ? .white : SetPal.muted(scheme))
+            Text(title).font(AppFont.ui(size: 14, weight: .semibold))
+                .foregroundStyle(tblTab == tag ? .white : Theme.muted(scheme))
                 .frame(maxWidth: .infinity).padding(.vertical, 9)
                 .background(tblTab == tag ? SetPal.emerald : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 11))
@@ -539,10 +539,10 @@ struct PrayerView: View {
         let title = status == "next" ? L10n.t("nextWord")
             : status == "done" ? L10n.t("statusDone") : L10n.t("statusComing")
         let bg: Color = status == "next" ? SetPal.gold.opacity(0.22)
-            : status == "done" ? SetPal.emerald2.opacity(0.16) : SetPal.line(scheme).opacity(0.55)
+            : status == "done" ? SetPal.emerald2.opacity(0.16) : Theme.line(scheme).opacity(0.55)
         let fg: Color = status == "next" ? SetPal.gold
-            : status == "done" ? SetPal.emerald2 : SetPal.muted(scheme)
-        return Text(title).font(.system(size: 12, weight: .bold)).foregroundStyle(fg)
+            : status == "done" ? SetPal.emerald2 : Theme.muted(scheme)
+        return Text(title).font(AppFont.ui(size: 12, weight: .bold)).foregroundStyle(fg)
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(bg).clipShape(Capsule())
     }
@@ -555,14 +555,14 @@ struct PrayerView: View {
                 HStack(spacing: 13) {
                     SetIcon(symbol: "bell.fill",
                             colors: [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)])
-                    Text(L10n.t("prayerAlerts")).font(.system(size: 15.5, weight: .semibold))
+                    Text(L10n.t("prayerAlerts")).font(AppFont.ui(size: 15.5, weight: .semibold))
                     Spacer()
                     Toggle("", isOn: $notifOn).labelsHidden().tint(SetPal.emerald2)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 12)
             }
-            Text(L10n.t("notifRenewNote")).font(.system(size: 12.5))
-                .foregroundStyle(SetPal.muted(scheme))
+            Text(L10n.t("notifRenewNote")).font(AppFont.ui(size: 12.5))
+                .foregroundStyle(Theme.muted(scheme))
                 .padding(.horizontal, 4)
         }
         .padding(.top, 16)
@@ -625,17 +625,26 @@ enum NotificationScheduler {
             center.removePendingNotificationRequests(withIdentifiers:
                 pending.map(\.identifier).filter { id in prefixes.contains { id.hasPrefix($0) } })
             let calc = Prefs.calculator
+            // Days are counted in the selected city's zone, so a city
+            // ahead of/behind the device never skips or repeats a day.
+            var cityCal = Calendar(identifier: .gregorian)
+            cityCal.timeZone = calc.timeZone
             var budget = 61
             @discardableResult
-            func add(_ id: String, _ body: String, _ fire: Date, repeats: Bool = false) -> Bool {
+            func add(_ id: String, _ body: String, _ fire: Date, repeats: Bool = false,
+                     userInfo: [String: String] = [:]) -> Bool {
                 guard budget > 0 else { return false }
                 let content = UNMutableNotificationContent()
                 content.title = L10n.lang == "ar" ? "سكينة" : "Sakina"
                 content.body = body
-                // iOS cannot stream a full adhan as a scheduled
-                // notification sound; the full recording plays in-app
-                // from «أصوات الأذان», alerts use the system sound.
+                // Honest sound contract (#7): iOS cannot stream a full
+                // adhan as a scheduled notification sound (only the
+                // system sound or a bundled <=30s clip; no fake tone is
+                // bundled). The alert uses the system sound, and
+                // tapping it plays the chosen muezzin in-app via
+                // AdhanNotificationDelegate (userInfo kind/prayer/muezzin).
                 content.sound = .default
+                content.userInfo = userInfo
                 let trigger: UNNotificationTrigger
                 if repeats {
                     var comps = DateComponents(); comps.minute = 0
@@ -643,8 +652,12 @@ enum NotificationScheduler {
                 } else {
                     guard fire > Date() else { return false }
                     // Include seconds: minute-only fired up to 59s early.
-                    let comps = Calendar.current.dateComponents(
+                    // Components in the city's zone with the zone set,
+                    // so the trigger fires at the city's wall time
+                    // even when the phone is in another zone (#12).
+                    var comps = cityCal.dateComponents(
                         [.year, .month, .day, .hour, .minute, .second], from: fire)
+                    comps.timeZone = calc.timeZone
                     trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
                 }
                 center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
@@ -661,11 +674,21 @@ enum NotificationScheduler {
             if defaults.bool(forKey: "notifOn") {
                 var count = 0
                 for offset in 0..<7 where count < 35 {
-                    guard let day = Calendar.current.date(byAdding: .day, value: offset, to: Date()) else { continue }
+                    guard let day = cityCal.date(byAdding: .day, value: offset, to: Date()) else { continue }
                     for entry in calc.times(on: day).ordered
                     where entry.prayer.isPrayer && bellOn(entry.prayer) && count < 35 {
+                        let muezzinID = defaults.string(
+                            forKey: "adhanFor_\(entry.prayer.rawValue)")
+                            ?? defaults.string(forKey: "adhanChoice") ?? "makkah"
+                        let muezzin = AdhanCatalog.byID(muezzinID)
+                        let body = L10n.lang == "ar"
+                            ? "حان وقت صلاة \(entry.prayer.localizedName) — اضغط لتشغيل الأذان داخل التطبيق بصوت «\(muezzin.short)»"
+                            : "\(L10n.t("prayerNow")) \(entry.prayer.localizedName)"
                         if add("prayer-\(offset)-\(entry.prayer.rawValue)",
-                               "\(L10n.t("prayerNow")) \(entry.prayer.localizedName)", entry.time) {
+                               body, entry.time,
+                               userInfo: ["kind": "prayer",
+                                          "prayer": entry.prayer.rawValue,
+                                          "muezzin": muezzin.id]) {
                             count += 1
                         }
                     }
@@ -678,12 +701,14 @@ enum NotificationScheduler {
                defaults.object(forKey: "reminder10") as? Bool ?? true {
                 var count = 0
                 for offset in 0..<3 where count < 15 {
-                    guard let day = Calendar.current.date(byAdding: .day, value: offset, to: Date()) else { continue }
+                    guard let day = cityCal.date(byAdding: .day, value: offset, to: Date()) else { continue }
                     for entry in calc.times(on: day).ordered
                     where entry.prayer.isPrayer && bellOn(entry.prayer) && count < 15 {
                         if add("prayer10-\(offset)-\(entry.prayer.rawValue)",
                                "\(L10n.t("prayerSoon")) \(entry.prayer.localizedName)",
-                               entry.time.addingTimeInterval(-600)) {
+                               entry.time.addingTimeInterval(-600),
+                               userInfo: ["kind": "reminder",
+                                          "prayer": entry.prayer.rawValue]) {
                             count += 1
                         }
                     }
@@ -693,7 +718,7 @@ enum NotificationScheduler {
                RamadanInfo.inRamadan || RamadanInfo.daysLeft <= 14 {
                 var count = 0
                 for offset in 0..<5 where count < 10 {
-                    guard let day = Calendar.current.date(byAdding: .day, value: offset, to: Date()),
+                    guard let day = cityCal.date(byAdding: .day, value: offset, to: Date()),
                           RamadanInfo.hijri.component(.month, from: day) == 9 else { continue }
                     let times = calc.times(on: day)
                     if add("ramadan-iftar-\(offset)", "\(L10n.t("iftarTime")) 🌙", times.time(for: .maghrib)) { count += 1 }
@@ -817,10 +842,10 @@ struct SunArcCard: View {
                             .position(pt)
                         VStack(spacing: 1) {
                             Text(item.prayer.localizedName)
-                                .font(.system(size: 11.5, weight: item.prayer == next ? .bold : .semibold))
+                                .font(AppFont.ui(size: 11.5, weight: item.prayer == next ? .bold : .semibold))
                                 .foregroundStyle(item.prayer == next ? Theme.goldLight : .white)
                             Text(Fmt.time(item.time))
-                                .font(.system(size: 10.5).monospacedDigit())
+                                .font(AppFont.ui(size: 10.5).monospacedDigit())
                                 .foregroundStyle(.white.opacity(0.85))
                         }
                         .fixedSize()
@@ -829,7 +854,7 @@ struct SunArcCard: View {
                     let nowT = min(1, max(0, context.date.timeIntervalSince(start) / span))
                     if night {
                         Image(systemName: "moon.fill")
-                            .font(.system(size: 26))
+                            .font(AppFont.ui(size: 26))
                             .foregroundStyle(Theme.goldLight)
                             .shadow(color: Theme.gold.opacity(0.8), radius: 9)
                             .position(x: w / 2, y: 42)

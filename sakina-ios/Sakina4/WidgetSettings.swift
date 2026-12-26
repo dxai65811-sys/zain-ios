@@ -30,6 +30,10 @@ enum WidgetSync {
             return
         }
         lastSync = Date()
+        // Recompute + publish the adhkar count first: standard
+        // defaults stay correct even if the App Group is cut by
+        // free signing, and a new day resets the count to 0.
+        let adhkarDone = DhikrCounts.publishDoneCount()
         guard let group = UserDefaults(suiteName: appGroup) else { return }
         let standard = UserDefaults.standard
         let city = Prefs.city
@@ -47,7 +51,8 @@ enum WidgetSync {
         let today = HomeData.todayKey
         group.set(standard.string(forKey: "salawatDate") == today ? standard.integer(forKey: "salawatCount") : 0, forKey: "sakina.salawatCount")
         group.set(standard.integer(forKey: "khatmaPagesTotal"), forKey: "sakina.khatmaPages")
-        group.set(standard.string(forKey: "adhkarDoneDate") == today ? standard.integer(forKey: "adhkarDoneCount") : 0, forKey: "sakina.adhkarDone")
+        group.set(adhkarDone, forKey: "sakina.adhkarDone")
+        group.set(today, forKey: "sakina.adhkarDoneDate")
         WidgetCenter.shared.reloadAllTimelines()
     }
 }
@@ -114,12 +119,11 @@ struct WidgetPage: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text("◆").font(.system(size: 20)).foregroundStyle(Theme.goldText(scheme))
-                Text(setText("ويدجت سكينة", "widgetSection"))
-                    .font(.system(size: 28, weight: .bold))
+                Text("◆").font(AppFont.ui(size: 20)).foregroundStyle(Theme.goldText(scheme))
+                Text(setText("ويدجت سكينة", "sakinaWidgetsWord"))
+                    .font(AppFont.ui(size: 28, weight: .bold))
             }
-            Text(setText("معاينة تفاعلية لوجهتي الويدجت. الواجهة المختارة للمعاينة دلوقتي «\(face == "calm" ? "الهدوء" : "الأقوى")» — بمواقيت مدينتك \(Prefs.city.name) وعدّاد حي للصلاة القادمة. الإضافة الفعلية على شاشتك تتم من التطبيق نفسه.",
-                         "widgetSubtitle"))
+            Text(setTextFmt("معاينة تفاعلية لوجهتي الويدجت. الواجهة المختارة للمعاينة دلوقتي «\(face == "calm" ? "الهدوء" : "الأقوى")» — بمواقيت مدينتك \(Prefs.city.name) وعدّاد حي للصلاة القادمة. الإضافة الفعلية على شاشتك تتم من التطبيق نفسه.", "widgetPreviewLong", "\(face == "calm" ? "الهدوء" : "الأقوى")", "\(Prefs.city.name)"))
                 .font(.subheadline).foregroundStyle(SetPal.muted(scheme))
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -127,16 +131,16 @@ struct WidgetPage: View {
 
     private var faceChooser: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(setText("واجهة الويدجت المختارة للمعاينة — اضغط للتبديل", "widgetFace"))
-                .font(.system(size: 14, weight: .bold)).foregroundStyle(SetPal.muted(scheme))
+            Text(setText("واجهة الويدجت المختارة للمعاينة — اضغط للتبديل", "widgetFacePreviewTap"))
+                .font(AppFont.ui(size: 14, weight: .bold)).foregroundStyle(SetPal.muted(scheme))
                 .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .top, spacing: 12) {
                 faceCard(id: "calm", number: "١", title: setText("الهدوء", "widgetCalm"),
                          desc: setText("بطاقات بيضاء بسيطة وواضحة، إحساس طبيعي زي ويدجت آيفون",
-                                       "widgetCalmSub"), dark: false)
+                                       "calmWidgetDesc2"), dark: false)
                 faceCard(id: "strong", number: "٢", title: setText("الأقوى", "widgetStrong"),
                          desc: setText("قوس شمس حي وبطاقات زمردية وذهبية، حضور أقوى على الشاشة",
-                                       "widgetStrongSub"), dark: true)
+                                       "strongWidgetDesc2"), dark: true)
             }
         }
     }
@@ -148,7 +152,7 @@ struct WidgetPage: View {
             face = id
             previewTab = id
             haptic(true)
-            toasts.show(setText("اخترت «\(title)» للمعاينة على الشاشتين", "widgetFace"),
+            toasts.show(setTextFmt("اخترت «\(title)» للمعاينة على الشاشتين", "choseFacePreview", "\(title)"),
                         icon: "rectangle.on.rectangle.angled.fill")
         } label: {
             VStack(alignment: .leading, spacing: 8) {
@@ -182,7 +186,7 @@ struct WidgetPage: View {
                     .padding(10)
                     if selected {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 12, weight: .heavy)).foregroundStyle(.white)
+                            .font(AppFont.ui(size: 12, weight: .heavy)).foregroundStyle(.white)
                             .frame(width: 27, height: 27)
                             .background(SetPal.hex(0x0e, 0x6b, 0x4f)).clipShape(Circle())
                             .padding(8)
@@ -190,17 +194,17 @@ struct WidgetPage: View {
                     }
                 }
                 .frame(minHeight: 74)
-                Text("\(number) — \(title)").font(.system(size: 16, weight: .bold))
+                Text("\(number) — \(title)").font(AppFont.ui(size: 16, weight: .bold))
                     .foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
-                Text(desc).font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
+                Text(desc).font(AppFont.ui(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(selected
                      ? (id == "strong"
-                        ? setText("الافتراضية — مختارة للمعاينة", "widgetFace")
-                        : setText("مختارة للمعاينة", "widgetFace"))
-                     : setText("اخترها", "widgetFace"))
-                    .font(.system(size: 12, weight: .bold))
+                        ? setText("الافتراضية — مختارة للمعاينة", "defaultChosenPreview")
+                        : setText("مختارة للمعاينة", "chosenForPreview"))
+                     : setText("اخترها", "chooseItFem"))
+                    .font(AppFont.ui(size: 12, weight: .bold))
                     .foregroundStyle(selected ? SetPal.hex(0x0e, 0x6b, 0x4f)
                                      : SetPal.muted(scheme))
                     .padding(.horizontal, 12).padding(.vertical, 6)
@@ -229,24 +233,24 @@ struct WidgetPage: View {
 
     private var stageControls: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(setText("شوفها على الشاشة", "widgetSection"))
-                .font(.system(size: 18, weight: .bold))
-            segmented(options: [("calm", setText("الهدوء كاملة", "widgetCalm"), "١"),
-                                ("strong", setText("الأقوى كاملة", "widgetStrong"), "٢"),
+            Text(setText("شوفها على الشاشة", "seeItOnScreen"))
+                .font(AppFont.ui(size: 18, weight: .bold))
+            segmented(options: [("calm", setText("الهدوء كاملة", "calmFull"), "١"),
+                                ("strong", setText("الأقوى كاملة", "strongFull"), "٢"),
 ],
                       selection: $previewTab) { value in
                 if value == "calm" || value == "strong" { face = value }
             }
-            segmented(options: [("home", setText("الشاشة الرئيسية", "widgetSection"), nil),
-                                ("lock", setText("شاشة القفل", "widgetSection"), nil)],
+            segmented(options: [("home", setText("الشاشة الرئيسية", "homeScreenWord"), nil),
+                                ("lock", setText("شاشة القفل", "lockScreenWord"), nil)],
                       selection: $screenTab)
-            segmented(options: [("", setText("حسب الجهاز", "systemMode"), nil),
+            segmented(options: [("", setText("حسب الجهاز", "followDevice"), nil),
                                 ("light", setText("فاتح", "light"), nil),
                                 ("dark", setText("داكن", "dark"), nil)],
                       selection: $appearanceTab)
             Text(setText("المظهر هنا للمعاينة فقط — الويدجت الفعلية تتبع مظهر جهازك.",
-                         "widgetSubtitle"))
-                .font(.system(size: 12)).foregroundStyle(SetPal.muted(scheme))
+                         "widgetPreviewOnlyNote"))
+                .font(AppFont.ui(size: 12)).foregroundStyle(SetPal.muted(scheme))
             if previewTab == "strong" {
                 styleRow
             }
@@ -259,8 +263,11 @@ struct WidgetPage: View {
     /// No qibla card: there is no qibla widget. The tapped row's
     /// widget is shown large on top. No TimelineView stage (the
     /// heavy phone preview crashed the section in build 86).
+    /// Appearance control drives the preview in BOTH faces: the
+    /// strong face keeps its emerald/gold identity in light mode
+    /// (pale emerald card, dark text) instead of forcing dark.
     private var previewDark: Bool {
-        previewScheme == .dark || previewTab == "strong"
+        previewScheme == .dark
     }
     @ViewBuilder private var stageArea: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -272,24 +279,25 @@ struct WidgetPage: View {
                     lightWidgetCard(title: setText("الصلاة القادمة", "nextPrayer"),
                                     symbol: "moon.stars.fill",
                                     value: nextPrayerLine, detail: countdownLine)
-                    lightWidgetCard(title: setText("أذكار اليوم", "adhkar"),
+                    lightWidgetCard(title: setText("أذكار اليوم", "todaysAdhkar"),
                                     symbol: "sparkles",
                                     value: dhikrLabel, detail: adhkarLabel)
                 }
                 HStack(spacing: 12) {
-                    lightWidgetCard(title: setText("التاريخ الهجري", "hijriCalendar"),
+                    lightWidgetCard(title: setText("التاريخ الهجري", "hijriDateWord"),
                                     symbol: "calendar",
                                     value: Fmt.hijri(Date()), detail: Fmt.gregorian(Date()))
                     lightWidgetCard(title: setText("السبحة", "tasbeeh"),
                                     symbol: "circle.grid.cross.fill",
                                     value: L10n.num(tasbeehCount),
-                                    detail: setText("المجموع \(L10n.num(tasbeehTotal))", "tasbeeh"))
+                                    detail: setTextFmt("المجموع \(L10n.num(tasbeehTotal))", "totalFmt", "\(L10n.num(tasbeehTotal))"))
                 }
             }
         }
         .animation(MotionPrefs.anim("motionEntrance", .easeInOut(duration: 0.3)), value: selectedWidget)
         .animation(MotionPrefs.anim("motionEntrance", .easeInOut(duration: 0.3)), value: screenTab)
         .animation(MotionPrefs.anim("motionEntrance", .easeInOut(duration: 0.3)), value: previewTab)
+        .animation(MotionPrefs.anim("motionEntrance", .easeInOut(duration: 0.3)), value: appearanceTab)
     }
 
     private var nextPrayerLine: String {
@@ -298,7 +306,7 @@ struct WidgetPage: View {
     }
     private var countdownLine: String {
         let next = Prefs.calculator.nextAndPrevious(at: Date()).next
-        return "\(setText("متبقي", "remainingWord")) \(Fmt.countdown(next.1.timeIntervalSince(Date()))) — \(Prefs.city.name)"
+        return "\(setText("متبقي", "remaining")) \(Fmt.countdown(next.1.timeIntervalSince(Date()))) — \(Prefs.city.name)"
     }
     private var tasbeehCount: Int { UserDefaults.standard.integer(forKey: "tasbeehCount") }
     private var tasbeehTotal: Int { UserDefaults.standard.integer(forKey: "tasbeehTotal") }
@@ -308,9 +316,10 @@ struct WidgetPage: View {
                          : setText("أذكار المساء", "eveningAdhkar")
     }
     private var adhkarLabel: String {
-        let done = UserDefaults.standard.string(forKey: "adhkarDoneDate") == HomeData.todayKey
-            ? UserDefaults.standard.integer(forKey: "adhkarDoneCount") : 0
-        return setText("أنجزت \(L10n.num(done)) أقسام اليوم", "adhkar")
+        // Live from today's tap counters (0 on a new day), not the
+        // published copy, so the preview is right even before a sync.
+        let done = DhikrCounts.completedCategoryCount
+        return setTextFmt("أنجزت \(L10n.num(done)) أقسام اليوم", "completedSectionsToday", "\(L10n.num(done))")
     }
     private var salawatCount: Int {
         UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
@@ -323,14 +332,14 @@ struct WidgetPage: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: widgetSymbol(selectedWidget))
-                    .font(.system(size: 18, weight: .bold))
+                    .font(AppFont.ui(size: 18, weight: .bold))
                     .foregroundStyle(dark ? SetPal.gold2 : SetPal.hex(0x0e, 0x6b, 0x4f))
                 Text(widgetName(selectedWidget))
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(dark ? .white : .primary)
+                    .font(AppFont.ui(size: 16, weight: .bold))
+                    .foregroundStyle(dark ? .white : Theme.ink(.light))
                 Spacer()
-                Text(setText("معاينة", "widgetSection"))
-                    .font(.system(size: 11, weight: .bold))
+                Text(setText("معاينة", "previewWord"))
+                    .font(AppFont.ui(size: 11, weight: .bold))
                     .foregroundStyle(dark ? SetPal.gold2 : SetPal.gold)
                     .padding(.horizontal, 9).padding(.vertical, 4)
                     .background(SetPal.gold.opacity(0.16)).clipShape(Capsule())
@@ -338,16 +347,17 @@ struct WidgetPage: View {
             if selectedWidget == "prayer" && previewTab == "strong" {
                 SunArcPreview(today: Prefs.calculator.times(on: Date()),
                               now: Date(),
-                              next: Prefs.calculator.nextAndPrevious(at: Date()).next.0)
+                              next: Prefs.calculator.nextAndPrevious(at: Date()).next.0,
+                              dark: dark)
                     .frame(height: 84)
             }
             Text(widgetValue(selectedWidget))
-                .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(dark ? .white : .primary)
+                .font(AppFont.ui(size: 20, weight: .bold))
+                .foregroundStyle(dark ? .white : Theme.ink(.light))
                 .fixedSize(horizontal: false, vertical: true)
             Text(widgetDetail(selectedWidget))
-                .font(.system(size: 13))
-                .foregroundStyle(dark ? Color.white.opacity(0.78) : SetPal.muted(scheme))
+                .font(AppFont.ui(size: 13))
+                .foregroundStyle(dark ? Color.white.opacity(0.78) : SetPal.muted(previewScheme))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
@@ -360,15 +370,19 @@ struct WidgetPage: View {
     }
 
     private func cardBackground(dark: Bool) -> Color {
-        guard dark else { return .white }
         if previewTab == "strong" {
             switch style {
-            case "blackGold": return .black
-            case "glass": return SetPal.hex(0x14, 0x3d, 0x33)
-            default: return SetPal.hex(0x03, 0x21, 0x17)
+            case "blackGold":
+                return dark ? .black : SetPal.hex(0xf7, 0xef, 0xdb)
+            case "glass":
+                return dark ? SetPal.hex(0x14, 0x3d, 0x33)
+                            : SetPal.hex(0xe6, 0xf0, 0xe8)
+            default: // emerald
+                return dark ? SetPal.hex(0x03, 0x21, 0x17)
+                            : SetPal.hex(0xdf, 0xf2, 0xe8)
             }
         }
-        return SetPal.hex(0x10, 0x24, 0x1c)
+        return dark ? SetPal.hex(0x10, 0x24, 0x1c) : .white
     }
 
     private func widgetSymbol(_ id: String) -> String {
@@ -382,13 +396,13 @@ struct WidgetPage: View {
         switch id {
         case "ayah": return setText("آية اليوم", "verseOfDay")
         case "dhikr": return setText("ذكر اليوم", "dhikrOfDayW")
-        case "adhkar": return setText("أذكار اليوم", "adhkar")
+        case "adhkar": return setText("أذكار اليوم", "todaysAdhkar")
         case "tasbeeh": return setText("السبحة", "tasbeeh")
-        case "hijri": return setText("التاريخ الهجري", "hijriCalendar")
-        case "whiteDays": return setText("الأيام البيض", "whiteDays")
-        case "khatma": return setText("تقدم الختمة", "khatma")
+        case "hijri": return setText("التاريخ الهجري", "hijriDateWord")
+        case "whiteDays": return setText("الأيام البيض", "whiteDaysW")
+        case "khatma": return setText("تقدم الختمة", "khatmaProgressShort")
         case "salawat": return setText("الصلاة على النبي ﷺ", "salawat")
-        default: return setText("الصلاة القادمة ومواقيت اليوم", "nextPrayer")
+        default: return setText("الصلاة القادمة ومواقيت اليوم", "nextPrayerTodayTimes")
         }
     }
     private func widgetValue(_ id: String) -> String {
@@ -414,13 +428,13 @@ struct WidgetPage: View {
         switch id {
         case "ayah": return HomeData.verseOfDay.1
         case "dhikr", "adhkar": return adhkarLabel
-        case "tasbeeh": return setText("المجموع \(L10n.num(tasbeehTotal))", "tasbeeh")
+        case "tasbeeh": return setTextFmt("المجموع \(L10n.num(tasbeehTotal))", "totalFmt", "\(L10n.num(tasbeehTotal))")
         case "hijri": return Fmt.gregorian(Date())
-        case "whiteDays": return setText("١٣ و١٤ و١٥ من الشهر الهجري", "whiteDays")
+        case "whiteDays": return setText("١٣ و١٤ و١٥ من الشهر الهجري", "whiteDaysDatesShort")
         case "khatma":
             let pages = UserDefaults.standard.integer(forKey: "khatmaPagesTotal")
             return "\(L10n.num(min(100, pages * 100 / 604)))٪"
-        case "salawat": return setText("صلواتك اليوم", "salawat")
+        case "salawat": return setText("صلواتك اليوم", "yourSalawatToday")
         default: return countdownLine
         }
     }
@@ -428,30 +442,43 @@ struct WidgetPage: View {
     /// Lock-screen accessory preview: real next prayer / Hijri /
     /// tasbeeh circles, like the installed accessory widgets.
     private var lockPreviewRow: some View {
-        HStack(spacing: 14) {
+        // Lock preview follows the appearance control too (it was
+        // hardcoded dark): light = pale wallpaper tint + dark text,
+        // in both faces; strong keeps the gold ring, calm emerald.
+        let dark = previewDark
+        return HStack(spacing: 14) {
             lockCircle(symbol: "moon.fill", value: nextPrayerLine,
-                       label: setText("القادمة", "nextPrayer"))
+                       label: setText("القادمة", "nextBadge"), dark: dark)
             lockCircle(symbol: "calendar", value: L10n.num(HomeData.hijriDay()),
-                       label: setText("هجري", "hijriCalendar"))
+                       label: setText("هجري", "hijri"), dark: dark)
             lockCircle(symbol: "circle.grid.cross.fill", value: L10n.num(tasbeehCount),
-                       label: setText("السبحة", "tasbeeh"))
+                       label: setText("السبحة", "tasbeeh"), dark: dark)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
-        .background(SetPal.hex(0x03, 0x21, 0x17))
+        .background(dark ? SetPal.hex(0x03, 0x21, 0x17)
+                         : SetPal.hex(0xe9, 0xf0, 0xe0))
         .clipShape(RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22)
+            .stroke(previewTab == "strong" ? SetPal.gold.opacity(0.55)
+                    : SetPal.emerald.opacity(0.35), lineWidth: 1))
     }
-    private func lockCircle(symbol: String, value: String, label: String) -> some View {
+    private func lockCircle(symbol: String, value: String, label: String,
+                            dark: Bool) -> some View {
         VStack(spacing: 4) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .bold))
-                .foregroundStyle(SetPal.gold2)
-            Text(value).font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+            Image(systemName: symbol).font(AppFont.ui(size: 15, weight: .bold))
+                .foregroundStyle(dark ? SetPal.gold2 : SetPal.gold)
+            Text(value).font(AppFont.ui(size: 12, weight: .bold))
+                .foregroundStyle(dark ? .white : Theme.ink(.light))
                 .lineLimit(1).minimumScaleFactor(0.6)
-            Text(label).font(.system(size: 10)).foregroundStyle(.white.opacity(0.7))
+            Text(label).font(AppFont.ui(size: 10))
+                .foregroundStyle(dark ? Color.white.opacity(0.7)
+                                 : SetPal.muted(.light))
                 .lineLimit(1)
         }
         .frame(width: 86, height: 86)
-        .background(Color.white.opacity(0.10)).clipShape(Circle())
+        .background(dark ? Color.white.opacity(0.10)
+                    : Color.white.opacity(0.65)).clipShape(Circle())
         .overlay(Circle().stroke(SetPal.gold.opacity(0.5), lineWidth: 1))
     }
 
@@ -461,17 +488,17 @@ struct WidgetPage: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: symbol)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(AppFont.ui(size: 15, weight: .bold))
                     .foregroundStyle(dark ? SetPal.gold2 : SetPal.hex(0x0e, 0x6b, 0x4f))
-                Text(title).font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(dark ? .white.opacity(0.85) : SetPal.muted(scheme))
+                Text(title).font(AppFont.ui(size: 13, weight: .bold))
+                    .foregroundStyle(dark ? .white.opacity(0.85) : SetPal.muted(previewScheme))
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
-            Text(value).font(.system(size: 16, weight: .bold))
-                .foregroundStyle(dark ? .white : .primary)
+            Text(value).font(AppFont.ui(size: 16, weight: .bold))
+                .foregroundStyle(dark ? .white : Theme.ink(.light))
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            Text(detail).font(.system(size: 12))
-                .foregroundStyle(dark ? Color.white.opacity(0.75) : SetPal.muted(scheme))
+            Text(detail).font(AppFont.ui(size: 12))
+                .foregroundStyle(dark ? Color.white.opacity(0.75) : SetPal.muted(previewScheme))
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
@@ -495,7 +522,7 @@ struct WidgetPage: View {
                 } label: {
                     HStack(spacing: 6) {
                         if let number {
-                            Text(number).font(.system(size: 11, weight: .heavy))
+                            Text(number).font(AppFont.ui(size: 11, weight: .heavy))
                                 .foregroundStyle(active ? .white : SetPal.muted(scheme))
                                 .frame(width: 19, height: 19)
                                 .background(active
@@ -505,7 +532,7 @@ struct WidgetPage: View {
                                             : AnyShapeStyle(SetPal.line(scheme)))
                                 .clipShape(Circle())
                         }
-                        Text(label).font(.system(size: 13.5, weight: .bold))
+                        Text(label).font(AppFont.ui(size: 13.5, weight: .bold))
                             .lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .foregroundStyle(active ? .white : SetPal.muted(scheme))
@@ -524,18 +551,18 @@ struct WidgetPage: View {
 
     private var styleRow: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(setText("أسلوب الواجهة الثانية — جرّب التلاتة", "widgetStyle"))
-                .font(.system(size: 14, weight: .bold)).foregroundStyle(SetPal.muted(scheme))
+            Text(setText("أسلوب الواجهة الثانية — جرّب التلاتة", "secondFaceStyle"))
+                .font(AppFont.ui(size: 14, weight: .bold)).foregroundStyle(SetPal.muted(scheme))
             HStack(spacing: 8) {
-                stylePill("emerald", setText("زمردي", "widgetEmerald"),
+                stylePill("emerald", setText("زمردي", "iconNameEmerald"),
                           SetPal.hex(0x0e, 0x6b, 0x4f),
-                          setText("الأسلوب الزمردي — هوية سكينة", "widgetEmerald"))
-                stylePill("blackGold", setText("أسود وذهبي", "widgetBlackGold"),
+                          setText("الأسلوب الزمردي — هوية سكينة", "emeraldStyleIdentity"))
+                stylePill("blackGold", setText("أسود وذهبي", "iconNameBlackGold"),
                           Color.black,
-                          setText("أسلوب أسود وذهبي فاخر", "widgetBlackGold"))
-                stylePill("glass", setText("زجاج سائل", "widgetGlass"),
+                          setText("أسلوب أسود وذهبي فاخر", "luxuryBlackGoldStyle"))
+                stylePill("glass", setText("زجاج سائل", "liquidGlassWord"),
                           SetPal.hex(0xbf, 0xe3, 0xc9),
-                          setText("زجاج سائل شفاف فوق الخلفية", "widgetGlass"))
+                          setText("زجاج سائل شفاف فوق الخلفية", "liquidGlassDesc"))
             }
         }
     }
@@ -550,7 +577,7 @@ struct WidgetPage: View {
             HStack(spacing: 7) {
                 Circle().fill(dot).frame(width: 17, height: 17)
                     .overlay(Circle().stroke(SetPal.gold, lineWidth: 1))
-                Text(label).font(.system(size: 13, weight: .bold))
+                Text(label).font(AppFont.ui(size: 13, weight: .bold))
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(active ? .white : SetPal.muted(scheme))
@@ -567,9 +594,9 @@ struct WidgetPage: View {
 
     private var allWidgetsHeader: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(setText("كل الويدجت (٩)", "widgetSection")).font(.system(size: 19, weight: .bold))
-            Text(setText("اضغط أي ويدجت لتشوفه على الشاشة", "widgetSubtitle"))
-                .font(.system(size: 13)).foregroundStyle(SetPal.muted(scheme))
+            Text(setText("كل الويدجت (٩)", "allWidgets9")).font(AppFont.ui(size: 19, weight: .bold))
+            Text(setText("اضغط أي ويدجت لتشوفه على الشاشة", "tapWidgetSeeScreen"))
+                .font(AppFont.ui(size: 13)).foregroundStyle(SetPal.muted(scheme))
         }
     }
 
@@ -578,33 +605,33 @@ struct WidgetPage: View {
     /// separate widgets, and adhkar/white-days were missing).
     @ViewBuilder private func widgetRows(_ proxy: ScrollViewProxy) -> some View {
                 widgetRow("prayer", "sun.max.fill",
-                          setText("الصلاة القادمة ومواقيت اليوم", "nextPrayer"),
-                          setText("قوس الشمس والعدّاد والمواقيت الستة والهجري — وشاشة القفل", "widgetStrong"),
-                          setText("صغير / متوسط / كبير", "widgetSection"), proxy)
+                          setText("الصلاة القادمة ومواقيت اليوم", "nextPrayerTodayTimes"),
+                          setText("قوس الشمس والعدّاد والمواقيت الستة والهجري — وشاشة القفل", "strongWidgetList"),
+                          setText("صغير / متوسط / كبير", "sizesSmallMedLarge"), proxy)
                 widgetRow("ayah", "book.fill", setText("آية اليوم", "verseOfDay"),
-                          setText("آية تتجدد كل يوم من المصحف", "verseOfDay"),
-                          setText("صغير / متوسط", "widgetSection"), proxy)
+                          setText("آية تتجدد كل يوم من المصحف", "verseRenewedDaily"),
+                          setText("صغير / متوسط", "sizesSmallMed"), proxy)
                 widgetRow("dhikr", "hands.sparkles.fill", setText("ذكر اليوم", "dhikrOfDayW"),
-                          setText("ذكر اليوم وأقسام أذكارك المنجزة", "dhikrOfDayW"),
-                          setText("صغير", "widgetSection"), proxy)
-                widgetRow("adhkar", "sparkles", setText("أذكار اليوم", "adhkar"),
-                          setText("أقسام أذكارك المنجزة اليوم — وشاشة القفل", "adhkar"),
-                          setText("صغير / متوسط", "widgetSection"), proxy)
+                          setText("ذكر اليوم وأقسام أذكارك المنجزة", "dhikrAndSectionsDone"),
+                          setText("صغير", "smallWord"), proxy)
+                widgetRow("adhkar", "sparkles", setText("أذكار اليوم", "todaysAdhkar"),
+                          setText("أقسام أذكارك المنجزة اليوم — وشاشة القفل", "adhkarSectionsDoneLock"),
+                          setText("صغير / متوسط", "sizesSmallMed"), proxy)
                 widgetRow("tasbeeh", "circle.grid.cross.fill", setText("السبحة", "tasbeeh"),
-                          setText("عدّاد سبحتك الحالي والمجموع — وشاشة القفل", "tasbeeh"),
-                          setText("صغير", "widgetSection"), proxy)
-                widgetRow("hijri", "calendar", setText("التاريخ الهجري", "hijriCalendar"),
-                          setText("اليوم والشهر والسنة الهجرية — وشاشة القفل", "hijriCalendar"),
-                          setText("صغير / متوسط", "widgetSection"), proxy)
-                widgetRow("whiteDays", "moon.stars.fill", setText("الأيام البيض", "whiteDays"),
-                          setText("أيام ١٣ و١٤ و١٥ من الشهر الهجري", "whiteDays"),
-                          setText("صغير / متوسط", "widgetSection"), proxy)
-                widgetRow("khatma", "book.pages.fill", setText("تقدم الختمة", "khatma"),
-                          setText("صفحاتك من ٦٠٤ ونسبة تقدمك — وشاشة القفل", "khatma"),
-                          setText("صغير / متوسط", "widgetSection"), proxy)
+                          setText("عدّاد سبحتك الحالي والمجموع — وشاشة القفل", "tasbeehCounterLock"),
+                          setText("صغير", "smallWord"), proxy)
+                widgetRow("hijri", "calendar", setText("التاريخ الهجري", "hijriDateWord"),
+                          setText("اليوم والشهر والسنة الهجرية — وشاشة القفل", "hijriDayMonthYear"),
+                          setText("صغير / متوسط", "sizesSmallMed"), proxy)
+                widgetRow("whiteDays", "moon.stars.fill", setText("الأيام البيض", "whiteDaysW"),
+                          setText("أيام ١٣ و١٤ و١٥ من الشهر الهجري", "whiteDaysDatesLong"),
+                          setText("صغير / متوسط", "sizesSmallMed"), proxy)
+                widgetRow("khatma", "book.pages.fill", setText("تقدم الختمة", "khatmaProgressShort"),
+                          setText("صفحاتك من ٦٠٤ ونسبة تقدمك — وشاشة القفل", "pagesOf604Lock"),
+                          setText("صغير / متوسط", "sizesSmallMed"), proxy)
                 widgetRow("salawat", "heart.fill", setText("الصلاة على النبي ﷺ", "salawat"),
-                          setText("عدّاد صلواتك اليوم — وشاشة القفل", "salawat"),
-                          setText("صغير", "widgetSection"), proxy)
+                          setText("عدّاد صلواتك اليوم — وشاشة القفل", "salawatCounterLock"),
+                          setText("صغير", "smallWord"), proxy)
     }
 
     private func widgetRow(_ id: String, _ icon: String, _ name: String,
@@ -625,20 +652,20 @@ struct WidgetPage: View {
             }
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: icon).font(.system(size: 17, weight: .semibold))
+                Image(systemName: icon).font(AppFont.ui(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 42, height: 42)
                     .background(LinearGradient(colors: [SetPal.emerald2, SetPal.emerald],
                                                startPoint: .topLeading, endPoint: .bottomTrailing))
                     .clipShape(RoundedRectangle(cornerRadius: 13))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(.system(size: 15.5, weight: .bold)).foregroundStyle(.primary)
+                    Text(name).font(AppFont.ui(size: 15.5, weight: .bold)).foregroundStyle(.primary)
                         .lineLimit(1).minimumScaleFactor(0.8)
-                    Text(desc).font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
+                    Text(desc).font(AppFont.ui(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Text(size).font(.system(size: 11, weight: .bold))
+                Text(size).font(AppFont.ui(size: 11, weight: .bold))
                     .foregroundStyle(Theme.goldText(scheme))
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(SetPal.gold.opacity(0.14)).clipShape(Capsule())
@@ -659,37 +686,37 @@ struct WidgetPage: View {
 
     private var addSteps: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(setText("إزاي تضيف الويدجت؟", "widgetSection"))
-                .font(.system(size: 19, weight: .bold))
+            Text(setText("إزاي تضيف الويدجت؟", "howAddWidget"))
+                .font(AppFont.ui(size: 19, weight: .bold))
             VStack(spacing: 0) {
-                stepRow(1, setText("اضغط مطوّلًا على مكان فاضي في الشاشة الرئيسية", "widgetSection"))
+                stepRow(1, setText("اضغط مطوّلًا على مكان فاضي في الشاشة الرئيسية", "longPressHomeEmpty"))
                 Divider().padding(.leading, 52)
-                stepRow(2, setText("اضغط علامة + وابحث عن سكينة", "widgetSection"))
+                stepRow(2, setText("اضغط علامة + وابحث عن سكينة", "tapPlusSearchSakina"))
                 Divider().padding(.leading, 52)
                 stepRow(3, setText("اختر الويدجت والحجم — صغير أو متوسط أو كبير — واضغط «إضافة»",
-                                   "widgetSection"))
+                                   "chooseWidgetSizeAdd"))
                 Divider().padding(.leading, 52)
                 stepRow(4, setText("لشاشة القفل: اضغط مطوّلًا عليها ثم «تخصيص» واختر ويدجت سكينة",
-                                   "widgetSection"))
+                                   "lockScreenAddSteps"))
             }
             .padding(.horizontal, 14).padding(.vertical, 6)
             .background(SetPal.card(scheme))
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
             Text(setText("دي معاينة بمواقيت مدينتك وعدّادك الحي — الإضافة الفعلية على شاشتك تتم من التطبيق، والواجهة والأسلوب اللي تختارهم هنا بيوصلوا للويدجت المثبتة.",
-                         "widgetSubtitle"))
-                .font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
+                         "widgetPreviewNoteLong"))
+                .font(AppFont.ui(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
     private func stepRow(_ n: Int, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Text(L10n.num(n)).font(.system(size: 14, weight: .heavy)).foregroundStyle(.white)
+            Text(L10n.num(n)).font(AppFont.ui(size: 14, weight: .heavy)).foregroundStyle(.white)
                 .frame(width: 28, height: 28)
                 .background(LinearGradient(colors: [SetPal.gold, SetPal.gold2],
                                            startPoint: .top, endPoint: .bottom))
                 .clipShape(Circle())
-            Text(text).font(.system(size: 14.5))
+            Text(text).font(AppFont.ui(size: 14.5))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -715,6 +742,7 @@ struct SunArcPreview: View {
     let today: DayPrayerTimes
     let now: Date
     let next: Prayer
+    var dark: Bool = true
     @State private var pulse = false
     var body: some View {
         GeometryReader { geo in
@@ -727,7 +755,8 @@ struct SunArcPreview: View {
             let night = now < start || now > end
             ZStack {
                 arcPath(w: w, h: h, from: 0, to: 1)
-                    .stroke(Color.white.opacity(0.20),
+                    .stroke(dark ? Color.white.opacity(0.20)
+                            : SetPal.emerald.opacity(0.18),
                             style: StrokeStyle(lineWidth: 7, lineCap: .round))
                 arcPath(w: w, h: h, from: 0, to: nowT)
                     .stroke(LinearGradient(colors: [SetPal.gold, SetPal.gold2],
@@ -736,7 +765,9 @@ struct SunArcPreview: View {
                 ForEach(items, id: \.prayer) { item in
                     let t = min(1, max(0, item.time.timeIntervalSince(start) / span))
                     Circle()
-                        .fill(item.prayer == next ? SetPal.gold : Color.white.opacity(0.35))
+                        .fill(item.prayer == next ? SetPal.gold
+                              : dark ? Color.white.opacity(0.35)
+                              : SetPal.emerald.opacity(0.35))
                         .frame(width: item.prayer == next ? 11 : 7,
                                height: item.prayer == next ? 11 : 7)
                         .position(arcPoint(t: t, w: w, h: h))
@@ -746,7 +777,7 @@ struct SunArcPreview: View {
                         .frame(width: 34, height: 34)
                         .scaleEffect(1.12)
                     Image(systemName: night ? "moon.fill" : "sun.max.fill")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(AppFont.ui(size: 17, weight: .bold))
                         .foregroundStyle(SetPal.gold2)
                 }
                 .position(arcPoint(t: nowT, w: w, h: h))

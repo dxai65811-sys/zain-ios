@@ -52,60 +52,147 @@ enum Theme {
         }
     }
     static let violet = hex(0x5b, 0x4b, 0xc4)
-    static func bg(_ scheme: ColorScheme, distinctive: Bool) -> Color {
+    /// Page ground follows the chosen accent too (was always the
+    /// emerald cream/green, so black+gold and navy only recoloured
+    /// fills while every page ground stayed emerald-tinted).
+    static func bg(_ scheme: ColorScheme, distinctive: Bool = false) -> Color {
         if distinctive {
             return scheme == .dark ? hex(0x0a, 0x10, 0x0d) : hex(0xf8, 0xf7, 0xf3)
         }
-        return scheme == .dark ? hex(0x07, 0x1a, 0x13) : hex(0xfa, 0xf6, 0xec)
+        switch accent {
+        case "blackgold":
+            return scheme == .dark ? hex(0x0d, 0x0b, 0x07) : hex(0xf7, 0xf1, 0xe3)
+        case "navy":
+            return scheme == .dark ? hex(0x0a, 0x10, 0x1e) : hex(0xf2, 0xf4, 0xfa)
+        default:
+            return scheme == .dark ? hex(0x07, 0x1a, 0x13) : hex(0xfa, 0xf6, 0xec)
+        }
     }
     static func card(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? hex(0x10, 0x24, 0x1c) : Color.white
+        switch accent {
+        case "blackgold":
+            return scheme == .dark ? hex(0x1c, 0x17, 0x0e) : Color.white
+        case "navy":
+            return scheme == .dark ? hex(0x14, 0x1d, 0x33) : Color.white
+        default:
+            return scheme == .dark ? hex(0x10, 0x24, 0x1c) : Color.white
+        }
     }
     static func ink(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? hex(0xf2, 0xef, 0xe4) : hex(0x14, 0x23, 0x1d)
+        switch accent {
+        case "blackgold":
+            return scheme == .dark ? hex(0xf5, 0xed, 0xda) : hex(0x24, 0x1c, 0x0e)
+        case "navy":
+            return scheme == .dark ? hex(0xe8, 0xec, 0xf7) : hex(0x14, 0x1c, 0x30)
+        default:
+            return scheme == .dark ? hex(0xf2, 0xef, 0xe4) : hex(0x14, 0x23, 0x1d)
+        }
     }
     static func muted(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? hex(0x9d, 0xb3, 0xa7) : hex(0x6d, 0x7a, 0x72)
+        switch accent {
+        case "blackgold":
+            return scheme == .dark ? hex(0xb8, 0xa8, 0x8a) : hex(0x7a, 0x6c, 0x52)
+        case "navy":
+            return scheme == .dark ? hex(0x9d, 0xab, 0xc9) : hex(0x5f, 0x6c, 0x8a)
+        default:
+            return scheme == .dark ? hex(0x9d, 0xb3, 0xa7) : hex(0x6d, 0x7a, 0x72)
+        }
     }
     static func line(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? hex(0x1e, 0x3a, 0x2f) : hex(0xe7, 0xe2, 0xd4)
+        switch accent {
+        case "blackgold":
+            return scheme == .dark ? hex(0x38, 0x2e, 0x1a) : hex(0xe9, 0xdd, 0xc4)
+        case "navy":
+            return scheme == .dark ? hex(0x24, 0x32, 0x52) : hex(0xda, 0xe1, 0xf0)
+        default:
+            return scheme == .dark ? hex(0x1e, 0x3a, 0x2f) : hex(0xe7, 0xe2, 0xd4)
+        }
     }
     static func soft(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? hex(0x0d, 0x2a, 0x20) : hex(0xee, 0xf4, 0xee)
+        switch accent {
+        case "blackgold":
+            return scheme == .dark ? hex(0x24, 0x1d, 0x10) : hex(0xf3, 0xea, 0xd6)
+        case "navy":
+            return scheme == .dark ? hex(0x16, 0x22, 0x3d) : hex(0xe6, 0xeb, 0xf7)
+        default:
+            return scheme == .dark ? hex(0x0d, 0x2a, 0x20) : hex(0xee, 0xf4, 0xee)
+        }
+    }
+    /// Light tint that reads on top of the accent fill (hero text):
+    /// mint on emerald, warm cream on black+gold, pale blue on navy.
+    static var onAccentSoft: Color {
+        switch accent {
+        case "blackgold": return hex(0xf0, 0xdd, 0xb8)
+        case "navy": return hex(0xc9, 0xd8, 0xf5)
+        default: return hex(0xbf, 0xe3, 0xd2)
+        }
     }
     /// Emerald/gold as TEXT on the page ground: the fill colours
     /// (#07503C / #C9972F) fail contrast on the dark ground, so text
     /// uses lightened variants in dark mode. Fills keep emerald/gold.
     static func emeraldText(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? hex(0x7f, 0xd6, 0xb4) : emerald2
+        if scheme != .dark { return emerald2 }
+        switch accent {
+        case "blackgold": return hex(0xe8, 0xc4, 0x7a)
+        case "navy": return hex(0xa9, 0xc2, 0xf2)
+        default: return hex(0x7f, 0xd6, 0xb4)
+        }
     }
     static func goldText(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? goldLight : hex(0x8a, 0x64, 0x14)
+        if scheme == .dark { return goldLight }
+        return accent == "navy" ? hex(0x33, 0x50, 0x9e) : hex(0x8a, 0x64, 0x14)
     }
 }
 
-/// Chosen font family: Qur'an/verse/dhikr text via quran(size:), and
-/// the whole interface via design (RootView .fontDesign + rebuild id).
+/// Chosen font family, applied app-wide. Semantic fonts (.headline,
+/// .caption…) pick the design up from RootView's .fontDesign, but an
+/// explicit .font(.system(size:)) does NOT — it pins design .default.
+/// Pages therefore use AppFont.ui(size:weight:) for sized text so the
+/// chosen design really reaches the whole interface (build 91 #10).
+/// Latin families (Georgia/Palatino/Times/Avenir/Helvetica/Courier)
+/// contain no Arabic glyphs: setting Arabic text in them silently
+/// fell back per-glyph to the system Arabic font, so the preview
+/// promised a shape the text never had. They now map to the closest
+/// system DESIGN, which iOS renders with its Arabic face consistently;
+/// the Latin name only describes the design direction, honestly.
 enum AppFont {
+    static var family: String {
+        UserDefaults.standard.string(forKey: "fontFamily") ?? "default"
+    }
     static var design: Font.Design {
-        switch UserDefaults.standard.string(forKey: "fontFamily") ?? "default" {
+        switch family {
         case "rounded": return .rounded
         case "serif", "georgia", "palatino", "times": return .serif
         case "courier": return .monospaced
         default: return .default
         }
     }
-    static func quran(size: CGFloat) -> Font {
-        switch UserDefaults.standard.string(forKey: "fontFamily") ?? "default" {
-        case "rounded": return .system(size: size, design: .rounded)
-        case "serif": return .system(size: size, design: .serif)
-        case "georgia": return .custom("Georgia", size: size)
-        case "palatino": return .custom("Palatino-Roman", size: size)
-        case "avenir": return .custom("AvenirNext-Regular", size: size)
-        case "helvetica": return .custom("HelveticaNeue", size: size)
-        case "times": return .custom("TimesNewRomanPSMT", size: size)
-        case "courier": return .custom("CourierNewPSMT", size: size)
+    /// Sized interface text in the chosen design. An explicitly passed
+    /// design (e.g. .rounded numerals) still wins.
+    static func ui(size: CGFloat, weight: Font.Weight = .regular,
+                   design: Font.Design? = nil) -> Font {
+        .system(size: size, weight: weight, design: design ?? self.design)
+    }
+    /// Display headings: serif in the default/serif families (the
+    /// website look), otherwise the chosen design — never a hard-coded
+    /// serif that ignores the user's font choice.
+    static func display(size: CGFloat, weight: Font.Weight = .bold) -> Font {
+        switch family {
+        case "rounded": return .system(size: size, weight: weight, design: .rounded)
+        case "courier": return .system(size: size, weight: weight, design: .monospaced)
+        case "avenir", "helvetica": return .system(size: size, weight: weight)
         case "heavy": return .system(size: size, weight: .heavy)
+        default: return .system(size: size, weight: weight, design: .serif)
+        }
+    }
+    static func quran(size: CGFloat) -> Font {
+        switch family {
+        case "rounded": return .system(size: size, design: .rounded)
+        case "heavy": return .system(size: size, weight: .heavy)
+        case "courier": return .system(size: size, design: .monospaced)
+        case "avenir", "helvetica": return .system(size: size, design: .default)
+        // serif/georgia/palatino/times/default: system serif design,
+        // rendered in the system Arabic face (see note above).
         default: return .system(size: size, design: .serif)
         }
     }
@@ -296,12 +383,19 @@ struct ToastOverlay: View {
 
 enum Fmt {
     // DateFormatter creation is expensive and these run every second in
-    // countdowns; cache one per kind, rebuilt only on language change.
+    // countdowns; cache one per kind, rebuilt on language/city change.
+    // Times and dates are shown in the SELECTED CITY's time zone, not
+    // the device's: choosing London on a Cairo phone must read London
+    // wall time (build 91 #12). Prefs.city is defined below.
     private static var cache: [String: DateFormatter] = [:]
     private static func formatter(_ kind: String, _ build: (DateFormatter) -> Void) -> DateFormatter {
-        let key = kind + "|" + L10n.lang
+        let tz = Prefs.city.timeZone
+        let key = kind + "|" + L10n.lang + "|" + tz.identifier
         if let f = cache[key] { return f }
-        let f = DateFormatter(); f.locale = Locale(identifier: L10n.lang); build(f)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: L10n.lang)
+        f.timeZone = tz
+        build(f)
         cache[key] = f
         return f
     }
@@ -330,7 +424,13 @@ struct Prefs {
            let lat = UserDefaults.standard.object(forKey: "customCityLat") as? Double,
            let lng = UserDefaults.standard.object(forKey: "customCityLng") as? Double,
            lat != 0 || lng != 0 {
-            return CityPreset(name: name, latitude: lat, longitude: lng)
+            // Stored zone wins (set when the city was picked); older
+            // installs derive it from the city name, and "my location"
+            // derives to the device zone.
+            let stored = UserDefaults.standard.string(forKey: "customCityTimeZoneID")
+            let tzID = stored.flatMap { TimeZone(identifier: $0) != nil ? $0 : nil }
+                ?? CityPreset.timeZoneID(forCityName: name)
+            return CityPreset(name: name, latitude: lat, longitude: lng, timeZoneID: tzID)
         }
         let name = UserDefaults.standard.string(forKey: "cityName") ?? CityPreset.cairo.name
         return CityPreset.all.first(where: { $0.name == name }) ?? .cairo
@@ -341,6 +441,7 @@ struct Prefs {
         let adjust = max(-30, min(30, UserDefaults.standard.integer(forKey: "minuteAdjust")))
         return PrayerCalculator(latitude: city.latitude, longitude: city.longitude,
                                 method: method, madhab: madhab,
+                                timeZone: city.timeZone,
                                 minuteAdjustment: adjust)
     }
 }

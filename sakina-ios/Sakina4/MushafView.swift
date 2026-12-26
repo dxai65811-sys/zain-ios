@@ -22,6 +22,67 @@ struct Surah: Decodable, Identifiable, Hashable {
         type.lowercased().contains("med") || type.contains("مدنية")
             ? L10n.t("medinan") : L10n.t("meccan")
     }
+    /// Ayah text for display. quran.json prefixes the basmala to
+    /// ayah 1 of every surah except At-Tawba (112 surahs; Al-Fatiha
+    /// ayah 1 IS the basmala), and the reader already shows it once
+    /// as a header — strip the prefix so it is not duplicated.
+    /// Matching is on the first four words with diacritics removed,
+    /// which covers both spellings in the data (بِسْمِ in 110 surahs,
+    /// بِّسْمِ with shadda in At-Tin 95 and Al-Qadr 97); the rest of
+    /// the ayah is returned byte-for-byte. Only ayah 1 is touched,
+    /// so the basmala inside An-Naml 30 stays.
+    func displayAyah(at index: Int) -> String {
+        guard ayahs.indices.contains(index) else { return "" }
+        let text = ayahs[index]
+        guard index == 0, n != 1, n != 9 else { return text }
+        let parts = text.split(separator: " ", maxSplits: 4,
+                               omittingEmptySubsequences: false)
+        guard parts.count == 5 else { return text }
+        let head = parts[0...3].map { Self.undiacritized(String($0)) }
+            .joined(separator: " ")
+        guard head == "بسم الله الرحمن الرحيم" else { return text }
+        return String(parts[4])
+    }
+    private static func undiacritized(_ word: String) -> String {
+        var result = ""
+        for scalar in word.unicodeScalars {
+            switch scalar.value {
+            case 0x0640, 0x064B...0x0652, 0x0670, 0x06D6...0x06ED:
+                continue // tatweel + harakat + Qur'anic marks
+            case 0x0671, 0x0622, 0x0623, 0x0625:
+                result.append("ا") // ٱ آ أ إ → ا
+            default:
+                result.unicodeScalars.append(scalar)
+            }
+        }
+        return result
+    }
+}
+
+/// Continue-reading progress by real ayah position in the whole
+/// mushaf (ayahs before this surah + ayah inside it) / 6236 —
+/// not surah number / 114, which put Al-Baqarah ayah 1 at ~2%
+/// and An-Nas ayah 1 at 100%. Counts match quran.json exactly.
+enum ReadingProgress {
+    static let ayahCounts: [Int] = [
+        7, 286, 200, 176, 120, 165, 206, 75, 129, 109, 123, 111, 43, 52, 99,
+        128, 111, 110, 98, 135, 112, 78, 118, 64, 77, 227, 93, 88, 69, 60,
+        34, 30, 73, 54, 45, 83, 182, 88, 75, 85, 54, 53, 89, 59, 37, 35, 38,
+        29, 18, 45, 60, 49, 62, 55, 78, 96, 29, 22, 24, 13, 14, 11, 11, 18,
+        12, 12, 30, 52, 52, 44, 28, 28, 20, 56, 40, 31, 50, 40, 46, 42, 29,
+        19, 36, 25, 22, 17, 19, 26, 30, 20, 15, 21, 11, 8, 8, 19, 5, 8, 8,
+        11, 11, 8, 3, 9, 5, 4, 7, 3, 6, 3, 5, 4, 5, 6
+    ]
+    static var totalAyahs: Int { ayahCounts.reduce(0, +) } // 6236
+    static func fraction(surah: Int, ayah: Int) -> Double {
+        guard (1...ayahCounts.count).contains(surah) else { return 0 }
+        let before = ayahCounts.prefix(surah - 1).reduce(0, +)
+        let inside = min(max(1, ayah), ayahCounts[surah - 1])
+        return Double(before + inside) / Double(totalAyahs)
+    }
+    static func percent(surah: Int, ayah: Int) -> Int {
+        Int((fraction(surah: surah, ayah: ayah) * 100).rounded())
+    }
 }
 
 enum QuranStore {
@@ -100,7 +161,7 @@ struct MushafView: View {
                             surahsSection
                         }
                         Text(L10n.t("tapSurahReader"))
-                            .font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
+                            .font(AppFont.ui(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
                             .frame(maxWidth: .infinity).padding(.top, 16)
                     }
                 }
@@ -180,11 +241,11 @@ struct MushafView: View {
     var header: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                Text(setText("المصحف", "mushaf")).font(.system(size: 27, weight: .bold))
+                Text(setText("المصحف", "mushaf")).font(AppFont.ui(size: 27, weight: .bold))
                 Rectangle().fill(SetPal.gold).frame(width: 9, height: 9)
                     .rotationEffect(.degrees(45))
             }
-            Text(L10n.t("mushafSub")).font(.system(size: 13))
+            Text(L10n.t("mushafSub")).font(AppFont.ui(size: 13))
                 .foregroundStyle(SetPal.muted(scheme))
         }
         .padding(.bottom, 16)
@@ -199,16 +260,21 @@ struct MushafView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(lastSurah > 0 ? L10n.t("continueReading") : L10n.t("startReading"))
-                            .font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
-                        Text("\(L10n.t("surah")) \(surah.displayName) — \(L10n.num(surah.ayahs.count)) \(L10n.t("ayahs"))")
-                            .font(.system(size: 13.5)).foregroundStyle(.white.opacity(0.82))
+                            .font(AppFont.ui(size: 19, weight: .bold)).foregroundStyle(.white)
+                        Text(lastSurah > 0
+                             ? "\(L10n.t("surah")) \(surah.displayName) — \(L10n.t("ayah")) \(L10n.num(min(max(1, lastAyah), surah.ayahs.count))) \(L10n.t("of")) \(L10n.num(surah.ayahs.count)) • \(L10n.num(ReadingProgress.percent(surah: lastSurah, ayah: lastAyah)))٪"
+                             : "\(L10n.t("surah")) \(surah.displayName) — \(L10n.num(surah.ayahs.count)) \(L10n.t("ayahs"))")
+                            .font(AppFont.ui(size: 13.5)).foregroundStyle(.white.opacity(0.82))
                             .padding(.top, 4)
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
                                 Capsule().fill(Color.white.opacity(0.22))
                                 Capsule().fill(SetPal.gold2)
                                     .frame(width: geo.size.width
-                                           * CGFloat(lastSurah > 0 ? max(1, lastSurah) : 0) / 114)
+                                           * CGFloat(lastSurah > 0
+                                                     ? ReadingProgress.fraction(surah: lastSurah,
+                                                                                ayah: lastAyah)
+                                                     : 0))
                             }
                         }
                         .frame(height: 6).padding(.top, 14)
@@ -237,7 +303,7 @@ struct MushafView: View {
     }
     func pill(_ tag: Int, _ title: String) -> some View {
         Button { MotionPrefs.perform("motionPage", .easeInOut(duration: 0.2)) { segment = tag } } label: {
-            Text(title).font(.system(size: 14, weight: .semibold))
+            Text(title).font(AppFont.ui(size: 14, weight: .semibold))
                 .foregroundStyle(segment == tag ? .white : SetPal.muted(scheme))
                 .frame(maxWidth: .infinity).padding(.vertical, 9)
                 .background(segment == tag ? SetPal.emerald : Color.clear)
@@ -251,17 +317,17 @@ struct MushafView: View {
     var surahsSection: some View {
         Group {
             HStack(alignment: .firstTextBaseline) {
-                Text(L10n.t("allSurahs")).font(.system(size: 19, weight: .bold))
+                Text(L10n.t("allSurahs")).font(AppFont.ui(size: 19, weight: .bold))
                 Spacer()
-                Text(L10n.t("surahsAyahsCount")).font(.system(size: 12.5))
+                Text(L10n.t("surahsAyahsCount")).font(AppFont.ui(size: 12.5))
                     .foregroundStyle(SetPal.muted(scheme))
             }
             .padding(.horizontal, 2).padding(.top, 24).padding(.bottom, 12)
             HStack(spacing: 9) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 16)).foregroundStyle(SetPal.muted(scheme))
+                    .font(AppFont.ui(size: 16)).foregroundStyle(SetPal.muted(scheme))
                 TextField(L10n.t("searchSurahHint"), text: $query)
-                    .font(.system(size: 15)).autocorrectionDisabled()
+                    .font(AppFont.ui(size: 15)).autocorrectionDisabled()
                 if !query.isEmpty {
                     Button { query = "" } label: {
                         Image(systemName: "xmark.circle.fill")
@@ -275,7 +341,7 @@ struct MushafView: View {
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(SetPal.line(scheme), lineWidth: 1))
             .padding(.bottom, 12)
             if filtered.isEmpty {
-                Text(L10n.t("noSurahFound")).font(.system(size: 14))
+                Text(L10n.t("noSurahFound")).font(AppFont.ui(size: 14))
                     .foregroundStyle(SetPal.muted(scheme))
                     .frame(maxWidth: .infinity).padding(.vertical, 28)
             } else {
@@ -301,19 +367,19 @@ struct MushafView: View {
                         text: L10n.num(surah.n))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(L10n.t("surah")) \(surah.displayName)")
-                        .font(.system(size: 15.5, weight: .semibold)).foregroundStyle(.primary)
+                        .font(AppFont.ui(size: 15.5, weight: .semibold)).foregroundStyle(.primary)
                     Text("\(L10n.num(surah.ayahs.count)) \(L10n.t("ayahs")) • \(surah.typeName)"
                          + (bookmarkSet.contains("\(surah.n)")
                             ? " — \(L10n.t("hasBookmark"))" : ""))
-                        .font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
+                        .font(AppFont.ui(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
                 }
                 Spacer()
                 if bookmarkSet.contains("\(surah.n)") {
                     Image(systemName: "bookmark.fill").foregroundStyle(Theme.goldText(scheme))
-                        .font(.system(size: 14))
+                        .font(AppFont.ui(size: 14))
                 }
                 Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(AppFont.ui(size: 13, weight: .semibold))
                     .foregroundStyle(SetPal.muted(scheme))
             }
             .padding(.horizontal, 16).padding(.vertical, 14)
@@ -335,15 +401,15 @@ struct MushafView: View {
                                     text: L10n.num(idx + 1))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("\(L10n.t("juzWord")) \(L10n.num(idx + 1))")
-                                    .font(.system(size: 15.5, weight: .semibold))
+                                    .font(AppFont.ui(size: 15.5, weight: .semibold))
                                     .foregroundStyle(.primary)
                                 Text("\(L10n.t("surah")) \(surah.displayName) • \(L10n.t("ayah")) \(L10n.num(start.1))")
-                                    .font(.system(size: 12.5))
+                                    .font(AppFont.ui(size: 12.5))
                                     .foregroundStyle(SetPal.muted(scheme))
                             }
                             Spacer()
                             Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(AppFont.ui(size: 13, weight: .semibold))
                                 .foregroundStyle(SetPal.muted(scheme))
                         }
                         .padding(.horizontal, 16).padding(.vertical, 14)
@@ -364,7 +430,7 @@ struct MushafView: View {
     var bookmarksList: some View {
         Group {
             if bookmarkedSurahs.isEmpty && ayahBookmarksRaw.isEmpty {
-                Text(L10n.t("noBookmarks")).font(.system(size: 14))
+                Text(L10n.t("noBookmarks")).font(AppFont.ui(size: 14))
                     .foregroundStyle(SetPal.muted(scheme))
                     .frame(maxWidth: .infinity).padding(.vertical, 28)
             } else {
@@ -387,15 +453,15 @@ struct MushafView: View {
                                             colors: [SetPal.gold2, SetPal.gold])
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text("\(L10n.t("surah")) \(surah.displayName)")
-                                            .font(.system(size: 15.5, weight: .semibold))
+                                            .font(AppFont.ui(size: 15.5, weight: .semibold))
                                             .foregroundStyle(.primary)
                                         Text("\(L10n.t("ayah")) \(L10n.num(pair.1))")
-                                            .font(.system(size: 12.5))
+                                            .font(AppFont.ui(size: 12.5))
                                             .foregroundStyle(SetPal.muted(scheme))
                                     }
                                     Spacer()
                                     Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
-                                        .font(.system(size: 13, weight: .semibold))
+                                        .font(AppFont.ui(size: 13, weight: .semibold))
                                         .foregroundStyle(SetPal.muted(scheme))
                                 }
                                 .padding(.horizontal, 16).padding(.vertical, 14)
@@ -445,6 +511,12 @@ struct SurahReader: View {
     @AppStorage("quranFontSize") private var fontSize = 24.0
     @AppStorage("bookmarks") private var bookmarksRaw = ""
     @EnvironmentObject var toasts: ToastCenter
+    /// Topmost visible ayah (list mode) / chunk-start ayah (page
+    /// mode), tracked for continue-reading. lastSavedAyah guards
+    /// the initial/resume position from being re-saved as a scroll.
+    @State private var visibleID: Int? = nil
+    @State private var lastSavedAyah = 1
+    @State private var resumeUntil = Date.distantPast
 
     var bookmarked: Bool { Set(bookmarksRaw.split(separator: ",").map(String.init)).contains("\(surah.n)") }
     var prevSurah: Surah? { allSurahs.first(where: { $0.n == surah.n - 1 }) }
@@ -456,9 +528,9 @@ struct SurahReader: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(L10n.t("surah")) \(surah.displayName)")
-                            .font(.system(size: 27, weight: .bold))
+                            .font(AppFont.ui(size: 27, weight: .bold))
                         Text("\(L10n.t("surah")) \(L10n.num(surah.n)) — \(L10n.num(surah.ayahs.count)) \(L10n.t("ayahs")) • \(surah.typeName)")
-                            .font(.system(size: 13)).foregroundStyle(SetPal.muted(scheme))
+                            .font(AppFont.ui(size: 13)).foregroundStyle(SetPal.muted(scheme))
                     }
                     .padding(.bottom, 16)
                     if surah.n != 1 && surah.n != 9 {
@@ -487,7 +559,8 @@ struct SurahReader: View {
                                 .id(chunk.0)
                         }
                     } else {
-                        ForEach(Array(surah.ayahs.enumerated()), id: \.offset) { idx, ayah in
+                        ForEach(Array(surah.ayahs.enumerated()), id: \.offset) { idx, _ in
+                            let ayah = surah.displayAyah(at: idx)
                             VStack(alignment: .trailing, spacing: 6) {
                                 Text(ayah).font(AppFont.quran(size: fontSize))
                                     .multilineTextAlignment(.trailing).lineSpacing(8)
@@ -525,7 +598,7 @@ struct SurahReader: View {
                     toolsRow
                     navRow
                     Button { dismiss() } label: {
-                        Text(L10n.t("doneWord")).font(.system(size: 15, weight: .bold))
+                        Text(L10n.t("doneWord")).font(AppFont.ui(size: 15, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
                             .background(LinearGradient(colors: [SetPal.emerald2, SetPal.emerald],
@@ -535,10 +608,16 @@ struct SurahReader: View {
                     .buttonStyle(PressStyle()).padding(.top, 10)
                 }
                 .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
+                .scrollTargetLayout()
             }
+            .scrollPosition(id: $visibleID, anchor: .top)
             .background(SetPal.bg(scheme))
             .onAppear {
+                lastSavedAyah = pageMode ? chunkStart(for: startAyah) : startAyah
                 if startAyah > 1 {
+                    // Resume at the saved ayah; ignore the positions
+                    // scrolled past on the way there.
+                    resumeUntil = Date().addingTimeInterval(1.4)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                         MotionPrefs.perform("motionScroll", .easeInOut(duration: 0.45)) {
                             proxy.scrollTo(pageMode ? chunkStart(for: startAyah) : startAyah,
@@ -546,6 +625,21 @@ struct SurahReader: View {
                         }
                     }
                 }
+            }
+            .onChange(of: visibleID) { _, newValue in
+                guard let ayah = newValue, ayah != lastSavedAyah,
+                      Date() >= resumeUntil else { return }
+                lastSavedAyah = ayah
+                UserDefaults.standard.set(surah.n, forKey: "lastSurah")
+                UserDefaults.standard.set(min(max(1, ayah), surah.ayahs.count),
+                                          forKey: "lastAyah")
+            }
+            .onChange(of: pageMode) { _, isPage in
+                // Keep the same place across modes: chunk ids are
+                // chunk-start ayahs, list ids are ayahs.
+                let target = isPage ? chunkStart(for: lastSavedAyah) : lastSavedAyah
+                lastSavedAyah = target
+                visibleID = target
             }
         }
         .navigationTitle("\(L10n.t("surah")) \(surah.displayName)")
@@ -559,8 +653,15 @@ struct SurahReader: View {
             }
         }
         .onAppear {
-            UserDefaults.standard.set(surah.n, forKey: "lastSurah")
-            UserDefaults.standard.set(startAyah, forKey: "lastAyah")
+            // Only an explicit position (continue / juz' / bookmark /
+            // search deep link) is saved on open; opening a surah
+            // from the list to peek must not erase the saved place.
+            // Scrolling saves from onChange(of: visibleID) above.
+            if startAyah > 1 {
+                UserDefaults.standard.set(surah.n, forKey: "lastSurah")
+                UserDefaults.standard.set(min(max(1, startAyah), surah.ayahs.count),
+                                          forKey: "lastAyah")
+            }
         }
     }
 
@@ -586,7 +687,7 @@ struct SurahReader: View {
     func toolButton(_ title: String, primary: Bool = false,
                     action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 13.5, weight: .bold))
+            Text(title).font(AppFont.ui(size: 13.5, weight: .bold))
                 .foregroundStyle(primary ? .white : SetPal.emerald2)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity).padding(.vertical, 12)
@@ -616,7 +717,7 @@ struct SurahReader: View {
         .padding(.top, 10)
     }
     func navLabel(_ title: String) -> some View {
-        Text(title).font(.system(size: 14, weight: .bold))
+        Text(title).font(AppFont.ui(size: 14, weight: .bold))
             .foregroundStyle(Theme.emeraldText(scheme))
             .frame(maxWidth: .infinity).padding(.vertical, 12)
             .background(SetPal.card(scheme))
@@ -633,7 +734,7 @@ struct SurahReader: View {
         let chunks = stride(from: 0, to: surah.ayahs.count, by: 10).map { start in
             let slice = surah.ayahs[start..<min(start + 10, surah.ayahs.count)]
             return (start + 1, slice.enumerated()
-                .map { "\($0.element) ﴿\(L10n.num(start + $0.offset + 1))﴾" }
+                .map { "\(surah.displayAyah(at: start + $0.offset)) ﴿\(L10n.num(start + $0.offset + 1))﴾" }
                 .joined(separator: " "))
         }
         Self.chunkCache[key] = chunks

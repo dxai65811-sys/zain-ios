@@ -8,6 +8,9 @@ struct PrayerCalculator {
     let longitude: Double
     let method: CalculationMethod
     let madhab: AsrMadhab
+    /// Zone of the selected city (NOT necessarily the device zone).
+    /// All returned Dates are absolute instants; formatters must use
+    /// this same zone or the displayed wall time will be wrong.
     var timeZone: TimeZone = .current
     /// تعديل يدوي بالدقائق يختاره المستخدم (0 = بدون تعديل).
     var minuteAdjustment: Int = 0
@@ -77,8 +80,10 @@ struct PrayerCalculator {
             let previous = today.ordered.last(where: { $0.prayer.isPrayer && $0.time <= now })
             return ((prayer, time), previous)
         }
-        // بعد العشاء: القادمة فجر الغد.
-        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now
+        // بعد العشاء: القادمة فجر الغد — "الغد" بتوقيت المدينة المختارة.
+        var cityCal = Calendar(identifier: .gregorian)
+        cityCal.timeZone = timeZone
+        let tomorrow = cityCal.date(byAdding: .day, value: 1, to: now) ?? now
         let tomorrowTimes = times(on: tomorrow)
         return ((.fajr, tomorrowTimes.time(for: .fajr)), (.isha, today.time(for: .isha)))
     }

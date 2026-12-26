@@ -179,15 +179,44 @@ enum DhikrCounts {
         return result
     }
     static func set(_ id: String, _ value: Int) {
+        // Previous published count (today only), to reload the widget
+        // timelines only when the completed-sections count changes.
+        let previous = UserDefaults.standard.string(forKey: "adhkarDoneDate") == HomeData.todayKey
+            ? UserDefaults.standard.integer(forKey: "adhkarDoneCount") : 0
         var dict = today
         dict[id] = value
         UserDefaults.standard.set(HomeData.todayKey, forKey: "dhikrCountsDate")
         UserDefaults.standard.set(dict.map { "\($0.key):\($0.value)" }.sorted().joined(separator: ","),
                                   forKey: "dhikrCounts")
+        if publishDoneCount() != previous { WidgetSync.sync() }
     }
     static func isComplete(_ category: String) -> Bool {
         let counts = today
         return AdhkarData.items(for: category).allSatisfy { (counts[$0.id] ?? 0) >= $0.target }
+    }
+    /// Completed main sections today (the six listed categories) —
+    /// the «أقسام منجزة اليوم» number the adhkar/dhikr widgets show.
+    /// Derived live from today's tap counters, so it is 0 on a new
+    /// day even before anything is tapped.
+    static var completedCategoryCount: Int {
+        AdhkarCats.list.filter { isComplete($0.key) }.count
+    }
+    /// Writes the completed-sections count + date to standard
+    /// defaults (fallback) and the App Group the widgets read.
+    /// Called on every counter change and from WidgetSync, so a
+    /// count completed before this fix is healed on the next sync
+    /// and yesterday's count never survives into today.
+    @discardableResult
+    static func publishDoneCount() -> Int {
+        let done = completedCategoryCount
+        let today = HomeData.todayKey
+        UserDefaults.standard.set(done, forKey: "adhkarDoneCount")
+        UserDefaults.standard.set(today, forKey: "adhkarDoneDate")
+        if let group = UserDefaults(suiteName: "group.com.dx.sakina") {
+            group.set(done, forKey: "sakina.adhkarDone")
+            group.set(today, forKey: "sakina.adhkarDoneDate")
+        }
+        return done
     }
 }
 
@@ -259,7 +288,17 @@ struct AdhkarView: View {
                 case .khatma: KhatmaSheet()
                 }
             }
-            .onAppear { applyPending() }
+            .onAppear {
+                applyPending()
+                // Heal a widget count completed before it was ever
+                // published (or left over from yesterday).
+                let group = UserDefaults(suiteName: "group.com.dx.sakina")
+                let stale = group?.string(forKey: "sakina.adhkarDoneDate") != HomeData.todayKey
+                    || (group?.integer(forKey: "sakina.adhkarDone") ?? 0)
+                        != DhikrCounts.completedCategoryCount
+                DhikrCounts.publishDoneCount()
+                if stale { WidgetSync.sync() }
+            }
             .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
                 applyPending()
             }
@@ -270,11 +309,11 @@ struct AdhkarView: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(setText("الأذكار", "adhkar")).font(.system(size: 27, weight: .bold))
+                    Text(setText("الأذكار", "adhkar")).font(AppFont.ui(size: 27, weight: .bold))
                     Rectangle().fill(SetPal.gold).frame(width: 9, height: 9)
                         .rotationEffect(.degrees(45))
                 }
-                Text(L10n.t("fortifyDay")).font(.system(size: 13)).foregroundStyle(SetPal.muted(scheme))
+                Text(L10n.t("fortifyDay")).font(AppFont.ui(size: 13)).foregroundStyle(SetPal.muted(scheme))
             }
             Spacer()
         }
@@ -289,22 +328,22 @@ struct AdhkarView: View {
                     HStack(spacing: 13) {
                         SetIcon(symbol: cat.symbol, colors: cat.colors)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(cat.title).font(.system(size: 15.5, weight: .semibold))
+                            Text(cat.title).font(AppFont.ui(size: 15.5, weight: .semibold))
                                 .foregroundStyle(.primary)
-                            Text(cat.subtitle).font(.system(size: 12.5))
+                            Text(cat.subtitle).font(AppFont.ui(size: 12.5))
                                 .foregroundStyle(SetPal.muted(scheme))
                         }
                         Spacer()
                         if DhikrCounts.isComplete(cat.key) {
                             HStack(spacing: 4) {
-                                Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
-                                Text(L10n.t("doneBadge")).font(.system(size: 11.5, weight: .bold))
+                                Image(systemName: "checkmark").font(AppFont.ui(size: 11, weight: .bold))
+                                Text(L10n.t("doneBadge")).font(AppFont.ui(size: 11.5, weight: .bold))
                             }
                             .foregroundStyle(Theme.emeraldText(scheme))
                             .padding(.horizontal, 10).padding(.vertical, 4)
                             .background(SetPal.emerald.opacity(0.10)).clipShape(Capsule())
                         }
-                        Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
+                        Image(systemName: "chevron.left").font(AppFont.ui(size: 13, weight: .semibold))
                             .foregroundStyle(SetPal.muted(scheme))
                     }
                     .padding(.horizontal, 16).padding(.vertical, 14)
@@ -341,11 +380,11 @@ struct AdhkarView: View {
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: 44, height: 44)
                     .overlay(Image(systemName: symbol)
-                        .font(.system(size: 20, weight: .semibold)).foregroundStyle(.white))
+                        .font(AppFont.ui(size: 20, weight: .semibold)).foregroundStyle(.white))
                     .padding(.bottom, 10)
-                Text(title).font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                Text(title).font(AppFont.ui(size: 17, weight: .bold)).foregroundStyle(.white)
                     .lineLimit(1).minimumScaleFactor(0.8)
-                Text(subtitle).font(.system(size: 13)).foregroundStyle(.white.opacity(0.78))
+                Text(subtitle).font(AppFont.ui(size: 13)).foregroundStyle(.white.opacity(0.78))
                     .padding(.top, 3)
             }
             .padding(16)
@@ -358,9 +397,9 @@ struct AdhkarView: View {
 
     var toolsHead: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(L10n.t("dayTools")).font(.system(size: 19, weight: .bold))
+            Text(L10n.t("dayTools")).font(AppFont.ui(size: 19, weight: .bold))
             Spacer()
-            Text(L10n.t("toolsSub")).font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
+            Text(L10n.t("toolsSub")).font(AppFont.ui(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
         }
         .padding(.horizontal, 2)
         .padding(.top, 24).padding(.bottom, 12)
@@ -387,12 +426,12 @@ struct AdhkarView: View {
                 Circle().fill(SetPal.emerald.opacity(scheme == .dark ? 0.22 : 0.10))
                     .frame(width: 44, height: 44)
                     .overlay(Image(systemName: symbol)
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(AppFont.ui(size: 20, weight: .semibold))
                         .foregroundStyle(Theme.emeraldText(scheme)))
                     .padding(.bottom, 10)
-                Text(title).font(.system(size: 17, weight: .bold)).foregroundStyle(.primary)
+                Text(title).font(AppFont.ui(size: 17, weight: .bold)).foregroundStyle(.primary)
                     .lineLimit(1).minimumScaleFactor(0.8)
-                Text(subtitle).font(.system(size: 13)).foregroundStyle(SetPal.muted(scheme))
+                Text(subtitle).font(AppFont.ui(size: 13)).foregroundStyle(SetPal.muted(scheme))
                     .padding(.top, 3)
             }
             .padding(16)
@@ -436,15 +475,15 @@ struct AdhkarSheetChrome<Content: View>: View {
                     .padding(.bottom, 16)
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(title).font(.system(size: 21, weight: .bold))
+                        Text(title).font(AppFont.ui(size: 21, weight: .bold))
                         if let subtitle {
-                            Text(subtitle).font(.system(size: 13.5))
+                            Text(subtitle).font(AppFont.ui(size: 13.5))
                                 .foregroundStyle(SetPal.muted(scheme))
                         }
                     }
                     Spacer()
                     Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.system(size: 14, weight: .bold))
+                        Image(systemName: "xmark").font(AppFont.ui(size: 14, weight: .bold))
                             .foregroundStyle(SetPal.muted(scheme))
                             .frame(width: 36, height: 36)
                             .background(SetPal.emerald.opacity(0.08)).clipShape(Circle())
@@ -466,7 +505,7 @@ struct AdhkarDoneButton: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         Button { dismiss() } label: {
-            Text(setText("تم", "doneWord")).font(.system(size: 15, weight: .bold))
+            Text(setText("تم", "doneWord")).font(AppFont.ui(size: 15, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity).padding(.vertical, 13)
                 .background(SetPal.emerald).clipShape(Capsule())
@@ -521,10 +560,10 @@ struct AdhkarCategorySheet: View {
                                     .frame(width: 52, height: 52)
                                 if finished {
                                     Image(systemName: "checkmark")
-                                        .font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
+                                        .font(AppFont.ui(size: 20, weight: .bold)).foregroundStyle(.white)
                                 } else {
                                     Text(arNum(remaining))
-                                        .font(.system(size: 16, weight: .bold))
+                                        .font(AppFont.ui(size: 16, weight: .bold))
                                         .foregroundStyle(Theme.emeraldText(scheme))
                                 }
                             }
@@ -599,7 +638,7 @@ struct CounterSheet: View {
                             count = 0
                             onReset()
                         } label: {
-                            Text(arNum(value)).font(.system(size: 15, weight: .bold))
+                            Text(arNum(value)).font(AppFont.ui(size: 15, weight: .bold))
                                 .foregroundStyle(target == value ? .white : .primary)
                                 .padding(.horizontal, 22).padding(.vertical, 9)
                                 .background(target == value ? SetPal.emerald
@@ -625,12 +664,12 @@ struct CounterSheet: View {
                                 .frame(width: 168, height: 168)
                                 .shadow(color: SetPal.hex(0x04, 0x3d, 0x2c).opacity(0.4), radius: 18, y: 10)
                             VStack(spacing: 4) {
-                                Text(arNum(count)).font(.system(size: 52, weight: .bold))
+                                Text(arNum(count)).font(AppFont.ui(size: 52, weight: .bold))
                                 .contentTransition(MotionPrefs.rolling ? .numericText() : .identity)
                                 .animation(MotionPrefs.rolling ? .spring(response: 0.35, dampingFraction: 0.8) : nil, value: count)
                                     .foregroundStyle(.white)
                                 Text("\(L10n.t("of")) \(arNum(target)) — \(L10n.t("tapToCount"))")
-                                    .font(.system(size: 13))
+                                    .font(AppFont.ui(size: 13))
                                     .foregroundStyle(SetPal.hex(0xbf, 0xe3, 0xd2))
                             }
                         }
@@ -643,7 +682,7 @@ struct CounterSheet: View {
                         count = 0
                         onReset()
                     } label: {
-                        Text(L10n.t("reset")).font(.system(size: 15, weight: .bold))
+                        Text(L10n.t("reset")).font(AppFont.ui(size: 15, weight: .bold))
                             .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity).padding(.vertical, 13)
                             .background(SetPal.emerald.opacity(0.10)).clipShape(Capsule())
@@ -653,7 +692,7 @@ struct CounterSheet: View {
                 }
                 if let extra { extra }
                 if let note {
-                    Text(note).font(.system(size: 12.5))
+                    Text(note).font(AppFont.ui(size: 12.5))
                         .foregroundStyle(SetPal.muted(scheme))
                         .multilineTextAlignment(.center)
                 }
@@ -744,8 +783,8 @@ struct SalawatSheet: View {
             SetIcon(symbol: "bell.fill",
                     colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)])
             VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.t("salawatReminderTitle")).font(.system(size: 15.5, weight: .semibold))
-                Text(L10n.t("hourlyAlert")).font(.system(size: 12.5))
+                Text(L10n.t("salawatReminderTitle")).font(AppFont.ui(size: 15.5, weight: .semibold))
+                Text(L10n.t("hourlyAlert")).font(AppFont.ui(size: 12.5))
                     .foregroundStyle(SetPal.muted(scheme))
             }
             Spacer()
@@ -799,11 +838,11 @@ struct AdhkarQiblaSheet: View {
                 GlassQiblaCompass(bearing: bearing, heading: compass.heading, distanceKm: distanceKm)
                     .frame(maxWidth: .infinity)
                 Text("\(setText("المسافة إلى الكعبة", "qiblaDistanceWord")): \(L10n.num(Int(distanceKm.rounded()))) \(L10n.t("km"))")
-                    .font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.emeraldText(scheme))
+                    .font(AppFont.ui(size: 15, weight: .bold)).foregroundStyle(Theme.emeraldText(scheme))
                 Text(compass.denied
                      ? setText("البوصلة محتاجة إذن الموقع — فعّله من إعدادات الجهاز", "compassNeedLocation")
                      : setText("البوصلة الحية شغالة — حرّك هاتفك حتى يستقر السهم على الكعبة", "compassLiveWord"))
-                    .font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
+                    .font(AppFont.ui(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
                     .multilineTextAlignment(.center)
                 AdhkarDoneButton()
             }
@@ -841,7 +880,7 @@ struct KhatmaSheet: View {
         AdhkarSheetChrome(title: setText("الختمة", "khatma"),
                           subtitle: pages == 0
                             ? setText("لسه ما بدأتش — اختر خطتك وابدأ ورد اليوم", "khatmaNotStarted")
-                            : setText("أنت في الجزء \(arNum(juz)) من ٣٠ — أنجزت \(arNum(pages)) صفحة", "khatmaProgressWord")) {
+                            : setTextFmt("أنت في الجزء \(arNum(juz)) من ٣٠ — أنجزت \(arNum(pages)) صفحة", "khatmaJuzProgress", "\(arNum(juz))", "\(arNum(pages))")) {
             VStack(spacing: 14) {
                 VStack(spacing: 12) {
                     progressRow(setText("تقدّم الختمة", "khatmaProgressWord"),
@@ -857,7 +896,7 @@ struct KhatmaSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
 
                 HStack {
-                    Text(setText("خطتك", "yourPlanWord")).font(.system(size: 19, weight: .bold))
+                    Text(setText("خطتك", "yourPlanWord")).font(AppFont.ui(size: 19, weight: .bold))
                     Spacer()
                 }
                 SetCard {
@@ -867,26 +906,26 @@ struct KhatmaSheet: View {
                             planName = ["ختمة في شهر", "ختمة في شهرين", "ختمة في رمضان"][index]
                             planPages = plan.1
                             haptic(hapticsOn)
-                            toasts.show(setText("خطتك: \(plan.0) — وردك \(arNum(plan.1)) صفحات في اليوم", "yourPlanWord"),
+                            toasts.show(setTextFmt("خطتك: \(plan.0) — وردك \(arNum(plan.1)) صفحات في اليوم", "yourPlanDetail", "\(plan.0)", "\(arNum(plan.1))"),
                                         icon: "book.fill")
                         } label: {
                             HStack(spacing: 13) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(plan.0).font(.system(size: 15.5, weight: .semibold))
+                                    Text(plan.0).font(AppFont.ui(size: 15.5, weight: .semibold))
                                         .foregroundStyle(.primary)
-                                    Text(plan.2).font(.system(size: 12.5))
+                                    Text(plan.2).font(AppFont.ui(size: 12.5))
                                         .foregroundStyle(SetPal.muted(scheme))
                                 }
                                 Spacer()
                                 if planPages == plan.1 && planName == ["ختمة في شهر", "ختمة في شهرين", "ختمة في رمضان"][index] {
-                                    Text(setText("الحالية", "currentWord")).font(.system(size: 11.5, weight: .bold))
+                                    Text(setText("الحالية", "currentWord")).font(AppFont.ui(size: 11.5, weight: .bold))
                                         .foregroundStyle(Theme.emeraldText(scheme))
                                         .padding(.horizontal, 11).padding(.vertical, 4)
                                         .background(SetPal.emerald.opacity(0.10))
                                         .clipShape(Capsule())
                                 } else {
                                     Image(systemName: "chevron.left")
-                                        .font(.system(size: 13, weight: .semibold))
+                                        .font(AppFont.ui(size: 13, weight: .semibold))
                                         .foregroundStyle(SetPal.muted(scheme))
                                 }
                             }
@@ -899,7 +938,7 @@ struct KhatmaSheet: View {
 
                 HStack(spacing: 10) {
                     Button { markPage() } label: {
-                        Text(setText("علّم صفحة كمقروءة", "markPageRead")).font(.system(size: 15, weight: .bold))
+                        Text(setText("علّم صفحة كمقروءة", "markPageRead")).font(AppFont.ui(size: 15, weight: .bold))
                             .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity).padding(.vertical, 13)
                             .background(SetPal.emerald.opacity(0.10)).clipShape(Capsule())
@@ -913,11 +952,11 @@ struct KhatmaSheet: View {
                         pages = 0
                         wirdToday = 0
                         saveWird()
-                        toasts.show(setText("بدأت ختمة جديدة", "newKhatma"), icon: "arrow.counterclockwise") {
+                        toasts.show(setText("بدأت ختمة جديدة", "khatmaStarted"), icon: "arrow.counterclockwise") {
                             pages = before
                         }
                     }
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(AppFont.ui(size: 14, weight: .semibold))
                     .foregroundStyle(.red)
                     .frame(minHeight: 40)
                 }
@@ -932,9 +971,9 @@ struct KhatmaSheet: View {
     func progressRow(_ label: String, _ value: String, _ fraction: Double) -> some View {
         VStack(spacing: 8) {
             HStack {
-                Text(label).font(.system(size: 14))
+                Text(label).font(AppFont.ui(size: 14))
                 Spacer()
-                Text(value).font(.system(size: 14, weight: .bold))
+                Text(value).font(AppFont.ui(size: 14, weight: .bold))
                     .foregroundStyle(Theme.emeraldText(scheme))
             }
             GeometryReader { geo in
@@ -968,8 +1007,7 @@ struct KhatmaSheet: View {
         haptic(hapticsOn)
         toasts.show(wirdToday >= HomeData.wirdGoal
                     ? setText("أتممت ورد اليوم — تقبّل الله", "wirdDoneWord")
-                    : setText("صفحة تمّت — ورد اليوم \(arNum(wirdToday)) من \(arNum(HomeData.wirdGoal))",
-                              "wirdTodayWord"),
+                    : setTextFmt("صفحة تمّت — ورد اليوم \(arNum(wirdToday)) من \(arNum(HomeData.wirdGoal))", "wirdPageDone", "\(arNum(wirdToday))", "\(arNum(HomeData.wirdGoal))"),
                     icon: "book.fill")
         if pages >= 604 {
             toasts.show(setText("أتممت الختمة — تقبل الله", "khatmaDoneWord"),

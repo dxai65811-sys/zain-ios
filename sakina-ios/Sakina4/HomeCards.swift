@@ -149,6 +149,10 @@ struct ShareSheet: UIViewControllerRepresentable {
 /// «كل المميزات» — every real section of the app, tappable to its tab.
 struct FeaturesSheet: View {
     @Binding var tab: Int
+    /// Set when presented over another sheet (quick search): called
+    /// instead of dismiss() on navigation, so the sheet underneath
+    /// is dismissed too and the destination is actually visible.
+    var onNavigate: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @State private var showRamadan = false
@@ -190,10 +194,13 @@ struct FeaturesSheet: View {
             .sheet(isPresented: $showMosques) { MosquesSheet() }
         }
     }
-    func go(_ target: Int) { tab = target; dismiss() }
+    func leave() {
+        if let onNavigate { onNavigate() } else { dismiss() }
+    }
+    func go(_ target: Int) { tab = target; leave() }
     func settingsDest(_ dest: String) {
         UserDefaults.standard.set(dest, forKey: "settingsDest")
-        dismiss(); tab = 4
+        tab = 4; leave()
     }
     func adhkar(_ category: String) {
         UserDefaults.standard.set(category, forKey: "adhkarCategory"); go(3)

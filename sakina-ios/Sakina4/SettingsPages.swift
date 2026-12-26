@@ -45,33 +45,35 @@ struct LocationPage: View {
     @EnvironmentObject var toasts: ToastCenter
     @StateObject private var finder = SetLocationFinder()
 
-    /// Website city list (name, country, lat, lng, method) — the app's
-    /// presets plus Istanbul and London from the website.
-    private let cities: [(String, String, Double, Double, String)] = [
-        ("القاهرة", "مصر", 30.0444, 31.2357, "egyptian"),
-        ("الإسكندرية", "مصر", 31.2001, 29.9187, "egyptian"),
-        ("مكة المكرمة", "السعودية", 21.4225, 39.8262, "ummAlQura"),
-        ("المدينة المنورة", "السعودية", 24.5247, 39.5692, "ummAlQura"),
-        ("الرياض", "السعودية", 24.7136, 46.6753, "ummAlQura"),
-        ("دبي", "الإمارات", 25.2048, 55.2708, "dubai"),
-        ("أبوظبي", "الإمارات", 24.4539, 54.3773, "dubai"),
-        ("الكويت", "الكويت", 29.3759, 47.9774, "kuwait"),
-        ("الدوحة", "قطر", 25.2854, 51.5310, "qatar"),
-        ("عمّان", "الأردن", 31.9454, 35.9284, "muslimWorldLeague"),
-        ("القدس", "فلسطين", 31.7683, 35.2137, "muslimWorldLeague"),
-        ("إسطنبول", "تركيا", 41.0082, 28.9784, "turkey"),
-        ("لندن", "بريطانيا", 51.5074, -0.1278, "muslimWorldLeague")
+    /// Website city list (name, country, lat, lng, method, IANA zone)
+    /// — the app's presets plus Istanbul and London from the website.
+    /// The zone is the city's own: times are computed, displayed,
+    /// notified and widgeted in it, not the device zone (#12).
+    private let cities: [(String, String, Double, Double, String, String)] = [
+        ("القاهرة", "مصر", 30.0444, 31.2357, "egyptian", "Africa/Cairo"),
+        ("الإسكندرية", "مصر", 31.2001, 29.9187, "egyptian", "Africa/Cairo"),
+        ("مكة المكرمة", "السعودية", 21.4225, 39.8262, "ummAlQura", "Asia/Riyadh"),
+        ("المدينة المنورة", "السعودية", 24.5247, 39.5692, "ummAlQura", "Asia/Riyadh"),
+        ("الرياض", "السعودية", 24.7136, 46.6753, "ummAlQura", "Asia/Riyadh"),
+        ("دبي", "الإمارات", 25.2048, 55.2708, "dubai", "Asia/Dubai"),
+        ("أبوظبي", "الإمارات", 24.4539, 54.3773, "dubai", "Asia/Dubai"),
+        ("الكويت", "الكويت", 29.3759, 47.9774, "kuwait", "Asia/Kuwait"),
+        ("الدوحة", "قطر", 25.2854, 51.5310, "qatar", "Asia/Qatar"),
+        ("عمّان", "الأردن", 31.9454, 35.9284, "muslimWorldLeague", "Asia/Amman"),
+        ("القدس", "فلسطين", 31.7683, 35.2137, "muslimWorldLeague", "Asia/Jerusalem"),
+        ("إسطنبول", "تركيا", 41.0082, 28.9784, "turkey", "Europe/Istanbul"),
+        ("لندن", "بريطانيا", 51.5074, -0.1278, "muslimWorldLeague", "Europe/London")
     ]
 
     var body: some View {
         VStack(spacing: 0) {
             SetSheetHeader(title: L10n.t("locationCity"),
                            subtitle: setText("المواقيت تُحسب فعليًا لمدينتك وتاريخ اليوم — اختر المدينة وطريقة الحساب",
-                                             "locationCity"))
+                                             "timesComputedCity"))
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Button { useMyLocation() } label: {
-                        Text(setText("استخدم موقعي الحالي", "yourLocation"))
+                        Text(setText("استخدم موقعي الحالي", "useMyLocation"))
                             .font(.headline).foregroundStyle(.white)
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
                             .background(LinearGradient(colors: [SetPal.emerald2, SetPal.emerald],
@@ -88,23 +90,23 @@ struct LocationPage: View {
                                             colors: [SetPal.hex(0xe0, 0x55, 0x6b),
                                                      SetPal.hex(0xb0, 0x2a, 0x44)])
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(CityNames.display(city.0)).font(.system(size: 15.5, weight: .semibold))
+                                        Text(CityNames.display(city.0)).font(AppFont.ui(size: 15.5, weight: .semibold))
                                             .foregroundStyle(.primary)
                                         Text("\(CityNames.display(city.1)) — \((CalculationMethod(rawValue: city.4) ?? .egyptian).localizedName)")
-                                            .font(.system(size: 12.5))
-                                            .foregroundStyle(SetPal.muted(scheme))
+                                            .font(AppFont.ui(size: 12.5))
+                                            .foregroundStyle(Theme.muted(scheme))
                                     }
                                     Spacer()
                                     if Prefs.city.name == city.0 {
-                                        Text(setText("الحالية", "usedNow")).font(.caption2.bold())
+                                        Text(setText("الحالية", "currentWord")).font(.caption2.bold())
                                             .foregroundStyle(Theme.emeraldText(scheme))
                                             .padding(.horizontal, 10).padding(.vertical, 4)
                                             .background(SetPal.emerald2.opacity(0.12))
                                             .clipShape(Capsule())
                                     }
                                     Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(SetPal.muted(scheme))
+                                        .font(AppFont.ui(size: 13, weight: .semibold))
+                                        .foregroundStyle(Theme.muted(scheme))
                                 }
                                 .padding(.horizontal, 16).padding(.vertical, 13)
                                 .contentShape(Rectangle())
@@ -125,7 +127,7 @@ struct LocationPage: View {
                                     Text(m.localizedName).foregroundStyle(.primary)
                                     Spacer()
                                     if method == m.rawValue {
-                                        Text(setText("الحالية", "usedNow")).font(.caption2.bold())
+                                        Text(setText("الحالية", "currentWord")).font(.caption2.bold())
                                             .foregroundStyle(Theme.emeraldText(scheme))
                                             .padding(.horizontal, 10).padding(.vertical, 4)
                                             .background(SetPal.emerald2.opacity(0.12))
@@ -138,13 +140,13 @@ struct LocationPage: View {
                             .buttonStyle(PressStyle())
                         }
                     }
-                    Text(setText("حساب العصر", "madhab")).font(.headline)
+                    Text(setText("حساب العصر", "asrCalculation")).font(.headline)
                     HStack(spacing: 0) {
-                        asrButton(AsrMadhab.standard.rawValue, setText("الجمهور", "madhab_standard"))
-                        asrButton(AsrMadhab.hanafi.rawValue, setText("الحنفية", "madhab_hanafi"))
+                        asrButton(AsrMadhab.standard.rawValue, setText("الجمهور", "majorityWord"))
+                        asrButton(AsrMadhab.hanafi.rawValue, setText("الحنفية", "hanafiSchool"))
                     }
                     .padding(4)
-                    .background(SetPal.line(scheme).opacity(0.45))
+                    .background(Theme.line(scheme).opacity(0.45))
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                     HStack {
                         Text("\(L10n.t("manualAdjust")): \(minuteAdjust)")
@@ -152,17 +154,17 @@ struct LocationPage: View {
                         Stepper("", value: $minuteAdjust, in: -30...30).labelsHidden()
                     }
                     .padding(16)
-                    .background(SetPal.card(scheme))
+                    .background(Theme.card(scheme))
                     .clipShape(RoundedRectangle(cornerRadius: 18))
                     .overlay(RoundedRectangle(cornerRadius: 18)
-                        .stroke(SetPal.line(scheme), lineWidth: 1))
+                        .stroke(Theme.line(scheme), lineWidth: 1))
                     Text("\(CityNames.display(Prefs.city.name)) — \(L10n.t("qiblaFrom")) \(L10n.num(qiblaBearing))° \(L10n.t("fromNorth")).")
-                        .font(.caption).foregroundStyle(SetPal.muted(scheme))
+                        .font(.caption).foregroundStyle(Theme.muted(scheme))
                 }
                 .padding(.horizontal, 20).padding(.bottom, 16)
             }
         }
-        .background(SetPal.bg(scheme))
+        .background(Theme.bg(scheme))
         .navigationTitle(L10n.t("locationCity"))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: minuteAdjust) { _, _ in syncAll() }
@@ -183,24 +185,27 @@ struct LocationPage: View {
         Button {
             madhab = key
             syncAll()
-            toasts.show(setText("حساب العصر: \(label)", "madhab"), icon: "sun.min.fill")
+            toasts.show(setTextFmt("حساب العصر: \(label)", "asrCalculationColon", "\(label)"), icon: "sun.min.fill")
         } label: {
             Text(label).font(.subheadline.weight(madhab == key ? .bold : .regular))
-                .foregroundStyle(madhab == key ? .primary : SetPal.muted(scheme))
+                .foregroundStyle(madhab == key ? .primary : Theme.muted(scheme))
                 .frame(maxWidth: .infinity).padding(.vertical, 9)
-                .background(madhab == key ? SetPal.card(scheme) : Color.clear)
+                .background(madhab == key ? Theme.card(scheme) : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 11))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
-    private func select(_ city: (String, String, Double, Double, String)) {
+    private func select(_ city: (String, String, Double, Double, String, String)) {
         cityName = city.0
         method = city.4
         UserDefaults.standard.set(city.0, forKey: "customCityName")
         UserDefaults.standard.set(city.2, forKey: "customCityLat")
         UserDefaults.standard.set(city.3, forKey: "customCityLng")
+        UserDefaults.standard.set(city.5, forKey: "customCityTimeZoneID")
+        UserDefaults(suiteName: "group.com.dx.sakina")?
+            .set(city.5, forKey: "sakina.timeZoneID")
         syncAll()
         toasts.show("\(L10n.t("cityChanged")) \(CityNames.display(city.0))", icon: "mappin.and.ellipse")
     }
@@ -210,13 +215,19 @@ struct LocationPage: View {
             UserDefaults.standard.set("موقعي الحالي", forKey: "customCityName")
             UserDefaults.standard.set(coord.latitude, forKey: "customCityLat")
             UserDefaults.standard.set(coord.longitude, forKey: "customCityLng")
+            // My location means the device zone, stored explicitly so
+            // the widget does not fall back to a preset city's zone.
+            UserDefaults.standard.set(TimeZone.current.identifier,
+                                      forKey: "customCityTimeZoneID")
+            UserDefaults(suiteName: "group.com.dx.sakina")?
+                .set(TimeZone.current.identifier, forKey: "sakina.timeZoneID")
             cityName = "موقعي الحالي"
             syncAll()
-            toasts.show(setText("تم تحديد موقعك — المواقيت والقبلة حسب مكانك", "yourLocation"),
+            toasts.show(setText("تم تحديد موقعك — المواقيت والقبلة حسب مكانك", "locationSetNote"),
                         icon: "location.fill")
         }
         finder.onFail = {
-            toasts.show(setText("لم يتم السماح بالموقع — اختر مدينتك من القائمة", "locationDenied"),
+            toasts.show(setText("لم يتم السماح بالموقع — اختر مدينتك من القائمة", "locationDeniedChoose"),
                         icon: "location.slash.fill")
         }
         finder.start()
@@ -236,43 +247,46 @@ struct StoragePage: View {
     @State private var confirmReset = false
     @State private var backupText = ""
     @State private var showShare = false
+    @State private var confirmRestore = false
+    @State private var pendingRestore: [String: Any] = [:]
+    @State private var restoreError: String? = nil
     var body: some View {
         VStack(spacing: 0) {
-            SetSheetHeader(title: setText("التخزين والنسخ الاحتياطي", "storage"),
+            SetSheetHeader(title: setText("التخزين والنسخ الاحتياطي", "storageAndBackup"),
                            subtitle: setText("المصحف محفوظ داخل التطبيق، وتقدّمك على جهازك — صدّره كنسخة تحتفظ بيها",
-                                             "storageSubtitle"))
+                                             "storageDescLong"))
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     SetCard {
-                        storageRow(title: setText("المصحف كاملًا", "mushaf"),
-                                   desc: setText("١١٤ سورة — ٦٢٣٦ آية، داخل التطبيق نفسه", "surahs114"),
-                                   chip: setText("محفوظ", "doneWord"))
+                        storageRow(title: setText("المصحف كاملًا", "fullQuran"),
+                                   desc: setText("١١٤ سورة — ٦٢٣٦ آية، داخل التطبيق نفسه", "surahsInsideApp"),
+                                   chip: setText("محفوظ", "savedMasc"))
                         SetDivider()
-                        storageRow(title: setText("الأذكار والأدعية", "adhkar"),
-                                   desc: setText("صباح ومساء ونوم وبعد الصلاة", "adhkar"),
-                                   chip: setText("محفوظة", "doneWord"))
+                        storageRow(title: setText("الأذكار والأدعية", "adhkarAndDuas"),
+                                   desc: setText("صباح ومساء ونوم وبعد الصلاة", "morningEveningSleep"),
+                                   chip: setText("محفوظة", "savedFem"))
                         SetDivider()
-                        storageRow(title: setText("إعداداتك وتقدّمك", "settings"),
-                                   desc: setText("الواجهة والحركات والعلامات والعدادات", "settings"),
-                                   chip: setText("على جهازك", "localAccount"))
+                        storageRow(title: setText("إعداداتك وتقدّمك", "yourSettingsProgress"),
+                                   desc: setText("الواجهة والحركات والعلامات والعدادات", "interfaceMotionBookmarks"),
+                                   chip: setText("على جهازك", "onYourDevice"))
                     }
                     HStack(spacing: 12) {
                         Button {
                             URLCache.shared.removeAllCachedResponses()
                             toasts.show(setText("تم مسح المؤقت — المصحف المحفوظ وتقدّمك زي ما هما",
-                                                "cacheCleared"), icon: "trash.fill")
+                                                "cacheClearedKept"), icon: "trash.fill")
                         } label: {
-                            Text(setText("مسح المؤقت", "clearCache")).font(.headline)
+                            Text(setText("مسح المؤقت", "clearCacheShort")).font(.headline)
                                 .foregroundStyle(Theme.emeraldText(scheme))
                                 .frame(maxWidth: .infinity).padding(.vertical, 14)
-                                .background(SetPal.card(scheme))
+                                .background(Theme.card(scheme))
                                 .clipShape(RoundedRectangle(cornerRadius: 16))
                                 .overlay(RoundedRectangle(cornerRadius: 16)
-                                    .stroke(SetPal.line(scheme), lineWidth: 1))
+                                    .stroke(Theme.line(scheme), lineWidth: 1))
                         }
                         .buttonStyle(PressStyle())
                         Button { exportBackup() } label: {
-                            Text(setText("تصدير نسخة احتياطية", "backup")).font(.headline)
+                            Text(setText("تصدير نسخة احتياطية", "exportBackup")).font(.headline)
                                 .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity).padding(.vertical, 14)
                                 .background(LinearGradient(colors: [SetPal.emerald2, SetPal.emerald],
@@ -282,16 +296,16 @@ struct StoragePage: View {
                         .buttonStyle(PressStyle())
                     }
                     Text(setText("النسخة الاحتياطية ملف صغير فيه إعداداتك وتقدّمك الحالي — احفظه عندك.",
-                                 "backupPlainNote"))
-                        .font(.caption).foregroundStyle(SetPal.muted(scheme))
+                                 "backupFileNote"))
+                        .font(.caption).foregroundStyle(Theme.muted(scheme))
                     Text(L10n.t("restoreBackup")).font(.headline)
                     TextField(L10n.t("pasteBackup"), text: $backupText, axis: .vertical)
                         .lineLimit(3...6)
                         .padding(14)
-                        .background(SetPal.card(scheme))
+                        .background(Theme.card(scheme))
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                         .overlay(RoundedRectangle(cornerRadius: 16)
-                            .stroke(SetPal.line(scheme), lineWidth: 1))
+                            .stroke(Theme.line(scheme), lineWidth: 1))
                     Button { restoreBackup() } label: {
                         Text(L10n.t("restoreBackup")).font(.headline).foregroundStyle(Theme.emeraldText(scheme))
                             .frame(maxWidth: .infinity).padding(.vertical, 13)
@@ -299,6 +313,10 @@ struct StoragePage: View {
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                     }
                     .buttonStyle(PressStyle())
+                    if let restoreError {
+                        Text(restoreError).font(.caption).foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Button(role: .destructive) { confirmReset = true } label: {
                         Text(L10n.t("resetAppData")).font(.headline)
                             .frame(maxWidth: .infinity).padding(.vertical, 13)
@@ -307,10 +325,19 @@ struct StoragePage: View {
                 .padding(.horizontal, 20).padding(.bottom, 16)
             }
         }
-        .background(SetPal.bg(scheme))
-        .navigationTitle(setText("التخزين والنسخ الاحتياطي", "storage"))
+        .background(Theme.bg(scheme))
+        .navigationTitle(setText("التخزين والنسخ الاحتياطي", "storageAndBackup"))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showShare) { ShareSheet(items: [backupText]) }
+        .confirmationDialog(
+            setText("استعادة النسخة هتستبدل إعداداتك وتقدّمك الحاليين. أكمل؟", "restoreReplaceConfirm"),
+            isPresented: $confirmRestore, titleVisibility: .visible) {
+            Button(setText("استبدل واستعد", "replaceAndRestore"), role: .destructive) {
+                applyRestore(pendingRestore)
+                pendingRestore = [:]
+            }
+            Button(L10n.t("cancel"), role: .cancel) { pendingRestore = [:] }
+        }
         .confirmationDialog(L10n.t("resetAppData"), isPresented: $confirmReset) {
             Button(L10n.t("reset"), role: .destructive) {
                 NotificationScheduler.cancelAll()
@@ -327,8 +354,8 @@ struct StoragePage: View {
     private func storageRow(title: String, desc: String, chip: String) -> some View {
         HStack(spacing: 13) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 15.5, weight: .semibold))
-                Text(desc).font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
+                Text(title).font(AppFont.ui(size: 15.5, weight: .semibold))
+                Text(desc).font(AppFont.ui(size: 12.5)).foregroundStyle(Theme.muted(scheme))
             }
             Spacer()
             Text(chip).font(.caption2.bold()).foregroundStyle(Theme.emeraldText(scheme))
@@ -347,6 +374,7 @@ struct StoragePage: View {
                     "accountVerified", "ayahBookmarks", "haptics", "notifOn", "reminder10",
                     "salawatOn", "ramadanAlerts", "widgetFace", "widgetStyle",
                     "customCityName", "customCityLat", "customCityLng",
+                    "customCityTimeZoneID",
                     "motionReduceAll", "motionPage", "motionPageStyle", "motionScroll",
                     "motionEntrance", "motionIcons", "motionCrescent", "motionRolling",
                     "motionCarousel", "motionDrag", "motionFloating", "motionToasts",
@@ -378,28 +406,48 @@ struct StoragePage: View {
            let text = String(data: data, encoding: .utf8) {
             backupText = text
             showShare = true
-            toasts.show(setText("تم تصدير النسخة الاحتياطية", "backup"), icon: "doc.on.doc.fill")
+            toasts.show(setText("تم تصدير النسخة الاحتياطية", "backupExported"), icon: "doc.on.doc.fill")
         }
     }
 
+    /// Validate FIRST, apply only after confirmation (#8): marker and
+    /// version, strict JSON types (a number is not a Bool and vice
+    /// versa), enum membership and numeric ranges. Any invalid entry
+    /// rejects the WHOLE backup — nothing is half-applied.
     private func restoreBackup() {
+        restoreError = nil
+        guard let validated = validatedBackup() else {
+            restoreError = L10n.t("invalidBackup")
+            toasts.show(L10n.t("invalidBackup"), icon: "xmark.circle.fill")
+            return
+        }
+        pendingRestore = validated
+        confirmRestore = true
+    }
+
+    private func validatedBackup() -> [String: Any]? {
         let stringKeys: Set<String> = ["interface", "language", "appearance", "accentTheme",
             "cityName", "method", "madhab", "fontFamily", "bookmarks", "homeOrder",
             "homeOrderSimple", "accountName", "ayahBookmarks", "widgetFace", "widgetStyle",
-            "customCityName", "motionPageStyle", "khatmaPlanName", "khatmaPlan",
-            "khatmaDone", "khatmaWirdDate", "tasbeehPhrase", "salawatDate",
+            "customCityName", "customCityTimeZoneID", "motionPageStyle", "khatmaPlanName",
+            "khatmaPlan", "khatmaDone", "khatmaWirdDate", "tasbeehPhrase", "salawatDate",
             "dhikrCounts", "dhikrCountsDate", "adhkarDoneDate", "recitFavourites",
             "recitLastReader", "adhanChoice", "settingsPath",
             "adhanFor_fajr", "adhanFor_dhuhr", "adhanFor_asr",
             "adhanFor_maghrib", "adhanFor_isha"]
-        let intKeys: Set<String> = ["minuteAdjust", "tasbeehTotal", "tasbeehCount",
-            "tasbeehTarget", "salawatCount", "salawatTarget", "khatmaPagesTotal",
-            "khatmaPlanPages", "khatmaWirdToday", "adhkarDoneCount", "lastSurah",
-            "lastAyah", "mushafSegment", "recitLastSurah", "recitRepeatMode",
-            "prayerTblTab"]
-        let doubleKeys: Set<String> = ["quranFontSize", "customCityLat", "customCityLng",
-            "recitLastPosition", "recitLastDuration", "recitSpeed",
-            "adhanVolume", "adhanFade"]
+        let intRanges: [String: ClosedRange<Int>] = [
+            "minuteAdjust": -30...30, "tasbeehTotal": 0...10_000_000,
+            "tasbeehCount": 0...10_000_000, "tasbeehTarget": 1...100_000,
+            "salawatCount": 0...10_000_000, "salawatTarget": 1...100_000,
+            "khatmaPagesTotal": 0...1_000_000, "khatmaPlanPages": 0...604,
+            "khatmaWirdToday": 0...604, "adhkarDoneCount": 0...100_000,
+            "lastSurah": 1...114, "lastAyah": 1...286, "mushafSegment": 0...10,
+            "recitLastSurah": 0...114, "recitRepeatMode": 0...2, "prayerTblTab": 0...1]
+        let doubleRanges: [String: ClosedRange<Double>] = [
+            "quranFontSize": 12...60, "customCityLat": -90...90,
+            "customCityLng": -180...180, "recitLastPosition": 0...100_000,
+            "recitLastDuration": 0...100_000, "recitSpeed": 0.25...3,
+            "adhanVolume": 0...1, "adhanFade": 0...60]
         let boolKeys: Set<String> = ["haptics", "notifOn", "reminder10", "salawatOn",
             "ramadanAlerts", "languageExplicit", "accountVerified", "mushafPageMode",
             "adhanFadeOn", "adhanVibrate", "adhanFajrSpecial",
@@ -408,27 +456,86 @@ struct StoragePage: View {
             "motionFloating", "motionToasts", "motionPress", "motionAudio",
             "motionReveal", "motionBarHide",
             "bell-fajr", "bell-dhuhr", "bell-asr", "bell-maghrib", "bell-isha"]
-        guard let data = backupText.data(using: .utf8),
-              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              !dict.isEmpty else {
-            toasts.show(L10n.t("invalidBackup"), icon: "xmark.circle.fill")
-            return
+        let enumValues: [String: Set<String>] = [
+            "interface": ["simple", "distinctive"],
+            "language": ["", "ar", "en", "tr", "fr", "ur", "id", "ms"],
+            "appearance": ["system", "light", "dark"],
+            "accentTheme": ["emerald", "blackgold", "navy"],
+            "method": Set(CalculationMethod.allCases.map(\.rawValue)),
+            "madhab": Set(AsrMadhab.allCases.map(\.rawValue)),
+            "fontFamily": ["default", "serif", "rounded", "georgia", "palatino",
+                           "avenir", "helvetica", "times", "courier", "heavy"],
+            "widgetFace": ["strong", "calm"],
+            "widgetStyle": ["emerald", "blackGold", "glass"],
+            "motionPageStyle": ["slide", "fade", "stack", "cube"],
+            "adhanChoice": Set(AdhanCatalog.all.map(\.id)),
+            "adhanFor_fajr": Set(AdhanCatalog.all.map(\.id)),
+            "adhanFor_dhuhr": Set(AdhanCatalog.all.map(\.id)),
+            "adhanFor_asr": Set(AdhanCatalog.all.map(\.id)),
+            "adhanFor_maghrib": Set(AdhanCatalog.all.map(\.id)),
+            "adhanFor_isha": Set(AdhanCatalog.all.map(\.id)),
+            "recitLastReader": Set(RecitationCatalog.all.map(\.id))]
+        func isJSONBool(_ v: Any) -> Bool {
+            CFGetTypeID(v as CFTypeRef) == CFBooleanGetTypeID()
         }
-        var applied = 0
-        for (k, v) in dict {
-            if stringKeys.contains(k), let s = v as? String, !s.isEmpty {
-                UserDefaults.standard.set(s, forKey: k); applied += 1
-            } else if intKeys.contains(k), let n = v as? NSNumber {
-                UserDefaults.standard.set(n.intValue, forKey: k); applied += 1
-            } else if doubleKeys.contains(k), let n = v as? NSNumber {
-                UserDefaults.standard.set(n.doubleValue, forKey: k); applied += 1
-            } else if boolKeys.contains(k), let b = v as? Bool {
-                UserDefaults.standard.set(b, forKey: k); applied += 1
+        guard backupText.utf8.count <= 1_000_000,
+              let data = backupText.data(using: .utf8),
+              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let marker = dict["_sakinaBackup"] as? NSNumber,
+              !isJSONBool(marker), marker.doubleValue == marker.doubleValue.rounded(),
+              (1...2).contains(marker.intValue) else { return nil }
+        var validated: [String: Any] = [:]
+        for (k, v) in dict where k != "_sakinaBackup" {
+            if stringKeys.contains(k) {
+                guard let str = v as? String, str.count <= 100_000,
+                      enumValues[k]?.contains(str) ?? true else { return nil }
+                if k == "customCityTimeZoneID",
+                   TimeZone(identifier: str) == nil { return nil }
+                validated[k] = str
+            } else if let range = intRanges[k] {
+                guard let n = v as? NSNumber, !isJSONBool(v),
+                      n.doubleValue == n.doubleValue.rounded(),
+                      range.contains(n.intValue) else { return nil }
+                validated[k] = n.intValue
+            } else if let range = doubleRanges[k] {
+                guard let n = v as? NSNumber, !isJSONBool(v),
+                      n.doubleValue.isFinite,
+                      range.contains(n.doubleValue) else { return nil }
+                validated[k] = n.doubleValue
+            } else if boolKeys.contains(k) {
+                guard isJSONBool(v), let b = v as? Bool else { return nil }
+                validated[k] = b
+            } else {
+                return nil // unknown key: not a Sakina backup we trust
             }
         }
-        if applied == 0 {
-            toasts.show(L10n.t("invalidBackup"), icon: "xmark.circle.fill")
-            return
+        return validated.isEmpty ? nil : validated
+    }
+
+    private func applyRestore(_ validated: [String: Any]) {
+        guard !validated.isEmpty else { return }
+        for (k, v) in validated {
+            UserDefaults.standard.set(v, forKey: k)
+        }
+        // Restored language must actually apply: L10n reads the App
+        // Group first, so write there too and mark it explicit, or
+        // the old group value silently wins over the backup (#8).
+        if let lang = validated["language"] as? String {
+            if lang.isEmpty {
+                // Backup had no explicit language: follow the device.
+                UserDefaults.standard.removeObject(forKey: "language")
+                UserDefaults.standard.set(false, forKey: "languageExplicit")
+                UserDefaults(suiteName: "group.com.dx.sakina")?
+                    .removeObject(forKey: "sakina.language")
+            } else {
+                UserDefaults.standard.set(true, forKey: "languageExplicit")
+                UserDefaults(suiteName: "group.com.dx.sakina")?
+                    .set(lang, forKey: "sakina.language")
+            }
+        }
+        if let tz = validated["customCityTimeZoneID"] as? String {
+            UserDefaults(suiteName: "group.com.dx.sakina")?
+                .set(tz, forKey: "sakina.timeZoneID")
         }
         NotificationScheduler.rescheduleAll()
         WidgetSync.sync()
@@ -468,24 +575,24 @@ struct MotionsInline: View {
         ScrollViewReader { proxy in
         VStack(alignment: .leading, spacing: 0) {
             SetSectionHead(title: L10n.t("motionSection"),
-                           side: setText("كلها اختيارية", "motionSubtitle"))
+                           side: setText("كلها اختيارية", "allOptional"))
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
                     SetIcon(symbol: "sparkles",
                             colors: [SetPal.gold2, SetPal.gold])
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(L10n.t("reduceMotion")).font(.system(size: 16.5, weight: .bold))
+                        Text(L10n.t("reduceMotion")).font(AppFont.ui(size: 16.5, weight: .bold))
                             .foregroundStyle(.white)
                         Text(setText("يوقف كل الحركات مرة واحدة — أهدى للعين وأخف على البطارية، واختياراتك تحت محفوظة",
-                                     "reduceMotionNote"))
+                                     "reduceMotionDesc2"))
                             .font(.caption).foregroundStyle(.white.opacity(0.8))
                     }
                     Spacer()
                     Toggle("", isOn: $reduceAll).labelsHidden().tint(SetPal.gold2)
                 }
                 .padding(16)
-                .background(LinearGradient(colors: [SetPal.hex(0x0e, 0x5c, 0x43),
-                                                    SetPal.hex(0x07, 0x3d, 0x2b)],
+                .background(LinearGradient(colors: [Theme.emerald,
+                                                    Theme.emeraldDeep],
                                            startPoint: .topLeading, endPoint: .bottomTrailing))
                 VStack(spacing: 0) {
                     if !demo.isEmpty {
@@ -494,43 +601,43 @@ struct MotionsInline: View {
                     }
                     motionRow(symbol: "arrow.left.arrow.right",
                               colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)],
-                              title: setText("حركة التنقّل بين الصفحات", "motionPage"),
-                              desc: setText("الصفحة تنزلق باتجاه التبويب عند التنقل", "motionPageDesc"),
+                              title: setText("حركة التنقّل بين الصفحات", "pageTransitionMotion"),
+                              desc: setText("الصفحة تنزلق باتجاه التبويب عند التنقل", "pageSlidesDesc"),
                               binding: $pageOn) { demo = "page"; demoTick += 1 }
                     styleSegment
                     SetDivider()
                     motionRow(symbol: "arrow.up.arrow.down",
                               colors: [SetPal.hex(0x14, 0xb8, 0xa6), SetPal.hex(0x0d, 0x7a, 0x6e)],
                               title: setText("حركات التمرير", "motionScroll"),
-                              desc: setText("شريط ذهبي يبيّن تقدّمك وانت نازل", "motionScrollDesc"),
+                              desc: setText("شريط ذهبي يبيّن تقدّمك وانت نازل", "goldProgressBar"),
                               binding: $scrollOn) { demo = "scroll"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "square.3.layers.3d",
                               colors: [SetPal.hex(0x2f, 0x7f, 0xe0), SetPal.hex(0x15, 0x5b, 0xb5)],
                               title: setText("حركات دخول البطاقات", "motionEntrance"),
                               desc: setText("عناصر الصفحة تدخل ورا بعض بنعومة كل ما تفتح قسم",
-                                            "motionEntranceDesc"),
+                                            "entranceDesc2"),
                               binding: $entranceOn) { demo = "entrance"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "star.fill",
                               colors: [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)],
                               title: setText("أيقونات الإعدادات المتحركة", "motionIcons"),
                               desc: setText("كل أيقونة في الإعدادات بتتحرك بحركتها — الجرس يرن والقلب ينبض والموقع يقفز",
-                                            "motionIconsDesc"),
+                                            "iconsMotionDesc2"),
                               binding: $iconsOn) { demo = "icons"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "moon.fill",
                               colors: [SetPal.hex(0x3a, 0x4a, 0x8c), SetPal.hex(0x1b, 0x24, 0x40)],
                               title: setText("الهلال ثلاثي الأبعاد والميلان", "motionCrescent"),
                               desc: setText("الهلال الثلاثي يميل بهدوء في بطاقة الصلاة — إيقافه يخلّيه ثابت وأخف",
-                                            "motionCrescentDesc"),
+                                            "crescentMotionDesc2"),
                               binding: $crescentOn) { demo = "crescent"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "number",
                               colors: [SetPal.hex(0x8b, 0x5c, 0xf6), SetPal.hex(0x63, 0x38, 0xc9)],
-                              title: setText("العدّادات المتحركة", "motionRolling"),
+                              title: setText("العدّادات المتحركة", "animatedCounters"),
                               desc: setText("أرقام العدّ التنازلي والسبحة تتدحرج بدل ما تقفز",
-                                            "motionRollingDesc"),
+                                            "rollingDesc2"),
                               binding: $rollingOn) { demo = "rolling"; demoTick += 33 }
                     SetDivider()
                     motionRow(symbol: "hand.point.up.left.fill",
@@ -541,9 +648,9 @@ struct MotionsInline: View {
                     SetDivider()
                     motionRow(symbol: "hand.tap.fill",
                               colors: [SetPal.hex(0xe0, 0x55, 0x6b), SetPal.hex(0xb0, 0x2a, 0x44)],
-                              title: setText("الاهتزاز عند اللمس", "haptics"),
+                              title: setText("الاهتزاز عند اللمس", "hapticsOnTap"),
                               desc: setText("نبضة خفيفة مع كل ضغطة وعدّة سبحة، زي تطبيقات آيفون الأصلية",
-                                            "motionHapticsDesc"),
+                                            "hapticsDesc2"),
                               binding: $hapticsOn, alwaysEnabled: true) { haptic(true) }
                     SetDivider()
                     motionRow(symbol: "rectangle.stack.fill",
@@ -552,7 +659,7 @@ struct MotionsInline: View {
                               binding: $carouselOn) { demo = "carousel"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "line.3.horizontal",
-                              colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)],
+                              colors: [Theme.emerald2, Theme.emeraldDeep],
                               title: L10n.t("motionDrag"), desc: L10n.t("motionDragDesc"),
                               binding: $dragOn) { demo = "drag"; demoTick += 1 }
                     SetDivider()
@@ -562,14 +669,14 @@ struct MotionsInline: View {
                               binding: $floatingOn) { demo = "floating"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "bell.badge.fill",
-                              colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)],
+                              colors: [Theme.goldLight, SetPal.hex(0xa8, 0x7c, 0x1e)],
                               title: L10n.t("motionToasts"), desc: L10n.t("motionToastsDesc"),
                               binding: $toastsOn) {
                         toasts.show(L10n.t("toastTry"), icon: "sparkles")
                     }
                     SetDivider()
                     motionRow(symbol: "waveform",
-                              colors: [SetPal.hex(0x0e, 0x5c, 0x43), SetPal.hex(0x07, 0x3d, 0x2b)],
+                              colors: [Theme.emerald, Theme.emeraldDeep],
                               title: L10n.t("motionAudio"), desc: L10n.t("motionAudioDesc"),
                               binding: $audioOn) { demo = "audio"; demoTick += 1 }
                     SetDivider()
@@ -583,10 +690,10 @@ struct MotionsInline: View {
                               title: L10n.t("motionBarHide"), desc: L10n.t("motionBarHideDesc"),
                               binding: $barHideOn) { demo = "barhide"; demoTick += 1 }
                 }
-                .background(SetPal.card(scheme))
+                .background(Theme.card(scheme))
             }
             .clipShape(RoundedRectangle(cornerRadius: 22))
-            .overlay(RoundedRectangle(cornerRadius: 22).stroke(SetPal.line(scheme), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.line(scheme), lineWidth: 1))
         }
         .id("motionsInline")
         .onChange(of: demoTick) { _, _ in
@@ -603,16 +710,16 @@ struct MotionsInline: View {
 
     private var styleSegment: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(setText("أسلوب حركة التنقّل", "motionPage")).font(.caption.bold())
-                .foregroundStyle(SetPal.muted(scheme))
+            Text(setText("أسلوب حركة التنقّل", "transitionStyle")).font(.caption.bold())
+                .foregroundStyle(Theme.muted(scheme))
             HStack(spacing: 0) {
                 styleButton("slide", setText("انزلاق", "motionPageSlide"))
                 styleButton("fade", setText("تلاشٍ", "motionPageFade"))
                 styleButton("stack", setText("تكديس", "motionPageStack"))
-                styleButton("cube", setText("مكعب", "motionPageCube"))
+                styleButton("cube", setText("مكعب", "cubeWord"))
             }
             .padding(4)
-            .background(SetPal.line(scheme).opacity(0.45))
+            .background(Theme.line(scheme).opacity(0.45))
             .clipShape(RoundedRectangle(cornerRadius: 14))
         }
         .padding(.horizontal, 16).padding(.bottom, 14)
@@ -621,9 +728,9 @@ struct MotionsInline: View {
     private func styleButton(_ key: String, _ label: String) -> some View {
         Button { pageStyle = key; demo = "page"; demoTick += 1 } label: {
             Text(label).font(.subheadline.weight(pageStyle == key ? .bold : .regular))
-                .foregroundStyle(pageStyle == key ? .primary : SetPal.muted(scheme))
+                .foregroundStyle(pageStyle == key ? .primary : Theme.muted(scheme))
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
-                .background(pageStyle == key ? SetPal.card(scheme) : Color.clear)
+                .background(pageStyle == key ? Theme.card(scheme) : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 11))
                 .contentShape(Rectangle())
         }
@@ -636,14 +743,14 @@ struct MotionsInline: View {
         HStack(spacing: 13) {
             SetIcon(symbol: symbol, colors: colors)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 15.5, weight: .semibold))
-                Text(desc).font(.caption).foregroundStyle(SetPal.muted(scheme))
+                Text(title).font(AppFont.ui(size: 15.5, weight: .semibold))
+                Text(desc).font(.caption).foregroundStyle(Theme.muted(scheme))
                 Button(L10n.t("tryIt")) {
                     if binding.wrappedValue && (alwaysEnabled || (!reduceAll && !systemReduce)) { tryAction() }
                     else { toasts.show(L10n.t("motionTryOff"), icon: "sparkles") }
                 }
                 .font(.caption.bold())
-                .foregroundStyle(binding.wrappedValue && (alwaysEnabled || (!reduceAll && !systemReduce)) ? SetPal.emerald2 : SetPal.muted(scheme))
+                .foregroundStyle(binding.wrappedValue && (alwaysEnabled || (!reduceAll && !systemReduce)) ? SetPal.emerald2 : Theme.muted(scheme))
             }
             Spacer()
             Toggle("", isOn: binding).labelsHidden().tint(SetPal.emerald2)
@@ -657,7 +764,7 @@ struct MotionsInline: View {
         switch demo {
         case "rolling":
             HStack {
-                Text(setText("العدّادات المتحركة", "motionRolling"))
+                Text(setText("العدّادات المتحركة", "animatedCounters"))
                 Spacer()
                 RollingNumber(value: demoTick, size: 28)
             }
@@ -807,14 +914,14 @@ struct PageDemo: View {
     @State private var forward = true
     var body: some View {
         ZStack {
-            demoCard(title: setText("الصفحة الأولى", "motionPage"), gold: false)
+            demoCard(title: setText("الصفحة الأولى", "firstPage"), gold: false)
                 .offset(x: forward && pageStyle == "slide" ? 42 : 0)
                 .opacity(forward ? (pageStyle == "stack" ? 0.55 : pageStyle == "cube" ? 0.35 : 0) : 1)
                 .scaleEffect(forward ? (pageStyle == "stack" ? 0.94 : 0.99) : 1)
                 .rotation3DEffect(.degrees(forward && pageStyle == "cube" ? -52 : 0),
                                   axis: (x: 0, y: 1, z: 0),
                                   anchor: .trailing, perspective: 0.55)
-            demoCard(title: setText("الصفحة الثانية", "motionPage"), gold: true)
+            demoCard(title: setText("الصفحة الثانية", "secondPage"), gold: true)
                 .offset(x: forward ? 0 : (pageStyle == "fade" || pageStyle == "cube"
                                           ? 0 : pageStyle == "stack" ? -96 : -64))
                 .opacity(forward ? 1 : (pageStyle == "cube" ? 0.35 : 0))
@@ -882,7 +989,7 @@ struct MotionsPage: View {
         ScrollView {
             MotionsInline().padding(.horizontal, 16).padding(.bottom, 110)
         }
-        .background(SetPal.bg(scheme))
+        .background(Theme.bg(scheme))
         .navigationTitle(L10n.t("motionSection"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -898,10 +1005,10 @@ struct PerksPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(setText("مزايا سكينة", "perksTitle"))
-                        .font(.system(size: 24, weight: .bold)).foregroundStyle(.white)
+                    Text(setText("مزايا سكينة", "sakinaPerks"))
+                        .font(AppFont.ui(size: 24, weight: .bold)).foregroundStyle(.white)
                     Text(setText("مزايا حقيقية شغالة على جهازك من غير أي حساب.",
-                                 "optionalSignIn"))
+                                 "realPerksNoAccount"))
                         .font(.subheadline).foregroundStyle(.white.opacity(0.85))
                     if verified && !name.isEmpty {
                         Text("\(L10n.t("hello")) \(name)").font(.headline)
@@ -910,37 +1017,37 @@ struct PerksPage: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
-                .background(LinearGradient(colors: [SetPal.hex(0x0e, 0x5c, 0x43),
-                                                    SetPal.hex(0x07, 0x3d, 0x2b)],
+                .background(LinearGradient(colors: [Theme.emerald,
+                                                    Theme.emeraldDeep],
                                            startPoint: .topLeading, endPoint: .bottomTrailing))
                 .clipShape(RoundedRectangle(cornerRadius: 24))
 
-                Text(setText("لما تسجّل في التطبيق، تكسب إيه؟", "perksTitle")).font(.headline)
+                Text(setText("لما تسجّل في التطبيق، تكسب إيه؟", "whatYouGainSignIn")).font(.headline)
                 SetCard {
                     perkRow(symbol: "bookmark.fill",
                             colors: [SetPal.hex(0x14, 0xb8, 0xa6), SetPal.hex(0x0d, 0x7a, 0x6e)],
-                            title: setText("حفظ تقدّمك", "perkSync"),
+                            title: setText("حفظ تقدّمك", "saveYourProgress"),
                             desc: setText("علامتك في المصحف ووردك وأذكارك محفوظة على جهازك",
-                                          "perkSync"))
+                                          "progressSavedDevice"))
                     SetDivider()
                     perkRow(symbol: "doc.on.doc.fill",
                             colors: [SetPal.hex(0x8b, 0x5c, 0xf6), SetPal.hex(0x63, 0x38, 0xc9)],
-                            title: setText("نسخة احتياطية", "backup"),
+                            title: setText("نسخة احتياطية", "backupWord"),
                             desc: setText("إعداداتك وواجهتك وحركاتك ترجع من نسخة تشاركها بنفسك",
-                                          "backup"))
+                                          "backupRestoreDesc"))
                     SetDivider()
                     perkRow(symbol: "chart.bar.fill",
                             colors: [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)],
-                            title: setText("إحصائياتك وسلسلتك", "perkStats"),
+                            title: setText("إحصائياتك وسلسلتك", "statsAndStreak"),
                             desc: L10n.t("perkStats"))
                     SetDivider()
                     perkRow(symbol: "person.fill",
-                            colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)],
-                            title: setText("تخصيص باسمك", "perkEarly"),
+                            colors: [Theme.goldLight, SetPal.hex(0xa8, 0x7c, 0x1e)],
+                            title: setText("تخصيص باسمك", "personalizeName"),
                             desc: L10n.t("perkEarly"))
                 }
 
-                SetSectionHead(title: setText("إحصائياتك على جهازك", "perkStats"), side: "")
+                SetSectionHead(title: setText("إحصائياتك على جهازك", "statsOnDevice"), side: "")
                 SetCard {
                     statRow(L10n.t("statsAdhkar"),
                             "\(HomeData.adhkarProgress().done) / \(HomeData.adhkarProgress().total)")
@@ -960,13 +1067,13 @@ struct PerksPage: View {
                 }
 
                 Text(setText("كل المزايا شغالة على جهازك من غير حساب: المواقيت والمصحف والأذكار والقبلة وإحصائياتك محفوظة على الجهاز.",
-                             "optionalSignIn"))
-                    .font(.caption).foregroundStyle(SetPal.muted(scheme))
+                             "allPerksNoAccount"))
+                    .font(.caption).foregroundStyle(Theme.muted(scheme))
             }
             .padding(16).padding(.bottom, 110)
         }
-        .background(SetPal.bg(scheme))
-        .navigationTitle(setText("مزايا سكينة", "perksTitle"))
+        .background(Theme.bg(scheme))
+        .navigationTitle(setText("مزايا سكينة", "sakinaPerks"))
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -983,8 +1090,8 @@ struct PerksPage: View {
         HStack(spacing: 13) {
             SetIcon(symbol: symbol, colors: colors)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 15.5, weight: .semibold))
-                Text(desc).font(.caption).foregroundStyle(SetPal.muted(scheme))
+                Text(title).font(AppFont.ui(size: 15.5, weight: .semibold))
+                Text(desc).font(.caption).foregroundStyle(Theme.muted(scheme))
             }
             Spacer()
         }
@@ -1019,9 +1126,9 @@ struct AboutPage: View {
                             .frame(width: 86, height: 86)
                             .shadow(color: SetPal.gold.opacity(0.55), radius: 14)
                         Image(systemName: "moon.fill")
-                            .font(.system(size: 40)).foregroundStyle(Theme.emeraldText(scheme))
+                            .font(AppFont.ui(size: 40)).foregroundStyle(Theme.emeraldText(scheme))
                     }
-                    Text("سكينة").font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
+                    Text("سكينة").font(AppFont.ui(size: 34, weight: .bold)).foregroundStyle(.white)
                     Text(L10n.t("aboutTagline")).foregroundStyle(.white.opacity(0.85))
                     Text("\(L10n.t("version")) \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.0") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""))")
                         .font(.caption.bold()).foregroundStyle(SetPal.gold2)
@@ -1030,66 +1137,66 @@ struct AboutPage: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 28).padding(.horizontal, 20)
-                .background(LinearGradient(colors: [SetPal.hex(0x0e, 0x5c, 0x43),
-                                                    SetPal.hex(0x07, 0x3d, 0x2b)],
+                .background(LinearGradient(colors: [Theme.emerald,
+                                                    Theme.emeraldDeep],
                                            startPoint: .topLeading, endPoint: .bottomTrailing))
                 .clipShape(RoundedRectangle(cornerRadius: 24))
 
                 HStack(spacing: 12) {
                     statCard(L10n.num(114), setText("سورة", "surah"))
                     statCard(L10n.num(6236), setText("آية", "ayahs"))
-                    statCard(L10n.num(7), setText("لغات", "language"))
+                    statCard(L10n.num(7), setText("لغات", "languagesWord"))
                 }
 
-                SetSectionHead(title: setText("مميزات سكينة", "allFeatures"),
-                               side: setText("كلها شغالة في التطبيق", "allFeatures"))
+                SetSectionHead(title: setText("مميزات سكينة", "sakinaFeatures"),
+                               side: setText("كلها شغالة في التطبيق", "allWorkingInApp"))
                 SetCard {
                     featureRow(symbol: "clock.fill",
                                colors: [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)],
                                title: setText("مواقيت الصلاة", "prayerTimesTitle"),
-                               desc: setText("عدّاد حي للصلاة القادمة وتنبيه عند الأذان", "prayerTimesTitle"))
+                               desc: setText("عدّاد حي للصلاة القادمة وتنبيه عند الأذان", "liveCountdownAlert"))
                     SetDivider()
                     featureRow(symbol: "book.fill",
-                               colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)],
-                               title: setText("المصحف كاملًا", "mushaf"),
-                               desc: setText("١١٤ سورة و٦٢٣٦ آية، وتابع من حيث وقفت", "surahs114"))
+                               colors: [Theme.emerald2, Theme.emeraldDeep],
+                               title: setText("المصحف كاملًا", "fullQuran"),
+                               desc: setText("١١٤ سورة و٦٢٣٦ آية، وتابع من حيث وقفت", "surahsContinueWhere"))
                     SetDivider()
                     featureRow(symbol: "sparkles",
                                colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)],
-                               title: setText("الأذكار والسبحة", "adhkar"),
-                               desc: setText("أذكار الصباح والمساء والنوم وعدّاد إلكتروني", "adhkar"))
+                               title: setText("الأذكار والسبحة", "adhkarAndTasbeeh"),
+                               desc: setText("أذكار الصباح والمساء والنوم وعدّاد إلكتروني", "adhkarCounterDesc"))
                     SetDivider()
                     featureRow(symbol: "location.north.fill",
                                colors: [SetPal.hex(0x14, 0xb8, 0xa6), SetPal.hex(0x0d, 0x7a, 0x6e)],
-                               title: setText("اتجاه القبلة", "qiblaWord"),
+                               title: setText("اتجاه القبلة", "qiblaDirectionWord"),
                                desc: setText("بوصلة حية توجّهك للكعبة من مدينتك", "qiblaDirection"))
                     SetDivider()
                     featureRow(symbol: "square.grid.2x2.fill",
                                colors: [SetPal.hex(0x5b, 0x4b, 0xc4), SetPal.hex(0x3a, 0x2d, 0x8f)],
-                               title: setText("واجهتان على ذوقك", "interface"),
+                               title: setText("واجهتان على ذوقك", "twoInterfacesTaste"),
                                desc: setText("«البسيط» الهادئ و«المميز» الغني — بدّل بينهما من الإعدادات",
-                                             "interface"))
+                                             "simpleDistinctiveDesc"))
                     SetDivider()
                     featureRow(symbol: "moon.stars.fill",
                                colors: [SetPal.hex(0x1b, 0x24, 0x40), SetPal.hex(0x0d, 0x14, 0x28)],
-                               title: setText("قسم رمضان الموسمي", "khatma"),
+                               title: setText("قسم رمضان الموسمي", "ramadanSeasonal"),
                                desc: setText("عدّاد وإمساكية وإفطار وسحور وختمة — يبرز قرب الشهر ويهدى بعده",
-                                             "khatma"))
+                                             "ramadanSectionDesc"))
                     SetDivider()
                     featureRow(symbol: "wand.and.stars",
                                colors: [SetPal.hex(0x8b, 0x5c, 0xf6), SetPal.hex(0x63, 0x38, 0xc9)],
-                               title: setText("حركات اختيارية", "motionSection"),
-                               desc: setText("كل حركة ليها مفتاحها في «الحركات والمؤثرات»", "motionSubtitle"))
+                               title: setText("حركات اختيارية", "optionalMotion"),
+                               desc: setText("كل حركة ليها مفتاحها في «الحركات والمؤثرات»", "eachMotionSwitch"))
                     SetDivider()
                     featureRow(symbol: "square.on.square",
                                colors: [SetPal.hex(0x1a, 0x9d, 0xb5), SetPal.hex(0x0d, 0x6e, 0x80)],
                                title: L10n.t("widgetSection"),
-                               desc: setText("«الأقوى» و«الهدوء» للشاشة الرئيسية والقفل", "widgetSubtitle"))
+                               desc: setText("«الأقوى» و«الهدوء» للشاشة الرئيسية والقفل", "strongCalmScreens"))
                 }
 
                 HStack(spacing: 12) {
                     Button { showShare = true } label: {
-                        Label(setText("شارك التطبيق", "shareAyah"), systemImage: "square.and.arrow.up")
+                        Label(setText("شارك التطبيق", "shareApp"), systemImage: "square.and.arrow.up")
                             .font(.headline).foregroundStyle(.white)
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
                             .background(LinearGradient(colors: [SetPal.emerald2, SetPal.emerald],
@@ -1101,13 +1208,13 @@ struct AboutPage: View {
                         UIPasteboard.general.string = shareText
                         toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
                     } label: {
-                        Label(setText("نسخ المعلومات", "copyAyah"), systemImage: "doc.on.doc")
+                        Label(setText("نسخ المعلومات", "copyInfo"), systemImage: "doc.on.doc")
                             .font(.headline).foregroundStyle(Theme.emeraldText(scheme))
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
-                            .background(SetPal.card(scheme))
+                            .background(Theme.card(scheme))
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                             .overlay(RoundedRectangle(cornerRadius: 16)
-                                .stroke(SetPal.line(scheme), lineWidth: 1))
+                                .stroke(Theme.line(scheme), lineWidth: 1))
                     }
                     .buttonStyle(PressStyle())
                 }
@@ -1115,7 +1222,7 @@ struct AboutPage: View {
                 VStack(spacing: 4) {
                     Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
                         .font(.headline).foregroundStyle(SetPal.gold2)
-                    Text(setText("سكينة — طمأنينة في كل لحظة", "aboutTagline"))
+                    Text(setText("سكينة — طمأنينة في كل لحظة", "sakinaTaglineFull"))
                         .font(.caption).foregroundStyle(.white.opacity(0.75))
                 }
                 .frame(maxWidth: .infinity)
@@ -1125,7 +1232,7 @@ struct AboutPage: View {
             }
             .padding(16).padding(.bottom, 110)
         }
-        .background(SetPal.bg(scheme))
+        .background(Theme.bg(scheme))
         .navigationTitle(L10n.t("aboutSakina"))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showShare) { ShareSheet(items: [shareText]) }
@@ -1134,20 +1241,20 @@ struct AboutPage: View {
     private func statCard(_ value: String, _ label: String) -> some View {
         VStack(spacing: 3) {
             Text(value).font(.title2.bold()).foregroundStyle(Theme.emeraldText(scheme))
-            Text(label).font(.caption).foregroundStyle(SetPal.muted(scheme))
+            Text(label).font(.caption).foregroundStyle(Theme.muted(scheme))
         }
         .frame(maxWidth: .infinity).padding(.vertical, 14)
-        .background(SetPal.card(scheme))
+        .background(Theme.card(scheme))
         .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line(scheme), lineWidth: 1))
     }
 
     private func featureRow(symbol: String, colors: [Color], title: String, desc: String) -> some View {
         HStack(spacing: 13) {
             SetIcon(symbol: symbol, colors: colors)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 15.5, weight: .semibold))
-                Text(desc).font(.caption).foregroundStyle(SetPal.muted(scheme))
+                Text(title).font(AppFont.ui(size: 15.5, weight: .semibold))
+                Text(desc).font(.caption).foregroundStyle(Theme.muted(scheme))
             }
             Spacer()
         }

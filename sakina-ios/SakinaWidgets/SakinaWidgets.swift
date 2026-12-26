@@ -12,10 +12,24 @@ enum WidgetStore {
 
     static var city: CityPreset {
         let name = defaults?.string(forKey: "sakina.cityName") ?? CityPreset.cairo.name
-        if let preset = CityPreset.all.first(where: { $0.name == name }) { return preset }
+        // Stored zone (written when the city is picked) wins; preset
+        // cities carry their own zone; unknown names derive from the
+        // name table. The widget must never fall back to the device
+        // zone for another city (build 91 #12).
+        let storedTZ = defaults?.string(forKey: "sakina.timeZoneID")
+            .flatMap { TimeZone(identifier: $0) != nil ? $0 : nil }
+        if let preset = CityPreset.all.first(where: { $0.name == name }) {
+            // Preset zone is authoritative (a stale stored zone from
+            // a previously picked custom city must not override it).
+            return preset
+        }
         let lat = defaults?.object(forKey: "sakina.latitude") as? Double
         let lon = defaults?.object(forKey: "sakina.longitude") as? Double
-        if let lat, let lon { return CityPreset(name: name, latitude: lat, longitude: lon) }
+        if let lat, let lon {
+            return CityPreset(name: name, latitude: lat, longitude: lon,
+                              timeZoneID: storedTZ
+                                  ?? CityPreset.timeZoneID(forCityName: name))
+        }
         return .cairo
     }
     static var calculator: PrayerCalculator {
@@ -23,12 +37,24 @@ enum WidgetStore {
         let madhab = AsrMadhab(rawValue: defaults?.string(forKey: "sakina.madhab") ?? "") ?? .standard
         return PrayerCalculator(latitude: city.latitude, longitude: city.longitude,
                                 method: method, madhab: madhab,
+                                timeZone: city.timeZone,
                                 minuteAdjustment: defaults?.integer(forKey: "sakina.minuteAdjust") ?? 0)
     }
     /// "strong" = الأقوى (الافتراضي) ، "calm" = الهدوء
     static var face: String { defaults?.string(forKey: "sakina.widgetFace") ?? "strong" }
     /// "emerald" | "blackGold" | "glass"
     static var style: String { defaults?.string(forKey: "sakina.widgetStyle") ?? "emerald" }
+    static var todayKey: String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date())
+    }
+    /// Completed adhkar sections today; a count published on an
+    /// earlier day reads as 0, so it resets at midnight even if
+    /// the app is not opened (timeline refreshes after midnight).
+    static var adhkarDone: Int {
+        defaults?.string(forKey: "sakina.adhkarDoneDate") == todayKey
+            ? (defaults?.integer(forKey: "sakina.adhkarDone") ?? 0) : 0
+    }
 }
 
 extension Prayer {
@@ -96,8 +122,10 @@ struct SakinaProvider: TimelineProvider {
         let calculator = WidgetStore.calculator
         var entries: [SakinaEntry] = [makeEntry(at: now, calculator: calculator)]
         // مدخل عند كل صلاة خلال اليومين التاليين حتى يتجدد «القادمة» في لحظتها.
+        var cityCal = Calendar(identifier: .gregorian)
+        cityCal.timeZone = calculator.timeZone
         for dayOffset in 0...1 {
-            guard let day = Calendar.current.date(byAdding: .day, value: dayOffset, to: now) else { continue }
+            guard let day = cityCal.date(byAdding: .day, value: dayOffset, to: now) else { continue }
             for (_, time) in calculator.times(on: day).ordered where time > now {
                 entries.append(makeEntry(at: time.addingTimeInterval(60), calculator: calculator))
             }
@@ -118,12 +146,16 @@ struct SakinaProvider: TimelineProvider {
 
 enum WFmt {
     static func time(_ date: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: L10n.lang); f.timeStyle = .short; f.dateStyle = .none
+        // City wall time, not device wall time (#12).
+        let f = DateFormatter(); f.locale = Locale(identifier: L10n.lang)
+        f.timeZone = WidgetStore.city.timeZone
+        f.timeStyle = .short; f.dateStyle = .none
         return f.string(from: date)
     }
     static func hijri(_ date: Date) -> String {
         let f = DateFormatter(); f.calendar = Calendar(identifier: .islamicUmmAlQura)
         f.locale = Locale(identifier: L10n.lang); f.dateStyle = .long
+        f.timeZone = WidgetStore.city.timeZone
         return f.string(from: date)
     }
     static func hijriShort(_ date: Date) -> String {
@@ -671,10 +703,18 @@ struct CounterWidgetView: View {
     let key: String
     let suffix: String
     var ringTotal: Int = 0
+    /// When set, the value only counts if this date key is today.
+    var dateKey: String? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetFamily) private var family
     private var calm: Bool { WidgetStore.face == "calm" }
-    private var value: Int { WidgetStore.defaults?.integer(forKey: key) ?? 0 }
+    private var value: Int {
+        if let dateKey,
+           WidgetStore.defaults?.string(forKey: dateKey) != WidgetStore.todayKey {
+            return 0
+        }
+        return WidgetStore.defaults?.integer(forKey: key) ?? 0
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
@@ -718,7 +758,8 @@ struct SakinaAdhkarWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "SakinaAdhkarWidget", provider: SimpleProvider()) { entry in
             CounterWidgetView(entry: entry, title: "الأذكار", icon: "hands.sparkles.fill",
-                              key: "sakina.adhkarDone", suffix: "أقسام منجزة اليوم")
+                              key: "sakina.adhkarDone", suffix: "أقسام منجزة اليوم",
+                              dateKey: "sakina.adhkarDoneDate")
         }
         .configurationDisplayName("أذكار سكينة")
         .description("أقسام أذكارك المنجزة اليوم")
@@ -755,7 +796,7 @@ struct DhikrWidgetView: View {
     var body: some View {
         let fg = WTheme.foreground(style: entry.style, scheme: scheme, face: WidgetStore.face)
         let sub = WTheme.secondary(style: entry.style, scheme: scheme, face: WidgetStore.face)
-        let done = WidgetStore.defaults?.integer(forKey: "sakina.adhkarDone") ?? 0
+        let done = WidgetStore.adhkarDone
         VStack(spacing: 6) {
             HStack(spacing: 4) {
                 Image(systemName: "hands.sparkles.fill").foregroundStyle(WTheme.goldLight)

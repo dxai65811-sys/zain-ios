@@ -2,16 +2,17 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// Website motion system (`lry-ysy-skyn`) ported natively.
-/// Values below are copied from the site source inventory:
-/// page slide .52s cubic-bezier(.32,.72,.24,1), in ∓64px scale .985,
-/// out ±42px scale .99; entrance y20 scale .985, .65s back-out,
-/// stagger .055; scroll reveal .75s power3.out, stagger .07,
-/// side ±46; settings rows .5s delay .05/row, icons .55s delay .07/row;
-/// press .97 with .18s cubic-bezier(.34,1.56,.64,1); bar hide/show
-/// .45s cubic-bezier(.32,.9,.3,1), thresholds 70/150; indicator
-/// elastic .6s; gear 7s linear; toasts rise 16px .34s; carousel
-/// autoplay 6.5s, dots 7→22px .25s; counters roll .55s.
+/// Website motion system (`lry-ysy-skyn`) ported natively, build 90
+/// re-architecture for a fast, ghost-free feel like the website.
+/// The site animates a compositor snapshot; the native equivalent
+/// is ONE live page at a time, transform-only, always fully opaque:
+/// no whole-page opacity/scale/blur, no outgoing page kept alive
+/// under the incoming one, no card entrance stacked after the page
+/// slide (that stack — .52s slide at partial opacity, then cards
+/// at 15% for a further .52s+stagger+.55s — was the washed-out
+/// ghosting in Dx's build-89 video, ~1.4s to a readable page).
+/// Page slide .28s, cards rise ≤10pt opaque from frame one with
+/// ≤.08s total stagger, everything settled by ~.34s.
 enum MotionPrefs {
     /// Build 89: system Reduce Motion is authoritative alongside the
     /// app switch, and there is no cache — a cached value made switch
@@ -51,33 +52,44 @@ enum MotionPrefs {
     }
     /// True while any sheet/full-screen cover is presented, so
     /// loops under it pause instead of animating unseen (#7).
+    /// Cached for 1s: every icon/shine/carousel loop used to
+    /// enumerate all windows every 400ms — dozens of polls a
+    /// second on the main thread during page transitions.
+    private static var sheetCache = false
+    private static var sheetCacheAt = Date.distantPast
     static var sheetPresented: Bool {
-        UIApplication.shared.connectedScenes
+        let now = Date()
+        if now.timeIntervalSince(sheetCacheAt) < 1 { return sheetCache }
+        sheetCacheAt = now
+        sheetCache = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
             .contains { $0.rootViewController?.presentedViewController != nil }
+        return sheetCache
     }
     static func waitWhileSheetPresented() async {
         while sheetPresented && !Task.isCancelled {
-            try? await Task.sleep(nanoseconds: 400_000_000)
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
     }
     static var pageStyle: String {
         UserDefaults.standard.string(forKey: "motionPageStyle") ?? "slide"
     }
-    // Website curves, as SwiftUI timing curves.
-    static var pageCurve: Animation { .timingCurve(0.32, 0.72, 0.24, 1, duration: 0.52) }
-    static var entranceCurve: Animation { .timingCurve(0.22, 1.0, 0.36, 1, duration: 0.55) }
-    static var revealCurve: Animation { .timingCurve(0.22, 1, 0.36, 1, duration: 0.75) }
-    static var settingsRowCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.5) }
-    static var iconPopCurve: Animation { .timingCurve(0.32, 1.4, 0.4, 1, duration: 0.55) }
-    static var pressCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.18) }
-    static var barCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.45) }
+    // Website curve shapes, native durations: the site's .52s
+    // slide runs on a snapshot, so it reads fast; the same .52s
+    // on a live heavy page reads as lag. Same beziers, snappier.
+    static var pageCurve: Animation { .timingCurve(0.32, 0.72, 0.24, 1, duration: 0.28) }
+    static var entranceCurve: Animation { .timingCurve(0.22, 1.0, 0.36, 1, duration: 0.26) }
+    static var revealCurve: Animation { .timingCurve(0.22, 1, 0.36, 1, duration: 0.30) }
+    static var settingsRowCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.24) }
+    static var iconPopCurve: Animation { .timingCurve(0.32, 1.4, 0.4, 1, duration: 0.32) }
+    static var pressCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.12) }
+    static var barCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.28) }
     static var indicatorCurve: Animation {
-        .spring(response: 0.6, dampingFraction: 0.62)
+        .spring(response: 0.34, dampingFraction: 0.82)
     }
-    static var toastCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.34) }
-    static var sheetCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.32) }
+    static var toastCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.24) }
+    static var sheetCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.26) }
 }
 
 /// One-time build-81 migration: older builds could persist motion
@@ -144,74 +156,44 @@ extension EnvironmentValues {
     }
 }
 
-/// Subpage entry matching the website fallback vtEnter:
-/// opacity 0 + scale .99 → identity, .45s (no x offset: the
-/// system push already slides; a second slide overlapped cards)
-/// cubic-bezier(.32,.72,.24,1), once on appear.
+/// Subpage entry: identity. The system push already slides the
+/// page; any extra whole-page fade/scale stacks a second motion
+/// on it and ghosts the cards underneath.
 struct PageEntryOnce: ViewModifier {
-    // Build 89: identity. The system push already slides the page;
-    // the extra whole-page fade/scale stacked a second motion on it
-    // (audit 88: subpages had 3 motions at once).
     func body(content: Content) -> some View { content }
 }
 
-/// Website entrance: y20 + scale .985 + opacity 0, .65s back-out,
-/// stagger .055s, capped at 16 targets. Replays on page activation.
+/// Card entrance, build 90: transform-only and always opaque.
+/// The old version held cards at 15% opacity until the .52s page
+/// slide finished, then faded them in over .55s — the washed-out
+/// ghost page in Dx's video. Now a card is fully readable on the
+/// first frame and merely rises 10pt, starting immediately with
+/// at most .08s of stagger, settled by ~.34s. No scale (scaled
+/// text blurs and labels overlap neighbouring rows mid-flight).
+/// Plays on mount only: tab pages unmount when left, so mounting
+/// IS the activation — the old static activation stamps, elapsed
+/// maths and activation/envActive replays only added double
+/// restarts (e.g. Home re-ghosting when the intro lifted).
 struct StaggeredEntry: ViewModifier {
     let index: Int
     var replay: Int? = nil
-    @Environment(\.pageActivation) private var activation
-    @Environment(\.pageIsActive) private var envActive
     @Environment(\.entranceEnabled) private var entranceEnabled
     @State private var shown = false
-    @State private var seenActivation = -1
-    @State private var lastPlayAt = Date.distantPast
-    private static var stampActivation = -1
-    private static var stamp = Date.distantPast
     func body(content: Content) -> some View {
         let enabled = MotionPrefs.entrance && (entranceEnabled || replay != nil)
         content
-            // Partially visible during the page slide, then settles:
-            // entrance no longer stacks a full second motion on the
-            // transition, and the page never slides in blank (#10).
-            .opacity(shown || !enabled ? 1 : 0.15)
-            .offset(y: shown || !enabled ? 0 : 8)
-            .scaleEffect(shown || !enabled ? 1 : 0.995)
-            .onAppear { playIfNeeded() }
-            .onChange(of: activation) { _, _ in playIfNeeded(force: true) }
-            .onChange(of: envActive) { _, active in
-                if active { playIfNeeded(force: true) }
-            }
+            .offset(y: shown || !enabled ? 0 : 10)
+            .onAppear { play() }
             .onChange(of: replay) { _, _ in
-                Self.stamp = Date(); playIfNeeded(force: true)
+                shown = false; play()
             }
     }
-    private func playIfNeeded(force: Bool = false) {
-        guard MotionPrefs.entrance, entranceEnabled || replay != nil else { shown = true; return }
-        // Home must not play behind the intro (#10).
-        guard envActive else { shown = false; return }
-        if Self.stampActivation != activation {
-            Self.stampActivation = activation; Self.stamp = Date()
+    private func play() {
+        guard MotionPrefs.entrance, entranceEnabled || replay != nil else {
+            shown = true; return
         }
-        let elapsed = Date().timeIntervalSince(Self.stamp)
-        // A card first built while scrolling (long after the page
-        // opened) appears at once — it must not sit blank waiting
-        // out an entrance delay (audit 88 #3).
-        if elapsed > 0.9 { shown = true; return }
-        if !force && seenActivation == activation && shown { return }
-        // Activation + pageIsActive both fire after the intro:
-        // one play, not a double restart (#10).
-        if seenActivation == activation,
-           Date().timeIntervalSince(lastPlayAt) < 0.2 { return }
-        seenActivation = activation
-        lastPlayAt = Date()
-        shown = false
-        // Short stagger only; the page transition itself carries the
-        // movement, cards no longer wait .38s invisible (audit #4).
-        let delay = max(0, 0.52 + Double(min(index, 8)) * 0.045 - elapsed)
-        DispatchQueue.main.async {
-            withAnimation(MotionPrefs.entranceCurve.delay(delay)) { shown = true }
-        }
+        let delay = Double(min(max(index, 0), 4)) * 0.02
+        withAnimation(MotionPrefs.entranceCurve.delay(delay)) { shown = true }
     }
 }
 extension View {
@@ -220,47 +202,31 @@ extension View {
     }
 }
 
-/// Website ScrollTrigger reveal: plays when the element enters the
-/// viewport (start 'top 94%'), reverses when scrolled back above.
-/// Side variant enters from ±46px alternating, like stSide.
+/// Scroll reveal, build 90: no GeometryReader per row (each one
+/// fired state updates on every scroll frame and during page
+/// transitions), no opacity-0 start, no reverse-hide when a row
+/// scrolls back below the fold (that left blank cards on the way
+/// back up). Lazy containers build rows as they near the
+/// viewport, so onAppear is the trigger; rows in a plain VStack
+/// settle unseen and are simply present when scrolled to —
+/// never blank, never ghosted. Opaque rise/side-slide only.
 struct ScrollReveal: ViewModifier {
     let index: Int
     let side: Bool
-    @Environment(\.entranceEnabled) private var entranceEnabled
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var shown = false
     func body(content: Content) -> some View {
-        // Pushed subpages (entranceEnabled=false) get the system
-        // push only — reveal must not stack on it (audit 88 #7).
         let enabled = MotionPrefs.reveal
         let dir: CGFloat = layoutDirection == .rightToLeft ? 1 : -1
-        let x: CGFloat = side ? (index % 2 == 0 ? 46 : -46) * dir : 0
+        let x: CGFloat = side ? (index % 2 == 0 ? 18 : -18) * dir : 0
         content
-            .opacity(shown || !enabled ? 1 : 0)
             .offset(x: shown || !enabled ? 0 : x,
-                    y: shown || !enabled ? 0 : (side ? 0 : 38))
-            .scaleEffect(shown || !enabled ? 1 : 0.96)
-            .background(
-                GeometryReader { geo in
-                    Color.clear
-                        .onAppear { update(geo.frame(in: .global)) }
-                        .onChange(of: geo.frame(in: .global).minY) { _, _ in
-                            update(geo.frame(in: .global))
-                        }
-                }
-            )
-    }
-    private func update(_ frame: CGRect) {
-        guard MotionPrefs.reveal else { shown = true; return }
-        let screenH = UIScreen.main.bounds.height
-        let entering = frame.minY < screenH * 0.94 && frame.maxY > 0
-        if entering && !shown {
-            withAnimation(MotionPrefs.revealCurve.delay(Double(min(index, 8)) * 0.07)) {
-                shown = true
+                    y: shown || !enabled ? 0 : (side ? 0 : 12))
+            .onAppear {
+                guard enabled else { shown = true; return }
+                let delay = Double(min(max(index, 0), 4)) * 0.02
+                withAnimation(MotionPrefs.revealCurve.delay(delay)) { shown = true }
             }
-        } else if !entering && frame.minY >= screenH && shown {
-            withAnimation(MotionPrefs.revealCurve) { shown = false }
-        }
     }
 }
 extension View {
@@ -269,59 +235,39 @@ extension View {
     }
 }
 
-/// Website settings row entrance (b80SetIn): y14 + fade, .5s
-/// cubic-bezier(.32,.9,.3,1), delay .05/row, replayed every time
-/// Settings opens (page activation). Icons toggle off also stops
-/// row entrance on the website — same coupling here.
+/// Settings row entrance, build 90: opaque 8pt rise on mount,
+/// stagger capped at .08s total. Settings unmounts when its tab
+/// is left, so mount is the replay; returning from a pushed
+/// subpage keeps rows settled instead of re-ghosting them (the
+/// old static stamp + activation replay + opacity 0 did both).
 struct SettingsRowEntry: ViewModifier {
     let index: Int
-    @Environment(\.pageActivation) private var activation
     @State private var shown = false
-    // When this activation's entry began, so lazy rows built later
-    // (scrolled into view) don't sit blank for their stagger delay.
-    private static var stampActivation = -1
-    private static var stamp = Date.distantPast
     func body(content: Content) -> some View {
         let enabled = MotionPrefs.entrance
         content
-            .opacity(shown || !enabled ? 1 : 0)
-            .offset(y: shown || !enabled ? 0 : 14)
-            .onAppear { play() }
-            .onChange(of: activation) { _, _ in play() }
-    }
-    private func play() {
-        guard MotionPrefs.entrance else { shown = true; return }
-        if Self.stampActivation != activation {
-            Self.stampActivation = activation; Self.stamp = Date()
-        }
-        let elapsed = Date().timeIntervalSince(Self.stamp)
-        if elapsed > 1.2 { shown = true; return }
-        shown = false
-        let delay = max(0, Double(min(index, 10)) * 0.04 - elapsed)
-        DispatchQueue.main.async {
-            withAnimation(MotionPrefs.settingsRowCurve.delay(delay)) { shown = true }
-        }
+            .offset(y: shown || !enabled ? 0 : 8)
+            .onAppear {
+                guard enabled else { shown = true; return }
+                let delay = Double(min(max(index, 0), 5)) * 0.016
+                withAnimation(MotionPrefs.settingsRowCurve.delay(delay)) { shown = true }
+            }
     }
 }
-/// Website scroll reveal, performance-safe: LazyVStack builds a row
-/// only when it nears the viewport, so onAppear IS the viewport
-/// trigger — no GeometryReader per row. Rise 14 + fade, once,
-/// staggered by index, optional via motionScroll, Reduce Motion
-/// respected through MotionPrefs.
+/// Reveal on appear, build 90: opaque 10pt rise, capped stagger,
+/// once. Was opacity 0 + .75s curve + up to .4s delay, so lazy
+/// rows sat invisible after being built.
 struct RevealOnAppear: ViewModifier {
     let index: Int
     @State private var shown = false
     func body(content: Content) -> some View {
         let enabled = MotionPrefs.reveal
         content
-            .opacity(shown || !enabled ? 1 : 0)
-            .offset(y: shown || !enabled ? 0 : 14)
+            .offset(y: shown || !enabled ? 0 : 10)
             .onAppear {
-                guard enabled, !shown else { shown = true; return }
-                DispatchQueue.main.async {
-                    withAnimation(MotionPrefs.revealCurve
-                        .delay(Double(min(index, 8)) * 0.05)) { shown = true }
-                }
+                guard enabled else { shown = true; return }
+                let delay = Double(min(max(index, 0), 4)) * 0.02
+                withAnimation(MotionPrefs.revealCurve.delay(delay)) { shown = true }
             }
     }
 }
@@ -333,9 +279,8 @@ extension View {
 
 extension View {
     func settingsRowEntry(_ index: Int) -> some View {
-        // Website b80SetIn per row: rise 14 + fade, .05s/row in
-        // visual order, replayed on Settings activation. (Build 86
-        // swapped in revealOnAppear, losing the row order/replay.)
+        // Per-row opaque rise in visual order; Settings remounts
+        // per tab visit, so the entry replays naturally.
         modifier(SettingsRowEntry(index: index))
     }
 }
@@ -357,9 +302,13 @@ struct ScrollProgressOverlay: View {
         }
         .frame(height: 3.5)
         .opacity(MotionPrefs.scroll && fraction > 0.005 ? 1 : 0)
-        .animation(MotionPrefs.scroll ? .linear(duration: 0.3) : nil, value: fraction)
+        // No .animation on fraction: a .3s linear chase restarted
+        // every scroll frame, so the bar trailed the finger and
+        // kept the display link busy after scrolling stopped.
         .onReceive(NotificationCenter.default.publisher(for: .scrollProgress)) { n in
-            guard let info = n.userInfo, let v = info["f"] as? CGFloat else { return }
+            guard let info = n.userInfo, let v = info["f"] as? CGFloat,
+                  abs(v - fraction) > 0.002 || (v == 0) != (fraction == 0)
+            else { return }
             // A page-scoped bar accepts only its own page's reports;
             // unscoped subpage reports used to move it (audit 88).
             if let page {
@@ -372,18 +321,28 @@ struct ScrollProgressOverlay: View {
 extension View {
     /// Real scroll progress fraction from the ScrollView's own
     /// geometry, scoped to `page` so pages never cross-report.
-    @ViewBuilder func scrollProgressTracking(page: Int? = nil) -> some View {
+    /// Quantized: reports only on a real change, not per frame.
+    func scrollProgressTracking(page: Int? = nil) -> some View {
+        modifier(ScrollProgressTracking(page: page))
+    }
+}
+struct ScrollProgressTracking: ViewModifier {
+    var page: Int? = nil
+    @State private var last: CGFloat = -1
+    func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
-            self.onScrollGeometryChange(for: CGFloat.self) { geo in
+            content.onScrollGeometryChange(for: CGFloat.self) { geo in
                 let maxY = max(1, geo.contentSize.height - geo.containerSize.height)
                 return max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / maxY))
             } action: { _, f in
+                guard abs(f - last) > 0.002 else { return }
+                last = f
                 var info: [String: Any] = ["f": f]
                 if let page { info["page"] = page }
                 NotificationCenter.default.post(name: .scrollProgress, object: nil,
                                                 userInfo: info)
             }
-        } else { self }
+        } else { content }
     }
 }
 /// iOS 17 scroll reporter (build 90, audit 89 #3): attached to the
@@ -394,6 +353,7 @@ extension View {
 struct ScrollReporter17: ViewModifier {
     var tab: Int? = nil
     var page: Int? = nil
+    @State private var lastY: CGFloat = -100
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content
@@ -414,6 +374,9 @@ struct ScrollReporter17: ViewModifier {
     }
     private func report(offset: CGFloat, height: CGFloat) {
         let y = max(0, offset)
+        // Quantized to 2pt: was two notifications per scroll frame.
+        guard abs(y - lastY) >= 2 else { return }
+        lastY = y
         if let tab {
             NotificationCenter.default.post(
                 name: .barScrollOffset, object: nil,
@@ -436,22 +399,19 @@ extension Notification.Name {
     static let scrollToTop = Notification.Name("sakinaScrollToTop")
 }
 
-/// Animated symbol with the website's per-icon idle loops
-/// (icRock/icType/icSpin/icBell/icPin/icHeart/icDb/icFlip, 3.8s
-/// ease-in-out infinite, delay .45/row, active ~40% then rest)
-/// plus the icPop entrance when `popIndex` is set (Settings rows:
-/// scale .4 rotate -14 → 1.22/4 → .94/-2 → 1, .55s, delay .07/row,
-/// replayed on page activation). Loops only run while the owning
-/// page is the selected tab (`pageActive`) so nothing animates
-/// offscreen.
+/// Animated symbol with the website's per-icon idle motions
+/// (rock/type/spin/bell/pin/heart/db/flip) as brief cycles with
+/// long rests, plus the pop entrance when `popIndex` is set.
+/// Loops run only while the owning page is selected, uncovered
+/// and the app is active, so nothing animates offscreen.
 struct AnimatedSymbol: View {
     let symbol: String
     var popIndex: Int? = nil
     var popReplay: Int? = nil
     var pageActive: Bool = true
-    @Environment(\.pageActivation) private var activation
     @Environment(\.pageIsActive) private var envActive
     @Environment(\.accessibilityReduceMotion) private var systemReduce
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("motionIcons") private var iconsOn = true
     @AppStorage("motionReduceAll") private var reduceAll = false
     @State private var popped = false
@@ -476,105 +436,94 @@ struct AnimatedSymbol: View {
     }
     private var enabled: Bool {
         iconsOn && !reduceAll && !systemReduce && pageActive && envActive
+            && scenePhase == .active
     }
     var body: some View {
         Image(systemName: symbol)
             .scaleEffect(popScale * idleScale)
-            .scaleEffect(x: kind == "flip" && enabled && phase ? 0.72 : 1,
+            .scaleEffect(x: kind == "flip" && enabled && phase ? 0.82 : 1,
                          y: idleScaleY)
             .rotationEffect(.degrees(popRotation + idleRotation))
             .offset(y: idleOffsetY)
             .onAppear { playPop() }
-            .onChange(of: activation) { _, _ in playPop() }
             .onChange(of: popReplay) { _, _ in
-                Self.popStamp = Date(); playPop()
+                popped = false; playPop()
             }
-            .onChange(of: envActive) { _, active in
-                if !active {
-                    withAnimation(.easeOut(duration: 0.25)) { phase = false }
-                }
-            }
-            // Idle loop as a cancellable task: it stops the moment
-            // the page is covered by a subpage/sheet, the tab is
-            // left, or the icons switch goes off — repeatForever
-            // kept animating under pushed pages.
-            .task(id: "\(activation)-\(enabled)-\(systemReduce)") { await idleLoop() }
+            // Idle loop as a cancellable task keyed ONLY on whether
+            // it may run. It used to include the page activation,
+            // so every tab tap restarted every icon loop (plus its
+            // stagger sleep) in the middle of the page transition.
+            .task(id: enabled) { await idleLoop() }
             .allowsHitTesting(false)
     }
-    /// icPop entrance: scale .4 rotate -14 → overshoot → 1,
-    /// .55s back-out, delay .07/row after the page transition.
+    /// Icon pop: scale .7 rotate -6 → 1, .32s, stagger capped
+    /// at .08s, starting on mount with the row rise — not after
+    /// the page transition (icons sat at 40% size, tilted, for
+    /// up to ~.95s). No shared static stamp across pages.
     private var popScale: CGFloat {
         guard popIndex != nil, iconsOn, MotionPrefs.icons else { return 1 }
-        return popped ? 1 : 0.4
+        return popped ? 1 : 0.7
     }
     private var popRotation: Double {
         guard popIndex != nil, iconsOn, MotionPrefs.icons else { return 0 }
-        return popped ? 0 : -14
+        return popped ? 0 : -6
     }
-    private static var popStampActivation = -1
-    private static var popStamp = Date.distantPast
     private func playPop() {
-        guard let popIndex, MotionPrefs.icons, envActive else {
+        guard let popIndex, MotionPrefs.icons else {
             popped = true; return
         }
-        if Self.popStampActivation != activation {
-            Self.popStampActivation = activation; Self.popStamp = Date()
-        }
-        let elapsed = Date().timeIntervalSince(Self.popStamp)
-        if elapsed > 1.4 { popped = true; return }
-        popped = false
-        let delay = max(0, Double(min(popIndex, 10)) * 0.04 - elapsed)
-        DispatchQueue.main.async {
-            withAnimation(MotionPrefs.iconPopCurve.delay(delay)) { popped = true }
-        }
+        let delay = Double(min(max(popIndex, 0), 5)) * 0.016
+        withAnimation(MotionPrefs.iconPopCurve.delay(delay)) { popped = true }
     }
-    /// Website idle cycle: 3.8s total, active ~40% (out .76s,
-    /// back .76s) then resting ~60%, staggered .45s/row.
+    /// Idle cycle: brief .5s out/back, then a long rest, so at
+    /// any moment almost every icon is still and the display
+    /// link can idle. Sheet state is checked once per cycle
+    /// (cached), never polled.
     private func idleLoop() async {
         phase = false
         guard enabled else { return }
-        // Cyclic stagger: last rows no longer wait ~6s (audit #2).
         let stagger = Double((popIndex ?? 0) % 5) * 0.18
         try? await Task.sleep(nanoseconds: UInt64(stagger * 1_000_000_000))
         while !Task.isCancelled {
-            await MotionPrefs.waitWhileSheetPresented()
-            if Task.isCancelled { break }
-            if kind == "spin" {
-                withAnimation(.linear(duration: 1.52)) { spinAngle += 360 }
-                try? await Task.sleep(nanoseconds: 1_520_000_000)
-            } else {
-                withAnimation(.easeInOut(duration: 0.76)) { phase = true }
-                try? await Task.sleep(nanoseconds: 760_000_000)
-                if Task.isCancelled { break }
-                withAnimation(.easeInOut(duration: 0.76)) { phase = false }
-                try? await Task.sleep(nanoseconds: 760_000_000)
+            if MotionPrefs.sheetPresented {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                continue
             }
-            // Rest for the remainder of the 3.8s cycle.
-            try? await Task.sleep(nanoseconds: 2_280_000_000)
+            if kind == "spin" {
+                withAnimation(.linear(duration: 1.2)) { spinAngle += 360 }
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+            } else {
+                withAnimation(.easeInOut(duration: 0.5)) { phase = true }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if Task.isCancelled { break }
+                withAnimation(.easeInOut(duration: 0.5)) { phase = false }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+            try? await Task.sleep(nanoseconds: 3_400_000_000)
         }
         phase = false
     }
     private var idleScale: CGFloat {
         guard enabled, phase else { return 1 }
         switch kind {
-        case "heart": return 1.16
-        case "pin": return 1.12
+        case "heart": return 1.10
+        case "pin": return 1.08
         default: return 1
         }
     }
     private var idleScaleY: CGFloat {
         guard enabled, phase else { return 1 }
         switch kind {
-        case "type": return 1.16
-        case "db": return 0.82
+        case "type": return 1.10
+        case "db": return 0.88
         default: return 1
         }
     }
     private var idleRotation: Double {
         guard enabled else { return 0 }
         switch kind {
-        case "rock": return phase ? -9 : 0
-        case "bell": return phase ? 12 : 0
+        case "rock": return phase ? -6 : 0
+        case "bell": return phase ? 8 : 0
         case "spin": return spinAngle
         default: return 0
         }
@@ -582,8 +531,8 @@ struct AnimatedSymbol: View {
     private var idleOffsetY: CGFloat {
         guard enabled, phase else { return 0 }
         switch kind {
-        case "type": return -3
-        case "pin": return -5
+        case "type": return -2
+        case "pin": return -3
         case "db": return 1.5
         default: return 0
         }
@@ -598,6 +547,7 @@ struct IconShine: ViewModifier {
     var pageActive: Bool = true
     @Environment(\.pageIsActive) private var envActive
     @Environment(\.accessibilityReduceMotion) private var systemReduce
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("motionIcons") private var iconsOn = true
     @AppStorage("motionReduceAll") private var reduceAll = false
     @State private var sweep = false
@@ -622,18 +572,21 @@ struct IconShine: ViewModifier {
                     .clipped()
                     .allowsHitTesting(false)
             )
-            .task(id: "\(pageActive)-\(envActive)-\(iconsOn)-\(reduceAll)-\(systemReduce)") {
+            .task(id: "\(pageActive)-\(envActive)-\(iconsOn)-\(reduceAll)-\(systemReduce)-\(scenePhase)") {
                 sweep = false
-                guard iconsOn, !reduceAll, !systemReduce, pageActive, envActive else { return }
-                // Cyclic stagger: last rows shine within ~1s, not 8.4s.
-                try? await Task.sleep(nanoseconds: UInt64(Double(index % 5) * 0.25 * 1_000_000_000))
+                guard iconsOn, !reduceAll, !systemReduce, pageActive, envActive,
+                      scenePhase == .active else { return }
+                try? await Task.sleep(nanoseconds: UInt64(Double(index % 5) * 0.3 * 1_000_000_000))
                 while !Task.isCancelled {
-                    await MotionPrefs.waitWhileSheetPresented()
-                    if Task.isCancelled { break }
-                    withAnimation(.easeInOut(duration: 0.8)) { sweep = true }
-                    try? await Task.sleep(nanoseconds: 900_000_000)
-                    withAnimation(.easeOut(duration: 0.2)) { sweep = false }
-                    try? await Task.sleep(nanoseconds: 3_900_000_000)
+                    if MotionPrefs.sheetPresented {
+                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                        continue
+                    }
+                    withAnimation(.easeInOut(duration: 0.6)) { sweep = true }
+                    try? await Task.sleep(nanoseconds: 700_000_000)
+                    withAnimation(.easeOut(duration: 0.15)) { sweep = false }
+                    // Long rest: only a tile or two shines at once.
+                    try? await Task.sleep(nanoseconds: 5_500_000_000)
                 }
             }
     }
@@ -651,7 +604,7 @@ struct FloatingQuickMenu: View {
                 ForEach(Array(actions.enumerated()), id: \.offset) { idx, item in
                     Button {
                         if MotionPrefs.floating {
-                            withAnimation(.spring(response: 0.42, dampingFraction: 0.75)) { open = false }
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { open = false }
                         } else { open = false }
                         item.2()
                     } label: {
@@ -668,18 +621,18 @@ struct FloatingQuickMenu: View {
                     .buttonStyle(PressStyle())
                     .transition(MotionPrefs.floating
                         ? .move(edge: .bottom).combined(with: .opacity)
-                            .animation(.spring(response: 0.4, dampingFraction: 0.8)
-                                .delay(Double(idx) * 0.05))
+                            .animation(.spring(response: 0.32, dampingFraction: 0.85)
+                                .delay(Double(min(idx, 4)) * 0.03))
                         : .opacity)
                 }
             }
             Button {
                 if MotionPrefs.floating {
-                    withAnimation(.spring(response: 0.42, dampingFraction: 0.75)) { open.toggle() }
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { open.toggle() }
                 } else { open.toggle() }
             } label: {
                 Image(systemName: open ? "xmark" : "plus")
-                    .font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
+                    .font(AppFont.ui(size: 20, weight: .bold)).foregroundStyle(.white)
                     .frame(width: 54, height: 54)
                     .background(LinearGradient(colors: [Theme.emerald, Theme.gold],
                                                startPoint: .topLeading, endPoint: .bottomTrailing),
@@ -692,9 +645,9 @@ struct FloatingQuickMenu: View {
         }
         .onAppear {
             if autoOpen {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                     if MotionPrefs.floating {
-                        withAnimation(.spring(response: 0.42, dampingFraction: 0.75)) { open = true }
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { open = true }
                     } else { open = true }
                 }
             }

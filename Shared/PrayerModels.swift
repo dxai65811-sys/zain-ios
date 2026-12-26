@@ -140,29 +140,97 @@ struct CityPreset: Identifiable, Hashable, Codable {
     let name: String
     let latitude: Double
     let longitude: Double
+    /// IANA time-zone identifier of the city itself. Prayer times for a
+    /// city other than the device's must be computed AND displayed in
+    /// the city's zone, not the phone's (build 91 #12).
+    let timeZoneID: String
     var id: String { name }
+    var timeZone: TimeZone {
+        TimeZone(identifier: timeZoneID) ?? Self.timeZone(forCityName: name)
+    }
 
-    static let cairo = CityPreset(name: "القاهرة", latitude: 30.0444, longitude: 31.2357)
+    init(name: String, latitude: Double, longitude: Double,
+         timeZoneID: String? = nil) {
+        self.name = name
+        self.latitude = latitude
+        self.longitude = longitude
+        self.timeZoneID = timeZoneID ?? Self.timeZoneID(forCityName: name)
+    }
+
+    // Custom Codable: backups/old data without timeZoneID still decode,
+    // deriving the zone from the city name instead of failing.
+    private enum CodingKeys: String, CodingKey {
+        case name, latitude, longitude, timeZoneID
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        latitude = try c.decode(Double.self, forKey: .latitude)
+        longitude = try c.decode(Double.self, forKey: .longitude)
+        timeZoneID = try c.decodeIfPresent(String.self, forKey: .timeZoneID)
+            ?? Self.timeZoneID(forCityName: name)
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encode(latitude, forKey: .latitude)
+        try c.encode(longitude, forKey: .longitude)
+        try c.encode(timeZoneID, forKey: .timeZoneID)
+    }
+
+    /// Zone for every city the app can select, including the website
+    /// cities (Istanbul/London) that are not presets. "موقعي الحالي"
+    /// is by definition the device zone.
+    static func timeZoneID(forCityName name: String) -> String {
+        switch name {
+        case "مكة المكرمة", "المدينة المنورة", "الرياض", "جدة":
+            return "Asia/Riyadh"
+        case "دبي", "أبوظبي":
+            return "Asia/Dubai"
+        case "الكويت":
+            return "Asia/Kuwait"
+        case "الدوحة":
+            return "Asia/Qatar"
+        case "عمّان":
+            return "Asia/Amman"
+        case "القدس":
+            return "Asia/Jerusalem"
+        case "إسطنبول":
+            return "Europe/Istanbul"
+        case "لندن":
+            return "Europe/London"
+        case "موقعي الحالي":
+            return TimeZone.current.identifier
+        default: // Egyptian presets and any unknown name
+            return "Africa/Cairo"
+        }
+    }
+    static func timeZone(forCityName name: String) -> TimeZone {
+        TimeZone(identifier: timeZoneID(forCityName: name)) ?? .current
+    }
+
+    static let cairo = CityPreset(name: "القاهرة", latitude: 30.0444, longitude: 31.2357,
+                                  timeZoneID: "Africa/Cairo")
 
     static let all: [CityPreset] = [
         .cairo,
-        CityPreset(name: "الجيزة", latitude: 30.0131, longitude: 31.2089),
-        CityPreset(name: "الإسكندرية", latitude: 31.2001, longitude: 29.9187),
-        CityPreset(name: "المنصورة", latitude: 31.0409, longitude: 31.3785),
-        CityPreset(name: "طنطا", latitude: 30.7865, longitude: 31.0004),
-        CityPreset(name: "أسيوط", latitude: 27.1809, longitude: 31.1837),
-        CityPreset(name: "الأقصر", latitude: 25.6872, longitude: 32.6396),
-        CityPreset(name: "أسوان", latitude: 24.0889, longitude: 32.8998),
-        CityPreset(name: "مكة المكرمة", latitude: 21.4225, longitude: 39.8262),
-        CityPreset(name: "المدينة المنورة", latitude: 24.4672, longitude: 39.6111),
-        CityPreset(name: "الرياض", latitude: 24.7136, longitude: 46.6753),
-        CityPreset(name: "جدة", latitude: 21.4858, longitude: 39.1925),
-        CityPreset(name: "دبي", latitude: 25.2048, longitude: 55.2708),
-        CityPreset(name: "أبوظبي", latitude: 24.4539, longitude: 54.3773),
-        CityPreset(name: "الكويت", latitude: 29.3759, longitude: 47.9774),
-        CityPreset(name: "الدوحة", latitude: 25.2854, longitude: 51.5310),
-        CityPreset(name: "عمّان", latitude: 31.9454, longitude: 35.9284),
-        CityPreset(name: "القدس", latitude: 31.7683, longitude: 35.2137)
+        CityPreset(name: "الجيزة", latitude: 30.0131, longitude: 31.2089, timeZoneID: "Africa/Cairo"),
+        CityPreset(name: "الإسكندرية", latitude: 31.2001, longitude: 29.9187, timeZoneID: "Africa/Cairo"),
+        CityPreset(name: "المنصورة", latitude: 31.0409, longitude: 31.3785, timeZoneID: "Africa/Cairo"),
+        CityPreset(name: "طنطا", latitude: 30.7865, longitude: 31.0004, timeZoneID: "Africa/Cairo"),
+        CityPreset(name: "أسيوط", latitude: 27.1809, longitude: 31.1837, timeZoneID: "Africa/Cairo"),
+        CityPreset(name: "الأقصر", latitude: 25.6872, longitude: 32.6396, timeZoneID: "Africa/Cairo"),
+        CityPreset(name: "أسوان", latitude: 24.0889, longitude: 32.8998, timeZoneID: "Africa/Cairo"),
+        CityPreset(name: "مكة المكرمة", latitude: 21.4225, longitude: 39.8262, timeZoneID: "Asia/Riyadh"),
+        CityPreset(name: "المدينة المنورة", latitude: 24.4672, longitude: 39.6111, timeZoneID: "Asia/Riyadh"),
+        CityPreset(name: "الرياض", latitude: 24.7136, longitude: 46.6753, timeZoneID: "Asia/Riyadh"),
+        CityPreset(name: "جدة", latitude: 21.4858, longitude: 39.1925, timeZoneID: "Asia/Riyadh"),
+        CityPreset(name: "دبي", latitude: 25.2048, longitude: 55.2708, timeZoneID: "Asia/Dubai"),
+        CityPreset(name: "أبوظبي", latitude: 24.4539, longitude: 54.3773, timeZoneID: "Asia/Dubai"),
+        CityPreset(name: "الكويت", latitude: 29.3759, longitude: 47.9774, timeZoneID: "Asia/Kuwait"),
+        CityPreset(name: "الدوحة", latitude: 25.2854, longitude: 51.5310, timeZoneID: "Asia/Qatar"),
+        CityPreset(name: "عمّان", latitude: 31.9454, longitude: 35.9284, timeZoneID: "Asia/Amman"),
+        CityPreset(name: "القدس", latitude: 31.7683, longitude: 35.2137, timeZoneID: "Asia/Jerusalem")
     ]
 }
 
@@ -180,12 +248,22 @@ enum SharedStore {
         static let cityName = "zain.cityName"
         static let method = "zain.method"
         static let madhab = "zain.madhab"
+        static let timeZoneID = "zain.timeZoneID"
     }
 
-    static func saveLocation(latitude: Double, longitude: Double, cityName: String) {
+    static func saveLocation(latitude: Double, longitude: Double, cityName: String,
+                             timeZoneID: String? = nil) {
         defaults.set(latitude, forKey: Key.latitude)
         defaults.set(longitude, forKey: Key.longitude)
         defaults.set(cityName, forKey: Key.cityName)
+        defaults.set(timeZoneID ?? CityPreset.timeZoneID(forCityName: cityName),
+                     forKey: Key.timeZoneID)
+    }
+
+    static var savedTimeZone: TimeZone {
+        if let id = defaults.string(forKey: Key.timeZoneID),
+           let tz = TimeZone(identifier: id) { return tz }
+        return CityPreset.timeZone(forCityName: savedLocation.cityName)
     }
 
     static var savedLocation: (latitude: Double, longitude: Double, cityName: String) {

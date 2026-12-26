@@ -38,9 +38,9 @@ struct CalendarSheet: View {
     var head: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(monthTitle).font(.system(size: 20, weight: .bold))
+                Text(monthTitle).font(AppFont.ui(size: 20, weight: .bold))
                 Text("\(Fmt.hijri(Date())) • \(Fmt.gregorian(Date()))")
-                    .font(.system(size: 13)).foregroundStyle(Theme.muted(scheme))
+                    .font(AppFont.ui(size: 13)).foregroundStyle(Theme.muted(scheme))
             }
             Spacer()
             HStack(spacing: 6) {
@@ -53,7 +53,7 @@ struct CalendarSheet: View {
 
     func navButton(_ symbol: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .bold))
+            Image(systemName: symbol).font(AppFont.ui(size: 15, weight: .bold))
                 .foregroundStyle(scheme == .dark ? Theme.hex(0x7f, 0xd6, 0xb4) : Theme.emerald2)
                 .frame(width: 38, height: 38)
                 .background(Theme.soft(scheme)).clipShape(Circle())
@@ -64,10 +64,10 @@ struct CalendarSheet: View {
 
     var modeToggle: some View {
         HStack(spacing: 3) {
-            modeButton(setText("هجري", "hijriCalendar"), on: hijriMode) {
+            modeButton(setText("هجري", "hijri"), on: hijriMode) {
                 hijriMode = true; monthOffset = 0
             }
-            modeButton(setText("ميلادي", "calendar"), on: !hijriMode) {
+            modeButton(setText("ميلادي", "gregorian"), on: !hijriMode) {
                 hijriMode = false; monthOffset = 0
             }
         }
@@ -79,7 +79,7 @@ struct CalendarSheet: View {
 
     func modeButton(_ title: String, on: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 13.5, weight: .bold))
+            Text(title).font(AppFont.ui(size: 13.5, weight: .bold))
                 .foregroundStyle(on ? Theme.ink(scheme) : Theme.muted(scheme))
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
                 .background(on ? Theme.card(scheme) : Color.clear)
@@ -98,7 +98,7 @@ struct CalendarSheet: View {
     var weekdayRow: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
             ForEach(weekdayNames, id: \.self) { day in
-                Text(day).font(.system(size: 12, weight: .bold))
+                Text(day).font(AppFont.ui(size: 12, weight: .bold))
                     .foregroundStyle(Theme.muted(scheme)).lineLimit(1).minimumScaleFactor(0.7)
             }
         }
@@ -133,9 +133,9 @@ struct CalendarSheet: View {
             ZStack(alignment: .bottom) {
                 VStack(spacing: 1) {
                     Text(L10n.num(cal.component(.day, from: date)))
-                        .font(.system(size: 16, weight: .bold))
+                        .font(AppFont.ui(size: 16, weight: .bold))
                     Text(L10n.num(otherCal.component(.day, from: date)))
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .font(AppFont.ui(size: 10.5, weight: .semibold))
                         .foregroundStyle(isSel ? Theme.hex(0xbf, 0xe3, 0xd2) : Theme.muted(scheme))
                 }
                 if white {
@@ -157,17 +157,17 @@ struct CalendarSheet: View {
     var detail: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(Fmt.hijri(selected))")
-                .font(.system(size: 14.5, weight: .bold))
+                .font(AppFont.ui(size: 14.5, weight: .bold))
                 .foregroundStyle(scheme == .dark ? Theme.hex(0x7f, 0xd6, 0xb4) : Theme.emerald2)
-            Text(Fmt.gregorian(selected)).font(.system(size: 14.5))
+            Text(Fmt.gregorian(selected)).font(AppFont.ui(size: 14.5))
             if Calendar.current.isDateInToday(selected) {
-                Text(L10n.t("todayWord")).font(.system(size: 13, weight: .bold))
+                Text(L10n.t("todayWord")).font(AppFont.ui(size: 13, weight: .bold))
                     .foregroundStyle(Theme.goldText(scheme))
             }
             if isWhiteDay(selected) {
-                Text("🌕 \(L10n.t("whiteDaysInfo"))").font(.system(size: 13.5))
+                Text("🌕 \(L10n.t("whiteDaysInfo"))").font(AppFont.ui(size: 13.5))
             } else {
-                Text(L10n.t("whiteDaysInfo")).font(.system(size: 13.5))
+                Text(L10n.t("whiteDaysInfo")).font(AppFont.ui(size: 13.5))
                     .foregroundStyle(Theme.muted(scheme))
             }
         }
@@ -275,7 +275,12 @@ struct QuickSearchSheet: View {
             .sheet(isPresented: $showRamadan) { RamadanView() }
             .sheet(isPresented: $showCalendar) { CalendarSheet() }
             .sheet(isPresented: $showMosques) { MosquesSheet() }
-            .sheet(isPresented: $showFeatures) { FeaturesSheet(tab: $tab) }
+            // onNavigate dismisses this search sheet as well, so a
+            // destination chosen inside «كل المميزات» is not left
+            // covered by the search sheet underneath it.
+            .sheet(isPresented: $showFeatures) {
+                FeaturesSheet(tab: $tab, onNavigate: { dismiss() })
+            }
             .task(id: query) {
                 // Debounce: don't rescan sections+surahs per keystroke.
                 try? await Task.sleep(nanoseconds: 250_000_000)

@@ -56,7 +56,9 @@ struct IntroView: View {
                                      .clear],
                             center: .center, startRadius: 10, endRadius: w * 0.6))
                         .frame(width: w * 1.2, height: 118)
-                        .blur(radius: 10)
+                        // No .blur: a 1.2-width shape blurred
+                        // while fading re-renders offscreen every
+                        // frame; the radial gradient is already soft.
                         .opacity(dawn ? 1 : 0)
                         .offset(y: -geo.size.height * 0.10)
                 }
@@ -70,7 +72,6 @@ struct IntroView: View {
                                      .clear],
                             center: .center, startRadius: 10, endRadius: w * 0.75))
                         .frame(width: w * 1.5, height: w * 1.5)
-                        .blur(radius: 6)
                         .offset(y: dawn ? w * 0.62 : w * 1.05)
                         .opacity(dawn ? 1 : 0.25)
                 }
@@ -107,7 +108,7 @@ struct IntroView: View {
                             .frame(width: geo.size.width * 0.56,
                                    height: geo.size.width * 0.56)
                             .shadow(color: Color(red: 0.93, green: 0.76, blue: 0.42)
-                                        .opacity(0.75), radius: 10)
+                                        .opacity(0.75), radius: 6)
                         Image("SakinaIcon")
                             .resizable().scaledToFit()
                             .frame(width: geo.size.width * 0.347, height: geo.size.width * 0.347)
@@ -115,23 +116,23 @@ struct IntroView: View {
                             .overlay(RoundedRectangle(cornerRadius: geo.size.width * 0.347 * 0.24)
                                 .stroke(Color(red: 0.93, green: 0.76, blue: 0.42)
                                             .opacity(0.35), lineWidth: 1))
-                            .shadow(color: .black.opacity(0.6), radius: 22, y: 18)
+                            .shadow(color: .black.opacity(0.6), radius: 14, y: 10)
                             .scaleEffect(iconIn ? 1 : 0.55)
                             .offset(y: iconIn ? 0 : 14)
                             .opacity(iconIn ? 1 : 0)
                     }
                     VStack(alignment: .center, spacing: 8) {
                         Text(L10n.lang == "ar" || L10n.lang == "ur" ? "سكينة" : "Sakina")
-                            .font(.system(size: geo.size.width * 0.153, weight: .heavy))
+                            .font(AppFont.ui(size: geo.size.width * 0.153, weight: .heavy))
                             .foregroundStyle(scheme == .dark
                                              ? Color(red: 0.96, green: 0.94, blue: 0.87)
                                              : Color(red: 0.17, green: 0.14, blue: 0.07))
                             .opacity(nameIn ? 1 : 0)
-                            .blur(radius: nameIn ? 0 : 6)
+                            .offset(y: nameIn ? 0 : 8)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity, alignment: .center)
                         Text(L10n.t("calmTagline"))
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(AppFont.ui(size: 15, weight: .semibold))
                             .foregroundStyle(scheme == .dark
                                              ? Color(red: 0.96, green: 0.94, blue: 0.87)
                                              : Color(red: 0.17, green: 0.14, blue: 0.07))
@@ -153,7 +154,7 @@ struct IntroView: View {
                 VStack {
                     Button(L10n.t("skip")) { finishOnce() }
                         .accessibilityLabel(L10n.t("skip"))
-                        .font(.system(size: 13, weight: .bold))
+                        .font(AppFont.ui(size: 13, weight: .bold))
                         .foregroundStyle(scheme == .dark ? .white : Color(red: 0.17, green: 0.14, blue: 0.07))
                         .padding(.horizontal, 18).padding(.vertical, 8)
                         .background(.ultraThinMaterial, in: Capsule())
@@ -170,24 +171,24 @@ struct IntroView: View {
                 crescent = 1; dawn = true; iconIn = true; nameIn = true; tagIn = true
                 progress = 1
             } else {
-                // Progress runs the intro's real length and reaches
-                // full before finish (was tied to tagIn at 1.45s +
-                // 1.9s, so it stopped near half when intro ended).
-                withAnimation(.linear(duration: 1.9).delay(0.05)) { progress = 1 }
-                withAnimation(.timingCurve(0.22, 0.8, 0.3, 1, duration: 2.1)) { dawn = true }
-                withAnimation(.timingCurve(0.6, 0.05, 0.3, 1, duration: 1.25).delay(0.15)) {
+                // Progress runs the intro's real length. Build 90:
+                // whole intro 1.55s (was 2.15s) — same beats,
+                // compressed; home is already settled underneath.
+                withAnimation(.linear(duration: 1.35).delay(0.05)) { progress = 1 }
+                withAnimation(.timingCurve(0.22, 0.8, 0.3, 1, duration: 1.4)) { dawn = true }
+                withAnimation(.timingCurve(0.6, 0.05, 0.3, 1, duration: 0.9).delay(0.1)) {
                     crescent = 1
                 }
-                withAnimation(.spring(response: 0.7, dampingFraction: 0.62).delay(0.45)) {
+                withAnimation(.spring(response: 0.55, dampingFraction: 0.7).delay(0.3)) {
                     iconIn = true
                 }
-                withAnimation(.easeOut(duration: 0.7).delay(0.85)) { nameIn = true }
-                withAnimation(.easeOut(duration: 0.5).delay(1.05)) { tagIn = true }
+                withAnimation(.easeOut(duration: 0.45).delay(0.55)) { nameIn = true }
+                withAnimation(.easeOut(duration: 0.4).delay(0.75)) { tagIn = true }
             }
         }
         .task {
             try? await Task.sleep(nanoseconds: MotionPrefs.reduceAll
-                                  ? 400_000_000 : 2_150_000_000)
+                                  ? 400_000_000 : 1_550_000_000)
             if !Task.isCancelled { finishOnce() }
         }
         .onTapGesture { finishOnce() }

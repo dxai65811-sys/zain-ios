@@ -53,6 +53,20 @@ final class AudioEngine: NSObject, ObservableObject {
     private var resumeAfterInterruption = false
     private var remoteCommandsReady = false
     private var lastNowPlayingAt: Double = -10
+    /// Last play() request, kept so retry() can restart the exact
+    /// track that failed (build 91 #11) instead of guessing.
+    private struct Request {
+        let id: String; let url: URL; let title: String; let subtitle: String
+        let startAt: Double; let rate: Double; let volume: Double
+        let fadeSeconds: Double; let onFinish: (() -> Void)?
+    }
+    private var lastRequest: Request?
+    private var loadTimeout: DispatchWorkItem?
+    private var stallTimeout: DispatchWorkItem?
+    /// A stream that has not become ready (or has buffered empty)
+    /// for this long is an error with retry, never an endless spinner.
+    private static let loadTimeoutSeconds: TimeInterval = 25
+    private static let stallTimeoutSeconds: TimeInterval = 20
 
     private override init() {
         super.init()
@@ -89,6 +103,10 @@ final class AudioEngine: NSObject, ObservableObject {
               onFinish: (() -> Void)? = nil) {
         activateSession()
         setupRemoteCommands()
+        lastRequest = Request(id: id, url: url, title: title, subtitle: subtitle,
+                              startAt: startAt, rate: rate, volume: volume,
+                              fadeSeconds: fadeSeconds, onFinish: onFinish)
+        loadTimeout?.cancel(); stallTimeout?.cancel()
         fadeTimer?.invalidate(); fadeTimer = nil
         cancellables.removeAll()
         if let timeObserver { player.removeTimeObserver(timeObserver) }
@@ -119,10 +137,13 @@ final class AudioEngine: NSObject, ObservableObject {
                 guard let self, self.item === newItem else { return }
                 switch status {
                 case .readyToPlay:
+                    self.loadTimeout?.cancel(); self.loadTimeout = nil
                     let d = newItem.duration.seconds
                     if d.isFinite, d > 0 { self.duration = d }
                     self.isLoading = false
                 case .failed:
+                    self.loadTimeout?.cancel(); self.loadTimeout = nil
+                    self.stallTimeout?.cancel(); self.stallTimeout = nil
                     self.isLoading = false
                     self.isPlaying = false
                     self.errorMessage = newItem.error?.localizedDescription
@@ -147,6 +168,11 @@ final class AudioEngine: NSObject, ObservableObject {
             .sink { [weak self] empty in
                 guard let self, self.item === newItem, self.isPlaying else { return }
                 self.isLoading = empty
+                if empty {
+                    self.armStallTimeout(for: newItem)
+                } else {
+                    self.stallTimeout?.cancel(); self.stallTimeout = nil
+                }
             }
             .store(in: &cancellables)
 
@@ -155,8 +181,23 @@ final class AudioEngine: NSObject, ObservableObject {
             .sink { [weak self] likely in
                 guard let self, self.item === newItem, likely else { return }
                 self.isLoading = false
+                self.loadTimeout?.cancel(); self.loadTimeout = nil
+                self.stallTimeout?.cancel(); self.stallTimeout = nil
             }
             .store(in: &cancellables)
+
+        // Load watchdog: readyToPlay/likelyToKeepUp cancel it above.
+        // Local files are exempt — they either open at once or fail.
+        if !url.isFileURL {
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, self.item === newItem,
+                      newItem.status != .readyToPlay else { return }
+                self.failWithTimeout()
+            }
+            loadTimeout = work
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + Self.loadTimeoutSeconds, execute: work)
+        }
 
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
@@ -188,7 +229,42 @@ final class AudioEngine: NSObject, ObservableObject {
         }
     }
 
+    private func armStallTimeout(for stalledItem: AVPlayerItem) {
+        stallTimeout?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.item === stalledItem, self.isPlaying,
+                  stalledItem.isPlaybackBufferEmpty else { return }
+            self.failWithTimeout()
+        }
+        stallTimeout = work
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + Self.stallTimeoutSeconds, execute: work)
+    }
+
+    /// Timeout is a visible error state with retry, not a hang: the
+    /// track stays current so the section banner can offer retry().
+    private func failWithTimeout() {
+        loadTimeout?.cancel(); loadTimeout = nil
+        stallTimeout?.cancel(); stallTimeout = nil
+        player.pause()
+        isPlaying = false
+        isLoading = false
+        errorMessage = L10n.t("audioLoadFailed")
+        updateNowPlaying()
+    }
+
+    /// Restart the failed/timed-out track, resuming near where it
+    /// stopped when it had already made progress.
+    func retry() {
+        guard let req = lastRequest else { return }
+        let resumeAt = currentTime > 2 ? currentTime : req.startAt
+        play(id: req.id, url: req.url, title: req.title, subtitle: req.subtitle,
+             startAt: resumeAt, rate: req.rate, volume: req.volume,
+             fadeSeconds: 0, onFinish: req.onFinish)
+    }
+
     func pause() {
+        stallTimeout?.cancel(); stallTimeout = nil
         fadeTimer?.invalidate(); fadeTimer = nil
         player.pause()
         isPlaying = false
@@ -215,6 +291,8 @@ final class AudioEngine: NSObject, ObservableObject {
     }
 
     func stop() {
+        loadTimeout?.cancel(); loadTimeout = nil
+        stallTimeout?.cancel(); stallTimeout = nil
         fadeTimer?.invalidate(); fadeTimer = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -265,6 +343,8 @@ final class AudioEngine: NSObject, ObservableObject {
         guard let finished = note.object as? AVPlayerItem, finished === item else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            self.loadTimeout?.cancel(); self.loadTimeout = nil
+            self.stallTimeout?.cancel(); self.stallTimeout = nil
             self.isPlaying = false
             self.isLoading = false
             self.currentTime = self.duration
@@ -279,6 +359,8 @@ final class AudioEngine: NSObject, ObservableObject {
         guard let failed = note.object as? AVPlayerItem, failed === item else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            self.loadTimeout?.cancel(); self.loadTimeout = nil
+            self.stallTimeout?.cancel(); self.stallTimeout = nil
             self.isPlaying = false
             self.isLoading = false
             self.errorMessage = L10n.t("audioLoadFailed")
@@ -370,7 +452,11 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
     private var tasks: [Int: String] = [:]
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.default
-        config.waitsForConnectivity = true
+        // Bounded waits: a dead network must end in .failed (with the
+        // row's retry), not wait for connectivity forever (#11).
+        config.waitsForConnectivity = false
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 600
         return URLSession(configuration: config, delegate: self, delegateQueue: nil)
     }()
 

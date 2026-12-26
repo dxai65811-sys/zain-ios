@@ -131,8 +131,8 @@ struct HomeView: View {
     /// .icon-btn — card square, radius 14.
     func iconButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 17, weight: .regular))
-                .foregroundStyle(dark ? Theme.hex(0x7f, 0xd6, 0xb4) : Theme.emerald2)
+            Image(systemName: icon).font(AppFont.ui(size: 17, weight: .regular))
+                .foregroundStyle(dark ? Theme.emeraldText(.dark) : Theme.emerald2)
                 .frame(width: 44, height: 44)
                 .background(Theme.card(scheme))
                 .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -147,7 +147,7 @@ struct HomeView: View {
         Button { showSearch = true } label: {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(dark ? Theme.hex(0x7f, 0xd6, 0xb4) : Theme.emerald2)
+                    .foregroundStyle(dark ? Theme.emeraldText(.dark) : Theme.emerald2)
                 Text(L10n.t("searchPill")).font(.subheadline).foregroundStyle(muted)
                 Spacer()
             }
@@ -168,9 +168,9 @@ struct HomeView: View {
                   : AnyShapeStyle(Theme.soft(scheme)))
             .frame(width: size, height: size)
             .overlay(Image(systemName: symbol)
-                .font(.system(size: size * 0.45, weight: .regular))
+                .font(AppFont.ui(size: size * 0.45, weight: .regular))
                 .foregroundStyle(green ? .white
-                                 : (dark ? Theme.hex(0x7f, 0xd6, 0xb4) : Theme.emerald2)))
+                                 : (dark ? Theme.emeraldText(.dark) : Theme.emerald2)))
     }
 
     func remainText(_ seconds: TimeInterval) -> String {
@@ -234,17 +234,17 @@ struct HomeView: View {
                 })
         }
         customizeCard(simple: false)
-        Text(setText("سكينة — طمأنينة في كل لحظة", "aboutTagline"))
-            .font(.system(size: 13)).foregroundStyle(muted)
+        Text(setText("سكينة — طمأنينة في كل لحظة", "sakinaTaglineFull"))
+            .font(AppFont.ui(size: 13)).foregroundStyle(muted)
             .frame(maxWidth: .infinity).padding(.top, 4)
     }
 
     var distinctiveHeader: some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(HomeData.greeting).font(.system(size: 27, weight: .bold)).foregroundStyle(ink)
+                Text(HomeData.greeting).font(AppFont.ui(size: 27, weight: .bold)).foregroundStyle(ink)
                 Text("\(Fmt.gregorian(Date())) — \(Fmt.hijri(Date()))")
-                    .font(.system(size: 13)).foregroundStyle(muted)
+                    .font(AppFont.ui(size: 13)).foregroundStyle(muted)
             }
             Spacer()
             iconButton("calendar", L10n.t("calendar")) { showCalendar = true }
@@ -256,7 +256,7 @@ struct HomeView: View {
                     Circle().fill(Theme.gold).frame(width: 9, height: 9)
                         .background(Circle().fill(Theme.gold.opacity(0.25)).frame(width: 15, height: 15))
                     Text(CityNames.display(Prefs.city.name))
-                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(ink)
+                        .font(AppFont.ui(size: 14, weight: .semibold)).foregroundStyle(ink)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(Theme.card(scheme)).clipShape(Capsule())
@@ -294,14 +294,14 @@ struct HomeView: View {
             let progress = min(1, max(0, context.date.timeIntervalSince(prevTime) / span))
             let marks = HomeData.nightMarks()
             VStack(alignment: .leading, spacing: 0) {
-                Text(L10n.t("nextPrayer")).font(.system(size: 13))
-                    .foregroundStyle(Theme.hex(0xbf, 0xe3, 0xd2))
+                Text(L10n.t("nextPrayer")).font(AppFont.ui(size: 13))
+                    .foregroundStyle(Theme.onAccentSoft)
                 HStack(alignment: .center, spacing: 12) {
-                    Text(next.0.localizedName).font(.system(size: 32, weight: .bold)).foregroundStyle(.white)
-                    Text(Fmt.time(next.1)).font(.system(size: 32, weight: .bold)).foregroundStyle(.white)
+                    Text(next.0.localizedName).font(AppFont.ui(size: 32, weight: .bold)).foregroundStyle(.white)
+                    Text(Fmt.time(next.1)).font(AppFont.ui(size: 32, weight: .bold)).foregroundStyle(.white)
                     Spacer()
                     Text(remainText(next.1.timeIntervalSince(context.date)))
-                        .font(.system(size: 14, weight: .bold))
+                        .font(AppFont.ui(size: 14, weight: .bold))
                         .padding(.horizontal, 14).padding(.vertical, 7)
                         .background(LinearGradient(colors: [Theme.goldLight, Theme.gold],
                                                    startPoint: .leading, endPoint: .trailing))
@@ -320,11 +320,11 @@ struct HomeView: View {
                 HStack(spacing: 4) {
                     ForEach(calc.times(on: context.date).ordered, id: \.prayer) { entry in
                         VStack(spacing: 2) {
-                            Text(entry.prayer.localizedName).font(.system(size: 12.5))
+                            Text(entry.prayer.localizedName).font(AppFont.ui(size: 12.5))
                                 .foregroundStyle(entry.prayer == next.0
                                                  ? Theme.hex(0x5a, 0x43, 0x0c)
-                                                 : Theme.hex(0xbf, 0xe3, 0xd2))
-                            Text(Fmt.time(entry.time)).font(.system(size: 14.5, weight: .bold))
+                                                 : Theme.onAccentSoft)
+                            Text(Fmt.time(entry.time)).font(AppFont.ui(size: 14.5, weight: .bold))
                                 .foregroundStyle(entry.prayer == next.0
                                                  ? Theme.hex(0x2c, 0x1e, 0x04) : .white)
                         }
@@ -347,7 +347,7 @@ struct HomeView: View {
             .padding(.horizontal, 18).padding(.top, 20).padding(.bottom, 16)
             .background(
                 ZStack(alignment: .topTrailing) {
-                    LinearGradient(colors: [Theme.emerald2, Theme.hex(0x04, 0x3d, 0x2c)],
+                    LinearGradient(colors: [Theme.emerald2, Theme.emeraldDeep],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
                     Circle().stroke(Theme.goldLight.opacity(0.14), lineWidth: 26)
                         .frame(width: 150, height: 150).offset(x: 46, y: -46)
@@ -359,8 +359,8 @@ struct HomeView: View {
 
     func extraCell(_ title: String, _ date: Date) -> some View {
         VStack(spacing: 1) {
-            Text(title).font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.85))
-            Text(Fmt.time(date)).font(.system(size: 13.5, weight: .bold)).foregroundStyle(.white)
+            Text(title).font(AppFont.ui(size: 12.5)).foregroundStyle(.white.opacity(0.85))
+            Text(Fmt.time(date)).font(AppFont.ui(size: 13.5, weight: .bold)).foregroundStyle(.white)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 8)
         .background(.white.opacity(0.1)).clipShape(RoundedRectangle(cornerRadius: 12))
@@ -380,9 +380,9 @@ struct HomeView: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
                 softIcon(icon, green: green).padding(.bottom, 10)
-                Text(title).font(.system(size: 17, weight: .semibold))
+                Text(title).font(AppFont.ui(size: 17, weight: .semibold))
                     .foregroundStyle(green ? .white : ink)
-                Text(sub).font(.system(size: 13))
+                Text(sub).font(AppFont.ui(size: 13))
                     .foregroundStyle(green ? .white.opacity(0.78) : muted)
                     .padding(.top, 3).lineLimit(1)
             }
@@ -412,8 +412,8 @@ struct HomeView: View {
                                          startRadius: 2, endRadius: 30))
                     .frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(Fmt.hijri(Date())).font(.system(size: 19, weight: .semibold)).foregroundStyle(.white)
-                    Text(line).font(.system(size: 13)).foregroundStyle(Theme.hex(0xb9, 0xc2, 0xdd))
+                    Text(Fmt.hijri(Date())).font(AppFont.ui(size: 19, weight: .semibold)).foregroundStyle(.white)
+                    Text(line).font(AppFont.ui(size: 13)).foregroundStyle(Theme.hex(0xb9, 0xc2, 0xdd))
                 }
                 Spacer()
             }
@@ -441,17 +441,17 @@ struct HomeView: View {
                                          : (dark ? Theme.goldLight : Theme.hex(0xa8, 0x7c, 0x1e))))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L10n.t("ramadanWord"))
-                        .font(.system(size: prominent ? 19 : 16.5, weight: .semibold))
+                        .font(AppFont.ui(size: prominent ? 19 : 16.5, weight: .semibold))
                         .foregroundStyle(prominent ? .white : ink)
-                    Text(L10n.t("ramadanHomeSub")).font(.system(size: 13))
+                    Text(L10n.t("ramadanHomeSub")).font(AppFont.ui(size: 13))
                         .foregroundStyle(prominent ? Theme.hex(0xc6, 0xd2, 0xe8) : muted)
                 }
                 Spacer()
                 VStack(spacing: 1) {
                     Text(RamadanInfo.inRamadan ? L10n.num(HomeData.hijriDay()) : L10n.num(RamadanInfo.daysLeft))
-                        .font(.system(size: 21, weight: .bold))
+                        .font(AppFont.ui(size: 21, weight: .bold))
                     Text(RamadanInfo.inRamadan ? L10n.t("ramadanWord") : L10n.t("daysToRamadan"))
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(AppFont.ui(size: 11, weight: .semibold))
                 }
                 .foregroundStyle(prominent ? Theme.goldLight : muted)
                 .padding(.horizontal, 12).padding(.vertical, 8)
@@ -463,7 +463,7 @@ struct HomeView: View {
             .padding(prominent ? 18 : 14)
             .background(prominent
                         ? AnyShapeStyle(LinearGradient(colors: [Theme.hex(0x1b, 0x24, 0x40),
-                                                                Theme.hex(0x0d, 0x2a, 0x20)],
+                                                                Theme.soft(.dark)],
                                                        startPoint: .topLeading, endPoint: .bottomTrailing))
                         : AnyShapeStyle(Theme.card(scheme)))
             .clipShape(RoundedRectangle(cornerRadius: 24))
@@ -476,16 +476,16 @@ struct HomeView: View {
     var quickAccess: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(L10n.t("quickAccess")).font(.system(size: 19, weight: .semibold)).foregroundStyle(ink)
+                Text(L10n.t("quickAccess")).font(AppFont.ui(size: 19, weight: .semibold)).foregroundStyle(ink)
                 Spacer()
-                Text(L10n.t("quickAccessSub")).font(.system(size: 12.5)).foregroundStyle(muted)
+                Text(L10n.t("quickAccessSub")).font(AppFont.ui(size: 12.5)).foregroundStyle(muted)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 10) {
                 ForEach(quickItems, id: \.0) { item in
                     Button { trackQuick(item.0); item.3() } label: {
                         VStack(spacing: 8) {
                             softIcon(item.1, size: 46)
-                            Text(item.2).font(.system(size: 13, weight: .semibold))
+                            Text(item.2).font(AppFont.ui(size: 13, weight: .semibold))
                                 .foregroundStyle(ink).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity).padding(.top, 14).padding(.bottom, 11)
@@ -521,11 +521,11 @@ struct HomeView: View {
     var salawatWide: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(L10n.t("salawat")).font(.system(size: 19, weight: .semibold)).foregroundStyle(ink)
+                Text(L10n.t("salawat")).font(AppFont.ui(size: 19, weight: .semibold)).foregroundStyle(ink)
                 Spacer()
-                Text(L10n.t("discover")).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.goldText(scheme))
+                Text(L10n.t("discover")).font(AppFont.ui(size: 13, weight: .bold)).foregroundStyle(Theme.goldText(scheme))
             }
-            Text(L10n.t("salawatDiscoverSub")).font(.system(size: 13)).foregroundStyle(muted)
+            Text(L10n.t("salawatDiscoverSub")).font(AppFont.ui(size: 13)).foregroundStyle(muted)
                 .padding(.top, 3)
             HStack(spacing: 10) {
                 Button {
@@ -534,14 +534,14 @@ struct HomeView: View {
                     toasts.show(salawatOn ? L10n.t("reminderOn") : L10n.t("alertOff"), icon: "heart.fill")
                 } label: {
                     Text(salawatOn ? L10n.t("enabledWord") : L10n.t("enableReminder"))
-                        .font(.system(size: 15, weight: .bold))
+                        .font(AppFont.ui(size: 15, weight: .bold))
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                         .background(salawatOn ? Theme.emerald2 : Theme.emerald)
                         .foregroundStyle(.white).clipShape(Capsule())
                 }
                 .buttonStyle(PressStyle())
                 Button { showFeatures = true } label: {
-                    Text(L10n.t("allFeatures")).font(.system(size: 15, weight: .bold))
+                    Text(L10n.t("allFeatures")).font(AppFont.ui(size: 15, weight: .bold))
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                         .background(Theme.soft(scheme)).foregroundStyle(ink).clipShape(Capsule())
                 }
@@ -566,19 +566,25 @@ struct HomeView: View {
     var lastSurah: Int { UserDefaults.standard.integer(forKey: "lastSurah") }
     var continueTitle: String { lastSurah > 0 ? L10n.t("continueReading") : L10n.t("startReading") }
     var continueSub: String {
-        lastSurah > 0 ? "\(L10n.t("surah")) \(L10n.num(lastSurah))"
+        lastSurah > 0 ? "\(L10n.t("surah")) \(L10n.num(lastSurah)) — \(L10n.t("ayah")) \(L10n.num(max(1, UserDefaults.standard.integer(forKey: "lastAyah"))))"
                       : "\(L10n.t("surah")) \(L10n.t("fatihaName")) — \(L10n.num(7)) \(L10n.t("ayahs"))"
     }
-    var continuePercent: Int { lastSurah > 0 ? min(100, lastSurah * 100 / 114) : 0 }
+    /// Real ayah-position progress, same as the Mushaf card.
+    var continuePercent: Int {
+        lastSurah > 0
+            ? ReadingProgress.percent(surah: lastSurah,
+                                      ayah: UserDefaults.standard.integer(forKey: "lastAyah"))
+            : 0
+    }
 
     /// .ayah — cream/gold card, four actions.
     var verseCard: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(L10n.t("verseOfDay")).font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(dark ? Theme.hex(0x7f, 0xd6, 0xb4) : Theme.emerald2)
+                Text(L10n.t("verseOfDay")).font(AppFont.ui(size: 16, weight: .bold))
+                    .foregroundStyle(dark ? Theme.emeraldText(.dark) : Theme.emerald2)
                 Spacer()
-                Text(HomeData.verseOfDay.1).font(.system(size: 12.5)).foregroundStyle(muted)
+                Text(HomeData.verseOfDay.1).font(AppFont.ui(size: 12.5)).foregroundStyle(muted)
             }
             Text(HomeData.verseOfDay.0).font(AppFont.quran(size: 30))
                 .multilineTextAlignment(.center)
@@ -609,8 +615,8 @@ struct HomeView: View {
     func ayahAction(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 19))
-                Text(title).font(.system(size: 12.5, weight: .semibold))
+                Image(systemName: icon).font(AppFont.ui(size: 19))
+                Text(title).font(AppFont.ui(size: 12.5, weight: .semibold))
             }
             .frame(maxWidth: .infinity).padding(.vertical, 10)
             .background(dark ? .white.opacity(0.08) : .white.opacity(0.75))
@@ -641,11 +647,11 @@ struct HomeView: View {
     var momentDhikrCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(L10n.t("momentDhikr")).font(.system(size: 17, weight: .semibold))
+                Text(L10n.t("momentDhikr")).font(AppFont.ui(size: 17, weight: .semibold))
                     .foregroundStyle(Theme.emeraldText(scheme))
                 Spacer()
                 Text("\(L10n.num(100)) \(L10n.t("timesWord"))")
-                    .font(.system(size: 13)).foregroundStyle(muted)
+                    .font(AppFont.ui(size: 13)).foregroundStyle(muted)
             }
             Text(HomeData.dhikrs[dhikrIndex % HomeData.dhikrs.count])
                 .font(AppFont.quran(size: 26)).multilineTextAlignment(.center)
@@ -653,13 +659,13 @@ struct HomeView: View {
                 .padding(.top, 12).padding(.bottom, 4)
             HStack(spacing: 10) {
                 Button { openAdhkar("tasbeeh") } label: {
-                    Text(L10n.t("startCounting")).font(.system(size: 15, weight: .bold))
+                    Text(L10n.t("startCounting")).font(AppFont.ui(size: 15, weight: .bold))
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                         .background(Theme.emerald).foregroundStyle(.white).clipShape(Capsule())
                 }
                 .buttonStyle(PressStyle())
                 Button { dhikrIndex += 1 } label: {
-                    Text(L10n.t("anotherDhikr")).font(.system(size: 15, weight: .bold))
+                    Text(L10n.t("anotherDhikr")).font(AppFont.ui(size: 15, weight: .bold))
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                         .background(Theme.soft(scheme)).foregroundStyle(ink).clipShape(Capsule())
                 }
@@ -677,7 +683,7 @@ struct HomeView: View {
         let adhkar = HomeData.adhkarProgress()
         let percent = adhkar.total > 0 ? adhkar.done * 100 / adhkar.total : 0
         return VStack(alignment: .leading, spacing: 0) {
-            Text(L10n.t("todayProgress")).font(.system(size: 17, weight: .semibold)).foregroundStyle(ink)
+            Text(L10n.t("todayProgress")).font(AppFont.ui(size: 17, weight: .semibold)).foregroundStyle(ink)
             progressRow(L10n.t("prayersPassedToday"),
                         "\(L10n.num(HomeData.prayersPassed())) \(L10n.t("ofWord")) \(L10n.num(5))",
                         Double(HomeData.prayersPassed()) / 5)
@@ -694,9 +700,9 @@ struct HomeView: View {
     func progressRow(_ label: String, _ value: String, _ fraction: Double) -> some View {
         VStack(spacing: 6) {
             HStack {
-                Text(label).font(.system(size: 14)).foregroundStyle(ink)
+                Text(label).font(AppFont.ui(size: 14)).foregroundStyle(ink)
                 Spacer()
-                Text(value).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.goldText(scheme))
+                Text(value).font(AppFont.ui(size: 14, weight: .bold)).foregroundStyle(Theme.goldText(scheme))
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -717,7 +723,7 @@ struct HomeView: View {
         let slides: [(cap: String, big: String, sub: String, btn: String, colors: [Color], act: () -> Void)] = [
             ("\(L10n.t("verseOfDay")) — \(HomeData.verseOfDay.1)", HomeData.verseOfDay.0,
              L10n.t("ayahSlideSub"), L10n.t("copyAyah"),
-             [Theme.emerald2, Theme.hex(0x04, 0x3d, 0x2c)],
+             [Theme.emerald2, Theme.emeraldDeep],
              { UIPasteboard.general.string = "\(HomeData.verseOfDay.0) — \(HomeData.verseOfDay.1)"
                toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill") }),
             (L10n.t("momentDhikr"), "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
@@ -736,7 +742,7 @@ struct HomeView: View {
         ]
         return VStack(spacing: 4) {
             HStack {
-                Text(L10n.t("todayCards")).font(.system(size: 18, weight: .semibold)).foregroundStyle(ink)
+                Text(L10n.t("todayCards")).font(AppFont.ui(size: 18, weight: .semibold)).foregroundStyle(ink)
                 Spacer()
                 carouselArrow(L10n.isRTL ? "chevron.right" : "chevron.left", L10n.t("prevWord")) {
                     if MotionPrefs.on("motionCarousel") {
@@ -755,22 +761,22 @@ struct HomeView: View {
                     HStack(spacing: 12) {
                         ForEach(Array(slides.enumerated()), id: \.offset) { idx, slide in
                             VStack(alignment: .leading, spacing: 0) {
-                                Text(slide.cap).font(.system(size: 12.5, weight: .semibold))
+                                Text(slide.cap).font(AppFont.ui(size: 12.5, weight: .semibold))
                                     .foregroundStyle(.white.opacity(0.82))
                                 Text(slide.big).font(AppFont.quran(size: 24))
                                     .foregroundStyle(.white).lineLimit(2)
                                     .minimumScaleFactor(0.75)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .padding(.top, 8).padding(.bottom, 4)
-                                Text(slide.sub).font(.system(size: 13.5))
+                                Text(slide.sub).font(AppFont.ui(size: 13.5))
                                     .foregroundStyle(.white.opacity(0.85)).lineLimit(2)
                                     .minimumScaleFactor(0.8)
                                 Spacer(minLength: 8)
                                 Button(action: slide.act) {
-                                    Text(slide.btn).font(.system(size: 13.5, weight: .bold))
+                                    Text(slide.btn).font(AppFont.ui(size: 13.5, weight: .bold))
                                         .padding(.horizontal, 20).padding(.vertical, 9)
                                         .background(.white.opacity(0.92))
-                                        .foregroundStyle(Theme.hex(0x12, 0x3c, 0x2e))
+                                        .foregroundStyle(Theme.emeraldDeep)
                                         .clipShape(Capsule())
                                 }
                                 .buttonStyle(PressStyle())
@@ -830,8 +836,8 @@ struct HomeView: View {
 
     func carouselArrow(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(dark ? Theme.hex(0x7f, 0xd6, 0xb4) : Theme.emerald2)
+            Image(systemName: icon).font(AppFont.ui(size: 14, weight: .semibold))
+                .foregroundStyle(dark ? Theme.emeraldText(.dark) : Theme.emerald2)
                 .frame(width: 34, height: 34)
                 .background(Theme.card(scheme)).clipShape(Circle())
                 .overlay(Circle().stroke(Theme.line(scheme), lineWidth: 1))
@@ -845,9 +851,9 @@ struct HomeView: View {
     @ViewBuilder var simpleHome: some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(L10n.t("homeTab")).font(.system(size: 32, weight: .bold))
+                Text(L10n.t("homeTab")).font(AppFont.ui(size: 32, weight: .bold))
                     .foregroundStyle(dark ? ink : Theme.emerald)
-                Text(L10n.t("calmTagline")).font(.system(size: 14.5, weight: .semibold))
+                Text(L10n.t("calmTagline")).font(AppFont.ui(size: 14.5, weight: .semibold))
                     .foregroundStyle(dark ? Theme.goldLight : Theme.hex(0xa8, 0x7c, 0x1e))
             }
             Spacer()
@@ -889,7 +895,7 @@ struct HomeView: View {
 
     func tabButton(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 14.5, weight: .bold))
+            Text(title).font(AppFont.ui(size: 14.5, weight: .bold))
                 .frame(maxWidth: .infinity).padding(.vertical, 10)
                 .background(on ? (dark ? Theme.emerald2 : Theme.card(scheme)) : Color.clear)
                 .foregroundStyle(on ? (dark ? .white : ink) : muted)
@@ -919,7 +925,7 @@ struct HomeView: View {
             let progress = min(1, max(0, context.date.timeIntervalSince(prevTime) / span))
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
-                    Text(L10n.t("nextPrayer")).font(.system(size: 13, weight: .semibold))
+                    Text(L10n.t("nextPrayer")).font(AppFont.ui(size: 13, weight: .semibold))
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(.white.opacity(0.16)).foregroundStyle(.white)
                         .clipShape(Capsule())
@@ -928,24 +934,24 @@ struct HomeView: View {
                         Text(CityNames.display(Prefs.city.name))
                         Text(Fmt.hijri(context.date))
                     }
-                    .font(.system(size: 13)).foregroundStyle(Theme.hex(0xcf, 0xe3, 0xd6))
+                    .font(AppFont.ui(size: 13)).foregroundStyle(Theme.hex(0xcf, 0xe3, 0xd6))
                     .multilineTextAlignment(.trailing)
                 }
-                Text(next.0.localizedName).font(.system(size: 36, weight: .bold))
+                Text(next.0.localizedName).font(AppFont.ui(size: 36, weight: .bold))
                     .foregroundStyle(.white).padding(.top, 14)
-                Text(Fmt.time(next.1)).font(.system(size: 34, weight: .bold))
+                Text(Fmt.time(next.1)).font(AppFont.ui(size: 34, weight: .bold))
                     .foregroundStyle(Theme.goldLight)
                 HStack(spacing: 12) {
                     Text(remainText(next.1.timeIntervalSince(context.date)))
-                        .font(.system(size: 14.5, weight: .bold))
+                        .font(AppFont.ui(size: 14.5, weight: .bold))
                         .padding(.horizontal, 18).padding(.vertical, 9)
                         .background(.white.opacity(0.14))
                         .foregroundStyle(Theme.hex(0xea, 0xf5, 0xee)).clipShape(Capsule())
                     Spacer()
                     HStack(spacing: 6) {
-                        Text(L10n.t("afterWord")).font(.system(size: 14, weight: .semibold))
+                        Text(L10n.t("afterWord")).font(AppFont.ui(size: 14, weight: .semibold))
                         Text(Fmt.countdown(next.1.timeIntervalSince(context.date)))
-                            .font(.system(size: 14, weight: .bold).monospacedDigit())
+                            .font(AppFont.ui(size: 14, weight: .bold).monospacedDigit())
                     }
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .overlay(Capsule().stroke(.white.opacity(0.35), lineWidth: 1))
@@ -965,7 +971,7 @@ struct HomeView: View {
             .padding(20)
             .background(
                 ZStack(alignment: .trailing) {
-                    LinearGradient(colors: [Theme.hex(0x0e, 0x5c, 0x43), Theme.hex(0x07, 0x3d, 0x2b)],
+                    LinearGradient(colors: [Theme.emerald, Theme.emeraldDeep],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
                     // Crescent on the trailing side, clear of the prayer
                     // name/time on the leading side (was overlapping الفجر).
@@ -973,7 +979,7 @@ struct HomeView: View {
                         .padding(.trailing, 2).offset(y: -6)
                 })
             .clipShape(RoundedRectangle(cornerRadius: 24))
-            .shadow(color: Theme.hex(0x0b, 0x4f, 0x3a).opacity(0.28), radius: 18, y: 8)
+            .shadow(color: Theme.emerald.opacity(0.28), radius: 18, y: 8)
             .onTapGesture { tab = 1 }
         }
     }
@@ -986,13 +992,13 @@ struct HomeView: View {
             Button { toggleBell(next) } label: {
                 Text(on ? "\(L10n.t("bellFor")) \(next.localizedName) \(L10n.t("enabledWord"))"
                         : "\(L10n.t("enableBellFor")) \(next.localizedName)")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(AppFont.ui(size: 15, weight: .bold))
                     .frame(maxWidth: .infinity).padding(.vertical, 13)
                     .background(Theme.emerald).foregroundStyle(.white).clipShape(Capsule())
             }
             .buttonStyle(PressStyle())
             Button { tab = 1 } label: {
-                Text(L10n.t("allTimes")).font(.system(size: 15, weight: .bold))
+                Text(L10n.t("allTimes")).font(AppFont.ui(size: 15, weight: .bold))
                     .frame(maxWidth: .infinity).padding(.vertical, 13)
                     .background(Theme.soft(scheme)).foregroundStyle(ink).clipShape(Capsule())
             }
@@ -1024,8 +1030,8 @@ struct HomeView: View {
                     .fill(dark ? Theme.hex(0x16, 0x24, 0x1d) : bg)
                     .frame(width: 64, height: 64)
                     .overlay(Image(systemName: icon)
-                        .font(.system(size: 25, weight: .regular)).foregroundStyle(fg))
-                Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(ink)
+                        .font(AppFont.ui(size: 25, weight: .regular)).foregroundStyle(fg))
+                Text(title).font(AppFont.ui(size: 14, weight: .semibold)).foregroundStyle(ink)
             }
             .frame(maxWidth: .infinity)
         }
@@ -1039,8 +1045,8 @@ struct HomeView: View {
             HStack(spacing: 14) {
                 softIcon(icon, size: 50)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 17.5, weight: .semibold)).foregroundStyle(ink)
-                    Text(sub).font(.system(size: 13.5)).foregroundStyle(muted).lineLimit(1)
+                    Text(title).font(AppFont.ui(size: 17.5, weight: .semibold)).foregroundStyle(ink)
+                    Text(sub).font(AppFont.ui(size: 13.5)).foregroundStyle(muted).lineLimit(1)
                     if let fraction {
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
@@ -1054,7 +1060,7 @@ struct HomeView: View {
                     }
                 }
                 Spacer()
-                Text(badge).font(.system(size: 12, weight: .bold))
+                Text(badge).font(AppFont.ui(size: 12, weight: .bold))
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(Theme.soft(scheme)).foregroundStyle(muted).clipShape(Capsule())
             }
@@ -1102,12 +1108,12 @@ struct HomeView: View {
                 Circle().fill(Theme.soft(scheme)).frame(width: 50, height: 50)
                     .overlay(Image(systemName: "star").foregroundStyle(Theme.goldText(scheme)))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(L10n.t("verseOfDay")).font(.system(size: 17.5, weight: .semibold)).foregroundStyle(ink)
+                    Text(L10n.t("verseOfDay")).font(AppFont.ui(size: 17.5, weight: .semibold)).foregroundStyle(ink)
                     Text(HomeData.verseOfDay.0).font(AppFont.quran(size: 17))
                         .foregroundStyle(ink).lineLimit(1)
                 }
                 Spacer()
-                Text(HomeData.verseOfDay.1).font(.system(size: 12, weight: .bold))
+                Text(HomeData.verseOfDay.1).font(AppFont.ui(size: 12, weight: .bold))
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(Theme.soft(scheme)).foregroundStyle(muted).clipShape(Capsule())
             }
@@ -1123,8 +1129,8 @@ struct HomeView: View {
         let stats = eveningStats
         return VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(L10n.t("yourDaySimple")).font(.system(size: 23, weight: .bold)).foregroundStyle(ink)
-                Text(L10n.t("stepsSub")).font(.system(size: 14)).foregroundStyle(muted)
+                Text(L10n.t("yourDaySimple")).font(AppFont.ui(size: 23, weight: .bold)).foregroundStyle(ink)
+                Text(L10n.t("stepsSub")).font(AppFont.ui(size: 14)).foregroundStyle(muted)
             }
             .padding(.top, 16)
             stepRow("pray", "\(L10n.t("prayStep")) \(next.0.localizedName)",
@@ -1150,12 +1156,12 @@ struct HomeView: View {
                     .fill(done ? Theme.emerald2 : Theme.card(scheme))
                     .overlay(Circle().stroke(done ? Theme.emerald2 : Theme.line(scheme), lineWidth: 2))
                     .frame(width: 48, height: 48)
-                    .overlay(Image(systemName: "checkmark").font(.system(size: 18, weight: .bold))
+                    .overlay(Image(systemName: "checkmark").font(AppFont.ui(size: 18, weight: .bold))
                         .foregroundStyle(done ? .white : Color.clear))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 17.5, weight: .semibold))
+                    Text(title).font(AppFont.ui(size: 17.5, weight: .semibold))
                         .foregroundStyle(done ? muted : ink)
-                    Text(detail).font(.system(size: 13.5)).foregroundStyle(muted)
+                    Text(detail).font(AppFont.ui(size: 13.5)).foregroundStyle(muted)
                 }
                 Spacer()
             }
@@ -1169,9 +1175,9 @@ struct HomeView: View {
     var salawatRow: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(L10n.t("salawat")).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
-                Text(L10n.t("salawatHourlySub")).font(.system(size: 13.5))
-                    .foregroundStyle(Theme.hex(0xbf, 0xe3, 0xd2))
+                Text(L10n.t("salawat")).font(AppFont.ui(size: 20, weight: .semibold)).foregroundStyle(.white)
+                Text(L10n.t("salawatHourlySub")).font(AppFont.ui(size: 13.5))
+                    .foregroundStyle(Theme.onAccentSoft)
             }
             Spacer()
             Button {
@@ -1180,7 +1186,7 @@ struct HomeView: View {
                 toasts.show(salawatOn ? L10n.t("reminderOn") : L10n.t("alertOff"), icon: "heart.fill")
             } label: {
                 Text(salawatOn ? L10n.t("enabledWord") : L10n.t("enableIt"))
-                    .font(.system(size: 15, weight: .bold))
+                    .font(AppFont.ui(size: 15, weight: .bold))
                     .padding(.horizontal, 26).padding(.vertical, 11)
                     .background(LinearGradient(colors: [Theme.goldLight, Theme.gold],
                                                startPoint: .leading, endPoint: .trailing))
@@ -1189,7 +1195,7 @@ struct HomeView: View {
             .buttonStyle(PressStyle())
         }
         .padding(22)
-        .background(LinearGradient(colors: [Theme.emerald2, Theme.hex(0x04, 0x3d, 0x2c)],
+        .background(LinearGradient(colors: [Theme.emerald2, Theme.emeraldDeep],
                                    startPoint: .topLeading, endPoint: .bottomTrailing))
         .clipShape(RoundedRectangle(cornerRadius: 26))
     }
@@ -1198,11 +1204,11 @@ struct HomeView: View {
         Button { arrangeSimple = true; arranging = true; showArrange = true } label: {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(L10n.t("reorderHome")).font(.system(size: 17.5, weight: .semibold)).foregroundStyle(ink)
-                    Text(L10n.t("chooseFirst")).font(.system(size: 13.5)).foregroundStyle(muted)
+                    Text(L10n.t("reorderHome")).font(AppFont.ui(size: 17.5, weight: .semibold)).foregroundStyle(ink)
+                    Text(L10n.t("chooseFirst")).font(AppFont.ui(size: 13.5)).foregroundStyle(muted)
                 }
                 Spacer()
-                Image(systemName: "square.grid.2x2").font(.system(size: 20)).foregroundStyle(Theme.goldText(scheme))
+                Image(systemName: "square.grid.2x2").font(AppFont.ui(size: 20)).foregroundStyle(Theme.goldText(scheme))
             }
             .padding(18).background(Theme.card(scheme))
             .clipShape(RoundedRectangle(cornerRadius: 24))
@@ -1218,8 +1224,8 @@ struct HomeView: View {
                 HStack(spacing: 14) {
                     softIcon("gearshape")
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(L10n.t("customizeHome")).font(.system(size: 17, weight: .semibold)).foregroundStyle(ink)
-                        Text(L10n.t("reorderCardsSub")).font(.system(size: 13)).foregroundStyle(muted)
+                        Text(L10n.t("customizeHome")).font(AppFont.ui(size: 17, weight: .semibold)).foregroundStyle(ink)
+                        Text(L10n.t("reorderCardsSub")).font(AppFont.ui(size: 13)).foregroundStyle(muted)
                     }
                     Spacer()
                 }
@@ -1240,14 +1246,14 @@ struct HomeView: View {
                 .padding(.top, 10).padding(.bottom, 14)
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(L10n.t("customizeHome")).font(.system(size: 22, weight: .bold))
+                    Text(L10n.t("customizeHome")).font(AppFont.ui(size: 22, weight: .bold))
                         .foregroundStyle(ink)
-                    Text(setText("اسحب من المقبض أو استخدم الأسهم لترتيب البطاقات", "dragHint"))
-                        .font(.system(size: 13.5)).foregroundStyle(muted)
+                    Text(setText("اسحب من المقبض أو استخدم الأسهم لترتيب البطاقات", "dragCardsHint"))
+                        .font(AppFont.ui(size: 13.5)).foregroundStyle(muted)
                 }
                 Spacer()
                 Button { showArrange = false } label: {
-                    Image(systemName: "xmark").font(.system(size: 13, weight: .bold))
+                    Image(systemName: "xmark").font(AppFont.ui(size: 13, weight: .bold))
                         .foregroundStyle(muted)
                         .frame(width: 34, height: 34)
                         .background(Theme.card(scheme)).clipShape(Circle())
@@ -1261,7 +1267,7 @@ struct HomeView: View {
                     .padding(.vertical, 16)
             }
             Button { showArrange = false } label: {
-                Text(L10n.t("doneWord")).font(.system(size: 16, weight: .bold))
+                Text(L10n.t("doneWord")).font(AppFont.ui(size: 16, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity).padding(.vertical, 15)
                     .background(Theme.emerald).clipShape(RoundedRectangle(cornerRadius: 16))
@@ -1280,12 +1286,12 @@ struct HomeView: View {
         ForEach(simple ? simpleOrder : order, id: \.self) { card in
             HStack(spacing: 12) {
                 Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(AppFont.ui(size: 15, weight: .semibold))
                     .foregroundStyle(Theme.goldText(scheme))
                     .frame(width: 40, height: 40)
                     .background(Theme.hex(0xf3, 0xe9, 0xd2).opacity(scheme == .dark ? 0.18 : 1))
                     .clipShape(RoundedRectangle(cornerRadius: 11))
-                Text(cardName(card)).font(.system(size: 15.5, weight: .semibold))
+                Text(cardName(card)).font(AppFont.ui(size: 15.5, weight: .semibold))
                     .foregroundStyle(ink)
                 Spacer()
                 arrowSquare("chevron.up") { move(card, -1, simple: simple) }
@@ -1309,7 +1315,7 @@ struct HomeView: View {
 
     func arrowSquare(_ symbol: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 14, weight: .bold))
+            Image(systemName: symbol).font(AppFont.ui(size: 14, weight: .bold))
                 .foregroundStyle(Theme.goldText(scheme))
                 .frame(width: 40, height: 40)
                 .background(Theme.hex(0xf3, 0xe9, 0xd2).opacity(scheme == .dark ? 0.18 : 1))

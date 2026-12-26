@@ -68,15 +68,15 @@ struct RamadanView: View {
 
     var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(setText("قرب رمضان", "ramadanNear"))
+            Text(setText("قرب رمضان", "ramadanNearWord"))
                 .font(.caption.bold()).foregroundStyle(Theme.emeraldText(scheme))
                 .padding(.horizontal, 10).padding(.vertical, 4)
                 .background(Theme.gold.opacity(0.18)).clipShape(Capsule())
             HStack(spacing: 8) {
-                Text(L10n.t("ramadanWord")).font(.system(size: 30, weight: .bold))
+                Text(L10n.t("ramadanWord")).font(AppFont.ui(size: 30, weight: .bold))
                 Rectangle().fill(Theme.gold).frame(width: 9, height: 9).rotationEffect(.degrees(45))
             }
-            Text(setText("قسم موسمي", "ramadanWord")).font(.subheadline).foregroundStyle(.secondary)
+            Text(setText("قسم موسمي", "seasonalSection")).font(.subheadline).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
     var hero: some View {
@@ -90,10 +90,10 @@ struct RamadanView: View {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let left = max(0, RamadanInfo.nextRamadanStart.timeIntervalSince(context.date))
                     HStack(spacing: 8) {
-                        countdownBox(Int(left) / 86400, setText("يوم", "daysWord"))
-                        countdownBox((Int(left) % 86400) / 3600, setText("ساعة", "hourShort"))
-                        countdownBox((Int(left) % 3600) / 60, setText("دقيقة", "minuteShort"))
-                        countdownBox(Int(left) % 60, setText("ثانية", "secondShort"))
+                        countdownBox(Int(left) / 86400, setText("يوم", "dayWord"))
+                        countdownBox((Int(left) % 86400) / 3600, setText("ساعة", "hourWord"))
+                        countdownBox((Int(left) % 3600) / 60, setText("دقيقة", "minutesWord"))
+                        countdownBox(Int(left) % 60, setText("ثانية", "secondWord"))
                     }
                 }
             } else {
