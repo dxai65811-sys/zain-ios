@@ -7,14 +7,17 @@ enum WidgetSync {
     static let appGroup = "group.com.dx.sakina"
     private static var lastSync = Date.distantPast
     private static var pending = false
+    private static let lock = NSLock()
 
     /// Deferred + coalesced: entering the section must never block the
     /// navigation push on App Group writes / timeline reloads.
     static func syncDeferred() {
-        guard !pending else { return }
+        lock.lock()
+        guard !pending else { lock.unlock(); return }
         pending = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-            pending = false
+        lock.unlock()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            lock.lock(); pending = false; lock.unlock()
             sync()
         }
     }
@@ -252,7 +255,7 @@ struct WidgetPage: View {
                                 ("strong", setText("الأقوى كاملة", "widgetStrong"), "٢"),
                                 ("compare", setText("المقارنة", "widgetSection"), nil)],
                       selection: $previewTab) { value in
-                if value == "compare" { verdictShown = true }
+                verdictShown = value == "compare"
                 if value == "calm" || value == "strong" { face = value }
             }
             segmented(options: [("home", setText("الشاشة الرئيسية", "widgetSection"), nil),

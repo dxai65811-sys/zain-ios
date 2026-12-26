@@ -243,7 +243,7 @@ struct HomeView: View {
             Spacer()
             iconButton("calendar", L10n.t("calendar")) { showCalendar = true }
             Button {
-                UserDefaults.standard.set(L10n.t("locationCity"), forKey: "settingsDest")
+                UserDefaults.standard.set("location", forKey: "settingsDest")
                 tab = 4
             } label: {
                 HStack(spacing: 6) {

@@ -16,7 +16,7 @@ enum MotionPrefs {
     private static var cache: [String: Bool] = [:]
     private static var cacheStamp = Date.distantPast
     static func on(_ key: String) -> Bool {
-        if Date().timeIntervalSince(cacheStamp) > 1 {
+        if Date().timeIntervalSince(cacheStamp) > 0.25 {
             cache = [:]; cacheStamp = Date()
             cache["__reduce"] = UserDefaults.standard.bool(forKey: "motionReduceAll")
                 || UIAccessibility.isReduceMotionEnabled
@@ -425,7 +425,7 @@ struct AnimatedSymbol: View {
     private var idleScale: CGFloat {
         guard MotionPrefs.icons, pageActive, envActive, phase else { return 1 }
         switch kind {
-        case "heart": return 1.38
+        case "heart": return 1.18
         case "pin": return 1.14
         default: return 1
         }
@@ -441,8 +441,8 @@ struct AnimatedSymbol: View {
     private var idleRotation: Double {
         guard MotionPrefs.icons, pageActive, envActive, phase else { return 0 }
         switch kind {
-        case "rock": return -20
-        case "bell": return 24
+        case "rock": return -8
+        case "bell": return 10
         case "spin": return spinAngle
         default: return 0
         }
@@ -473,7 +473,7 @@ struct AnimatedSymbol: View {
             withAnimation(.easeInOut(duration: 2.8).delay(delay)
                 .repeatForever(autoreverses: false)) { spinAngle = 360 }
         } else {
-            withAnimation(.easeInOut(duration: 1.4).delay(delay)
+            withAnimation(.easeInOut(duration: 1.9).delay(delay)
                 .repeatForever(autoreverses: true)) { phase = true }
         }
     }
@@ -508,7 +508,7 @@ struct IconShine: ViewModifier {
                     withAnimation(.easeInOut(duration: 0.8)) { sweep = true }
                     try? await Task.sleep(nanoseconds: 900_000_000)
                     sweep = false
-                    try? await Task.sleep(nanoseconds: 4_200_000_000)
+                    try? await Task.sleep(nanoseconds: 3_900_000_000)
                 }
             }
     }

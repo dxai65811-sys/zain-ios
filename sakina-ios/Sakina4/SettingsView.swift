@@ -82,6 +82,7 @@ struct SetIcon: View {
                 }
             )
             .modifier(IconShine(index: motionIndex ?? 0, pageActive: motionIndex != nil))
+            // (shine task itself guards pageActive; no sweep without index)
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
     }
@@ -208,7 +209,7 @@ struct SettingsView: View {
         NavigationStack(path: $path) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         BarScrollReporter(tab: 4).id("pageTop")
                         header.staggeredEntry(0)
                         perksCard.staggeredEntry(1)
@@ -240,15 +241,15 @@ struct SettingsView: View {
             .navigationDestination(for: String.self) { dest in
                 Group {
                 switch dest {
-                case L10n.t("interface"): InterfacePage()
-                case L10n.t("widgetSection"): WidgetPage()
-                case L10n.t("about"): AboutPage()
-                case L10n.t("motionSection"): MotionsPage()
-                case L10n.t("fonts"): FontsPage()
-                case L10n.t("language"): LanguagePage()
-                case L10n.t("appearance"): AppearancePage()
-                case L10n.t("storage"): StoragePage()
-                case L10n.t("locationCity"): LocationPage()
+                case "interface": InterfacePage()
+                case "widget": WidgetPage()
+                case "about": AboutPage()
+                case "motions": MotionsPage()
+                case "fonts": FontsPage()
+                case "language": LanguagePage()
+                case "appearance": AppearancePage()
+                case "storage": StoragePage()
+                case "location": LocationPage()
                 case "perks": PerksPage(name: accountName)
                 case "ramadan": RamadanView(embedded: true)
                 case "adhan": AdhanPage()
@@ -327,7 +328,7 @@ struct SettingsView: View {
                    colors: [SetPal.hex(0x5b, 0x4b, 0xc4), SetPal.hex(0x3a, 0x2d, 0x8f)],
                    title: L10n.t("interface"),
                    subtitle: "\(interface == "distinctive" ? L10n.t("interfaceDistinctive") : L10n.t("interfaceSimple")) — \(setText("المستخدمة الآن", "usedNow"))",
-                   dest: L10n.t("interface"), index: 0)
+                   dest: "interface", index: 0)
             SetDivider()
             sheetRow(kind: .fonts, symbol: "textformat",
                      colors: [SetPal.hex(0x3b, 0x82, 0xf6), SetPal.hex(0x1d, 0x4e, 0xd8)],
@@ -364,19 +365,19 @@ struct SettingsView: View {
                    subtitle: widgetFace == "calm"
                        ? setText("«الهدوء» مختارة — بدّل للأقوى", "widgetSubtitle")
                        : setText("«الأقوى» مختارة، بدّل للهدوء", "widgetSubtitle"),
-                   dest: L10n.t("widgetSection"), index: 8)
+                   dest: "widget", index: 8)
             SetDivider()
             navRow(symbol: "sparkles",
                    colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)],
                    title: L10n.t("motionSection"),
                    subtitle: setText("كل حركة اختيارية — شغّل أو وقّف لوحدها", "motionSubtitle"),
-                   dest: L10n.t("motionSection"), index: 9)
+                   dest: "motions", index: 9)
             SetDivider()
             navRow(symbol: "info.circle.fill",
                    colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)],
                    title: L10n.t("aboutSakina"),
                    subtitle: setText("الشكل النهائي والمميزات", "aboutDesc"),
-                   dest: L10n.t("about"), index: 10)
+                   dest: "about", index: 10)
             SetDivider()
             navRow(symbol: "speaker.wave.2.fill",
                    colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)],
@@ -390,7 +391,7 @@ struct SettingsView: View {
             SetDivider()
             navRow(symbol: "moon.stars.fill",
                    colors: [SetPal.hex(0x1b, 0x24, 0x40), SetPal.hex(0x0d, 0x14, 0x28)],
-                   title: "رمضان",
+                   title: L10n.t("ramadanWord"),
                    subtitle: "\(RamadanInfo.daysLabel) — \(setText("إمساكية وختمة", "khatma"))",
                    dest: "ramadan", index: 13)
         }
@@ -597,7 +598,7 @@ enum SetSheetKind: String, Identifiable {
 struct DestinationEntry: ViewModifier {
     let dest: String
     func body(content: Content) -> some View {
-        if dest == L10n.t("widgetSection") || dest == L10n.t("interface") {
+        if dest == "widget" || dest == "interface" {
             content
         } else {
             content.modifier(PageEntryOnce())

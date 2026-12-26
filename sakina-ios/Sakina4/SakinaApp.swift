@@ -16,7 +16,6 @@ struct RootView: View {
     @State private var tab = 0
     @State private var previousTab = 0
     @State private var activations = [0, 0, 0, 0, 0]
-    @AppStorage("introSeenFor") private var introSeenFor = ""
     @State private var showIntro = true
     @State private var barHidden = false
     @StateObject private var barScroll = BarScrollTracker()
@@ -78,6 +77,7 @@ struct RootView: View {
         .overlay {
             if showIntro {
                 IntroView {
+                    guard showIntro else { return }
                     if MotionPrefs.reduceAll { showIntro = false }
                     else { withAnimation(.easeOut(duration: 0.45)) { showIntro = false } }
                     activations[tab] += 1
@@ -94,7 +94,6 @@ struct RootView: View {
                 UserDefaults(suiteName: "group.com.dx.sakina")?.removeObject(forKey: "sakina.language")
                 language = ""
             }
-            introSeenFor = "4.0"
         }
         .onReceive(NotificationCenter.default.publisher(for: .goToTab)) { note in
             if let target = note.userInfo?["tab"] as? Int { tabBinding.wrappedValue = target }
@@ -142,20 +141,6 @@ struct BarScrollReporter: View {
                     key: BarScrollKey.self,
                     value: [tab: -geo.frame(in: .named("barScroll\(tab)")).minY])
             })
-    }
-}
-
-struct SpinningGear: View {
-    @State private var angle: Double = 0
-    var body: some View {
-        Image(systemName: "gearshape")
-            .font(.system(size: 21, weight: .regular))
-            .rotationEffect(.degrees(angle))
-            .onAppear {
-                withAnimation(.linear(duration: 7).repeatForever(autoreverses: false)) {
-                    angle = 360
-                }
-            }
     }
 }
 
@@ -248,7 +233,7 @@ struct WebsiteTabBar: View {
 
     @ViewBuilder
     func icon(_ item: Item, selected: Bool) -> some View {
-        if selected && visible && MotionPrefs.icons {
+        if selected && MotionPrefs.icons {
             // Approved preview skyn-hrk-yqwnt-lbr-lhly: every selected
             // bar icon moves with its own motion, like the gear.
             BarIconMotion(tag: item.tag, symbol: item.symbol)

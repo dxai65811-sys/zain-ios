@@ -279,12 +279,11 @@ struct QuickSearchSheet: View {
         if title == L10n.t("qiblaWord") {
             UserDefaults.standard.set(true, forKey: "pendingQibla"); tab = 1; dismiss(); return
         }
-        let settingsDests = [L10n.t("interface"), L10n.t("widgetSection"), L10n.t("about"),
-                             L10n.t("motionSection"), L10n.t("fonts"), L10n.t("language"),
-                             L10n.t("appearance"), L10n.t("storage"), L10n.t("accountCard"),
-                             L10n.t("locationCity")]
-        if settingsDests.contains(title) {
-            UserDefaults.standard.set(title, forKey: "settingsDest"); tab = 4; dismiss(); return
+        let settingsDests: [String: String] = [
+            L10n.t("interface"): "interface", L10n.t("widgetSection"): "widget",
+            L10n.t("about"): "about", L10n.t("motionSection"): "motions"]
+        if let key = settingsDests[title] {
+            UserDefaults.standard.set(key, forKey: "settingsDest"); tab = 4; dismiss(); return
         }
         if target == -1 { showRamadan = true }
         else if target == -2 { showCalendar = true }
