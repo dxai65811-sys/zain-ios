@@ -130,6 +130,10 @@ for strings in pathlib.Path('sakina-ios/Sakina').glob('*.lproj/*.strings'):
 print('strings formalised')
 PY
 
+# .lproj folders must live inside the Sakina4 source folder:
+# explicit Sakina/*.lproj source paths in project.yml were
+# silently dropped by XcodeGen (build 94 verification).
+cp -R sakina-ios/Sakina/*.lproj sakina-ios/Sakina4/
 ls -lh sakina-ios/Sakina4/ sakina-ios/SakinaWidgets/
 (cd sakina-ios && xcodegen generate && xcodebuild -project Sakina.xcodeproj -scheme Sakina -configuration Release SWIFT_OPTIMIZATION_LEVEL=-Osize SWIFT_COMPILATION_MODE=incremental -destination 'generic/platform=iOS' -archivePath build/Sakina.xcarchive archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO) > sakina-build.log 2>&1
 STATUS=$?

@@ -26,15 +26,10 @@ targets:
       # Resources must ride in sources: XcodeGen classifies them
       # by extension into Copy Bundle Resources (a separate
       # `resources:` key is ignored and shipped an app with no
-      # quran.json/Assets.car/lproj - build 94 verification).
+      # quran.json/Assets.car - build 94 verification). The
+      # .lproj folders ride inside Sakina4 (copied by CI from
+      # Sakina/); explicit .lproj source paths are dropped.
       - path: Sakina/quran.json
-      - path: Sakina/ar.lproj
-      - path: Sakina/en.lproj
-      - path: Sakina/tr.lproj
-      - path: Sakina/fr.lproj
-      - path: Sakina/ur.lproj
-      - path: Sakina/id.lproj
-      - path: Sakina/ms.lproj
       - path: Sakina/Assets.xcassets
       - path: Sakina/PrivacyInfo.xcprivacy
     dependencies:
