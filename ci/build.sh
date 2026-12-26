@@ -147,7 +147,7 @@ app = pathlib.Path(sys.argv[1])
 appex = app / 'PlugIns/SakinaWidgets.appex'
 assert appex.is_dir(), 'widget extension missing from archive'
 info = plistlib.load(open(app / 'Info.plist', 'rb'))
-assert str(info.get('CFBundleVersion')) == '95', info.get('CFBundleVersion')
+assert str(info.get('CFBundleVersion')) == '96', info.get('CFBundleVersion')
 assert 'processing' not in info.get('UIBackgroundModes', []), info.get('UIBackgroundModes')
 for rel in ['quran.json', 'PrivacyInfo.xcprivacy',
             'PlugIns/SakinaWidgets.appex/PrivacyInfo.xcprivacy',
