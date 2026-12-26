@@ -403,8 +403,7 @@ struct AnimatedSymbol: View {
             .scaleEffect(popScale * idleScale)
             .scaleEffect(x: 1, y: idleScaleY)
             .rotationEffect(.degrees(popRotation + idleRotation))
-            .rotation3DEffect(.degrees(kind == "flip" && enabled ? spinAngle : 0),
-                              axis: (x: 0, y: 1, z: 0), perspective: 0.6)
+            .scaleEffect(x: kind == "flip" && enabled && phase ? 0.55 : 1, y: 1)
             .offset(y: idleOffsetY)
             .opacity(popIndex == nil || popped || !MotionPrefs.icons ? 1 : 0)
             .onAppear { start() }
@@ -471,7 +470,7 @@ struct AnimatedSymbol: View {
         guard pageActive, envActive, kind != "none" else { return }
         phase = false
         let delay = Double(min(popIndex ?? 0, 13)) * 0.06
-        if kind == "spin" || kind == "flip" {
+        if kind == "spin" {
             spinAngle = 0
             withAnimation(.easeInOut(duration: 2.8).delay(delay)
                 .repeatForever(autoreverses: false)) { spinAngle = 360 }
@@ -493,30 +492,27 @@ struct IconShine: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay(
-                GeometryReader { geo in
-                    LinearGradient(colors: [.clear, .white.opacity(0.75), .clear],
-                                   startPoint: .leading, endPoint: .trailing)
-                        .frame(width: geo.size.width * 0.55)
-                        .rotationEffect(.degrees(18))
-                        .offset(x: sweep ? geo.size.width * 1.3 : -geo.size.width * 0.7)
-                }
-                .clipped()
-                .allowsHitTesting(false)
+                // Fixed 38pt tile: no GeometryReader, no rotation.
+                // Band sweeps in 0.8s then rests; stagger 0.4s/row so
+                // only a few tiles shine at once (was: 14 simultaneous
+                // repeatForever GeometryReader gradients = slow icons).
+                LinearGradient(colors: [.clear, .white.opacity(0.55), .clear],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .frame(width: 22, height: 60)
+                    .offset(x: sweep ? 34 : -34)
+                    .clipped()
+                    .allowsHitTesting(false)
             )
-            .onAppear { start() }
-            .onChange(of: pageActive) { _, active in
-                if active { start() } else { sweep = false }
+            .task(id: "\(pageActive)-\(envActive)") {
+                guard MotionPrefs.icons, pageActive, envActive else { return }
+                try? await Task.sleep(nanoseconds: UInt64(Double(min(index, 13)) * 0.4 * 1_000_000_000))
+                while !Task.isCancelled {
+                    withAnimation(.easeInOut(duration: 0.8)) { sweep = true }
+                    try? await Task.sleep(nanoseconds: 900_000_000)
+                    sweep = false
+                    try? await Task.sleep(nanoseconds: 4_200_000_000)
+                }
             }
-            .onChange(of: envActive) { _, active in
-                if active { start() } else { sweep = false }
-            }
-    }
-    private func start() {
-        guard MotionPrefs.icons, pageActive, envActive else { return }
-        sweep = false
-        withAnimation(.easeInOut(duration: 3.2)
-            .delay(Double(min(index, 13)) * 0.08)
-            .repeatForever(autoreverses: false)) { sweep = true }
     }
 }
 

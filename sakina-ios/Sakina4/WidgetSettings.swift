@@ -66,6 +66,7 @@ struct WidgetPage: View {
     /// the app on tap in builds 81/82. It now mounts just after the
     /// push settles; header/chooser/controls render immediately.
     @State private var stageReady = false
+    @State private var stageStep = 0
 
     private var previewScheme: ColorScheme {
         appearanceTab == "light" ? .light : appearanceTab == "dark" ? .dark : scheme
@@ -100,10 +101,18 @@ struct WidgetPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             previewTab = face
-            WidgetSync.syncDeferred()
             if !stageReady {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                    stageReady = true
+                // Progressive mount: hero first, then cards, then dock.
+                // One-frame mounting of the whole stage killed the app
+                // in builds 81-83 even when deferred as a single block.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    stageReady = true; stageStep = 1
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+                        stageStep = 2
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+                            stageStep = 3
+                        }
+                    }
                 }
             }
             guard !appeared else { return }
@@ -377,7 +386,7 @@ struct WidgetPage: View {
                     compareColumn(faceID: "calm")
                 }
             } else {
-                phonePreview(faceID: previewTab, mini: false)
+                phonePreview(faceID: previewTab, mini: false, step: stageStep)
             }
         }
         .animation(.easeInOut(duration: 0.35), value: style)
@@ -677,14 +686,14 @@ struct WidgetPage: View {
         }
     }
 
-    private func phonePreview(faceID: String, mini: Bool) -> some View {
+    private func phonePreview(faceID: String, mini: Bool, step: Int = 3) -> some View {
         let pal = palette(faceID: faceID)
         return VStack(spacing: mini ? 8 : 12) {
             statusBar(pal, mini: mini)
             if screenTab == "lock" {
                 lockPreview(faceID: faceID, pal: pal, mini: mini)
             } else {
-                homePreview(faceID: faceID, pal: pal, mini: mini)
+                homePreview(faceID: faceID, pal: pal, mini: mini, step: step)
             }
         }
         .padding(mini ? 11 : 16)
@@ -715,7 +724,7 @@ struct WidgetPage: View {
         }
     }
 
-    private func homePreview(faceID: String, pal: WPal, mini: Bool) -> some View {
+    private func homePreview(faceID: String, pal: WPal, mini: Bool, step: Int = 3) -> some View {
         VStack(spacing: mini ? 8 : 12) {
             heroCard(faceID: faceID, pal: pal, mini: mini)
                 .highlightRing(highlight == "hero" || highlight == "next")
@@ -730,7 +739,7 @@ struct WidgetPage: View {
                               L10n.num(salawatCount), setText("اليوم", "todayWord"), pal, mini)
                 }
                 hijriCard(pal, mini)
-            } else {
+            } else if step >= 2 {
                 HStack(alignment: .top, spacing: 12) {
                     smallCard("ayah", "book.fill", setText("آية اليوم", "verseOfDay"),
                               HomeData.verseOfDay.0, HomeData.verseOfDay.1, pal, mini)
@@ -750,7 +759,7 @@ struct WidgetPage: View {
                           L10n.num(salawatCount), setText("صلواتك اليوم", "salawat"), pal, mini)
                 timesCard(pal)
             }
-            dock(pal, mini: mini)
+            if step >= 3 { dock(pal, mini: mini) }
         }
     }
 
@@ -774,7 +783,6 @@ struct WidgetPage: View {
             .fill(pal.card)
             .overlay(RoundedRectangle(cornerRadius: mini ? 17 : 24)
                 .stroke(pal.line, lineWidth: 1))
-            .shadow(color: .black.opacity(0.10), radius: 6, y: 3)
     }
     private func caption(_ icon: String, _ title: String, _ size: String,
                          _ pal: WPal) -> some View {
@@ -1205,15 +1213,13 @@ struct SunArcPreview: View {
                 ZStack {
                     Circle().fill(SetPal.gold.opacity(0.35))
                         .frame(width: 34, height: 34)
-                        .scaleEffect(pulse && MotionPrefs.crescent ? 1.25 : 1)
+                        .scaleEffect(1.12)
                     Image(systemName: night ? "moon.fill" : "sun.max.fill")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(SetPal.gold2)
                 }
                 .position(arcPoint(t: nowT, w: w, h: h))
-                .animation(MotionPrefs.crescent
-                           ? .easeInOut(duration: 3.2).repeatForever(autoreverses: true)
-                           : nil, value: pulse)
+
             }
             .onAppear { pulse = true }
         }
