@@ -59,6 +59,13 @@ struct WidgetPage: View {
     @State private var highlight: String? = nil
     @State private var verdictShown = false
     @State private var appeared = false
+    /// The phone-preview stage is the heaviest subtree in the app
+    /// (hero + 8 widget cards + dock + several TimelineViews).
+    /// Mounting it in the same frame as the navigation push — on
+    /// top of five live tab pages, in an unoptimised build — killed
+    /// the app on tap in builds 81/82. It now mounts just after the
+    /// push settles; header/chooser/controls render immediately.
+    @State private var stageReady = false
 
     private var previewScheme: ColorScheme {
         appearanceTab == "light" ? .light : appearanceTab == "dark" ? .dark : scheme
@@ -70,8 +77,17 @@ struct WidgetPage: View {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     header.entryStep(0, appeared)
                     faceChooser.entryStep(1, appeared)
-                    stageSection(proxy).entryStep(2, appeared)
-                    allWidgets(proxy)
+                    // Controls only get the entry transform — never the
+                    // huge stage subtree (offscreen pass per frame).
+                    stageControls.entryStep(2, appeared)
+                    stageArea.id("widgetStage")
+                    if previewTab == "compare" && stageReady {
+                        comparisonExtras
+                    }
+                    allWidgetsHeader
+                    // Each row is its own lazy child; one VStack child
+                    // containing all rows defeated laziness entirely.
+                    widgetRows(proxy)
                     addSteps
                 }
                 .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 118)
@@ -85,6 +101,11 @@ struct WidgetPage: View {
         .onAppear {
             previewTab = face
             WidgetSync.syncDeferred()
+            if !stageReady {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                    stageReady = true
+                }
+            }
             guard !appeared else { return }
             if MotionPrefs.entrance {
                 DispatchQueue.main.async {
@@ -214,7 +235,7 @@ struct WidgetPage: View {
 
     // MARK: Stage controls
 
-    private func stageSection(_ proxy: ScrollViewProxy) -> some View {
+    private var stageControls: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(setText("شوفها على الشاشة", "widgetSection"))
                 .font(.system(size: 18, weight: .bold))
@@ -240,10 +261,28 @@ struct WidgetPage: View {
             if previewTab == "strong" {
                 styleRow
             }
-            stage.id("widgetStage")
-            if previewTab == "compare" {
-                comparisonExtras
+        }
+    }
+
+    /// Stage mounts after the push settles (see stageReady). The
+    /// placeholder keeps the section's place without building the
+    /// preview subtree during navigation.
+    @ViewBuilder private var stageArea: some View {
+        if stageReady {
+            stage
+        } else {
+            VStack(spacing: 10) {
+                Image(systemName: "moon.fill")
+                    .font(.system(size: 30)).foregroundStyle(SetPal.gold)
+                Text(setText("جاري تجهيز المعاينة…", "widgetSection"))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(SetPal.muted(scheme))
             }
+            .frame(maxWidth: .infinity, minHeight: 860)
+            .background(SetPal.card(scheme))
+            .clipShape(RoundedRectangle(cornerRadius: 26))
+            .overlay(RoundedRectangle(cornerRadius: 26)
+                .stroke(SetPal.line(scheme), lineWidth: 1))
         }
     }
 
@@ -461,12 +500,15 @@ struct WidgetPage: View {
 
     // MARK: All widgets + steps
 
-    private func allWidgets(_ proxy: ScrollViewProxy) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private var allWidgetsHeader: some View {
+        VStack(alignment: .leading, spacing: 4) {
             Text(setText("كل الويدجت", "widgetSection")).font(.system(size: 19, weight: .bold))
             Text(setText("اضغط أي ويدجت لتشوفه على الشاشة", "widgetSubtitle"))
                 .font(.system(size: 13)).foregroundStyle(SetPal.muted(scheme))
-            VStack(spacing: 9) {
+        }
+    }
+
+    @ViewBuilder private func widgetRows(_ proxy: ScrollViewProxy) -> some View {
                 widgetRow("hero", "sun.max.fill", setText("ويدجت البطل", "widgetSection"),
                           setText("قوس الشمس والصلاة القادمة والعدّاد الحي", "widgetStrong"),
                           setText("كبير", "widgetSection"), proxy)
@@ -497,8 +539,6 @@ struct WidgetPage: View {
                 widgetRow("lock", "lock.fill", setText("ويدجت شاشة القفل", "widgetSection"),
                           setText("الصلاة القادمة والهجري والسبحة على القفل", "widgetSection"),
                           setText("قفل", "widgetSection"), proxy)
-            }
-        }
     }
 
     private func widgetRow(_ id: String, _ icon: String, _ name: String,
@@ -545,7 +585,6 @@ struct WidgetPage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        .scrollReveal(0)
     }
 
     private var addSteps: some View {
@@ -659,7 +698,7 @@ struct WidgetPage: View {
     }
 
     private func statusBar(_ pal: WPal, mini: Bool) -> some View {
-        TimelineView(.periodic(from: .now, by: 30)) { context in
+        TimelineView(.periodic(from: .now, by: 60)) { context in
             HStack {
                 Text(Fmt.time(context.date))
                     .font(.system(size: mini ? 11 : 13, weight: .bold))
@@ -878,7 +917,7 @@ struct WidgetPage: View {
         .highlightRing(highlight == "khatma")
     }
     private func timesCard(_ pal: WPal) -> some View {
-        TimelineView(.periodic(from: .now, by: 30)) { context in
+        TimelineView(.periodic(from: .now, by: 60)) { context in
             let today = Prefs.calculator.times(on: context.date)
             let next = Prefs.calculator.nextAndPrevious(at: context.date).next.0
             VStack(alignment: .leading, spacing: 10) {

@@ -635,19 +635,45 @@ struct InterfacePage: View {
                         .entryStep(4, appeared)
                 }
                 tryButton.entryStep(5, appeared)
-                appearanceSegment.entryStep(6, appeared)
-                SetSectionHead(title: setText("إيه الفرق؟", "interface"), side: "")
-                    .entryStep(7, appeared)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "circle.lefthalf.filled")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(SetPal.gold)
+                        Text(L10n.t("appearance")).font(.headline)
+                        Spacer()
+                    }
+                    appearanceSegment
+                    Text(setText("المظهر بيطبق على التطبيق كله فورًا، في الواجهتين.",
+                                 "appearance"))
+                        .font(.caption).foregroundStyle(SetPal.muted(scheme))
+                }
+                .entryStep(6, appeared)
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.left.arrow.right")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(SetPal.gold)
+                    Text(setText("إيه الفرق؟", "interface")).font(.headline)
+                    Spacer()
+                }
+                .padding(.top, 6)
+                .entryStep(7, appeared)
                 SetCard {
-                    diffRow(title: L10n.t("interfaceSimple"),
+                    diffRow(icon: "leaf.fill",
+                            colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)],
+                            title: L10n.t("interfaceSimple"),
                             desc: setText("هادئ ونظيف — الصلاة القادمة وخطوات يومك في المقدمة، شكل طبيعي قريب من تطبيقات آيفون.",
                                           "interfaceSimpleDesc"))
                     SetDivider()
-                    diffRow(title: L10n.t("interfaceDistinctive"),
+                    diffRow(icon: "sparkles",
+                            colors: [SetPal.hex(0x5b, 0x4b, 0xc4), SetPal.hex(0x3a, 0x2d, 0x8f)],
+                            title: L10n.t("interfaceDistinctive"),
                             desc: setText("بطاقات غنية — أذكار وقبلة وآية اليوم وتقدّمك قدامك، والبطاقات تترتب بالسحب على ذوقك.",
                                           "interfaceDistinctiveDesc"))
                     SetDivider()
-                    diffRow(title: setText("الاتنين", "interface"),
+                    diffRow(icon: "arrow.left.arrow.right",
+                            colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)],
+                            title: setText("الاتنين", "interface"),
                             desc: setText("نفس المواقيت والأذكار والمصحف والإعدادات والويدجت — الفرق في شكل الرئيسية بس، والتبديل فوري وتقدر ترجع في أي وقت.",
                                           "interfaceChoose"))
                 }
@@ -671,9 +697,11 @@ struct InterfacePage: View {
 
     private var backRow: some View {
         Button { dismiss() } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 7) {
                 Image(systemName: L10n.isRTL ? "chevron.right" : "chevron.left")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
+                    .frame(width: 30, height: 30)
+                    .background(SetPal.emerald2.opacity(0.12)).clipShape(Circle())
                 Text(L10n.t("settings")).font(.system(size: 15, weight: .semibold))
             }
             .foregroundStyle(SetPal.emerald2)
@@ -683,11 +711,18 @@ struct InterfacePage: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            Text(L10n.t("interface")).font(.system(size: 28, weight: .bold))
-            Rectangle().fill(SetPal.gold).frame(width: 9, height: 9)
-                .rotationEffect(.degrees(45))
-            Spacer()
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                SetIcon(symbol: "square.grid.2x2.fill",
+                        colors: [SetPal.hex(0x5b, 0x4b, 0xc4), SetPal.hex(0x3a, 0x2d, 0x8f)])
+                Text(L10n.t("interface")).font(.system(size: 28, weight: .bold))
+                Rectangle().fill(SetPal.gold).frame(width: 9, height: 9)
+                    .rotationEffect(.degrees(45))
+                Spacer()
+            }
+            Capsule().fill(LinearGradient(colors: [SetPal.gold, SetPal.gold2],
+                                          startPoint: .leading, endPoint: .trailing))
+                .frame(width: 64, height: 4)
         }
     }
 
@@ -718,9 +753,9 @@ struct InterfacePage: View {
 
     private var appearanceSegment: some View {
         HStack(spacing: 0) {
-            ForEach([("light", setText("فاتح", "light")),
-                     ("dark", setText("داكن", "dark")),
-                     ("system", setText("حسب النظام", "systemMode"))], id: \.0) { item in
+            ForEach([("light", setText("فاتح", "light"), "sun.max.fill"),
+                     ("dark", setText("داكن", "dark"), "moon.fill"),
+                     ("system", setText("حسب النظام", "systemMode"), "iphone")], id: \.0) { item in
                 Button {
                     haptic(true)
                     if MotionPrefs.page {
@@ -729,8 +764,13 @@ struct InterfacePage: View {
                         }
                     } else { appearance = item.0 }
                 } label: {
-                    Text(item.1)
-                        .font(.subheadline.weight(appearance == item.0 ? .bold : .regular))
+                    HStack(spacing: 6) {
+                        Image(systemName: item.2)
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(item.1)
+                            .font(.subheadline.weight(appearance == item.0 ? .bold : .regular))
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                    }
                         .foregroundStyle(appearance == item.0 ? .white : SetPal.muted(scheme))
                         .frame(maxWidth: .infinity).padding(.vertical, 9)
                         .background(appearance == item.0 ? SetPal.emerald : Color.clear)
@@ -743,10 +783,10 @@ struct InterfacePage: View {
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
-    private func diffRow(title: String, desc: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text("◆").font(.system(size: 10)).foregroundStyle(SetPal.gold)
-                .padding(.top, 4)
+    private func diffRow(icon: String, colors: [Color],
+                         title: String, desc: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            SetIcon(symbol: icon, colors: colors)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: 15.5, weight: .bold))
                 Text(desc).font(.caption).foregroundStyle(SetPal.muted(scheme))
@@ -809,7 +849,12 @@ struct InterfacePage: View {
                                 .frame(height: 76)
                                 .overlay(
                                     VStack(alignment: .leading, spacing: 1) {
-                                        Text(L10n.t("nextPrayer")).font(.caption2)
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "moon.fill")
+                                                .font(.system(size: 11, weight: .bold))
+                                                .foregroundStyle(SetPal.gold2)
+                                            Text(L10n.t("nextPrayer")).font(.caption2)
+                                        }
                                             .foregroundStyle(.white.opacity(0.8))
                                         Text(next.0.localizedName)
                                             .font(.headline.bold()).foregroundStyle(.white)
@@ -828,8 +873,9 @@ struct InterfacePage: View {
                                 ForEach(["sunrise.fill", "moon.fill", "location.north.fill",
                                          "building.columns.fill"], id: \.self) { s in
                                     RoundedRectangle(cornerRadius: 8)
-                                        .fill(Color.white.opacity(0.10)).frame(height: 30)
-                                        .overlay(Image(systemName: s).font(.caption)
+                                        .fill(Color.white.opacity(0.14)).frame(height: 30)
+                                        .overlay(Image(systemName: s)
+                                            .font(.system(size: 14, weight: .semibold))
                                             .foregroundStyle(SetPal.gold2))
                                 }
                             }
@@ -837,10 +883,15 @@ struct InterfacePage: View {
                                 .fill(Color.white.opacity(0.07)).frame(height: 22)
                         } else {
                             HStack(spacing: 6) {
-                                ForEach([SetPal.hex(0xe9, 0xe6, 0xfb), SetPal.hex(0xfb, 0xf0, 0xd7),
-                                         SetPal.hex(0xdf, 0xf2, 0xe8), SetPal.hex(0xfb, 0xe7, 0xe4)],
-                                        id: \.self) { c in
-                                    Circle().fill(c).frame(height: 22)
+                                ForEach(Array(zip(
+                                    [SetPal.hex(0xe9, 0xe6, 0xfb), SetPal.hex(0xfb, 0xf0, 0xd7),
+                                     SetPal.hex(0xdf, 0xf2, 0xe8), SetPal.hex(0xfb, 0xe7, 0xe4)],
+                                    ["sunrise.fill", "moon.fill", "location.north.fill",
+                                     "building.columns.fill"])), id: \.1) { c, s in
+                                    Circle().fill(c).frame(height: 30)
+                                        .overlay(Image(systemName: s)
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(SetPal.emerald))
                                 }
                             }
                             RoundedRectangle(cornerRadius: 8)
@@ -855,14 +906,27 @@ struct InterfacePage: View {
                             .background(SetPal.hex(0x0e, 0x6b, 0x4f)).clipShape(Circle())
                             .padding(8)
                             .transition(.scale.combined(with: .opacity))
+                    } else {
+                        Circle().stroke(SetPal.muted(scheme).opacity(0.45), lineWidth: 2)
+                            .frame(width: 25, height: 25)
+                            .padding(9)
                     }
                 }
-                Text(title).font(.headline).foregroundStyle(.primary)
+                HStack(spacing: 7) {
+                    Image(systemName: dark ? "sparkles" : "leaf.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(dark ? SetPal.hex(0x5b, 0x4b, 0xc4) : SetPal.emerald2)
+                    Text(title).font(.headline).foregroundStyle(.primary)
+                }
                 Text(desc).font(.caption).foregroundStyle(SetPal.muted(scheme))
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(selected ? L10n.t("usedNow") : L10n.t("tapToTry"))
-                    .font(.caption2.bold())
+                HStack(spacing: 5) {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "hand.tap.fill")
+                        .font(.system(size: 11, weight: .bold))
+                    Text(selected ? L10n.t("usedNow") : L10n.t("tapToTry"))
+                        .font(.caption2.bold())
+                }
                     .foregroundStyle(selected ? SetPal.emerald2 : SetPal.muted(scheme))
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background((selected ? SetPal.emerald2 : SetPal.muted(scheme)).opacity(0.12))
