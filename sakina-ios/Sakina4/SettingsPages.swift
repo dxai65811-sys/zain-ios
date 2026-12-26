@@ -350,6 +350,7 @@ struct StoragePage: View {
                     "motionReduceAll", "motionPage", "motionPageStyle", "motionScroll",
                     "motionEntrance", "motionIcons", "motionCrescent", "motionRolling",
                     "motionCarousel", "motionDrag", "motionFloating", "motionToasts",
+                    "motionPress", "motionAudio", "motionReveal", "motionBarHide",
                     "khatmaPagesTotal", "khatmaPlanName", "khatmaPlanPages", "khatmaPlan",
                     "khatmaDone", "khatmaWirdDate", "khatmaWirdToday",
                     "tasbeehCount", "tasbeehTotal", "tasbeehTarget", "tasbeehPhrase",
@@ -404,7 +405,8 @@ struct StoragePage: View {
             "adhanFadeOn", "adhanVibrate", "adhanFajrSpecial",
             "motionReduceAll", "motionPage", "motionScroll", "motionEntrance", "motionIcons",
             "motionCrescent", "motionRolling", "motionCarousel", "motionDrag",
-            "motionFloating", "motionToasts",
+            "motionFloating", "motionToasts", "motionPress", "motionAudio",
+            "motionReveal", "motionBarHide",
             "bell-fajr", "bell-dhuhr", "bell-asr", "bell-maghrib", "bell-isha"]
         guard let data = backupText.data(using: .utf8),
               let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -451,6 +453,10 @@ struct MotionsInline: View {
     @AppStorage("motionFloating") private var floatingOn = true
     @AppStorage("motionToasts") private var toastsOn = true
     @AppStorage("motionPress") private var pressOn = true
+    @AppStorage("motionAudio") private var audioOn = true
+    @AppStorage("motionReveal") private var revealOn = true
+    @AppStorage("motionBarHide") private var barHideOn = true
+    @Environment(\.accessibilityReduceMotion) private var systemReduce
     @Environment(\.colorScheme) private var scheme
     @EnvironmentObject var toasts: ToastCenter
     @State private var demo = ""
@@ -459,6 +465,7 @@ struct MotionsInline: View {
     @State private var showDemoSearch = false
 
     var body: some View {
+        ScrollViewReader { proxy in
         VStack(alignment: .leading, spacing: 0) {
             SetSectionHead(title: L10n.t("motionSection"),
                            side: setText("كلها اختيارية", "motionSubtitle"))
@@ -482,7 +489,7 @@ struct MotionsInline: View {
                                            startPoint: .topLeading, endPoint: .bottomTrailing))
                 VStack(spacing: 0) {
                     if !demo.isEmpty {
-                        demoView.padding(16)
+                        demoView.padding(16).id("motionDemo")
                         SetDivider()
                     }
                     motionRow(symbol: "arrow.left.arrow.right",
@@ -537,7 +544,7 @@ struct MotionsInline: View {
                               title: setText("الاهتزاز عند اللمس", "haptics"),
                               desc: setText("نبضة خفيفة مع كل ضغطة وعدّة سبحة، زي تطبيقات آيفون الأصلية",
                                             "motionHapticsDesc"),
-                              binding: $hapticsOn) { haptic(true) }
+                              binding: $hapticsOn, alwaysEnabled: true) { haptic(true) }
                     SetDivider()
                     motionRow(symbol: "rectangle.stack.fill",
                               colors: [SetPal.hex(0x1a, 0x9d, 0xb5), SetPal.hex(0x0d, 0x6e, 0x80)],
@@ -560,15 +567,38 @@ struct MotionsInline: View {
                               binding: $toastsOn) {
                         toasts.show(L10n.t("toastTry"), icon: "sparkles")
                     }
+                    SetDivider()
+                    motionRow(symbol: "waveform",
+                              colors: [SetPal.hex(0x0e, 0x5c, 0x43), SetPal.hex(0x07, 0x3d, 0x2b)],
+                              title: L10n.t("motionAudio"), desc: L10n.t("motionAudioDesc"),
+                              binding: $audioOn) { demo = "audio"; demoTick += 1 }
+                    SetDivider()
+                    motionRow(symbol: "eye.fill",
+                              colors: [SetPal.hex(0x14, 0xb8, 0xa6), SetPal.hex(0x0d, 0x7a, 0x6e)],
+                              title: L10n.t("motionReveal"), desc: L10n.t("motionRevealDesc"),
+                              binding: $revealOn) { demo = "reveal"; demoTick += 1 }
+                    SetDivider()
+                    motionRow(symbol: "dock.rectangle",
+                              colors: [SetPal.hex(0x3a, 0x4a, 0x8c), SetPal.hex(0x1b, 0x24, 0x40)],
+                              title: L10n.t("motionBarHide"), desc: L10n.t("motionBarHideDesc"),
+                              binding: $barHideOn) { demo = "barhide"; demoTick += 1 }
                 }
                 .background(SetPal.card(scheme))
-                .disabled(reduceAll)
-                .opacity(reduceAll ? 0.55 : 1)
             }
             .clipShape(RoundedRectangle(cornerRadius: 22))
             .overlay(RoundedRectangle(cornerRadius: 22).stroke(SetPal.line(scheme), lineWidth: 1))
         }
         .id("motionsInline")
+        .onChange(of: demoTick) { _, _ in
+            // Demo lives above the rows: bring it into view so
+            // trying a lower row is never off-screen (#4).
+            DispatchQueue.main.async {
+                MotionPrefs.perform("motionScroll", .easeInOut(duration: 0.45)) {
+                    proxy.scrollTo("motionDemo", anchor: .center)
+                }
+            }
+        }
+        }
     }
 
     private var styleSegment: some View {
@@ -601,23 +631,26 @@ struct MotionsInline: View {
     }
 
     private func motionRow(symbol: String, colors: [Color], title: String, desc: String,
-                           binding: Binding<Bool>, tryAction: @escaping () -> Void) -> some View {
+                           binding: Binding<Bool>, alwaysEnabled: Bool = false,
+                           tryAction: @escaping () -> Void) -> some View {
         HStack(spacing: 13) {
             SetIcon(symbol: symbol, colors: colors)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: 15.5, weight: .semibold))
                 Text(desc).font(.caption).foregroundStyle(SetPal.muted(scheme))
                 Button(L10n.t("tryIt")) {
-                    if binding.wrappedValue && !reduceAll { tryAction() }
+                    if binding.wrappedValue && (alwaysEnabled || (!reduceAll && !systemReduce)) { tryAction() }
                     else { toasts.show(L10n.t("motionTryOff"), icon: "sparkles") }
                 }
                 .font(.caption.bold())
-                .foregroundStyle(binding.wrappedValue && !reduceAll ? SetPal.emerald2 : SetPal.muted(scheme))
+                .foregroundStyle(binding.wrappedValue && (alwaysEnabled || (!reduceAll && !systemReduce)) ? SetPal.emerald2 : SetPal.muted(scheme))
             }
             Spacer()
             Toggle("", isOn: binding).labelsHidden().tint(SetPal.emerald2)
+                .disabled(!alwaysEnabled && (reduceAll || systemReduce))
         }
         .padding(.horizontal, 16).padding(.vertical, 13)
+        .opacity(alwaysEnabled || !(reduceAll || systemReduce) ? 1 : 0.55)
     }
 
     @ViewBuilder private var demoView: some View {
@@ -632,7 +665,7 @@ struct MotionsInline: View {
             HStack(spacing: 14) {
                 ForEach(Array(["bell.fill", "heart.fill", "globe", "mappin.and.ellipse",
                                "moon.fill"].enumerated()), id: \.offset) { i, s in
-                    SetIcon(symbol: s, colors: [SetPal.emerald2, SetPal.gold], motionIndex: i)
+                    SetIcon(symbol: s, colors: [SetPal.emerald2, SetPal.gold], motionIndex: i, popReplay: demoTick)
                 }
             }.id(demoTick)
         case "carousel":
@@ -645,7 +678,7 @@ struct MotionsInline: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
             }
-            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: demoTick)
+            .animation(MotionPrefs.anim("motionDrag", .spring(response: 0.4, dampingFraction: 0.8)), value: demoTick)
         case "scroll":
             // Scroll demo = progress bar filling + rows revealing,
             // distinct from the entrance demo below.
@@ -660,7 +693,7 @@ struct MotionsInline: View {
             VStack(spacing: 10) {
                 ForEach(0..<3, id: \.self) { i in
                     RoundedRectangle(cornerRadius: 14).fill(SetPal.gold.opacity(0.18))
-                        .frame(height: 44).staggeredEntry(i)
+                        .frame(height: 44).staggeredEntry(i, replay: demoTick)
                 }
             }.id(demoTick)
         case "floating":
@@ -678,12 +711,47 @@ struct MotionsInline: View {
                     set: { NotificationCenter.default.post(
                         name: .goToTab, object: nil, userInfo: ["tab": $0]) }))
             }
+        case "reveal":
+            VStack(spacing: 10) {
+                ForEach(0..<3, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 14).fill(SetPal.emerald2.opacity(0.15))
+                        .frame(height: 44).revealOnAppear(i)
+                }
+            }.id(demoTick)
+        case "barhide":
+            BarHideDemo(tick: demoTick)
+        case "audio":
+            WaveformBars(active: true, progress: 0.45).id(demoTick)
         case "press":
             PressDemo(tick: demoTick)
         case "crescent":
             HStack { Spacer(); TripleCrescent(); Spacer() }.id(demoTick)
         default:
-            PageDemo(tick: demoTick)
+            PageDemo(tick: demoTick).id(demoTick)
+        }
+    }
+}
+
+struct BarHideDemo: View {
+    let tick: Int
+    @State private var hidden = false
+    var body: some View {
+        VStack(spacing: 8) {
+            RoundedRectangle(cornerRadius: 14).fill(SetPal.emerald2.opacity(0.15))
+                .frame(height: 44)
+            Capsule().fill(LinearGradient(colors: [SetPal.emerald2, SetPal.emerald],
+                                          startPoint: .leading, endPoint: .trailing))
+                .frame(height: 34)
+                .offset(y: hidden ? 44 : 0)
+                .opacity(hidden ? 0 : 1)
+        }
+        .frame(height: 92).clipped()
+        .task(id: tick) {
+            hidden = false
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            MotionPrefs.perform("motionBarHide", MotionPrefs.barCurve) { hidden = true }
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            MotionPrefs.perform("motionBarHide", MotionPrefs.barCurve) { hidden = false }
         }
     }
 }
@@ -702,9 +770,9 @@ struct PressDemo: View {
                 pressed = false
                 for _ in 0..<2 {
                     try? await Task.sleep(nanoseconds: 350_000_000)
-                    withAnimation(MotionPrefs.pressCurve) { pressed = true }
+                    MotionPrefs.perform("motionPress", MotionPrefs.pressCurve) { pressed = true }
                     try? await Task.sleep(nanoseconds: 350_000_000)
-                    withAnimation(MotionPrefs.pressCurve) { pressed = false }
+                    MotionPrefs.perform("motionPress", MotionPrefs.pressCurve) { pressed = false }
                 }
             }
     }
@@ -725,7 +793,7 @@ struct ScrollDemoBar: View {
         .frame(height: 3.5)
         .task(id: tick) {
             fraction = 0
-            withAnimation(.easeInOut(duration: 1.2)) { fraction = 0.85 }
+            MotionPrefs.perform("motionScroll", .easeInOut(duration: 1.2)) { fraction = 0.85 }
         }
     }
 }
@@ -741,7 +809,7 @@ struct PageDemo: View {
         ZStack {
             demoCard(title: setText("الصفحة الأولى", "motionPage"), gold: false)
                 .offset(x: forward && pageStyle == "slide" ? 42 : 0)
-                .opacity(forward ? (pageStyle == "stack" ? 0.55 : 0) : 1)
+                .opacity(forward ? (pageStyle == "stack" ? 0.55 : pageStyle == "cube" ? 0.35 : 0) : 1)
                 .scaleEffect(forward ? (pageStyle == "stack" ? 0.94 : 0.99) : 1)
                 .rotation3DEffect(.degrees(forward && pageStyle == "cube" ? -52 : 0),
                                   axis: (x: 0, y: 1, z: 0),
@@ -749,7 +817,7 @@ struct PageDemo: View {
             demoCard(title: setText("الصفحة الثانية", "motionPage"), gold: true)
                 .offset(x: forward ? 0 : (pageStyle == "fade" || pageStyle == "cube"
                                           ? 0 : pageStyle == "stack" ? -96 : -64))
-                .opacity(forward ? 1 : 0)
+                .opacity(forward ? 1 : (pageStyle == "cube" ? 0.35 : 0))
                 .scaleEffect(forward ? 1 : 0.985)
                 .rotation3DEffect(.degrees(forward || pageStyle != "cube" ? 0 : 52),
                                   axis: (x: 0, y: 1, z: 0),
@@ -759,7 +827,7 @@ struct PageDemo: View {
         .onAppear {
             forward = false
             DispatchQueue.main.async {
-                withAnimation(MotionPrefs.pageCurve) { forward = true }
+                MotionPrefs.perform("motionPage", MotionPrefs.pageCurve) { forward = true }
             }
         }
         .id(tick)
@@ -796,13 +864,13 @@ struct CarouselDemo: View {
                         .frame(width: i == index ? 22 : 7, height: 7)
                 }
             }
-            .animation(.easeInOut(duration: 0.25), value: index)
+            .animation(MotionPrefs.anim("motionCarousel", .easeInOut(duration: 0.25)), value: index)
         }
         .task(id: tick) {
             index = 0
             for _ in 0..<3 {
                 try? await Task.sleep(nanoseconds: 900_000_000)
-                withAnimation(.easeInOut(duration: 0.45)) { index = (index + 1) % 3 }
+                MotionPrefs.perform("motionCarousel", .easeInOut(duration: 0.45)) { index = (index + 1) % 3 }
             }
         }
     }

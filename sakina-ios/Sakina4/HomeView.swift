@@ -73,6 +73,7 @@ struct HomeView: View {
                     if distinctive { distinctiveHome } else { simpleHome }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 150)
+                .scrollReporter17(tab: 0, page: 0)
             }
             .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { note in
                 guard (note.userInfo?["tab"] as? Int) == 0 else { return }
@@ -815,7 +816,11 @@ struct HomeView: View {
         .task(id: "\(pageActivation)-\(pageIsActive)-\(MotionPrefs.on("motionCarousel"))") {
             guard pageIsActive, MotionPrefs.on("motionCarousel") else { return }
             while !Task.isCancelled {
+                await MotionPrefs.waitWhileSheetPresented()
+                if Task.isCancelled { break }
                 try? await Task.sleep(nanoseconds: 6_500_000_000)
+                await MotionPrefs.waitWhileSheetPresented()
+                if Task.isCancelled { break }
                 withAnimation(.easeInOut(duration: 0.45)) {
                     carouselIndex = ((carouselIndex ?? 0) + 1) % slides.count
                 }
@@ -1291,6 +1296,7 @@ struct HomeView: View {
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line(scheme), lineWidth: 1))
             .onDrag {
+                guard MotionPrefs.drag else { return NSItemProvider() }
                 draggingCard = card
                 return NSItemProvider(object: card as NSString)
             }
@@ -1334,7 +1340,7 @@ struct HomeView: View {
     func liveReorder(from: String, to: String, simple: Bool) {
         var list = simple ? simpleOrder : order
         guard let a = list.firstIndex(of: from), let b = list.firstIndex(of: to), a != b else { return }
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+        MotionPrefs.perform("motionDrag", .spring(response: 0.35, dampingFraction: 0.85)) {
             list.move(fromOffsets: IndexSet(integer: a), toOffset: b > a ? b + 1 : b)
             if simple { simpleOrderRaw = list.joined(separator: ",") }
             else { orderRaw = list.joined(separator: ",") }
@@ -1347,7 +1353,7 @@ struct HomeView: View {
         let j = i + delta
         guard list.indices.contains(j) else { return }
         let before = simple ? simpleOrderRaw : orderRaw
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+        MotionPrefs.perform("motionDrag", .spring(response: 0.35, dampingFraction: 0.85)) {
             list.swapAt(i, j)
             if simple { simpleOrderRaw = list.joined(separator: ",") }
             else { orderRaw = list.joined(separator: ",") }

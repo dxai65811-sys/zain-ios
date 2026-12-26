@@ -23,6 +23,8 @@ struct RootView: View {
     @State private var barTip = false
     @State private var barTipToken = 0
     @AppStorage("motionScroll") private var scrollMotion = true
+    @AppStorage("motionBarHide") private var barHideMotion = true
+    @Environment(\.accessibilityReduceMotion) private var systemReduce
     @AppStorage("motionReduceAll") private var reduceAll = false
     @StateObject private var barScroll = BarScrollTracker()
 
@@ -150,7 +152,7 @@ struct RootView: View {
                 .offset(y: barHidden ? 120 : 0)
                 .opacity(barHidden ? 0 : 1)
                 .allowsHitTesting(!barHidden)
-                .animation(MotionPrefs.scroll ? MotionPrefs.barCurve : nil, value: barHidden)
+                .animation(MotionPrefs.barHide ? MotionPrefs.barCurve : nil, value: barHidden)
         }
         // ToastOverlay receives the center explicitly: overlay content is not a
         // descendant of the environmentObject modifier above, and reading a
@@ -189,9 +191,15 @@ struct RootView: View {
             if let target = note.userInfo?["tab"] as? Int { tabBinding.wrappedValue = target }
         }
         .onChange(of: scrollMotion) { _, on in
-            if !on { barHidden = false; barTip = false }
+            if !on { barTip = false }
+        }
+        .onChange(of: barHideMotion) { _, on in
+            if !on { barHidden = false }
         }
         .onChange(of: reduceAll) { _, on in
+            if on { barHidden = false; barTip = false }
+        }
+        .onChange(of: systemReduce) { _, on in
             if on { barHidden = false; barTip = false }
         }
         .onReceive(NotificationCenter.default.publisher(for: .barScrollOffset)) { note in
@@ -199,7 +207,7 @@ struct RootView: View {
             // up or near the top. Fed by onScrollGeometryChange on each
             // page's ScrollView — the old preference reporter sat inside
             // LazyVStacks, got recycled off-screen, and the bar reappeared.
-            guard MotionPrefs.scroll, let info = note.userInfo,
+            guard MotionPrefs.barHide, let info = note.userInfo,
                   let pageTab = info["tab"] as? Int, pageTab == tab,
                   let y = info["y"] as? CGFloat else { return }
             // Anchor accumulation: slow scrolling adds up past the
@@ -216,22 +224,14 @@ struct RootView: View {
             }
             barScroll.lastY = y
         }
-        .onPreferenceChange(BarScrollKey.self) { values in
-            // iOS 17 fallback (onScrollGeometryChange is iOS 18+):
-            // the top reporter already publishes the offset.
-            guard #unavailable(iOS 18.0), MotionPrefs.scroll,
-                  let y = values[tab] else { return }
-            if y < 70 {
-                if barHidden { barHidden = false }
-                barScroll.anchorY = y
-            } else if y - barScroll.anchorY > 60 {
-                if !barHidden { barHidden = true }
-                barScroll.anchorY = y
-            } else if barScroll.anchorY - y > 40 {
-                if barHidden { barHidden = false }
-                barScroll.anchorY = y
+        // Reduce Motion (system or app) disables every animation
+        // transaction, including navigation push and sheet
+        // presentation, which no per-view switch could reach (#1).
+        .transaction { t in
+            if systemReduce || reduceAll {
+                t.animation = nil
+                t.disablesAnimations = true
             }
-            barScroll.lastY = y
         }
         .environment(\.layoutDirection, L10n.isRTL ? .rightToLeft : .leftToRight)
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
@@ -261,12 +261,10 @@ struct BarScrollKey: PreferenceKey {
 struct BarScrollReporter: View {
     let tab: Int
     var body: some View {
+        // Anchor only (scroll-to-top target). Offset reporting is
+        // ScrollReporter17 on the content container — this row's
+        // old preference reporter fought it on iOS 17 (#3).
         Color.clear.frame(height: 0)
-            .background(GeometryReader { geo in
-                Color.clear.preference(
-                    key: BarScrollKey.self,
-                    value: [tab: -geo.frame(in: .named("barScroll\(tab)")).minY])
-            })
     }
 }
 
@@ -287,13 +285,13 @@ struct BarIconMotion: View {
     // Sine wave from neutral: icons no longer start tilted, and the
     // loop is a cancellable task that stops when the bar hides, the
     // switch goes off, or Reduce Motion is on (audit 88 #5).
-    private var s: Double { sin(wave * .pi) }
+    private var s: Double { wave }
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 21, weight: .regular))
             .scaleEffect(tag == 0 ? 1 + 0.16 * s : 1)
-            .shadow(color: tag == 0 ? Theme.gold.opacity(0.75 * s) : .clear,
-                    radius: tag == 0 ? 6 * s : 0)
+            .shadow(color: tag == 0 ? Theme.gold.opacity(0.75 * max(0, s)) : .clear,
+                    radius: tag == 0 ? 6 * max(0, s) : 0)
             .rotationEffect(.degrees(
                 tag == 4 ? angle
                 : tag == 1 ? 8 * s
@@ -305,27 +303,36 @@ struct BarIconMotion: View {
     }
     private func loop() async {
         guard active else {
-            withAnimation(.easeOut(duration: 0.25)) { wave = 0 }
+            withAnimation(.easeOut(duration: 0.25)) { wave = 0; angle = 0 }
             return
         }
-        if tag == 4 {
-            while !Task.isCancelled {
-                withAnimation(.linear(duration: 7)) { angle += 360 }
-                try? await Task.sleep(nanoseconds: 7_000_000_000)
-                angle -= 360
-            }
-        } else {
-            let duration: Double = tag == 0 ? 0.9 : tag == 3 ? 0.55 : 1.1
-            while !Task.isCancelled {
+        // One cycle, then rest, then repeat; signed wave so sway
+        // goes both ways; gear resets to zero at rest (#11).
+        while !Task.isCancelled {
+            await MotionPrefs.waitWhileSheetPresented()
+            if Task.isCancelled { break }
+            if tag == 4 {
+                withAnimation(.linear(duration: 7)) { angle = 360 }
+                for _ in 0..<14 {
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    if Task.isCancelled || MotionPrefs.sheetPresented { break }
+                }
+                angle = 0
+            } else {
+                let duration: Double = tag == 0 ? 0.9 : tag == 3 ? 0.55 : 1.1
                 withAnimation(.easeInOut(duration: duration)) { wave = 1 }
                 try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
                 if Task.isCancelled { break }
+                withAnimation(.easeInOut(duration: duration * 2)) { wave = -1 }
+                try? await Task.sleep(nanoseconds: UInt64(duration * 2 * 1_000_000_000))
+                if Task.isCancelled { break }
                 withAnimation(.easeInOut(duration: duration)) { wave = 0 }
                 try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
-                try? await Task.sleep(nanoseconds: 900_000_000)
             }
+            // Rest between cycles — the icon is not in perpetual motion.
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
         }
-        withAnimation(.easeOut(duration: 0.25)) { wave = 0 }
+        withAnimation(.easeOut(duration: 0.25)) { wave = 0; angle = 0 }
     }
 }
 
@@ -460,6 +467,6 @@ struct PageCubeModifier: ViewModifier {
         content
             .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0),
                               anchor: anchor, perspective: 0.55)
-            .opacity(angle == 0 ? 1 : 0.35)
+            .opacity(1 - min(1, abs(angle) / 52) * 0.65)
     }
 }

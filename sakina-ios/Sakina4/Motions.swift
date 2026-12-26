@@ -34,6 +34,34 @@ enum MotionPrefs {
         UserDefaults.standard.bool(forKey: "motionReduceAll") || UIAccessibility.isReduceMotionEnabled
     }
     static var press: Bool { on("motionPress") }
+    static var carousel: Bool { on("motionCarousel") }
+    static var toasts: Bool { on("motionToasts") }
+    static var audio: Bool { on("motionAudio") }
+    static var reveal: Bool { on("motionReveal") }
+    static var barHide: Bool { on("motionBarHide") }
+    /// Animation for a switch, nil when that switch (or Reduce
+    /// Motion, app or system) is off — every direct .animation in
+    /// the app routes through here (build 90, audit 89 #1/#2/#8).
+    static func anim(_ key: String, _ animation: Animation) -> Animation? {
+        on(key) ? animation : nil
+    }
+    static func perform(_ key: String, _ animation: Animation,
+                        _ body: () -> Void) {
+        if on(key) { withAnimation(animation, body) } else { body() }
+    }
+    /// True while any sheet/full-screen cover is presented, so
+    /// loops under it pause instead of animating unseen (#7).
+    static var sheetPresented: Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .contains { $0.rootViewController?.presentedViewController != nil }
+    }
+    static func waitWhileSheetPresented() async {
+        while sheetPresented && !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+        }
+    }
     static var pageStyle: String {
         UserDefaults.standard.string(forKey: "motionPageStyle") ?? "slide"
     }
@@ -66,7 +94,8 @@ enum MotionMigration {
         for key in ["motionPage", "motionScroll", "motionEntrance",
                     "motionIcons", "motionCrescent", "motionRolling",
                     "motionCarousel", "motionDrag", "motionFloating", "motionPress",
-                    "motionToasts", "haptics"] {
+                    "motionToasts", "motionAudio", "motionReveal",
+                    "motionBarHide", "haptics"] {
             defaults.set(true, forKey: key)
         }
         defaults.set(false, forKey: "motionReduceAll")
@@ -130,23 +159,37 @@ struct PageEntryOnce: ViewModifier {
 /// stagger .055s, capped at 16 targets. Replays on page activation.
 struct StaggeredEntry: ViewModifier {
     let index: Int
+    var replay: Int? = nil
     @Environment(\.pageActivation) private var activation
+    @Environment(\.pageIsActive) private var envActive
     @Environment(\.entranceEnabled) private var entranceEnabled
     @State private var shown = false
     @State private var seenActivation = -1
+    @State private var lastPlayAt = Date.distantPast
     private static var stampActivation = -1
     private static var stamp = Date.distantPast
     func body(content: Content) -> some View {
-        let enabled = MotionPrefs.entrance && entranceEnabled
+        let enabled = MotionPrefs.entrance && (entranceEnabled || replay != nil)
         content
-            .opacity(shown || !enabled ? 1 : 0)
-            .offset(y: shown || !enabled ? 0 : 20)
-            .scaleEffect(shown || !enabled ? 1 : 0.985)
+            // Partially visible during the page slide, then settles:
+            // entrance no longer stacks a full second motion on the
+            // transition, and the page never slides in blank (#10).
+            .opacity(shown || !enabled ? 1 : 0.15)
+            .offset(y: shown || !enabled ? 0 : 8)
+            .scaleEffect(shown || !enabled ? 1 : 0.995)
             .onAppear { playIfNeeded() }
             .onChange(of: activation) { _, _ in playIfNeeded(force: true) }
+            .onChange(of: envActive) { _, active in
+                if active { playIfNeeded(force: true) }
+            }
+            .onChange(of: replay) { _, _ in
+                Self.stamp = Date(); playIfNeeded(force: true)
+            }
     }
     private func playIfNeeded(force: Bool = false) {
-        guard MotionPrefs.entrance, entranceEnabled else { shown = true; return }
+        guard MotionPrefs.entrance, entranceEnabled || replay != nil else { shown = true; return }
+        // Home must not play behind the intro (#10).
+        guard envActive else { shown = false; return }
         if Self.stampActivation != activation {
             Self.stampActivation = activation; Self.stamp = Date()
         }
@@ -156,18 +199,25 @@ struct StaggeredEntry: ViewModifier {
         // out an entrance delay (audit 88 #3).
         if elapsed > 0.9 { shown = true; return }
         if !force && seenActivation == activation && shown { return }
+        // Activation + pageIsActive both fire after the intro:
+        // one play, not a double restart (#10).
+        if seenActivation == activation,
+           Date().timeIntervalSince(lastPlayAt) < 0.2 { return }
         seenActivation = activation
+        lastPlayAt = Date()
         shown = false
         // Short stagger only; the page transition itself carries the
         // movement, cards no longer wait .38s invisible (audit #4).
-        let delay = max(0, Double(min(index, 8)) * 0.045 - elapsed)
+        let delay = max(0, 0.52 + Double(min(index, 8)) * 0.045 - elapsed)
         DispatchQueue.main.async {
             withAnimation(MotionPrefs.entranceCurve.delay(delay)) { shown = true }
         }
     }
 }
 extension View {
-    func staggeredEntry(_ index: Int) -> some View { modifier(StaggeredEntry(index: index)) }
+    func staggeredEntry(_ index: Int, replay: Int? = nil) -> some View {
+        modifier(StaggeredEntry(index: index, replay: replay))
+    }
 }
 
 /// Website ScrollTrigger reveal: plays when the element enters the
@@ -182,7 +232,7 @@ struct ScrollReveal: ViewModifier {
     func body(content: Content) -> some View {
         // Pushed subpages (entranceEnabled=false) get the system
         // push only — reveal must not stack on it (audit 88 #7).
-        let enabled = MotionPrefs.scroll && entranceEnabled
+        let enabled = MotionPrefs.reveal
         let dir: CGFloat = layoutDirection == .rightToLeft ? 1 : -1
         let x: CGFloat = side ? (index % 2 == 0 ? 46 : -46) * dir : 0
         content
@@ -201,7 +251,7 @@ struct ScrollReveal: ViewModifier {
             )
     }
     private func update(_ frame: CGRect) {
-        guard MotionPrefs.scroll, entranceEnabled else { shown = true; return }
+        guard MotionPrefs.reveal else { shown = true; return }
         let screenH = UIScreen.main.bounds.height
         let entering = frame.minY < screenH * 0.94 && frame.maxY > 0
         if entering && !shown {
@@ -262,7 +312,7 @@ struct RevealOnAppear: ViewModifier {
     let index: Int
     @State private var shown = false
     func body(content: Content) -> some View {
-        let enabled = MotionPrefs.scroll
+        let enabled = MotionPrefs.reveal
         content
             .opacity(shown || !enabled ? 1 : 0)
             .offset(y: shown || !enabled ? 0 : 14)
@@ -336,6 +386,51 @@ extension View {
         } else { self }
     }
 }
+/// iOS 17 scroll reporter (build 90, audit 89 #3): attached to the
+/// scroll CONTENT container, whose background geometry is never
+/// recycled like a LazyVStack row was — bar hide/show and the gold
+/// progress bar both work on iOS 17. No-op on iOS 18+, where
+/// onScrollGeometryChange feeds the same notifications.
+struct ScrollReporter17: ViewModifier {
+    var tab: Int? = nil
+    var page: Int? = nil
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content
+        } else {
+            content.background(
+                GeometryReader { geo in
+                    Color.clear
+                        .onChange(of: geo.frame(in: .global).minY) { _, minY in
+                            report(offset: -minY, height: geo.size.height)
+                        }
+                        .onAppear {
+                            report(offset: -geo.frame(in: .global).minY,
+                                   height: geo.size.height)
+                        }
+                }
+            )
+        }
+    }
+    private func report(offset: CGFloat, height: CGFloat) {
+        let y = max(0, offset)
+        if let tab {
+            NotificationCenter.default.post(
+                name: .barScrollOffset, object: nil,
+                userInfo: ["tab": tab, "y": y])
+        }
+        let maxY = max(1, height - UIScreen.main.bounds.height)
+        var info: [String: Any] = ["f": max(0, min(1, y / maxY))]
+        if let page { info["page"] = page }
+        NotificationCenter.default.post(name: .scrollProgress,
+                                        object: nil, userInfo: info)
+    }
+}
+extension View {
+    func scrollReporter17(tab: Int? = nil, page: Int? = nil) -> some View {
+        modifier(ScrollReporter17(tab: tab, page: page))
+    }
+}
 extension Notification.Name {
     static let scrollProgress = Notification.Name("scrollProgress")
     static let scrollToTop = Notification.Name("sakinaScrollToTop")
@@ -352,6 +447,7 @@ extension Notification.Name {
 struct AnimatedSymbol: View {
     let symbol: String
     var popIndex: Int? = nil
+    var popReplay: Int? = nil
     var pageActive: Bool = true
     @Environment(\.pageActivation) private var activation
     @Environment(\.pageIsActive) private var envActive
@@ -390,6 +486,9 @@ struct AnimatedSymbol: View {
             .offset(y: idleOffsetY)
             .onAppear { playPop() }
             .onChange(of: activation) { _, _ in playPop() }
+            .onChange(of: popReplay) { _, _ in
+                Self.popStamp = Date(); playPop()
+            }
             .onChange(of: envActive) { _, active in
                 if !active {
                     withAnimation(.easeOut(duration: 0.25)) { phase = false }
@@ -438,6 +537,8 @@ struct AnimatedSymbol: View {
         let stagger = Double((popIndex ?? 0) % 5) * 0.18
         try? await Task.sleep(nanoseconds: UInt64(stagger * 1_000_000_000))
         while !Task.isCancelled {
+            await MotionPrefs.waitWhileSheetPresented()
+            if Task.isCancelled { break }
             if kind == "spin" {
                 withAnimation(.linear(duration: 1.52)) { spinAngle += 360 }
                 try? await Task.sleep(nanoseconds: 1_520_000_000)
@@ -527,6 +628,8 @@ struct IconShine: ViewModifier {
                 // Cyclic stagger: last rows shine within ~1s, not 8.4s.
                 try? await Task.sleep(nanoseconds: UInt64(Double(index % 5) * 0.25 * 1_000_000_000))
                 while !Task.isCancelled {
+                    await MotionPrefs.waitWhileSheetPresented()
+                    if Task.isCancelled { break }
                     withAnimation(.easeInOut(duration: 0.8)) { sweep = true }
                     try? await Task.sleep(nanoseconds: 900_000_000)
                     withAnimation(.easeOut(duration: 0.2)) { sweep = false }

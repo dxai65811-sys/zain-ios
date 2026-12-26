@@ -232,6 +232,7 @@ struct AdhkarView: View {
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
                 .padding(.bottom, 100)
+                .scrollReporter17(tab: 3, page: 3)
             }
             .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { note in
                 guard (note.userInfo?["tab"] as? Int) == 3 else { return }
@@ -615,7 +616,7 @@ struct CounterSheet: View {
                         .stroke(SetPal.gold, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                         .frame(width: 196, height: 196)
                         .rotationEffect(.degrees(-90))
-                        .animation(.easeOut(duration: 0.2), value: progress)
+                        .animation(MotionPrefs.anim("motionRolling", .easeOut(duration: 0.2)), value: progress)
                     Button { increment() } label: {
                         ZStack {
                             Circle().fill(RadialGradient(

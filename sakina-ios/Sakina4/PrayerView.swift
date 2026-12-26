@@ -44,6 +44,7 @@ struct PrayerView: View {
                     alertsCard
                 }
                 .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
+                .scrollReporter17(tab: 1, page: 1)
             }
             .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { note in
                 guard (note.userInfo?["tab"] as? Int) == 1 else { return }
@@ -519,7 +520,7 @@ struct PrayerView: View {
 
     func tblPill(_ tag: Int, _ title: String) -> some View {
         Button {
-            withAnimation(.easeInOut(duration: 0.2)) {
+            MotionPrefs.perform("motionPage", .easeInOut(duration: 0.2)) {
                 tblTab = tag
                 sortKey = tag == 0 ? "time" : "pct"
                 sortDir = tag == 0 ? 1 : -1

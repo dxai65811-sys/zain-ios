@@ -88,6 +88,7 @@ struct WaveformBars: View {
     var onDark: Bool = false
     var onSeek: ((Double) -> Void)? = nil
     @State private var phase = false
+    @Environment(\.pageIsActive) private var envActive
     var body: some View {
         GeometryReader { geo in
             HStack(alignment: .center, spacing: 2) {
@@ -101,14 +102,13 @@ struct WaveformBars: View {
                                                      : Theme.emerald.opacity(0.30)))
                         .frame(width: max(2, (geo.size.width - CGFloat(bars - 1) * 2) / CGFloat(bars)),
                                height: barHeight(i))
-                        .scaleEffect(y: active && MotionPrefs.icons
+                        .scaleEffect(y: active && MotionPrefs.audio && envActive
                                      ? (phase ? 1.12 : 0.82) : 1)
                 }
             }
             .frame(width: geo.size.width, height: height)
-            .animation(active && MotionPrefs.icons
-                       ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true)
-                       : nil, value: phase)
+            .animation(active && MotionPrefs.audio && envActive
+                       ? .easeInOut(duration: 0.8) : nil, value: phase)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onEnded { value in
                 guard let onSeek, geo.size.width > 0 else { return }
@@ -118,8 +118,20 @@ struct WaveformBars: View {
         .frame(height: height)
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityLabel(L10n.t("seekBarWord"))
-        .onAppear { if active { phase = true } }
-        .onChange(of: active) { _, a in phase = a }
+        .task(id: "\(active)-\(envActive)-\(MotionPrefs.audio)") {
+            phase = false
+            guard active, envActive, MotionPrefs.audio else { return }
+            while !Task.isCancelled {
+                await MotionPrefs.waitWhileSheetPresented()
+                if Task.isCancelled { break }
+                withAnimation(.easeInOut(duration: 0.8)) { phase = true }
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                if Task.isCancelled { break }
+                withAnimation(.easeInOut(duration: 0.8)) { phase = false }
+                try? await Task.sleep(nanoseconds: 800_000_000)
+            }
+            phase = false
+        }
     }
     private func barHeight(_ i: Int) -> CGFloat {
         var x = UInt64(seed &* 2654435761 &+ i &* 40503 &+ 1)
@@ -219,7 +231,7 @@ struct AdhanPage: View {
     @AppStorage("adhanVibrate") private var vibrate = true
     @AppStorage("adhanFajrSpecial") private var fajrSpecial = true
     @AppStorage("appearance") private var appearance = "system"
-    @AppStorage("motionEntrance") private var motionOn = true
+    @AppStorage("motionAudio") private var motionOn = true
     @State private var perPrayer: [String: String] = [:]
     @State private var navSection = "muezzins"
     @State private var navHidden = false
@@ -269,6 +281,7 @@ struct AdhanPage: View {
                         .frame(maxWidth: .infinity).padding(.top, 30)
                 }
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 190)
+                .scrollReporter17()
             }
             .background(SetPal.bg(scheme))
             .overlay(alignment: .top) { ScrollProgressOverlay() }
@@ -421,7 +434,7 @@ struct AdhanPage: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: 26))
         .shadow(color: SetPal.hex(0x08, 0x3f, 0x30).opacity(0.35), radius: 19, y: 18)
-        .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.45), value: chosen.id)
+        .animation(MotionPrefs.anim("motionEntrance", .timingCurve(0.22, 1, 0.36, 1, duration: 0.45)), value: chosen.id)
     }
 
     private var muezzinCard: some View {
@@ -503,7 +516,7 @@ struct AdhanPage: View {
                     }
                     .frame(width: 26, height: 26)
                     .scaleEffect(selected ? 1 : 0.9)
-                    .animation(.timingCurve(0.34, 2, 0.64, 1, duration: 0.4), value: selected)
+                    .animation(MotionPrefs.anim("motionPress", .timingCurve(0.34, 2, 0.64, 1, duration: 0.4)), value: selected)
                 }.buttonStyle(PressStyle())
             }
             HStack(spacing: 10) {
@@ -741,7 +754,7 @@ struct AdhanPage: View {
                 .clipShape(RoundedRectangle(cornerRadius: 13))
                 .opacity(fadeOn ? 1 : 0.45)
                 .disabled(!fadeOn)
-                .animation(.easeInOut(duration: 0.2), value: fade)
+                .animation(MotionPrefs.anim("motionPress", .easeInOut(duration: 0.2)), value: fade)
             }
             .padding(.horizontal, 14).padding(.bottom, 14)
             SetDivider()
@@ -923,7 +936,7 @@ struct AdhanPage: View {
             .contentShape(Rectangle())
             .onTapGesture { select(m); play(m); self.banner = nil }
             .transition(.move(edge: .top).combined(with: .opacity))
-            .animation(.timingCurve(0.2, 0.9, 0.25, 1.15, duration: 0.55), value: banner)
+            .animation(MotionPrefs.anim("motionToasts", .timingCurve(0.2, 0.9, 0.25, 1.15, duration: 0.55)), value: banner)
         }
     }
 
@@ -935,7 +948,7 @@ struct AdhanPage: View {
                      ("notify", setText("الإشعار", "previewNotification"))], id: \.0) { item in
                 Button {
                     navSection = item.0
-                    withAnimation(.easeInOut(duration: 0.5)) {
+                    MotionPrefs.perform("motionScroll", .easeInOut(duration: 0.5)) {
                         proxy.scrollTo(item.0, anchor: .top)
                     }
                 } label: {
@@ -956,7 +969,7 @@ struct AdhanPage: View {
         .overlay(Capsule().stroke(SetPal.line(scheme), lineWidth: 1))
         .shadow(color: .black.opacity(0.22), radius: 16, y: 8)
         .padding(.horizontal, 12).padding(.bottom, 96)
-        .animation(.timingCurve(0.32, 0.9, 0.3, 1, duration: 0.42), value: navSection)
+        .animation(MotionPrefs.anim("motionPage", .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.42)), value: navSection)
     }
 }
 
@@ -982,7 +995,7 @@ struct RecitationsPage: View {
     @AppStorage("recitLastPosition") private var lastPosition = 0.0
     @AppStorage("recitLastDuration") private var lastDuration = 0.0
     @AppStorage("appearance") private var appearance = "system"
-    @AppStorage("motionEntrance") private var motionOn = true
+    @AppStorage("motionAudio") private var motionOn = true
 
     private var reader: String { lastReader }
     private var favs: Set<Int> { Set(favRaw.split(separator: ",").compactMap { Int($0) }) }
@@ -1044,6 +1057,7 @@ struct RecitationsPage: View {
                         .frame(maxWidth: .infinity).padding(.top, 26)
                 }
                 .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 210)
+                .scrollReporter17()
             }
             .background(SetPal.bg(scheme))
             .overlay(alignment: .top) { ScrollProgressOverlay() }
@@ -1328,7 +1342,7 @@ struct RecitationsPage: View {
             }
             Spacer()
         }
-        .animation(.easeInOut(duration: 0.2), value: filter)
+        .animation(MotionPrefs.anim("motionPage", .easeInOut(duration: 0.2)), value: filter)
     }
 
     @ViewBuilder private var surahList: some View {
@@ -1641,12 +1655,12 @@ struct RecitationsPage: View {
             .padding(.horizontal, 12).padding(.bottom, 96)
             .contentShape(Rectangle())
             .onTapGesture {
-                withAnimation(.easeInOut(duration: 0.5)) {
+                MotionPrefs.perform("motionScroll", .easeInOut(duration: 0.5)) {
                     proxy.scrollTo("player", anchor: .center)
                 }
             }
             .transition(.move(edge: .bottom).combined(with: .opacity))
-            .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.5), value: miniVisible)
+            .animation(MotionPrefs.anim("motionEntrance", .timingCurve(0.22, 1, 0.36, 1, duration: 0.5)), value: miniVisible)
         }
     }
 }
@@ -1720,7 +1734,8 @@ var body: some View {
                         .overlay(RoundedRectangle(cornerRadius: 15)
                             .stroke(i == active ? Theme.gold : Color.clear, lineWidth: 1.5))
                         .scaleEffect(i == active ? 1.015 : 1)
-                        .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.45),
+                        .animation(MotionPrefs.anim("motionRolling",
+                            .timingCurve(0.22, 1, 0.36, 1, duration: 0.45)),
                                    value: active)
                 }
             }
@@ -1743,22 +1758,34 @@ var body: some View {
 struct EqualiserBars: View {
     var active: Bool
     @State private var phase = false
+    @Environment(\.pageIsActive) private var envActive
     var body: some View {
         HStack(alignment: .center, spacing: 2.5) {
             ForEach(0..<4, id: \.self) { i in
                 Capsule().fill(Theme.gold)
                     .frame(width: 3.5, height: 18)
-                    .scaleEffect(y: active && MotionPrefs.icons ? (phase ? 1 : 0.25) : 0.4)
-                    .animation(active && MotionPrefs.icons
+                    .scaleEffect(y: active && MotionPrefs.audio && envActive ? (phase ? 1 : 0.25) : 0.4)
+                    .animation(active && MotionPrefs.audio && envActive
                                ? .easeInOut(duration: 0.7)
                                     .delay([0, 0.18, 0.36, 0.1][i])
-                                    .repeatForever(autoreverses: true)
                                : nil, value: phase)
             }
         }
         .frame(height: 18)
-        .onAppear { if active { phase = true } }
-        .onChange(of: active) { _, a in phase = a }
+        .task(id: "\(active)-\(envActive)-\(MotionPrefs.audio)") {
+            phase = false
+            guard active, envActive, MotionPrefs.audio else { return }
+            while !Task.isCancelled {
+                await MotionPrefs.waitWhileSheetPresented()
+                if Task.isCancelled { break }
+                withAnimation(.easeInOut(duration: 0.7)) { phase = true }
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                if Task.isCancelled { break }
+                withAnimation(.easeInOut(duration: 0.7)) { phase = false }
+                try? await Task.sleep(nanoseconds: 700_000_000)
+            }
+            phase = false
+        }
     }
 }
 // MARK: - Glass qibla compass (recommended design)
@@ -1799,7 +1826,7 @@ struct GlassQiblaCompass: View {
                                                     startPoint: .top, endPoint: .bottom))
                     .shadow(color: Theme.gold.opacity(aligned ? 0.9 : 0.35), radius: aligned ? 16 : 6)
                     .rotationEffect(.degrees(bearing - heading))
-                    .animation(.easeOut(duration: 0.25), value: heading)
+                    .animation(MotionPrefs.anim("motionEntrance", .easeOut(duration: 0.25)), value: heading)
                 VStack(spacing: 2) {
                     Image(systemName: "building.columns.fill").foregroundStyle(Theme.goldText(scheme))
                     Text(L10n.t("kaabaWord")).font(.caption2.bold())

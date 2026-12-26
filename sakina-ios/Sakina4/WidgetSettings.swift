@@ -76,8 +76,8 @@ struct WidgetPage: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
-                    header
-                    faceChooser
+                    header.revealOnAppear(0)
+                    faceChooser.revealOnAppear(1)
                     // Build 86 (Dx verdict 85: page opened, no widgets
                     // visible): the widget list is FIRST and always
                     // visible; preview below it auto-mounts.
@@ -88,6 +88,7 @@ struct WidgetPage: View {
                     addSteps
                 }
                 .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 118)
+                .scrollReporter17()
             }
             .overlay(alignment: .top) { ScrollProgressOverlay() }
             .scrollProgressTracking()
@@ -221,7 +222,7 @@ struct WidgetPage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        .animation(.easeInOut(duration: 0.2), value: selected)
+        .animation(MotionPrefs.anim("motionPress", .easeInOut(duration: 0.2)), value: selected)
     }
 
     // MARK: Stage controls
@@ -286,9 +287,9 @@ struct WidgetPage: View {
                 }
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: selectedWidget)
-        .animation(.easeInOut(duration: 0.3), value: screenTab)
-        .animation(.easeInOut(duration: 0.3), value: previewTab)
+        .animation(MotionPrefs.anim("motionEntrance", .easeInOut(duration: 0.3)), value: selectedWidget)
+        .animation(MotionPrefs.anim("motionEntrance", .easeInOut(duration: 0.3)), value: screenTab)
+        .animation(MotionPrefs.anim("motionEntrance", .easeInOut(duration: 0.3)), value: previewTab)
     }
 
     private var nextPrayerLine: String {
@@ -488,7 +489,7 @@ struct WidgetPage: View {
             ForEach(options, id: \.0) { value, label, number in
                 let active = selection.wrappedValue == value
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { selection.wrappedValue = value }
+                    MotionPrefs.perform("motionPress", .easeInOut(duration: 0.2)) { selection.wrappedValue = value }
                     onSelect?(value)
                     haptic(true)
                 } label: {
@@ -542,7 +543,7 @@ struct WidgetPage: View {
                            _ toast: String) -> some View {
         let active = style == id
         return Button {
-            withAnimation(.easeInOut(duration: 0.35)) { style = id }
+            MotionPrefs.perform("motionEntrance", .easeInOut(duration: 0.35)) { style = id }
             haptic(true)
             toasts.show(toast, icon: "paintpalette.fill")
         } label: {
@@ -614,7 +615,7 @@ struct WidgetPage: View {
             // the controls, then scrolls to it.
             selectedWidget = id
             screenTab = "home"
-            withAnimation(.easeInOut(duration: 0.45)) {
+            MotionPrefs.perform("motionScroll", .easeInOut(duration: 0.45)) {
                 proxy.scrollTo("widgetStage", anchor: .top)
             }
             highlight = id
@@ -704,7 +705,7 @@ extension View {
             .stroke(on ? SetPal.gold : Color.clear, lineWidth: 3))
             .shadow(color: on ? SetPal.gold.opacity(0.55) : .clear, radius: 10)
             .scaleEffect(on ? 1.02 : 1)
-            .animation(.easeInOut(duration: 0.3), value: on)
+            .animation(MotionPrefs.anim("motionPress", .easeInOut(duration: 0.3)), value: on)
     }
 }
 

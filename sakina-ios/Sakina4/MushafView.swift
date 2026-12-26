@@ -105,6 +105,7 @@ struct MushafView: View {
                     }
                 }
                 .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
+                .scrollReporter17(tab: 2, page: 2)
             }
             .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { note in
                 guard (note.userInfo?["tab"] as? Int) == 2 else { return }
@@ -120,7 +121,16 @@ struct MushafView: View {
             .overlay(alignment: .top) { ScrollProgressOverlay(page: 2) }
             .background(SetPal.bg(scheme))
             .navigationBarHidden(true)
-            .navigationDestination(item: $pendingReader) { surah in
+            .environment(\.pageIsActive, pendingReader == nil && !showRecitations)
+            .navigationDestination(item: Binding(
+                get: { pendingReader },
+                set: { newValue in
+                    if MotionPrefs.page { pendingReader = newValue }
+                    else {
+                        var t = Transaction(); t.disablesAnimations = true
+                        withTransaction(t) { pendingReader = newValue }
+                    }
+                })) { surah in
                 SurahReader(surah: surah, startAyah: pendingAyah, allSurahs: surahs)
             }
             .onAppear { debouncedQuery = query; openPending() }
@@ -226,7 +236,7 @@ struct MushafView: View {
         .padding(.top, 16)
     }
     func pill(_ tag: Int, _ title: String) -> some View {
-        Button { withAnimation(.easeInOut(duration: 0.2)) { segment = tag } } label: {
+        Button { MotionPrefs.perform("motionPage", .easeInOut(duration: 0.2)) { segment = tag } } label: {
             Text(title).font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(segment == tag ? .white : SetPal.muted(scheme))
                 .frame(maxWidth: .infinity).padding(.vertical, 9)
@@ -530,7 +540,7 @@ struct SurahReader: View {
             .onAppear {
                 if startAyah > 1 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        withAnimation {
+                        MotionPrefs.perform("motionScroll", .easeInOut(duration: 0.45)) {
                             proxy.scrollTo(pageMode ? chunkStart(for: startAyah) : startAyah,
                                            anchor: .top)
                         }

@@ -67,6 +67,7 @@ struct SetIcon: View {
     let colors: [Color]
     var text: String? = nil
     var motionIndex: Int? = nil
+    var popReplay: Int? = nil
     var body: some View {
         RoundedRectangle(cornerRadius: 10)
             .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -78,7 +79,7 @@ struct SetIcon: View {
                         // same pop/idle system via a text symbol.
                         AnimatedTextIcon(text: text, popIndex: motionIndex)
                     } else {
-                        AnimatedSymbol(symbol: symbol, popIndex: motionIndex)
+                        AnimatedSymbol(symbol: symbol, popIndex: motionIndex, popReplay: popReplay)
                             .font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
                     }
                 }
@@ -117,6 +118,8 @@ struct AnimatedTextIcon: View {
                 guard envActive, iconsOn, !reduceAll, !systemReduce else { return }
                 try? await Task.sleep(nanoseconds: UInt64(Double((popIndex ?? 0) % 5) * 180_000_000))
                 while !Task.isCancelled {
+                    await MotionPrefs.waitWhileSheetPresented()
+                    if Task.isCancelled { break }
                     withAnimation(.easeInOut(duration: 0.76)) { phase = true }
                     try? await Task.sleep(nanoseconds: 760_000_000)
                     if Task.isCancelled { break }
@@ -249,7 +252,15 @@ struct SettingsView: View {
     @State private var notifStatus = ""
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack(path: Binding(
+            get: { path },
+            set: { newPath in
+                if MotionPrefs.page { path = newPath }
+                else {
+                    var t = Transaction(); t.disablesAnimations = true
+                    withTransaction(t) { path = newPath }
+                }
+            })) {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
@@ -263,6 +274,7 @@ struct SettingsView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 140)
+                    .scrollReporter17(tab: 4, page: 4)
                     // Settings icons/shine stop while a subpage or
                     // sheet covers this list (they kept animating
                     // underneath pushed pages).
@@ -1034,7 +1046,7 @@ struct InterfacePage: View {
         } else { interface = id }
         toasts.show("\(L10n.t("switchedTo")) \(title)",
                     icon: "square.grid.2x2.fill") {
-            if MotionPrefs.page {
+            if MotionPrefs.press {
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.78)) {
                     interface = previous
                 }
@@ -1162,7 +1174,7 @@ struct InterfacePage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        .animation(.easeInOut(duration: 0.2), value: selected)
+        .animation(MotionPrefs.anim("motionPress", .easeInOut(duration: 0.2)), value: selected)
     }
 }
 
@@ -1172,14 +1184,10 @@ struct InterfacePage: View {
 /// content during the navigation push.
 extension View {
     func entryStep(_ index: Int, _ appeared: Bool) -> some View {
-        let enabled = MotionPrefs.entrance
-        return opacity(appeared || !enabled ? 1 : 0)
-            .offset(y: appeared || !enabled ? 0 : 20)
-            .scaleEffect(appeared || !enabled ? 1 : 0.985)
-            .animation(enabled
-                       ? MotionPrefs.entranceCurve
-                           .delay(Double(min(index, 8)) * 0.045)
-                       : nil, value: appeared)
+        // Build 90 (#6): one subpage system — system push plus
+        // ScrollReveal/RevealOnAppear. entryStep stacked a second
+        // staggered entrance on Interface/Appearance.
+        self
     }
 }
 
@@ -1240,7 +1248,7 @@ struct AppearancePage: View {
     private func modeButton(_ key: String, _ label: String) -> some View {
         Button {
             haptic(true)
-            if MotionPrefs.page {
+            if MotionPrefs.press {
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
                     appearance = key
                 }
@@ -1261,7 +1269,7 @@ struct AppearancePage: View {
     private func accentCard(_ key: String, _ label: String, _ dots: [Color]) -> some View {
         Button {
             haptic(true)
-            if MotionPrefs.page {
+            if MotionPrefs.press {
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.78)) {
                     accentTheme = key
                 }
@@ -1293,7 +1301,7 @@ struct AppearancePage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        .animation(.easeInOut(duration: 0.2), value: accentTheme == key)
+        .animation(MotionPrefs.anim("motionPress", .easeInOut(duration: 0.2)), value: accentTheme == key)
     }
 }
 

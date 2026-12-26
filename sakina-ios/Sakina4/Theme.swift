@@ -113,7 +113,7 @@ enum AppFont {
 
 func haptic(_ on: Bool) {
     let switchOn = UserDefaults.standard.object(forKey: "haptics") as? Bool ?? true
-    if on && switchOn && !MotionPrefs.reduceAll {
+    if on && switchOn {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 }
@@ -185,6 +185,7 @@ enum ArabicSearch {
 /// Triple gold crescent, static (no infinite animation).
 struct TripleCrescent: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduce
+    @Environment(\.pageIsActive) private var envActive
     @State private var tilt = false
     var body: some View {
         ZStack {
@@ -198,10 +199,12 @@ struct TripleCrescent: View {
         }
         .frame(width: 84, height: 56)
         .rotationEffect(.degrees(MotionPrefs.crescent ? (tilt ? 4 : -4) : 0))
-        .task(id: "\(MotionPrefs.crescent)-\(systemReduce)") {
+        .task(id: "\(MotionPrefs.crescent)-\(systemReduce)-\(envActive)") {
             tilt = false
-            guard MotionPrefs.crescent else { return }
+            guard MotionPrefs.crescent, envActive else { return }
             while !Task.isCancelled {
+                await MotionPrefs.waitWhileSheetPresented()
+                if Task.isCancelled { break }
                 withAnimation(.easeInOut(duration: 2.6)) { tilt = true }
                 try? await Task.sleep(nanoseconds: 2_600_000_000)
                 if Task.isCancelled { break }
