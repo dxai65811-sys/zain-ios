@@ -278,7 +278,6 @@ struct BarIconMotion: View {
     let tag: Int
     let symbol: String
     var visible: Bool = true
-    var motionActive: Bool = true
     @AppStorage("motionIcons") private var iconsOn = true
     @AppStorage("motionReduceAll") private var reduceAll = false
     @Environment(\.accessibilityReduceMotion) private var systemReduce
@@ -343,6 +342,7 @@ struct BarIconMotion: View {
 struct WebsiteTabBar: View {
     @Binding var tab: Int
     var visible: Bool = true
+    var motionActive: Bool = true
     @AppStorage("motionIcons") private var iconsOn = true
     @AppStorage("motionReduceAll") private var reduceAll = false
     @Environment(\.colorScheme) private var scheme
