@@ -148,7 +148,14 @@ struct WaveformBars: View {
     var onDark: Bool = false
     var onSeek: ((Double) -> Void)? = nil
     @State private var phase = false
+    @State private var visible = false
     @Environment(\.pageIsActive) private var envActive
+    @Environment(\.sheetDepth) private var sheetDepth
+    /// Pulse only while really on screen (build 98): rows
+    /// below the fold / scrolled off used to keep pulsing.
+    private var pulsing: Bool {
+        active && visible && MotionPrefs.audio && envActive
+    }
     var body: some View {
         // One Canvas draw, not `bars` Capsule views: the adhan page
         // used to build ~284 capsule views at once (hero + 6 rows).
@@ -176,9 +183,8 @@ struct WaveformBars: View {
             }
         }
         .frame(width: geo.size.width, height: geo.size.height)
-        .scaleEffect(y: active && MotionPrefs.audio && envActive
-                     ? (phase ? 1.12 : 0.82) : 1)
-        .animation(active && MotionPrefs.audio && envActive
+        .scaleEffect(y: pulsing ? (phase ? 1.12 : 0.82) : 1)
+        .animation(pulsing
                    ? .easeInOut(duration: 0.8) : nil, value: phase)
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0).onEnded { value in
@@ -202,17 +208,23 @@ struct WaveformBars: View {
             @unknown default: break
             }
         }
-        .task(id: "\(active)-\(envActive)-\(MotionPrefs.audio)") {
+        .viewportVisibilityGate($visible)
+        .onDisappear { visible = false }
+        .task(id: "\(pulsing)") {
             phase = false
-            guard active, envActive, MotionPrefs.audio else { return }
+            guard pulsing else { return }
             while !Task.isCancelled {
-                await MotionPrefs.waitWhileSheetPresented()
+                await MotionPrefs.waitWhileSheetPresented(
+                    ownDepth: sheetDepth)
                 if Task.isCancelled { break }
                 withAnimation(.easeInOut(duration: 0.8)) { phase = true }
-                try? await Task.sleep(nanoseconds: 800_000_000)
-                if Task.isCancelled { break }
+                // Interruptible: a sheet covering mid-pulse
+                // snaps to rest instead of finishing unseen.
+                guard await MotionPrefs.sleepUnlessCovered(
+                    seconds: 0.8, ownDepth: sheetDepth) else { break }
                 withAnimation(.easeInOut(duration: 0.8)) { phase = false }
-                try? await Task.sleep(nanoseconds: 800_000_000)
+                guard await MotionPrefs.sleepUnlessCovered(
+                    seconds: 0.8, ownDepth: sheetDepth) else { break }
             }
             phase = false
         }
@@ -679,7 +691,7 @@ struct AdhanPage: View {
                             case .downloaded(let size):
                                 Text("\(L10n.t("downloadedWord")) · \(audioSizeLabel(size))")
                             case .downloading(let f):
-                                Text("\(L10n.t("downloadingWord")) \(pctLabel(f))")
+                                HStack(spacing: 4) { Text(L10n.t("downloadingWord")); DownloadProgressText(progress: downloads.progress(for: track(m))) }
                             case .failed:
                                 Text(L10n.t("audioLoadFailed")).foregroundStyle(.red)
                             case .none:
@@ -789,7 +801,7 @@ struct AdhanPage: View {
                     Image(systemName: "checkmark").foregroundStyle(Theme.emeraldText(scheme))
                 case .downloading(let f):
                     VStack(spacing: 0) {
-                        Text(pctLabel(f)).font(AppFont.ui(size: 10, weight: .bold))
+                        DownloadProgressText(progress: downloads.progress(for: track(m))).font(AppFont.ui(size: 10, weight: .bold))
                         Image(systemName: "xmark").font(AppFont.ui(size: 9, weight: .bold))
                     }
                     .foregroundStyle(Theme.emeraldText(scheme))
@@ -1144,6 +1156,7 @@ struct AdhanPage: View {
                 content.body = setTextFmt("اضغط لتشغيل الأذان كاملًا داخل التطبيق بصوت \(nameOf(m)) — صوت الإشعار نفسه افتراضي النظام", "tapPlayFullAdhanNote", "\(nameOf(m))")
                 content.sound = .default
                 content.userInfo = ["kind": "prayer", "prayer": key, "muezzin": m.id]
+                let previewFire = Date().addingTimeInterval(3)
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
                 // Budget: the preview takes the spare slot; if the
                 // pending list is already at the iOS cap, drop the
@@ -1176,10 +1189,24 @@ struct AdhanPage: View {
                     center.add(UNNotificationRequest(identifier: "adhan-preview",
                                                      content: content, trigger: trigger)) { _ in
                         // In-flight add landing after a reset:
-                        // remove it again (epoch moved on).
+                        // remove it again (epoch moved on) — but
+                        // only if the pending preview is still
+                        // THIS one (fire date match); a newer
+                        // post-reset preview reuses the identifier
+                        // and must survive (build 98 SMALL3).
                         if epoch != NotificationScheduler.epoch {
-                            center.removePendingNotificationRequests(
-                                withIdentifiers: ["adhan-preview"])
+                            center.getPendingNotificationRequests { pending in
+                                let mine = pending.first {
+                                    $0.identifier == "adhan-preview"
+                                }
+                                if let fire = (mine?.trigger as?
+                                    UNTimeIntervalNotificationTrigger)?
+                                    .nextTriggerDate(),
+                                   abs(fire.timeIntervalSince(previewFire)) < 1.5 {
+                                    center.removePendingNotificationRequests(
+                                        withIdentifiers: ["adhan-preview"])
+                                }
+                            }
                         }
                     }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
@@ -2312,31 +2339,40 @@ extension AyahFollowCard {
 struct EqualiserBars: View {
     var active: Bool
     @State private var phase = false
+    @State private var visible = false
     @Environment(\.pageIsActive) private var envActive
+    @Environment(\.sheetDepth) private var sheetDepth
+    private var pulsing: Bool {
+        active && visible && MotionPrefs.audio && envActive
+    }
     var body: some View {
         HStack(alignment: .center, spacing: 2.5) {
             ForEach(0..<4, id: \.self) { i in
                 Capsule().fill(Theme.gold)
                     .frame(width: 3.5, height: 18)
-                    .scaleEffect(y: active && MotionPrefs.audio && envActive ? (phase ? 1 : 0.25) : 0.4)
-                    .animation(active && MotionPrefs.audio && envActive
+                    .scaleEffect(y: pulsing ? (phase ? 1 : 0.25) : 0.4)
+                    .animation(pulsing
                                ? .easeInOut(duration: 0.7)
                                     .delay([0, 0.18, 0.36, 0.1][i])
                                : nil, value: phase)
             }
         }
         .frame(height: 18)
-        .task(id: "\(active)-\(envActive)-\(MotionPrefs.audio)") {
+        .viewportVisibilityGate($visible)
+        .onDisappear { visible = false }
+        .task(id: "\(pulsing)") {
             phase = false
-            guard active, envActive, MotionPrefs.audio else { return }
+            guard pulsing else { return }
             while !Task.isCancelled {
-                await MotionPrefs.waitWhileSheetPresented()
+                await MotionPrefs.waitWhileSheetPresented(
+                    ownDepth: sheetDepth)
                 if Task.isCancelled { break }
                 withAnimation(.easeInOut(duration: 0.7)) { phase = true }
-                try? await Task.sleep(nanoseconds: 700_000_000)
-                if Task.isCancelled { break }
+                guard await MotionPrefs.sleepUnlessCovered(
+                    seconds: 0.7, ownDepth: sheetDepth) else { break }
                 withAnimation(.easeInOut(duration: 0.7)) { phase = false }
-                try? await Task.sleep(nanoseconds: 700_000_000)
+                guard await MotionPrefs.sleepUnlessCovered(
+                    seconds: 0.7, ownDepth: sheetDepth) else { break }
             }
             phase = false
         }

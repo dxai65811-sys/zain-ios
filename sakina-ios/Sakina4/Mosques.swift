@@ -54,9 +54,9 @@ struct MosquesSheet: View {
                                              colors: [Theme.gold, .orange], size: 42)
                                 VStack(alignment: .leading, spacing: 2) {
                                     DynText(text: item.name ?? L10n.t("mosque"), size: 17, weight: .semibold)
-                                        .foregroundStyle(.primary).lineLimit(1)
+                                        .foregroundStyle(.primary).lineLimit(2)
                                     if let title = item.placemark.title {
-                                        Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                                     }
                                 }
                                 Spacer()

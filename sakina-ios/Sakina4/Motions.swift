@@ -3,10 +3,12 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// Website motion system (`lry-ysy-skyn`) ported natively.
-/// Build 97: every entrance/reveal modifier carries a rescue
-/// timeout (1.6s, 1.2s for the page fade) that forces the
-/// shown state animated even if the viewport gate never
-/// reports visible, so no card can stay invisible forever;
+/// Build 98: the rescue timeout (1.6s, 1.2s for the page
+/// fade) only runs while a card is actually on/near screen
+/// (build 97's ran from mount, revealing and marking seen
+/// below-screen cards and killing their scroll motion), so
+/// below-screen cards still animate when reached and no
+/// on-screen card can stay invisible forever;
 /// content is hittable only once shown. Entrance and reveal
 /// switches are decoupled, seen-keys are per-instance, and
 /// entrances wait out a closing sheet before playing.
@@ -151,33 +153,39 @@ enum MotionPrefs {
                 && state.dismissingDepth <= ownDepth { return }
         }
     }
-    /// Entrance rescue (build 97): scheduled whenever a card
-    /// is posed at opacity 0, independent of the viewport
-    /// gate. If the normal entrance/reveal has not shown the
-    /// content within `seconds` — gate never reported visible,
-    /// page-activation churn cancelled the entrance task, a
-    /// same-index seen-key suppressed it — force it shown,
-    /// animated, so nothing stays invisible forever. Still
-    /// waits out a covering/closing sheet first, so the
-    /// rescue never spends the entrance under a sheet.
+    /// Entrance rescue (build 98 redesign): callers start
+    /// this only while the card is on/near screen (the gate's
+    /// `near` signal, independent of the stricter visible
+    /// slice) and cancel it when the card leaves, so a
+    /// below-screen card is never revealed or marked seen
+    /// early and still animates when scrolled to. If the
+    /// normal entrance/reveal has not shown an on-screen
+    /// card within `seconds` — visible-slice gate never
+    /// reported, page-activation churn cancelled the
+    /// entrance task, a same-index seen-key suppressed it —
+    /// force it shown, animated. Still waits out a
+    /// covering/closing sheet first, so the rescue never
+    /// spends the entrance under a sheet.
     static func rescueEntrance(after seconds: Double = 1.6,
                                sheetDepth: Int,
                                isActive: () -> Bool = { true },
                                shown: () -> Bool,
                                show: () -> Void) async {
         // The deadline counts only while the page is the
-        // active layer, so cards mounted under the intro or
-        // on an inactive tab keep their full entrance window
-        // after activation — but it is capped: if the active
-        // flag never arrives (stuck sheet state, wrong
-        // environment), the rescue still forces the card
-        // shown within ~6s instead of leaving it invisible
-        // and unhittable forever (build 97).
+        // active layer, so a card on screen under the intro
+        // or on an inactive tab keeps its full entrance
+        // window after activation — but on-screen time is
+        // capped at ~6s: if the active flag never arrives
+        // (stuck sheet state, wrong environment) the rescue
+        // still forces an ON-SCREEN card shown instead of
+        // leaving it invisible and unhittable forever. The
+        // cap no longer applies off screen: callers do not
+        // run this task there at all (build 98).
         var remaining = seconds
-        var waited = 0.0
-        while remaining > 0 && waited < 6 && !Task.isCancelled {
+        var onScreen = 0.0
+        while remaining > 0 && onScreen < 6 && !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 100_000_000)
-            waited += 0.1
+            onScreen += 0.1
             if isActive() { remaining -= 0.1 }
             if shown() { return }
         }
@@ -886,22 +894,66 @@ final class EntranceGate {
 /// entrances played unseen below the fold and were finished by
 /// the time the user scrolled to them. This gate reports true
 /// only when a meaningful slice of the view's global frame is
-/// actually inside the screen bounds. Geometry is bucketed to
-/// 16pt so scrolling does not re-evaluate per frame (iOS 17
-/// included), and state only flips on a real visibility change.
-/// A tall block counts once ~60pt of it shows; a small row
-/// needs about a third of itself on screen.
+/// actually inside the screen bounds. A tall block counts once
+/// ~60pt of it shows; a small row needs about a third of
+/// itself on screen. Build 98: it also reports `near` (any
+/// part on screen or within 24pt of it) for the entrance
+/// rescue, buckets geometry adaptively (fine near the screen
+/// edges, coarse far away, so far cards do not re-evaluate
+/// every 16pt of scroll), caches the screen bounds briefly
+/// instead of walking connected scenes per evaluation, and
+/// can be switched off (`active: false`) once an entrance has
+/// shown so settled cards measure nothing on scroll.
 struct ViewportVisibilityGate: ViewModifier {
     @Binding var visible: Bool
+    var near: Binding<Bool>? = nil
+    var active: Bool = true
     @State private var inScreenBounds = false
+    @State private var nearScreen = false
     /// iOS 18 scroll-viewport visibility (clipping-aware, e.g.
     /// a row below a half-sheet's fold is inside the screen
     /// bounds but not visible). Defaults true: outside a
     /// ScrollView the callback may never fire, and then the
     /// geometry check alone governs.
     @State private var inScrollViewport = true
+    /// Screen bounds cached for 1s across all gates (rotation
+    /// is picked up within that second; per-evaluation scene
+    /// walks were per-card scroll work, build 98).
+    private static var cachedBounds: CGRect = .zero
+    private static var cachedAt = Date.distantPast
+    private static var screenBounds: CGRect {
+        let now = Date()
+        if cachedBounds != .zero,
+           now.timeIntervalSince(cachedAt) < 1 {
+            return cachedBounds
+        }
+        cachedAt = now
+        cachedBounds = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.screen.bounds }
+            .first ?? UIScreen.main.bounds
+        return cachedBounds
+    }
     func body(content: Content) -> some View {
-        let gated = content.background(
+        if !active {
+            content
+        } else if #available(iOS 18.0, *) {
+            // Threshold is only a clipping detector: a tall
+            // block can never be 35% visible, so a high
+            // threshold would keep it hidden forever. How
+            // much must show is the geometry check's job.
+            measured(content)
+                .onScrollVisibilityChange(threshold: 0.01) { isVisible in
+                    if inScrollViewport != isVisible {
+                        inScrollViewport = isVisible
+                        publish()
+                    }
+                }
+        } else {
+            measured(content)
+        }
+    }
+    private func measured(_ content: Content) -> some View {
+        content.background(
             GeometryReader { geo in
                 Color.clear
                     .onAppear { evaluate(geo.frame(in: .global)) }
@@ -910,47 +962,55 @@ struct ViewportVisibilityGate: ViewModifier {
                     }
             }
         )
-        if #available(iOS 18.0, *) {
-            // Threshold is only a clipping detector: a tall
-            // block can never be 35% visible, so a high
-            // threshold would keep it hidden forever. How
-            // much must show is the geometry check's job.
-            gated.onScrollVisibilityChange(threshold: 0.01) { isVisible in
-                if inScrollViewport != isVisible {
-                    inScrollViewport = isVisible
-                    publish()
-                }
-            }
-        } else {
-            gated
-        }
     }
     private func publish() {
         let nowVisible = inScreenBounds && inScrollViewport
         if visible != nowVisible { visible = nowVisible }
+        if let near, near.wrappedValue != nearScreen {
+            near.wrappedValue = nearScreen
+        }
     }
+    /// Adaptive bucket: within 240pt of the screen, 12pt steps
+    /// keep the visible/near flips prompt; farther away,
+    /// 240pt steps mean a far card re-evaluates only a few
+    /// times per screenful of scroll instead of every 16pt.
     private func bucket(_ frame: CGRect) -> Int {
-        Int(frame.minY / 16) * 10000 + Int(frame.height / 16)
+        let screen = Self.screenBounds
+        let gap = frame.minY > screen.maxY
+            ? frame.minY - screen.maxY
+            : frame.maxY < screen.minY
+                ? screen.minY - frame.maxY : 0
+        let step: CGFloat = gap > 240 ? 240 : 12
+        return Int(frame.minY / step) * 10000
+            + Int(frame.height / 16) * 10 + Int(step)
     }
     private func evaluate(_ frame: CGRect) {
-        let screen = UIApplication.shared.connectedScenes
-            .compactMap { ($0 as? UIWindowScene)?.screen.bounds }
-            .first ?? UIScreen.main.bounds
+        let screen = Self.screenBounds
         let overlapY = min(frame.maxY, screen.maxY)
             - max(frame.minY, screen.minY)
         let overlapX = min(frame.maxX, screen.maxX)
             - max(frame.minX, screen.minX)
         let needed = min(60, max(12, frame.height * 0.35))
         let nowVisible = overlapY >= needed && overlapX > 8
-        if inScreenBounds != nowVisible {
+        // Near = any part on screen, or within 24pt of either
+        // edge: close enough that a stuck-invisible card
+        // would be seen (or about to be) by the user.
+        let nowNear = overlapY > -24 && overlapX > 8
+            && frame.maxY > screen.minY - 24
+            && frame.minY < screen.maxY + 24
+        if inScreenBounds != nowVisible || nearScreen != nowNear {
             inScreenBounds = nowVisible
+            nearScreen = nowNear
             publish()
         }
     }
 }
 extension View {
-    func viewportVisibilityGate(_ visible: Binding<Bool>) -> some View {
-        modifier(ViewportVisibilityGate(visible: visible))
+    func viewportVisibilityGate(_ visible: Binding<Bool>,
+                                near: Binding<Bool>? = nil,
+                                active: Bool = true) -> some View {
+        modifier(ViewportVisibilityGate(visible: visible,
+                                        near: near, active: active))
     }
 }
 
@@ -1035,6 +1095,7 @@ struct StaggeredEntry: ViewModifier {
     @State private var shown = false
     @State private var appeared = false
     @State private var inViewport = false
+    @State private var nearViewport = false
     @State private var waitedInactive = false
     /// The exact gate key this mount registered, so unmount
     /// releases THAT key even if epochKey changed meanwhile
@@ -1065,7 +1126,8 @@ struct StaggeredEntry: ViewModifier {
             .offset(y: shown || !enabled ? 0 : 20)
             .allowsHitTesting(shown || !enabled)
             .accessibilityHidden(!shown && enabled)
-            .viewportVisibilityGate($inViewport)
+            .viewportVisibilityGate($inViewport, near: $nearViewport,
+                                    active: !shown)
             .onAppear {
                 appeared = true
                 if armed, mountedGateKey == nil {
@@ -1098,14 +1160,30 @@ struct StaggeredEntry: ViewModifier {
                 }
                 var t = Transaction()
                 t.disablesAnimations = true
-                withTransaction(t) { shown = false }
+                withTransaction(t) {
+                    shown = false
+                    // Gate was off while shown (build 98):
+                    // drop stale visibility so an off-screen
+                    // card cannot play on the old signal; the
+                    // re-armed gate re-reports for real.
+                    inViewport = false
+                    nearViewport = false
+                }
             }
             .onChange(of: replay) { _, _ in
                 // Reset without animation so the replay starts
                 // from the entrance pose, not mid-flight.
                 var t = Transaction()
                 t.disablesAnimations = true
-                withTransaction(t) { shown = false }
+                withTransaction(t) {
+                    shown = false
+                    // Gate was off while shown (build 98):
+                    // drop stale visibility so an off-screen
+                    // card cannot play on the old signal; the
+                    // re-armed gate re-reports for real.
+                    inViewport = false
+                    nearViewport = false
+                }
             }
             .task(id: "\(enabled)-\(pageIsActive)-\(replay ?? -1)-\(epochKey)-\(appeared)-\(inViewport)") {
                 guard !shown else { return }
@@ -1172,12 +1250,18 @@ struct StaggeredEntry: ViewModifier {
                     shown = true
                 }
             }
-            // Rescue (build 97): independent of inViewport, so
-            // a gate that never reports visible cannot leave
-            // this card at opacity 0. Restarted per activation/
-            // replay/epoch, never by viewport churn.
-            .task(id: "rescue-\(enabled)-\(replay ?? -1)-\(epochKey)") {
-                guard enabled, !shown else { return }
+            // Rescue (build 98): keyed to the gate's near
+            // signal, not the visible slice, so a card stuck
+            // at opacity 0 ON screen is forced shown while a
+            // below-screen card is left posed for its scroll
+            // reveal. Restarted per activation/replay/epoch
+            // and when the card reaches the screen.
+            .task(id: "rescue-\(enabled)-\(replay ?? -1)-\(epochKey)-\(nearViewport)") {
+                // Build 98: rescue runs only on/near screen
+                // (or in a demo replay); below-screen cards
+                // keep their scroll motion and seen-key.
+                guard enabled, !shown,
+                      nearViewport || replay != nil else { return }
                 await MotionPrefs.rescueEntrance(
                     sheetDepth: sheetDepth,
                     isActive: { pageIsActive && appeared },
@@ -1223,6 +1307,7 @@ struct ScrollReveal: ViewModifier {
     @State private var shown = false
     @State private var appeared = false
     @State private var inViewport = false
+    @State private var nearViewport = false
     @State private var instanceID = UUID().uuidString
     private var enabled: Bool { revealOn && !reduceAll && !systemReduce }
     /// Per-instance seen-key unless the caller supplied a
@@ -1241,16 +1326,33 @@ struct ScrollReveal: ViewModifier {
                     y: shown || !enabled || side ? 0 : 38)
             .allowsHitTesting(shown || !enabled)
             .accessibilityHidden(!shown && enabled)
-            .viewportVisibilityGate($inViewport)
+            .viewportVisibilityGate($inViewport, near: $nearViewport,
+                                    active: !shown)
             .onChange(of: epochKey) { _, _ in
                 var t = Transaction()
                 t.disablesAnimations = true
-                withTransaction(t) { shown = false }
+                withTransaction(t) {
+                    shown = false
+                    // Gate was off while shown (build 98):
+                    // drop stale visibility so an off-screen
+                    // card cannot play on the old signal; the
+                    // re-armed gate re-reports for real.
+                    inViewport = false
+                    nearViewport = false
+                }
             }
             .onChange(of: replay) { _, _ in
                 var t = Transaction()
                 t.disablesAnimations = true
-                withTransaction(t) { shown = false }
+                withTransaction(t) {
+                    shown = false
+                    // Gate was off while shown (build 98):
+                    // drop stale visibility so an off-screen
+                    // card cannot play on the old signal; the
+                    // re-armed gate re-reports for real.
+                    inViewport = false
+                    nearViewport = false
+                }
             }
             .onAppear {
                 appeared = true
@@ -1284,8 +1386,12 @@ struct ScrollReveal: ViewModifier {
                 EntranceGate.shared.markSeen(seenKey)
                 withAnimation(MotionPrefs.revealCurve) { shown = true }
             }
-            .task(id: "rescue-\(enabled)-\(replay ?? -1)-\(epochKey)") {
-                guard enabled, !shown else { return }
+            .task(id: "rescue-\(enabled)-\(replay ?? -1)-\(epochKey)-\(nearViewport)") {
+                // Build 98: rescue runs only on/near screen
+                // (or in a demo replay); below-screen cards
+                // keep their scroll motion and seen-key.
+                guard enabled, !shown,
+                      nearViewport || replay != nil else { return }
                 await MotionPrefs.rescueEntrance(
                     sheetDepth: sheetDepth,
                     isActive: { pageIsActive && appeared },
@@ -1328,6 +1434,7 @@ struct SettingsRowEntry: ViewModifier {
     @State private var shown = false
     @State private var appeared = false
     @State private var inViewport = false
+    @State private var nearViewport = false
     @State private var waitedInactive = false
     @State private var mountedGateKey: String? = nil
     @State private var instanceID = UUID().uuidString
@@ -1343,7 +1450,8 @@ struct SettingsRowEntry: ViewModifier {
             .offset(y: shown || !enabled ? 0 : 14)
             .allowsHitTesting(shown || !enabled)
             .accessibilityHidden(!shown && enabled)
-            .viewportVisibilityGate($inViewport)
+            .viewportVisibilityGate($inViewport, near: $nearViewport,
+                                    active: !shown)
             .onAppear {
                 appeared = true
                 if mountedGateKey == nil {
@@ -1369,7 +1477,15 @@ struct SettingsRowEntry: ViewModifier {
                 }
                 var t = Transaction()
                 t.disablesAnimations = true
-                withTransaction(t) { shown = false }
+                withTransaction(t) {
+                    shown = false
+                    // Gate was off while shown (build 98):
+                    // drop stale visibility so an off-screen
+                    // card cannot play on the old signal; the
+                    // re-armed gate re-reports for real.
+                    inViewport = false
+                    nearViewport = false
+                }
             }
             .task(id: "\(enabled)-\(pageIsActive)-\(epochKey)-\(appeared)-\(inViewport)") {
                 guard !shown else { return }
@@ -1404,8 +1520,9 @@ struct SettingsRowEntry: ViewModifier {
                 EntranceGate.shared.markSeen(seenKey)
                 withAnimation(MotionPrefs.settingsRowCurve) { shown = true }
             }
-            .task(id: "rescue-\(enabled)-\(epochKey)") {
-                guard enabled, !shown else { return }
+            .task(id: "rescue-\(enabled)-\(epochKey)-\(nearViewport)") {
+                // Build 98: rescue only on/near screen.
+                guard enabled, !shown, nearViewport else { return }
                 await MotionPrefs.rescueEntrance(
                     sheetDepth: sheetDepth,
                     isActive: { pageIsActive && appeared },
@@ -1434,6 +1551,7 @@ struct RevealOnAppear: ViewModifier {
     @State private var shown = false
     @State private var appeared = false
     @State private var inViewport = false
+    @State private var nearViewport = false
     @State private var instanceID = UUID().uuidString
     private var enabled: Bool { revealOn && !reduceAll && !systemReduce }
     private var seenKey: String {
@@ -1446,16 +1564,33 @@ struct RevealOnAppear: ViewModifier {
             .offset(y: shown || !enabled ? 0 : 34)
             .allowsHitTesting(shown || !enabled)
             .accessibilityHidden(!shown && enabled)
-            .viewportVisibilityGate($inViewport)
+            .viewportVisibilityGate($inViewport, near: $nearViewport,
+                                    active: !shown)
             .onChange(of: epochKey) { _, _ in
                 var t = Transaction()
                 t.disablesAnimations = true
-                withTransaction(t) { shown = false }
+                withTransaction(t) {
+                    shown = false
+                    // Gate was off while shown (build 98):
+                    // drop stale visibility so an off-screen
+                    // card cannot play on the old signal; the
+                    // re-armed gate re-reports for real.
+                    inViewport = false
+                    nearViewport = false
+                }
             }
             .onChange(of: replay) { _, _ in
                 var t = Transaction()
                 t.disablesAnimations = true
-                withTransaction(t) { shown = false }
+                withTransaction(t) {
+                    shown = false
+                    // Gate was off while shown (build 98):
+                    // drop stale visibility so an off-screen
+                    // card cannot play on the old signal; the
+                    // re-armed gate re-reports for real.
+                    inViewport = false
+                    nearViewport = false
+                }
             }
             .onAppear {
                 appeared = true
@@ -1489,8 +1624,12 @@ struct RevealOnAppear: ViewModifier {
                 EntranceGate.shared.markSeen(seenKey)
                 withAnimation(MotionPrefs.revealCurve) { shown = true }
             }
-            .task(id: "rescue-\(enabled)-\(replay ?? -1)-\(epochKey)") {
-                guard enabled, !shown else { return }
+            .task(id: "rescue-\(enabled)-\(replay ?? -1)-\(epochKey)-\(nearViewport)") {
+                // Build 98: rescue runs only on/near screen
+                // (or in a demo replay); below-screen cards
+                // keep their scroll motion and seen-key.
+                guard enabled, !shown,
+                      nearViewport || replay != nil else { return }
                 await MotionPrefs.rescueEntrance(
                     sheetDepth: sheetDepth,
                     isActive: { pageIsActive && appeared },
@@ -2273,8 +2412,10 @@ struct PrayerScrub: ViewModifier {
 extension View {
     func prayerScrub() -> some View { modifier(PrayerScrub()) }
     /// Reports real scroll-viewport visibility (iOS 18
-    /// onScrollVisibilityChange; appear/disappear on iOS 17,
-    /// where a lazy row mounts slightly ahead of the fold).
+    /// onScrollVisibilityChange; on iOS 17 the geometry
+    /// viewport gate — appear/disappear fired ahead of the
+    /// fold, so the carousel advanced and countdowns ticked
+    /// below screen, build 98).
     func scrollVisibilityGate(_ visible: Binding<Bool>) -> some View {
         modifier(ScrollVisibilityGate(visible: visible))
     }
@@ -2287,9 +2428,7 @@ struct ScrollVisibilityGate: ViewModifier {
                 if visible != isVisible { visible = isVisible }
             }
         } else {
-            content
-                .onAppear { visible = true }
-                .onDisappear { visible = false }
+            content.viewportVisibilityGate($visible)
         }
     }
 }

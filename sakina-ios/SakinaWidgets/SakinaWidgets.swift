@@ -7,7 +7,25 @@ import WidgetKit
 // على الافتراضي (القاهرة/الطريقة المصرية) بدل أن يعرض بيانات مزيفة أو ينهار.
 
 enum WidgetStore {
-    static let appGroup = "group.com.dx.sakina"
+    /// AltStore/SideStore free-team resigning grants a
+    /// team-suffixed App Group and publishes the granted ids as
+    /// ALTAppGroups in this appex's Info.plist; the literal
+    /// group is then not ours to open and every read silently
+    /// falls back to defaults. Resolve the granted id first
+    /// (build 98); other signers keep the literal group.
+    static let appGroup: String = {
+        if let granted = Bundle.main
+            .object(forInfoDictionaryKey: "ALTAppGroups") as? [String],
+           let first = granted.first(where: { $0.hasPrefix("group.") }) {
+            return first
+        }
+        if let granted = Bundle.main
+            .object(forInfoDictionaryKey: "ALTAppGroups") as? String,
+           granted.hasPrefix("group.") {
+            return granted
+        }
+        return "group.com.dx.sakina"
+    }()
     static var defaults: UserDefaults? { UserDefaults(suiteName: appGroup) }
 
     static var city: CityPreset {
@@ -38,7 +56,11 @@ enum WidgetStore {
         return PrayerCalculator(latitude: city.latitude, longitude: city.longitude,
                                 method: method, madhab: madhab,
                                 timeZone: city.timeZone,
-                                minuteAdjustment: defaults?.integer(forKey: "sakina.minuteAdjust") ?? 0)
+                                // Clamped like the app's
+                                // Prefs.calculator (MED6).
+                                minuteAdjustment: max(-30, min(30,
+                                    defaults?.integer(
+                                        forKey: "sakina.minuteAdjust") ?? 0)))
     }
     /// "strong" = الأقوى (الافتراضي) ، "calm" = الهدوء
     static var face: String { defaults?.string(forKey: "sakina.widgetFace") ?? "strong" }
@@ -163,6 +185,75 @@ enum WidgetStore {
     }
 }
 
+/// App-identical prayer times for the widget (build 98 MED6).
+/// The app does NOT use the raw calculator: PrayerDayCache
+/// (HomeCards.swift) zeroes the minute adjustment, applies
+/// the polar nearest-latitude fallback (48.5°) whenever ANY
+/// event is missing — the shared calculator only falls back
+/// above |48.5°| latitude — then shifts the five prayers
+/// (never sunrise) by the clamped adjustment. The widget
+/// used the raw calculator, so at polar/high latitudes and
+/// with an out-of-range adjustment its times diverged from
+/// the app's. Mirror the app rule exactly here.
+enum WidgetPrayerTimes {
+    static func times(calc: PrayerCalculator,
+                      on date: Date) -> DayPrayerTimes {
+        var raw = calc
+        raw.minuteAdjustment = 0
+        var result = raw.times(on: date)
+        if Prayer.allCases.contains(where: { result.times[$0] == nil }) {
+            let clamped = PrayerCalculator(
+                latitude: calc.latitude < 0 ? -48.5 : 48.5,
+                longitude: calc.longitude, method: calc.method,
+                madhab: calc.madhab, timeZone: calc.timeZone,
+                minuteAdjustment: 0)
+            result = clamped.times(on: date)
+        }
+        let adjust = max(-30, min(30, calc.minuteAdjustment))
+        if adjust != 0 {
+            var shifted = result.times
+            for prayer in Prayer.allCases where prayer.isPrayer {
+                if let time = shifted[prayer] {
+                    shifted[prayer] = time.addingTimeInterval(
+                        Double(adjust) * 60)
+                }
+            }
+            result = DayPrayerTimes(date: result.date, times: shifted)
+        }
+        return result
+    }
+
+    /// Same next/previous rule as PrayerDayCache: strictly
+    /// after `now` is next, at-or-before is previous.
+    static func nextAndPrevious(
+        calc: PrayerCalculator, at now: Date
+    ) -> (next: (Prayer, Date), previous: (Prayer, Date)?) {
+        let today = times(calc: calc, on: now)
+        for entry in today.ordered
+        where entry.prayer.isPrayer && entry.time > now {
+            let previous = today.ordered.last {
+                $0.prayer.isPrayer && $0.time <= now
+            }
+            if let previous {
+                return ((entry.prayer, entry.time),
+                        (previous.prayer, previous.time))
+            }
+            var cityCal = Calendar(identifier: .gregorian)
+            cityCal.timeZone = calc.timeZone
+            let yesterday = cityCal.date(
+                byAdding: .day, value: -1, to: now) ?? now
+            let isha = times(calc: calc, on: yesterday).time(for: .isha)
+            return ((entry.prayer, entry.time), (.isha, isha))
+        }
+        var cityCal = Calendar(identifier: .gregorian)
+        cityCal.timeZone = calc.timeZone
+        let tomorrow = cityCal.date(
+            byAdding: .day, value: 1, to: now) ?? now
+        return ((.fajr, times(calc: calc, on: tomorrow).time(for: .fajr)),
+                (.isha, today.time(for: .isha)))
+    }
+}
+
 extension Prayer {
     var localizedName: String {
         let v = L10n.t(rawValue)
@@ -251,16 +342,24 @@ struct SakinaProvider: TimelineProvider {
         cityCal.timeZone = calculator.timeZone
         for dayOffset in 0...1 {
             guard let day = cityCal.date(byAdding: .day, value: dayOffset, to: now) else { continue }
-            for (_, time) in calculator.times(on: day).ordered where time > now {
-                entries.append(makeEntry(at: time.addingTimeInterval(60), calculator: calculator))
+            for (prayer, time) in WidgetPrayerTimes.times(
+                calc: calculator, on: day).ordered
+            where prayer.isPrayer && time > now {
+                // SMALL8: +1s, not +60s — the old entry left the
+                // just-passed prayer showing as "next" (with a
+                // dead countdown) for up to a minute after its
+                // time. Next/previous treats at-or-before as
+                // previous, so +1s flips it immediately.
+                entries.append(makeEntry(at: time.addingTimeInterval(1), calculator: calculator))
             }
         }
         // City-midnight entry: date-gated counters (adhkar/salawat)
         // and the Hijri date flip to the new day without the app
-        // being opened (build 92).
+        // being opened (build 92). +1s for the same SMALL8
+        // reason: counters/Hijri flipped a minute late.
         let midnight = WidgetStore.nextMidnight(after: now)
         if midnight > now {
-            entries.append(makeEntry(at: midnight.addingTimeInterval(60),
+            entries.append(makeEntry(at: midnight.addingTimeInterval(1),
                                      calculator: calculator))
         }
         entries.sort { $0.date < $1.date }
@@ -270,10 +369,12 @@ struct SakinaProvider: TimelineProvider {
     }
     private func makeEntry(at date: Date, calculator: PrayerCalculator? = nil) -> SakinaEntry {
         let calculator = calculator ?? WidgetStore.calculator
-        let (next, previous) = calculator.nextAndPrevious(at: date)
+        let (next, previous) = WidgetPrayerTimes.nextAndPrevious(
+            calc: calculator, at: date)
         return SakinaEntry(date: date, cityName: WidgetStore.cityDisplayName,
                            nextPrayer: next.0, nextTime: next.1, previousTime: previous?.1,
-                           today: calculator.times(on: date),
+                           today: WidgetPrayerTimes.times(
+                               calc: calculator, on: date),
                            face: WidgetStore.face, style: WidgetStore.style,
                            dataNote: WidgetStore.dataNote(at: date))
     }
@@ -654,7 +755,7 @@ struct VerseProvider: TimelineProvider {
         let now = Date()
         let midnight = WidgetStore.nextMidnight(after: now)
         completion(Timeline(entries: [makeEntry(at: now),
-                                      makeEntry(at: midnight.addingTimeInterval(60))],
+                                      makeEntry(at: midnight.addingTimeInterval(1))],
                             policy: .after(midnight.addingTimeInterval(120))))
     }
 }
@@ -782,7 +883,7 @@ struct SimpleProvider: TimelineProvider {
         // 0 on the new day without the app being opened.
         completion(Timeline(entries: [SimpleEntry.make(at: now),
                                       SimpleEntry.make(
-                                          at: midnight.addingTimeInterval(60))],
+                                          at: midnight.addingTimeInterval(1))],
                             policy: .after(midnight.addingTimeInterval(120))))
     }
 }

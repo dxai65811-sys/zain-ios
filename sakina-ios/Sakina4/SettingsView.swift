@@ -95,7 +95,11 @@ struct SetIcon: View {
     @State private var popStage: Int
     @State private var burstStage = 0
     @State private var burstToken = 0
-    @State private var poppedFor: Int? = nil
+    @State private var poppedFor: String? = nil
+    /// Real on-screen visibility (build 98): the pop used to
+    /// run from onAppear, so lazy rows popped below the fold
+    /// and re-popped on every scroll back.
+    @State private var visible = false
     @State private var sheetsRetained = false
 
     init(symbol: String, colors: [Color], text: String? = nil,
@@ -113,7 +117,17 @@ struct SetIcon: View {
     }
     private var uncovered: Bool { sheets.depth <= sheetDepth }
     private var live: Bool {
-        popOn && envActive && uncovered && scenePhase == .active
+        popOn && visible && envActive && uncovered
+            && scenePhase == .active
+    }
+    private var popSession: String {
+        popReplay.map { "demo-\($0)" } ?? epochKey
+    }
+    /// Reveal-once memory across lazy remounts, like the row
+    /// entrances: a remounted tile in the same session is
+    /// settled, not re-popped (build 98).
+    private var popSeenKey: String {
+        "\(iconGateKey)-pop-\(motionIndex ?? -1)"
     }
     private var tileScale: CGFloat {
         let pop: CGFloat = popStage == 0 ? 0.4 : popStage == 1 ? 1.22
@@ -159,6 +173,7 @@ struct SetIcon: View {
             .scaleEffect(popOn ? tileScale : 1)
             .rotationEffect(.degrees(popOn ? tileRotation : 0))
             .opacity(popOn && popStage == 0 ? 0 : 1)
+            .viewportVisibilityGate($visible)
             .onAppear {
                 if motionIndex != nil {
                     EntranceGate.shared.mount(iconGateKey)
@@ -169,9 +184,10 @@ struct SetIcon: View {
                 if motionIndex != nil {
                     EntranceGate.shared.unmount(iconGateKey)
                 }
-                // Re-arm pop for the scroll back.
-                poppedFor = nil
-                popStage = popOn ? 0 : 3
+                // No re-arm (build 98): a popped tile stays
+                // settled on scroll back; only a new session
+                // (epoch/replay) pops again.
+                visible = false
                 burstStage = 0
                 if sheetsRetained {
                     sheetsRetained = false
@@ -179,7 +195,7 @@ struct SetIcon: View {
                 }
             }
             .onChange(of: popOn) { _, _ in syncSheets() }
-            .task(id: "pop-\(live)-\(popReplay ?? -1)") { await playPop() }
+            .task(id: "pop-\(live)-\(popSession)") { await playPop() }
             .task(id: "burst-\(burstToken)") { await playBurst() }
             .onReceive(NotificationCenter.default.publisher(
                 for: .sakinaIconBurst)) { note in
@@ -199,28 +215,47 @@ struct SetIcon: View {
         }
     }
     private func playPop() async {
-        let replayKey = popReplay ?? -1
         guard popOn else { popStage = 3; return }
+        // Below the fold: stay posed, pop when really seen —
+        // never spend it unseen (build 98).
+        guard visible else { return }
         // Covered/inactive mid-pop: snap to rest, never leave a
         // scaled or invisible tile behind the sheet.
         guard live else { popStage = 3; return }
-        guard poppedFor != replayKey else { return }
+        guard poppedFor != popSession else { return }
+        if popReplay == nil,
+           EntranceGate.shared.hasSeen(popSeenKey) {
+            poppedFor = popSession
+            popStage = 3
+            return
+        }
         let firstScreen = popReplay != nil
             || EntranceGate.shared.shouldPlay(iconGateKey)
         if !firstScreen && ScrollActivity.shared.isFastScrolling {
             // Fast scroll: settled tile, no pop under finger.
-            poppedFor = replayKey
+            poppedFor = popSession
+            if popReplay == nil {
+                EntranceGate.shared.markSeen(popSeenKey)
+            }
             popStage = 3
             return
         }
-        poppedFor = replayKey
+        poppedFor = popSession
+        if popReplay == nil {
+            EntranceGate.shared.markSeen(popSeenKey)
+        }
         var t = Transaction()
         t.disablesAnimations = true
         withTransaction(t) { popStage = 0 }
         // Below-fold rows pop as they scroll in (short delay),
         // first-screen rows keep the website stagger.
+        // First-screen stagger counts from the session
+        // window opening, so a tile becoming visible late in
+        // the window does not sit invisible for its full
+        // index delay (build 98).
         let delay = firstScreen
-            ? Double(motionIndex ?? 0) * 0.07
+            ? max(0.03, Double(motionIndex ?? 0) * 0.07
+                  - EntranceGate.shared.windowAge(iconGateKey))
             : Double(min(motionIndex ?? 0, 2)) * 0.05
         if delay > 0 {
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
@@ -325,7 +360,10 @@ private struct LiveAnimatedTextIcon: View {
         Text(text).font(AppFont.ui(size: 15, weight: .bold)).foregroundStyle(.white)
             .scaleEffect(x: 1, y: pose.0)
             .offset(y: pose.1)
-            .onAppear { visible = true }
+            // Real viewport visibility, not onAppear (build
+            // 98, matching AnimatedSymbol): lazy rows built
+            // ahead of the fold no longer run the idle loop.
+            .viewportVisibilityGate($visible)
             .onDisappear {
                 visible = false
                 IconMotionClock.shared.unregister(channel)
@@ -429,7 +467,10 @@ struct SetSheetHeader: View {
                     .font(AppFont.ui(size: 12, weight: .bold)).foregroundStyle(SetPal.muted(scheme))
                     .frame(width: 44, height: 44)
                     .background(SetPal.line(scheme).opacity(0.5)).clipShape(Circle())
+                    .contentShape(Circle())
             }
+            .buttonStyle(PressVariantStyle(scale: 0.94, duration: 0.16))
+            .accessibilityLabel(biText("إغلاق", "Close"))
         }
         .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 12)
     }
@@ -1009,7 +1050,13 @@ struct SettingsView: View {
     private func refreshNotifStatus() {
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             DispatchQueue.main.async {
-                notifStatus = settings.authorizationStatus == .denied ? "denied" : "ok"
+                // Build 98 (MED5): banners/sound off in iOS
+                // Settings counts as blocked, not "ok".
+                let styleOff = settings.alertSetting == .disabled
+                    || settings.alertStyle == .none
+                    || settings.soundSetting == .disabled
+                notifStatus = (settings.authorizationStatus == .denied
+                               || styleOff) ? "denied" : "ok"
                 if settings.authorizationStatus == .denied && notifOn { notifOn = false }
             }
         }
@@ -1598,6 +1645,10 @@ extension View {
             .opacity(appeared || !enabled ? 1 : 0)
             .scaleEffect(appeared || !enabled ? 1 : 0.985)
             .offset(y: appeared || !enabled ? 0 : 20)
+            // Posed invisible = not tappable, not VoiceOver-
+            // reachable (build 98); both return with `appeared`.
+            .allowsHitTesting(appeared || !enabled)
+            .accessibilityHidden(!appeared && enabled)
             .animation(enabled
                        ? MotionPrefs.entranceCurve
                            .delay(Double(min(max(index, 0), 8)) * 0.055)
@@ -1750,11 +1801,11 @@ struct LanguagePage: View {
                             language = lang.0
                             if lang.0.isEmpty {
                                 UserDefaults.standard.set(false, forKey: "languageExplicit")
-                                UserDefaults(suiteName: "group.com.dx.sakina")?
+                                UserDefaults(suiteName: WidgetSync.appGroup)?
                                     .removeObject(forKey: "sakina.language")
                             } else {
                                 UserDefaults.standard.set(true, forKey: "languageExplicit")
-                                UserDefaults(suiteName: "group.com.dx.sakina")?
+                                UserDefaults(suiteName: WidgetSync.appGroup)?
                                     .set(lang.0, forKey: "sakina.language")
                             }
                             WidgetSync.sync()

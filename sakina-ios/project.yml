@@ -8,7 +8,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "4.0"
-    CURRENT_PROJECT_VERSION: "97"
+    CURRENT_PROJECT_VERSION: "98"
 targets:
   Sakina:
     type: application
@@ -35,6 +35,11 @@ targets:
     dependencies:
       - target: SakinaWidgets
         embed: true
+        # Explicit (build 98): the Embed App Extensions phase
+        # must carry CodeSignOnCopy, as in Xcode's own widget
+        # template, so a signed build re-signs the appex on
+        # embed instead of shipping it with a stale signature.
+        codeSign: true
     entitlements:
       path: Sakina/Sakina.entitlements
       properties:
@@ -67,6 +72,13 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dx.sakina
         PRODUCT_NAME: Sakina
+        # iPhone-only (build 98, SMALL10): family 1 here and in
+        # the widget target. The appiconsets stay universal
+        # idiom on purpose: pinning them to iphone makes every
+        # alternate icon an unassigned child actool drops
+        # (build 94). An iPad icon rendition inside Assets.car
+        # is the accepted byproduct; it does not make the app
+        # iPad-installable at family 1.
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: NO
@@ -108,6 +120,11 @@ targets:
         PRODUCT_NAME: SakinaWidgets
         TARGETED_DEVICE_FAMILY: "1"
         SKIP_INSTALL: YES
+        # Xcode's app-extension template sets this (build 98):
+        # link only extension-safe APIs. The appex sources use
+        # none of the unsafe ones (no UIApplication), so this
+        # is template parity, not a behaviour change.
+        APPLICATION_EXTENSION_API_ONLY: YES
         DEVELOPMENT_TEAM: ""
         CODE_SIGN_STYLE: Automatic
 schemes:

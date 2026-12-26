@@ -264,7 +264,7 @@ struct LocationPage: View {
         UserDefaults.standard.set(city.2, forKey: "customCityLat")
         UserDefaults.standard.set(city.3, forKey: "customCityLng")
         UserDefaults.standard.set(city.5, forKey: "customCityTimeZoneID")
-        UserDefaults(suiteName: "group.com.dx.sakina")?
+        UserDefaults(suiteName: WidgetSync.appGroup)?
             .set(city.5, forKey: "sakina.timeZoneID")
         syncAll()
         let methodName = (CalculationMethod(rawValue: method) ?? .egyptian).localizedName
@@ -283,7 +283,7 @@ struct LocationPage: View {
             // the widget does not fall back to a preset city's zone.
             UserDefaults.standard.set(TimeZone.current.identifier,
                                       forKey: "customCityTimeZoneID")
-            UserDefaults(suiteName: "group.com.dx.sakina")?
+            UserDefaults(suiteName: WidgetSync.appGroup)?
                 .set(TimeZone.current.identifier, forKey: "sakina.timeZoneID")
             cityName = "موقعي الحالي"
             syncAll()
@@ -521,7 +521,7 @@ struct StoragePage: View {
                 lib.appendingPathComponent("Preferences", isDirectory: true))
         }
         if let group = fm.containerURL(
-            forSecurityApplicationGroupIdentifier: "group.com.dx.sakina") {
+            forSecurityApplicationGroupIdentifier: WidgetSync.appGroup) {
             total += directoryBytes(
                 group.appendingPathComponent("Library/Preferences",
                                              isDirectory: true))
@@ -583,7 +583,7 @@ struct StoragePage: View {
         if let domain = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: domain)
         }
-        if let group = UserDefaults(suiteName: "group.com.dx.sakina") {
+        if let group = UserDefaults(suiteName: WidgetSync.appGroup) {
             for key in Array(group.dictionaryRepresentation().keys) {
                 group.removeObject(forKey: key)
             }
@@ -591,6 +591,10 @@ struct StoragePage: View {
         for flag in motionFlags {
             UserDefaults.standard.set(true, forKey: flag)
         }
+        // SMALL7: the reset is the moment a failed marker write
+        // bites — re-verify/retry the durable marker now (and
+        // re-assert both flags), not only at next launch.
+        SakinaApp.verifyMigrationMarker()
         SleepTimerStore.shared.cancel()
         deleteAudioDownloads(quiet: true)
         clearTemporaryFiles(quiet: true)
@@ -603,29 +607,65 @@ struct StoragePage: View {
         // reset state to widgets as synced user data. Empty
         // group = widgets show their honest default note.
         WidgetSync.resetToDefault()
-        // Delayed sweep: a scheduler pass already inside its add
+        // Delayed sweeps: a scheduler pass already inside its add
         // loop when the reset landed can have center.add calls
         // processed after removeAllPending above, resurrecting
-        // alerts. Sweep the scheduler prefixes once more, only
-        // while this reset is still the latest epoch and every
-        // alert toggle is still off (a re-enable meanwhile wins).
+        // alerts. The old single 2s sweep (build 98 BIG4) missed
+        // adds the system processed later than that, so sweep
+        // repeatedly out to 30s — only while this reset is still
+        // the latest epoch and every alert toggle is still off
+        // (a re-enable meanwhile wins). Focus/preview ids are
+        // swept only in the first pass: a focus session or
+        // preview the user starts after the reset is legitimate
+        // and must not be deleted by a later sweep, while
+        // scheduler prefixes can never be legitimate with every
+        // toggle off.
         let resetEpoch = NotificationScheduler.epoch
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            guard resetEpoch == NotificationScheduler.epoch,
-                  !["notifOn", "salawatOn", "ramadanAlerts"].contains(
-                    where: { UserDefaults.standard.bool(forKey: $0) })
-            else { return }
-            let center = UNUserNotificationCenter.current()
-            center.getPendingNotificationRequests { pending in
-                guard resetEpoch == NotificationScheduler.epoch
+        let resetAt = Date()
+        for (index, delay) in [2.0, 6.0, 15.0, 30.0].enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard resetEpoch == NotificationScheduler.epoch,
+                      !["notifOn", "salawatOn", "ramadanAlerts"].contains(
+                        where: { UserDefaults.standard.bool(forKey: $0) })
                 else { return }
-                center.removePendingNotificationRequests(
-                    withIdentifiers: pending.map(\.identifier).filter {
-                        id in NotificationScheduler.prefixes.contains {
-                            id.hasPrefix($0)
-                        } || ["sakinaFocus5", "sakinaFocusEnd",
-                              "adhan-preview"].contains(id)
-                    })
+                let center = UNUserNotificationCenter.current()
+                center.getPendingNotificationRequests { pending in
+                    guard resetEpoch == NotificationScheduler.epoch,
+                          !["notifOn", "salawatOn", "ramadanAlerts"]
+                            .contains(where: {
+                                UserDefaults.standard.bool(forKey: $0)
+                            })
+                    else { return }
+                    center.removePendingNotificationRequests(
+                        withIdentifiers: pending.filter { request in
+                            if NotificationScheduler.prefixes.contains(
+                                where: { request.identifier.hasPrefix($0) }) {
+                                return true
+                            }
+                            // First pass only, and only requests
+                            // that predate the reset: a preview
+                            // fires 3s after scheduling and a
+                            // focus end matches focusEndAt, so a
+                            // session/preview started AFTER the
+                            // reset is never swept.
+                            guard index == 0 else { return false }
+                            switch request.identifier {
+                            case "adhan-preview":
+                                let fire = (request.trigger
+                                    as? UNTimeIntervalNotificationTrigger)?
+                                    .nextTriggerDate()
+                                return fire.map {
+                                    $0 <= resetAt.addingTimeInterval(3.5)
+                                } ?? true
+                            case "sakinaFocus5", "sakinaFocusEnd":
+                                return UserDefaults.standard.double(
+                                    forKey: "focusEndAt")
+                                    <= resetAt.timeIntervalSince1970
+                            default:
+                                return false
+                            }
+                        }.map(\.identifier))
+                }
             }
         }
         sizeTick += 1
@@ -738,6 +778,7 @@ struct StoragePage: View {
             "dhikrCounts", "dhikrCountsDate", "adhkarDoneDate", "recitFavourites",
             "recitLastReader", "adhanChoice", "settingsPath",
             "alternateIconName",
+            "wirdCreditDate", "wirdCreditMax", "wirdCarryDate",
             "prayerTracking", "qadaCounts", "savedDuasB64", "savedDuaDraft",
             "adhanFor_fajr", "adhanFor_dhuhr", "adhanFor_asr",
             "adhanFor_maghrib", "adhanFor_isha"]
@@ -755,7 +796,13 @@ struct StoragePage: View {
             "quranFontSize": 12...60, "customCityLat": -90...90,
             "customCityLng": -180...180, "recitLastPosition": 0...100_000,
             "recitLastDuration": 0...100_000, "recitSpeed": 0.25...3,
-            "adhanVolume": 0...1, "adhanFade": 0...60]
+            "adhanVolume": 0...1, "adhanFade": 0...60,
+            // Export writes the sleep-timer end as epoch seconds
+            // (build 98 BIG2: it was exported but not allowlisted,
+            // so restore rejected the app's own backup). Accept
+            // any plausible epoch; applyRestore drops it as a
+            // transient timer instead of re-arming it.
+            "recitSleepEnds": 0...4_102_444_800]
         let boolKeys: Set<String> = ["haptics", "notifOn", "reminder10", "salawatOn",
             "ramadanAlerts", "languageExplicit", "accountVerified", "mushafPageMode",
             "adhanFadeOn", "adhanVibrate", "adhanFajrSpecial",
@@ -874,8 +921,25 @@ struct StoragePage: View {
                     return (0...100_000).contains(v)
                 }
             case "dhikrCountsDate", "adhkarDoneDate", "salawatDate",
-                 "khatmaWirdDate":
+                 "khatmaWirdDate", "wirdCreditDate", "wirdCarryDate":
                 return dateOK(str)
+            case "wirdCreditMax":
+                // "surah:ayah,..." per-surah high-water marks
+                // written by the mushaf wird credit (build 98
+                // BIG2: exported but not allowlisted).
+                let parts = tokens(str)
+                let surahs = parts.compactMap {
+                    Int($0.split(separator: ":").first ?? "")
+                }
+                return parts.count <= 114
+                    && Set(surahs).count == parts.count
+                    && parts.allSatisfy { part in
+                        let bits = part.split(separator: ":")
+                        guard bits.count == 2, let surah = Int(bits[0]),
+                              let ayah = Int(bits[1]) else { return false }
+                        return (1...114).contains(surah)
+                            && (1...286).contains(ayah)
+                    }
             case "tasbeehPhrase":
                 return ["سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", "سُبْحَانَ اللَّهِ",
                         "الْحَمْدُ لِلَّهِ", "اللَّهُ أَكْبَرُ",
@@ -1051,11 +1115,18 @@ struct StoragePage: View {
         // reminders, the adhan preview, deep-link leftovers and
         // currently playing audio all stop first.
         NotificationScheduler.invalidatePendingWork()
+        let restoreEpoch = NotificationScheduler.epoch
         DhikrCounts.clearPending()
         SleepTimerStore.shared.cancel()
         AudioEngine.shared.stop()
-        UNUserNotificationCenter.current().removePendingNotificationRequests(
-            withIdentifiers: ["sakinaFocus5", "sakinaFocusEnd", "adhan-preview"])
+        // ALL pending, not only focus/preview (build 98 BIG4):
+        // pre-restore scheduler alerts left pending could fire
+        // with the old city/toggles when the restored toggles
+        // are off, and rescheduleAll's async cancel could race
+        // an in-flight add landing after it. The delayed
+        // cleanup+rebuild below covers adds still in flight.
+        UNUserNotificationCenter.current()
+            .removeAllPendingNotificationRequests()
         for key in ["focusEndAt", "pendingSurah", "pendingAyah",
                     "pendingQibla", "pendingDhikrID", "adhkarCategory",
                     "settingsDest", "customCityUpdatedAt"] {
@@ -1072,13 +1143,25 @@ struct StoragePage: View {
             UserDefaults.standard.removeObject(forKey: key)
         }
         for (k, v) in validated
-        where k != "savedDuasB64" && k != "alternateIconName" {
+        where k != "savedDuasB64" && k != "alternateIconName"
+            // Transient sleep timer: accepted in validation so
+            // the app's own export restores (BIG2), but never
+            // re-armed by a restore — it would pause playback
+            // after a later relaunch for a timer the user set
+            // on another install/day.
+            && k != "recitSleepEnds" {
             UserDefaults.standard.set(v, forKey: k)
         }
-        for flag in ["motionDefaultsV94", "motionDefaultsV95"]
-        where validated[flag] == nil {
+        UserDefaults.standard.removeObject(forKey: "recitSleepEnds")
+        // Motion migration flags are forced true even when the
+        // backup carries false (build 98 SMALL7): restored
+        // switches are post-migration values, and a false flag
+        // re-ran the one-time repair on next launch, force-
+        // enabling motion the user had turned off.
+        for flag in ["motionDefaultsV94", "motionDefaultsV95"] {
             UserDefaults.standard.set(true, forKey: flag)
         }
+        SakinaApp.verifyMigrationMarker()
         // Chosen alternate icon (absent in old backups = keep the
         // current one; present = apply, "" = primary icon).
         if let icon = validated["alternateIconName"] as? String,
@@ -1099,7 +1182,7 @@ struct StoragePage: View {
         // Absent language = follow device (replace semantics).
         if validated["language"] == nil {
             UserDefaults.standard.set(false, forKey: "languageExplicit")
-            UserDefaults(suiteName: "group.com.dx.sakina")?
+            UserDefaults(suiteName: WidgetSync.appGroup)?
                 .removeObject(forKey: "sakina.language")
         }
         if let lang = validated["language"] as? String {
@@ -1107,23 +1190,60 @@ struct StoragePage: View {
                 // Backup had no explicit language: follow the device.
                 UserDefaults.standard.removeObject(forKey: "language")
                 UserDefaults.standard.set(false, forKey: "languageExplicit")
-                UserDefaults(suiteName: "group.com.dx.sakina")?
+                UserDefaults(suiteName: WidgetSync.appGroup)?
                     .removeObject(forKey: "sakina.language")
             } else {
                 UserDefaults.standard.set(true, forKey: "languageExplicit")
-                UserDefaults(suiteName: "group.com.dx.sakina")?
+                UserDefaults(suiteName: WidgetSync.appGroup)?
                     .set(lang, forKey: "sakina.language")
             }
         }
         if let tz = validated["customCityTimeZoneID"] as? String {
-            UserDefaults(suiteName: "group.com.dx.sakina")?
+            UserDefaults(suiteName: WidgetSync.appGroup)?
                 .set(tz, forKey: "sakina.timeZoneID")
         } else {
-            UserDefaults(suiteName: "group.com.dx.sakina")?
+            UserDefaults(suiteName: WidgetSync.appGroup)?
                 .removeObject(forKey: "sakina.timeZoneID")
         }
         NotificationScheduler.rescheduleAll()
         WidgetSync.sync()
+        // Delayed cleanup + rebuild (build 98 BIG4): a scheduler
+        // pass in flight when the restore landed can have
+        // center.add calls processed after removeAllPending /
+        // rescheduleAll above, resurrecting pre-restore alerts
+        // (same identifiers, old city/times) or alerts the
+        // restored toggles have off. Pending requests carry no
+        // epoch, so the only safe sweep is prefixes + rebuild
+        // from current defaults — repeated once more later for
+        // a slow system queue. Skipped if a reset/restore has
+        // since bumped the epoch (that newer state owns the
+        // schedule); a toggle/city change meanwhile is honoured
+        // because the rebuild reads current defaults. Focus /
+        // preview are NOT swept here: ones the user starts
+        // after the restore are legitimate.
+        for delay in [2.5, 9.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard restoreEpoch == NotificationScheduler.epoch
+                else { return }
+                let center = UNUserNotificationCenter.current()
+                center.getPendingNotificationRequests { pending in
+                    guard restoreEpoch == NotificationScheduler.epoch
+                    else { return }
+                    center.removePendingNotificationRequests(
+                        withIdentifiers: pending.map(\.identifier).filter {
+                            id in NotificationScheduler.prefixes.contains {
+                                id.hasPrefix($0)
+                            }
+                        })
+                    DispatchQueue.main.async {
+                        guard restoreEpoch
+                                == NotificationScheduler.epoch
+                        else { return }
+                        NotificationScheduler.rescheduleAll()
+                    }
+                }
+            }
+        }
         toastCenterOpt?.show(L10n.t("restored"), icon: "checkmark.seal.fill")
     }
 }
@@ -1765,7 +1885,7 @@ struct AboutPage: View {
             + "\(L10n.t("prayerTimesTitle"))، \(L10n.t("adhkarAndTasbeeh"))، "
             + "\(L10n.t("qiblaWord"))، \(L10n.t("ramadanWord"))، "
             + "\(L10n.t("widgetSection")).\n"
-            + "الحقوق محفوظة للمبرمج علاء عبد السلام"
+            + L10n.t("developerCredit")
     }
     var body: some View {
         ScrollView {
@@ -1780,7 +1900,7 @@ struct AboutPage: View {
                         Image(systemName: "moon.fill")
                             .font(AppFont.ui(size: 40)).foregroundStyle(Theme.emeraldText(scheme))
                     }
-                    Text("سكينة").font(AppFont.ui(size: 34, weight: .bold)).foregroundStyle(.white)
+                    Text(L10n.t("appNameWord")).font(AppFont.ui(size: 34, weight: .bold)).foregroundStyle(.white)
                     Text(L10n.t("aboutTagline")).foregroundStyle(.white.opacity(0.85))
                     Text("\(L10n.t("version")) \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "4.0") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""))")
                         .font(.caption.bold()).foregroundStyle(SetPal.gold2)
@@ -1872,7 +1992,7 @@ struct AboutPage: View {
                 }
 
                 VStack(spacing: 4) {
-                    Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
+                    Text(L10n.t("developerCredit"))
                         .font(.headline).foregroundStyle(SetPal.gold2)
                     Text(setText("سكينة — طمأنينة في كل لحظة", "sakinaTaglineFull"))
                         .font(.caption).foregroundStyle(.white.opacity(0.75))

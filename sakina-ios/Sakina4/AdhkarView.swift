@@ -317,7 +317,7 @@ enum DhikrCounts {
         let today = HomeData.todayKey
         UserDefaults.standard.set(total, forKey: "adhkarDoneCount")
         UserDefaults.standard.set(today, forKey: "adhkarDoneDate")
-        if let group = UserDefaults(suiteName: "group.com.dx.sakina") {
+        if let group = UserDefaults(suiteName: WidgetSync.appGroup) {
             group.set(main, forKey: "sakina.adhkarDone")
             group.set(today, forKey: "sakina.adhkarDoneDate")
             group.set(total, forKey: "sakina.adhkarDoneTotal")
@@ -407,7 +407,7 @@ struct AdhkarView: View {
                 applyPending()
                 // Heal a widget count completed before it was ever
                 // published (or left over from yesterday).
-                let group = UserDefaults(suiteName: "group.com.dx.sakina")
+                let group = UserDefaults(suiteName: WidgetSync.appGroup)
                 let stale = group?.string(forKey: "sakina.adhkarDoneTotalDate") != HomeData.todayKey
                     || (group?.integer(forKey: "sakina.adhkarDoneTotal") ?? 0)
                         != DhikrCounts.allSectionsCompletedCount
@@ -498,7 +498,7 @@ struct AdhkarView: View {
                         .font(AppFont.ui(size: 20, weight: .semibold)).foregroundStyle(.white))
                     .padding(.bottom, 10)
                 Text(title).font(AppFont.ui(size: 17, weight: .bold)).foregroundStyle(.white)
-                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .lineLimit(2).minimumScaleFactor(0.8)
                 Text(subtitle).font(AppFont.ui(size: 13)).foregroundStyle(.white.opacity(0.78))
                     .padding(.top, 3)
             }
@@ -545,7 +545,7 @@ struct AdhkarView: View {
                         .foregroundStyle(Theme.emeraldText(scheme)))
                     .padding(.bottom, 10)
                 Text(title).font(AppFont.ui(size: 17, weight: .bold)).foregroundStyle(.primary)
-                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .lineLimit(2).minimumScaleFactor(0.8)
                 Text(subtitle).font(AppFont.ui(size: 13)).foregroundStyle(SetPal.muted(scheme))
                     .padding(.top, 3)
             }

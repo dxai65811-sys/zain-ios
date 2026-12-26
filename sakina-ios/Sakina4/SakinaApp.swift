@@ -1,9 +1,14 @@
 import SwiftUI
 import BackgroundTasks
+import UserNotifications
 
 @main
 struct SakinaApp: App {
     init() {
+        // SMALL7: restore the migration flag/marker from the
+        // backup marker BEFORE the migration decides whether
+        // to re-run its force-enable repair.
+        Self.restoreMigrationMarkerIfNeeded()
         // Before any view reads motion defaults.
         MotionMigration.runOnce()
         Self.verifyMigrationMarker()
@@ -23,36 +28,82 @@ struct SakinaApp: App {
     /// repair re-ran, force-enabling motion switches the user
     /// had turned off. After runOnce() the repair has either
     /// just run or was already done, so the marker must exist:
-    /// verify it, retry the write once, and if the file still
-    /// cannot be written fall back to re-asserting + flushing
-    /// the defaults flags so at least the in-session copy is
-    /// durable. Never touches the switches themselves.
-    private static func verifyMigrationMarker() {
+    /// verify it by read-back, retry the write, keep a second
+    /// marker in Documents as fallback (SMALL7), and if every
+    /// file write still fails fall back to re-asserting +
+    /// flushing the defaults flags. Never touches the
+    /// switches themselves.
+    /// Primary marker (Application Support — the one
+    /// MotionMigration checks) + backup marker (Documents,
+    /// build 98 SMALL7). A full reset clears defaults/caches/
+    /// temp/audio but neither directory, so either file
+    /// surviving stops the repair re-running; the backup
+    /// covers a primary write that failed while Documents
+    /// was writable (and vice versa).
+    private static var migrationMarkerURLs: [URL] {
+        [.applicationSupportDirectory, .documentDirectory].compactMap {
+            FileManager.default.urls(for: $0, in: .userDomainMask).first?
+                .appendingPathComponent("motionDefaultsV95.done")
+        }
+    }
+    private static func markerOK(_ url: URL) -> Bool {
+        // Empty file counts (MotionMigration writes Data()).
+        (try? Data(contentsOf: url)) != nil
+    }
+    /// Write + read-back verify, with retries. A directory
+    /// squatting on the marker path (write always fails,
+    /// read always fails) is removed — it is our own marker
+    /// path, never user data.
+    @discardableResult
+    private static func writeMarker(_ url: URL) -> Bool {
+        if markerOK(url) { return true }
+        for _ in 0..<3 {
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(
+                atPath: url.path, isDirectory: &isDir), isDir.boolValue {
+                try? FileManager.default.removeItem(at: url)
+            }
+            try? FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try? Data("done".utf8).write(to: url, options: .atomic)
+            if markerOK(url) { return true }
+        }
+        return false
+    }
+    /// Before runOnce(): if either marker survived but the
+    /// defaults flag was wiped (reset) and/or the primary
+    /// marker is missing, restore both so the migration sees
+    /// "done" and never force-enables motion again.
+    private static func restoreMigrationMarkerIfNeeded() {
+        let urls = migrationMarkerURLs
+        guard urls.contains(where: markerOK) else { return }
+        UserDefaults.standard.set(true, forKey: "motionDefaultsV95")
+        UserDefaults.standard.set(true, forKey: "motionDefaultsV94")
+        for url in urls { writeMarker(url) }
+    }
+    /// Internal (not private): reset/restore in SettingsPages
+    /// re-verify at the moment of danger, not only at launch.
+    static func verifyMigrationMarker() {
         let defaults = UserDefaults.standard
+        for flag in ["motionDefaultsV94", "motionDefaultsV95"] {
+            defaults.set(true, forKey: flag)
+        }
+        // Both markers, each verified by read-back; one
+        // surviving is enough (init restores from either).
+        var anyMarker = false
+        for url in migrationMarkerURLs where writeMarker(url) {
+            anyMarker = true
+        }
+        // Flags read back + flushed regardless: if every file
+        // write failed, the defaults copy (preserved across
+        // reset by resetAllAppData) is the last line, and it
+        // must at least survive an immediate kill.
         for flag in ["motionDefaultsV94", "motionDefaultsV95"]
         where !defaults.bool(forKey: flag) {
             defaults.set(true, forKey: flag)
         }
-        guard let dir = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask).first
-        else {
-            defaults.synchronize()
-            return
-        }
-        let marker = dir.appendingPathComponent("motionDefaultsV95.done")
-        func markerOK() -> Bool {
-            (try? Data(contentsOf: marker)) != nil
-        }
-        if markerOK() { return }
-        for _ in 0..<2 {
-            try? FileManager.default.createDirectory(
-                at: dir, withIntermediateDirectories: true)
-            try? Data("done".utf8).write(to: marker, options: .atomic)
-            if markerOK() { return }
-        }
-        // File fallback unavailable: flush the defaults copy so
-        // the flag at least survives an immediate kill.
-        defaults.synchronize()
+        if !anyMarker { defaults.synchronize() }
     }
 }
 
@@ -66,9 +117,8 @@ struct SakinaApp: App {
 /// least one notification switch is on, so the self-renewing
 /// task does not wake the app forever for a user with every
 /// alert off (build 95 audit). The handler only reschedules —
-/// never prompts (requestIfNeeded: false) — and completes
-/// immediately; iOS decides actual run timing, so this extends
-/// coverage but is not a guarantee.
+/// never prompts (requestIfNeeded: false); iOS decides actual
+/// run timing, so this extends coverage but is not a guarantee.
 enum NotificationRenewal {
     static let identifier = "com.dx.sakina.notifRenew"
     static func register() {
@@ -79,12 +129,65 @@ enum NotificationRenewal {
                 task.setTaskCompleted(success: false)
                 return
             }
-            refresh.expirationHandler = {
-                refresh.setTaskCompleted(success: false)
+            // MED4: rescheduleAll is fire-and-forget async
+            // (getNotificationSettings -> getPending -> adds,
+            // no completion API), and the handler used to call
+            // setTaskCompleted immediately — iOS could suspend
+            // the app before the adds landed, so the renewal
+            // silently never happened. Keep the task alive
+            // until the pending set is observed stable (the
+            // scheduler removes then re-adds, so the identifier
+            // set changes while it works), bounded well inside
+            // the BGAppRefresh budget, completing exactly once
+            // (expiration wins if iOS cuts it short). The true
+            // fix is a completion handler on the scheduler's
+            // adds (PrayerView NotificationScheduler.schedule).
+            let finishLock = NSLock()
+            var finished = false
+            func finish(_ success: Bool) {
+                finishLock.lock()
+                guard !finished else { finishLock.unlock(); return }
+                finished = true
+                finishLock.unlock()
+                refresh.setTaskCompleted(success: success)
             }
+            refresh.expirationHandler = { finish(false) }
             NotificationScheduler.rescheduleAll(requestIfNeeded: false)
             submit()
-            refresh.setTaskCompleted(success: true)
+            let started = Date()
+            var lastSignature: String? = nil
+            var stableChecks = 0
+            func poll() {
+                let elapsed = Date().timeIntervalSince(started)
+                UNUserNotificationCenter.current()
+                    .getPendingNotificationRequests { pending in
+                        finishLock.lock()
+                        let done = finished
+                        finishLock.unlock()
+                        guard !done else { return }
+                        let signature = pending
+                            .map(\.identifier).sorted()
+                            .joined(separator: ",")
+                        if signature == lastSignature {
+                            stableChecks += 1
+                        } else {
+                            lastSignature = signature
+                            stableChecks = 0
+                        }
+                        // Minimum dwell so a not-yet-started
+                        // scheduler (empty->empty) is not read
+                        // as stable; hard cap at 25s.
+                        if (elapsed >= 5 && stableChecks >= 3)
+                            || elapsed >= 25 {
+                            finish(true)
+                            return
+                        }
+                        DispatchQueue.global(qos: .utility)
+                            .asyncAfter(deadline: .now() + 1) { poll() }
+                    }
+            }
+            DispatchQueue.global(qos: .utility)
+                .asyncAfter(deadline: .now() + 1) { poll() }
         }
     }
     static func submit() {
@@ -141,6 +244,10 @@ struct RootView: View {
     /// Tabs whose tooltip already showed this session: tooltip
     /// once per tab, not on every tap.
     @State private var barTipShown: Set<Int> = []
+    /// MED5 warning signature already shown this session, so
+    /// the banner/sound warning does not toast on every
+    /// foregrounding.
+    @State private var notifStyleWarned = ""
     @ObservedObject private var sheets = SheetMonitor.shared
     @State private var sheetsRetained = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -313,6 +420,54 @@ struct RootView: View {
             sheetsRetained = false
             sheets.release()
         }
+    }
+
+    /// MED5: authorizationStatus alone is not the whole
+    /// permission. A user who turned Banners and/or Sounds off
+    /// for Sakina in iOS Settings is still .authorized, so
+    /// every switch showed ON while nothing (or nothing
+    /// audible) arrived. Detect the disabled presentation
+    /// styles and warn once per distinct state per session;
+    /// the switches themselves stay as the user set them.
+    private func warnIfNotificationStyleDisabled() {
+        let defaults = UserDefaults.standard
+        let anyOn = ["notifOn", "salawatOn", "ramadanAlerts"]
+            .contains { defaults.bool(forKey: $0) }
+        guard anyOn else { return }
+        UNUserNotificationCenter.current()
+            .getNotificationSettings { settings in
+                DispatchQueue.main.async {
+                    guard settings.authorizationStatus == .authorized
+                        || settings.authorizationStatus == .provisional
+                        || settings.authorizationStatus == .ephemeral
+                    else { return }
+                    let bannerOff = settings.alertSetting == .disabled
+                        || settings.alertStyle == .none
+                    let soundOff = settings.soundSetting == .disabled
+                    guard bannerOff || soundOff else {
+                        notifStyleWarned = ""
+                        return
+                    }
+                    let signature = "\(bannerOff)-\(soundOff)"
+                    guard signature != notifStyleWarned else { return }
+                    notifStyleWarned = signature
+                    let message: String
+                    if bannerOff && soundOff {
+                        message = biText(
+                            "التنبيهات مفعّلة في سكينة لكن البانر والصوت مقفولين من إعدادات iOS — فعّلهما من الإعدادات ← الإشعارات ← سكينة",
+                            "Alerts are on in Sakina but banners and sound are off in iOS Settings — enable them in Settings > Notifications > Sakina")
+                    } else if bannerOff {
+                        message = biText(
+                            "التنبيهات مفعّلة في سكينة لكن البانر مقفول من إعدادات iOS — فعّله من الإعدادات ← الإشعارات ← سكينة",
+                            "Alerts are on in Sakina but banners are off in iOS Settings — enable them in Settings > Notifications > Sakina")
+                    } else {
+                        message = biText(
+                            "التنبيهات مفعّلة في سكينة لكن صوت الإشعارات مقفول من إعدادات iOS — فعّله من الإعدادات ← الإشعارات ← سكينة",
+                            "Alerts are on in Sakina but notification sound is off in iOS Settings — enable it in Settings > Notifications > Sakina")
+                    }
+                    toasts.show(message, icon: "bell.slash.fill")
+                }
+            }
     }
 
     private func settleForReduceMotion() {
@@ -488,7 +643,7 @@ struct RootView: View {
             // override the device language unless the user explicitly chose.
             if !UserDefaults.standard.bool(forKey: "languageExplicit") {
                 UserDefaults.standard.removeObject(forKey: "language")
-                UserDefaults(suiteName: "group.com.dx.sakina")?.removeObject(forKey: "sakina.language")
+                UserDefaults(suiteName: WidgetSync.appGroup)?.removeObject(forKey: "sakina.language")
                 language = ""
             }
             // Notification-window renewal is deferred until the
@@ -501,6 +656,7 @@ struct RootView: View {
             // Renew the scheduled notification window on launch
             // (no permission prompt, no-op if nothing is enabled).
             NotificationScheduler.rescheduleAll(requestIfNeeded: false)
+            warnIfNotificationStyleDisabled()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
@@ -510,6 +666,7 @@ struct RootView: View {
                 // reschedules as soon as the intro finishes.
                 if !showIntro {
                     NotificationScheduler.rescheduleAll(requestIfNeeded: false)
+                    warnIfNotificationStyleDisabled()
                 }
             } else if phase == .background {
                 NotificationRenewal.submit()

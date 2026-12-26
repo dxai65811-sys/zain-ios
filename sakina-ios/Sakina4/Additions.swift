@@ -471,7 +471,12 @@ struct FocusModeCard: View {
             if active {
                 UNUserNotificationCenter.current().getNotificationSettings { settings in
                     DispatchQueue.main.async {
+                        // MED5: banners off in iOS Settings is
+                        // still .authorized — the reminder would
+                        // never show, so warn the same way.
                         permissionDenied = settings.authorizationStatus == .denied
+                            || settings.alertSetting == .disabled
+                            || settings.alertStyle == .none
                     }
                 }
             }
@@ -529,6 +534,24 @@ struct FocusModeCard: View {
                                        "Notifications are off in iOS Settings — session started without alerts"),
                                 icon: "bell.slash.fill")
                     return
+                }
+                // MED5: granted authorization with banners off
+                // in iOS Settings still shows nothing. Schedule
+                // anyway (re-enabling banners revives them) but
+                // tell the user instead of pretending.
+                center.getNotificationSettings { settings in
+                    DispatchQueue.main.async {
+                        guard epoch == NotificationScheduler.epoch,
+                              sessionToken == token,
+                              endAt == sessionEnd,
+                              settings.alertSetting == .disabled
+                                || settings.alertStyle == .none
+                        else { return }
+                        permissionDenied = true
+                        toasts.show(biText("بانر الإشعارات مقفول من إعدادات iOS — الجلسة بدأت لكن التنبيه مش هيظهر",
+                                           "Notification banners are off in iOS Settings — session started but alerts will not show"),
+                                    icon: "bell.slash.fill")
+                    }
                 }
                 var plan: [(String, Double, String)] = []
                 if sessionMinutes > 5 {

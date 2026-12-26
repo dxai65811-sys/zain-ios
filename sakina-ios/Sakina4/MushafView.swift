@@ -1028,7 +1028,8 @@ struct SurahReader: View {
         Button(action: action) {
             Text(title).font(AppFont.ui(size: 13.5, weight: .bold))
                 .foregroundStyle(primary ? .white : SetPal.emerald2)
-                .lineLimit(1).minimumScaleFactor(0.7)
+                .lineLimit(2).minimumScaleFactor(0.8)
+                .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity).padding(.vertical, 12)
                 .background(primary ? SetPal.emerald : SetPal.card(scheme))
                 .clipShape(RoundedRectangle(cornerRadius: 14))

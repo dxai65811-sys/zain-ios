@@ -259,7 +259,12 @@ enum AppFont {
     /// and fixed tiles don't explode at accessibility sizes.
     /// Build 95 raised the caps (1.6/1.4/1.2 was barely above the
     /// default and ignored accessibility sizes): ≤17pt caps at
-    /// 2.0×, ≤28pt at 1.7×, larger at 1.4×.
+    /// 2.0×, ≤28pt at 1.7×, larger at 1.4×. Build 98 (SMALL5)
+    /// raised again — 2.0× still clipped body text well below
+    /// the largest accessibility sizes: ≤17pt 2.8×, ≤28pt
+    /// 2.3×, larger 1.8×. Caps remain only so display sizes
+    /// and fixed tiles do not explode; text containers in the
+    /// pages wrap (lineLimit raised) instead of truncating.
     /// RootView re-renders on dynamicTypeSize change so these
     /// UIFont-backed fonts refresh live.
     static func ui(size: CGFloat, weight: Font.Weight = .regular,
@@ -270,7 +275,29 @@ enum AppFont {
                design: design ?? spec.design,
                width: design == nil ? spec.width : .standard)
     }
+    // Build 98 (MED8): cache built fonts — scaled() ran
+    // UIFont+descriptor+UIFontMetrics on every render.
+    private static var fontCache: [String: Font] = [:]
+    private static let fontCacheLock = NSLock()
     static func scaled(size: CGFloat, weight: Font.Weight,
+                       design: Font.Design,
+                       width: UIFont.Width = .standard) -> Font {
+        let cacheKey = "\(size)|\(weight)|\(design)|\(width)|\(UIApplication.shared.preferredContentSizeCategory.rawValue)"
+        fontCacheLock.lock()
+        if let hit = fontCache[cacheKey] {
+            fontCacheLock.unlock()
+            return hit
+        }
+        fontCacheLock.unlock()
+        let built = buildScaled(size: size, weight: weight,
+                                design: design, width: width)
+        fontCacheLock.lock()
+        if fontCache.count > 512 { fontCache.removeAll() }
+        fontCache[cacheKey] = built
+        fontCacheLock.unlock()
+        return built
+    }
+    private static func buildScaled(size: CGFloat, weight: Font.Weight,
                        design: Font.Design,
                        width: UIFont.Width = .standard) -> Font {
         let uiWeight: UIFont.Weight
@@ -297,7 +324,7 @@ enum AppFont {
            let descriptor = font.fontDescriptor.withDesign(uiDesign) {
             font = UIFont(descriptor: descriptor, size: size)
         }
-        let cap: CGFloat = size <= 17 ? 2.0 : size <= 28 ? 1.7 : 1.4
+        let cap: CGFloat = size <= 17 ? 2.8 : size <= 28 ? 2.3 : 1.8
         let style: UIFont.TextStyle = size <= 12 ? .caption1
             : size <= 15 ? .subheadline
             : size <= 20 ? .body

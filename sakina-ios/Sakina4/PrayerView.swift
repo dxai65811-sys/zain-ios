@@ -317,7 +317,8 @@ struct PrayerView: View {
         VStack(spacing: 5) {
             SetIcon(symbol: symbol, colors: colors)
             Text(title).font(AppFont.ui(size: 12.5, weight: .semibold))
-                .lineLimit(1).minimumScaleFactor(0.8)
+                .lineLimit(2).minimumScaleFactor(0.8)
+                .multilineTextAlignment(.center)
             Text(Fmt.time(time)).font(AppFont.ui(size: 13, weight: .bold)).monospacedDigit()
                 .foregroundStyle(Theme.emeraldText(scheme))
         }
@@ -839,7 +840,17 @@ enum NotificationScheduler {
                     trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
                 }
                 guard epoch == Self.epoch else { return false }
-                center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+                // Build 98 (BIG4): completion check on every
+                // in-flight add — if reset/restore moved the
+                // epoch while the system was registering this
+                // request, remove it again instead of letting
+                // it revive after the sweep.
+                center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger)) { _ in
+                    if epoch != Self.epoch {
+                        center.removePendingNotificationRequests(
+                            withIdentifiers: [id])
+                    }
+                }
                 budget -= 1
                 return true
             }
@@ -920,7 +931,12 @@ enum NotifPermission {
         center.getNotificationSettings { settings in
             switch settings.authorizationStatus {
             case .authorized, .provisional, .ephemeral:
-                DispatchQueue.main.async { completion(true) }
+                // Build 98 (MED5): authorized but banners/sound
+                // disabled in iOS Settings = nothing arrives.
+                let styleOff = settings.alertSetting == .disabled
+                    || settings.alertStyle == .none
+                    || settings.soundSetting == .disabled
+                DispatchQueue.main.async { completion(!styleOff) }
             case .notDetermined:
                 center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
                     DispatchQueue.main.async { completion(granted) }

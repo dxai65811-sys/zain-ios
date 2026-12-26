@@ -3,6 +3,7 @@ import AVFoundation
 import MediaPlayer
 import UIKit
 import Combine
+import SwiftUI
 
 /// One shared real-audio player for both «أصوات الأذان» and «التلاوات».
 /// A single AVPlayer means the two sections can never overlap: starting a
@@ -114,6 +115,18 @@ final class AudioEngine: NSObject, ObservableObject {
     /// flips intent and lets begin() start at the target, instead
     /// of playing from zero until the seek lands.
     private var beginPending = false
+    /// Deferred begin() while the initial resume seek is in
+    /// flight (build 98, SMALL4): a user seek during that
+    /// resume cancels the initial seek, and its completion
+    /// used to call begin() immediately (sound from the wrong
+    /// position, then a jump) — or, read the other way, the
+    /// user's seek target was lost. Now the cancelled initial
+    /// seek does not begin; the user seek's own completion
+    /// runs pendingBegin, so playback starts at the seeked
+    /// position. seekInFlight likewise defers resume() until
+    /// an in-flight seek lands instead of playing pre-seek.
+    private var pendingBegin: (() -> Void)?
+    private var seekInFlight = 0
     /// A stream that has not become ready (or has buffered empty)
     /// for this long is an error with retry, never an endless spinner.
     private static let loadTimeoutSeconds: TimeInterval = 25
@@ -190,6 +203,8 @@ final class AudioEngine: NSObject, ObservableObject {
               onFinish: (() -> Void)? = nil) {
         generation += 1
         let gen = generation
+        pendingBegin = nil
+        seekInFlight = 0
         wantsPlayback = autoplay
         finishedCurrent = false
         setRoutePausePending(false)
@@ -316,6 +331,7 @@ final class AudioEngine: NSObject, ObservableObject {
             // dropped instead of restarting the old track.
             guard self.generation == gen, self.item === newItem else { return }
             self.beginPending = false
+            self.pendingBegin = nil
             // Headphones unplugged during load/seek: never start
             // on the loudspeaker, even for a blip.
             if self.takeRoutePausePending() {
@@ -346,10 +362,22 @@ final class AudioEngine: NSObject, ObservableObject {
         }
         if startAt > 1 {
             beginPending = true
+            pendingBegin = begin
             player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600),
                         toleranceBefore: CMTime(seconds: 1, preferredTimescale: 600),
-                        toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600)) { _ in
-                DispatchQueue.main.async { begin() }
+                        toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600)) { finished in
+                // finished == false: a user seek superseded this
+                // resume seek. Do not begin here — the user
+                // seek's completion runs pendingBegin at the
+                // seeked position (SMALL4).
+                guard finished else { return }
+                DispatchQueue.main.async {
+                    // A user seek started after this seek landed
+                    // but before this hop: let its completion
+                    // run pendingBegin at the seeked position.
+                    guard self.seekInFlight == 0 else { return }
+                    begin()
+                }
             }
         } else {
             begin()
@@ -425,7 +453,12 @@ final class AudioEngine: NSObject, ObservableObject {
         errorMessage = nil
         player.volume = targetVolume
         armSleepDeadlineCheck()
-        if beginPending { updateNowPlaying(); return }
+        // Initial resume seek or a user seek still landing:
+        // intent is recorded and that seek's completion starts
+        // playback at the landed position (SMALL4).
+        if beginPending || seekInFlight > 0 {
+            updateNowPlaying(); return
+        }
         player.play()
         player.rate = Float(rate)
         isPlaying = true
@@ -458,6 +491,8 @@ final class AudioEngine: NSObject, ObservableObject {
         setRoutePausePending(false)
         wantsPlayback = false
         beginPending = false
+        pendingBegin = nil
+        seekInFlight = 0
         finishedCurrent = false
         errorMessage = nil
         loadTimeout?.cancel(); loadTimeout = nil
@@ -488,15 +523,36 @@ final class AudioEngine: NSObject, ObservableObject {
         let target = max(0, duration > 0 ? min(seconds, cap) : seconds)
         if duration <= 0 || target < duration - 1 { finishedCurrent = false }
         currentTime = target
+        seekInFlight += 1
+        let gen = generation
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
                     toleranceBefore: CMTime(seconds: 0.5, preferredTimescale: 600),
-                    toleranceAfter: CMTime(seconds: 0.5, preferredTimescale: 600)) { [weak self] _ in
-            // A pause pressed while the seek was in flight wins:
-            // the seek landing must never restart sound.
+                    toleranceAfter: CMTime(seconds: 0.5, preferredTimescale: 600)) { [weak self] finished in
             DispatchQueue.main.async {
-                guard let self, !self.wantsPlayback else { return }
-                self.player.pause()
-                self.isPlaying = false
+                guard let self, self.generation == gen else { return }
+                self.seekInFlight = max(0, self.seekInFlight - 1)
+                // Superseded by a newer seek: that seek's
+                // completion owns the landing behaviour.
+                guard finished, self.seekInFlight == 0 else { return }
+                if let begin = self.pendingBegin {
+                    // Seek during the initial resume: start (or
+                    // stay paused, per wantsPlayback inside
+                    // begin) at THIS target, not the resume one.
+                    begin()
+                } else if self.wantsPlayback, !self.isPlaying,
+                          self.errorMessage == nil {
+                    // Resume pressed while this seek was in
+                    // flight was deferred to here (SMALL4).
+                    self.player.play()
+                    self.player.rate = Float(self.rate)
+                    self.isPlaying = true
+                    self.updateNowPlaying()
+                } else if !self.wantsPlayback {
+                    // A pause pressed while the seek was in
+                    // flight wins: landing never restarts sound.
+                    self.player.pause()
+                    self.isPlaying = false
+                }
             }
         }
         updateNowPlaying()
@@ -653,6 +709,62 @@ final class AudioEngine: NSObject, ObservableObject {
     }
 }
 
+/// Per-track download progress, isolated from AudioDownloads'
+/// published state dictionary (build 98, MED9): progress ticks
+/// used to republish the whole dictionary, redrawing the entire
+/// adhan/recitations page ~100x per download. Fraction now
+/// ticks on this leaf object (only views observing it redraw);
+/// the shared dictionary only transitions state and carries a
+/// coarse 5% fraction for existing row labels. Sections should
+/// swap their inline pct/bar for DownloadProgressText/Bar to
+/// get the smooth isolated updates.
+final class DownloadProgress: ObservableObject {
+    @Published private(set) var fraction: Double = 0
+    func set(_ value: Double) {
+        // didFinish calls this off the main queue; @Published
+        // must publish on main.
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.set(value) }
+            return
+        }
+        let clamped = min(1, max(0, value))
+        if abs(clamped - fraction) >= 0.005 || clamped == 0
+            || clamped == 1 {
+            fraction = clamped
+        }
+    }
+}
+
+/// Leaf progress bar observing only one track's progress.
+struct DownloadProgressBar: View {
+    @ObservedObject var progress: DownloadProgress
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.line(scheme))
+                Capsule().fill(LinearGradient(
+                    colors: [Theme.emerald2, Theme.goldLight],
+                    startPoint: .leading, endPoint: .trailing))
+                    .frame(width: geo.size.width * progress.fraction)
+            }
+        }
+        .frame(height: 5)
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityValue(
+            L10n.percent(Int(progress.fraction * 100)))
+    }
+}
+
+/// Leaf progress percent observing only one track's progress.
+struct DownloadProgressText: View {
+    @ObservedObject var progress: DownloadProgress
+    var body: some View {
+        Text(L10n.percent(Int(progress.fraction * 100)))
+            .monospacedDigit()
+    }
+}
+
 /// Real offline downloads for adhan/recitation recordings. Files live in
 /// Application Support; state and progress come from URLSession itself,
 /// sizes from the downloaded file — nothing is simulated.
@@ -667,6 +779,17 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
     }
 
     @Published private(set) var states: [String: State] = [:]
+    /// Leaf progress objects by track id (MED9). Created on
+    /// demand, kept for the session (one small object per
+    /// track ever downloaded; rows re-observe the same one).
+    private var progressByID: [String: DownloadProgress] = [:]
+    func progress(for id: String) -> DownloadProgress {
+        lock.lock(); defer { lock.unlock() }
+        if let existing = progressByID[id] { return existing }
+        let created = DownloadProgress()
+        progressByID[id] = created
+        return created
+    }
     private var tasks: [Int: String] = [:]
     private var tasksByID: [String: URLSessionDownloadTask] = [:]
     /// IDs the user deleted/cancelled while a download was in
@@ -725,10 +848,15 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
     }
 
     private func cachedSize(for id: String) -> Int64? {
-        lock.lock(); let hit = fileCache[id]; lock.unlock()
-        if let hit { return hit }
+        // Stat+cache under the lock (build 98, MED7): the old
+        // stat-outside/store-inside let a delete land between
+        // and the stale size resurrect the cache (state showed
+        // downloaded for a deleted file). Cache misses are
+        // once per track; the 3-byte sniff under lock is brief.
+        lock.lock(); defer { lock.unlock() }
+        if let hit = fileCache[id] { return hit }
         let size = Self.validatedSize(at: fileURL(for: id))
-        lock.lock(); fileCache[id] = size; lock.unlock()
+        fileCache[id] = size
         return size
     }
     private func setCache(_ id: String, _ size: Int64?) {
@@ -763,6 +891,7 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
             lock.unlock()
             return
         }
+        progress(for: id).set(0)
         DispatchQueue.main.async {
             // A delete/cancel may have landed before this ran.
             self.lock.lock(); let alive = self.tasksByID[id] === task
@@ -786,7 +915,16 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
         lock.unlock()
         guard let task else { return }
         task.cancel()
+        progress(for: id).set(0)
         DispatchQueue.main.async {
+            // Only if no newer download replaced this task: a
+            // delete+redownload must not have its fresh
+            // .downloading state wiped by the old cancel.
+            self.lock.lock()
+            let replaced = self.tasksByID[id] != nil
+                && self.tasksByID[id] !== task
+            self.lock.unlock()
+            guard !replaced else { return }
             if case .downloading = self.states[id] ?? .none {
                 self.states[id] = State.none
             }
@@ -799,22 +937,42 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
     func resetState() {
         lock.lock()
         let active = Array(tasksByID.values)
+        let progresses = Array(progressByID.values)
         suppressed.formUnion(tasksByID.keys)
         tasks = [:]; tasksByID = [:]; fileCache = [:]
         lock.unlock()
+        progresses.forEach { $0.set(0) }
         active.forEach { $0.cancel() }
         DispatchQueue.main.async { self.states = [:] }
     }
 
     func delete(id: String) {
-        lock.lock(); suppressed.insert(id); lock.unlock()
-        cancel(id: id)
+        // Atomic against didFinish's move (build 98, MED7):
+        // suppression, file removal and cache clear happen
+        // under the same lock didFinish holds across its
+        // suppression check + moveItem, so a delete landing
+        // between that check and the move can no longer leave
+        // a resurrected file/cache behind a .none state.
+        lock.lock()
+        suppressed.insert(id)
+        let task = tasksByID[id]
+        try? FileManager.default.removeItem(at: fileURL(for: id))
+        fileCache[id] = nil
+        lock.unlock()
+        task?.cancel()
+        progress(for: id).set(0)
         if AudioEngine.shared.isCurrent(id), AudioEngine.shared.isLocalFile {
             AudioEngine.shared.stop()
         }
-        try? FileManager.default.removeItem(at: fileURL(for: id))
-        setCache(id, nil)
-        DispatchQueue.main.async { self.states[id] = State.none }
+        DispatchQueue.main.async {
+            // A redownload started after this delete owns the
+            // state now; do not wipe its .downloading.
+            self.lock.lock()
+            let redownloading = self.tasksByID[id] != nil
+                && !self.suppressed.contains(id)
+            self.lock.unlock()
+            if !redownloading { self.states[id] = State.none }
+        }
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
@@ -831,8 +989,14 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
                 && !self.suppressed.contains(id)
             self.lock.unlock()
             guard alive else { return }
+            // Smooth ticks go to the leaf progress object only
+            // (MED9); the shared dictionary — observed by the
+            // whole page — updates at coarse 5% steps so
+            // existing row labels still move without redrawing
+            // the page on every percent.
+            self.progress(for: id).set(fraction)
             if case .downloading(let old) = self.states[id] ?? .none,
-               abs(old - fraction) < 0.01, fraction < 1 { return }
+               abs(old - fraction) < 0.05, fraction < 1 { return }
             self.states[id] = .downloading(fraction)
         }
     }
@@ -841,7 +1005,13 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
                     didFinishDownloadingTo location: URL) {
         lock.lock()
         let id = tasks[downloadTask.taskIdentifier]
-        let isSuppressed = id.map { suppressed.contains($0) } ?? true
+        // Identity, not just id (MED7): after delete+redownload
+        // the id is live again, but THIS task is superseded —
+        // its late finish must not land a file/state over the
+        // new download (or resurrect the deleted one).
+        let isSuppressed = id.map {
+            suppressed.contains($0) || tasksByID[$0] !== downloadTask
+        } ?? true
         lock.unlock()
         guard let id, !isSuppressed else { return }
         let destination = fileURL(for: id)
@@ -861,31 +1031,53 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
             guard let size = Self.validatedSize(at: location) else {
                 throw NSError(domain: "SakinaAudio", code: -3)
             }
-            // Re-check suppression after validation: a delete
-            // during validation must not let the file land.
-            lock.lock(); let suppressedNow = suppressed.contains(id)
-            lock.unlock()
-            guard !suppressedNow else { return }
+            // Suppression/identity re-check AND the move are
+            // one locked step (MED7): delete() takes the same
+            // lock to suppress+remove, so it either runs
+            // wholly before (we abort, nothing lands) or
+            // wholly after (it removes the landed file).
+            // The old check-then-move gap let a delete in
+            // between resurrect file+cache behind .none.
+            lock.lock()
+            guard !suppressed.contains(id),
+                  tasksByID[id] === downloadTask else {
+                lock.unlock(); return
+            }
             try? FileManager.default.removeItem(at: destination)
-            try FileManager.default.moveItem(at: location, to: destination)
-            setCache(id, size)
+            do {
+                try FileManager.default.moveItem(at: location,
+                                                 to: destination)
+            } catch {
+                lock.unlock(); throw error
+            }
+            fileCache[id] = size
+            lock.unlock()
+            progress(for: id).set(1)
             DispatchQueue.main.async {
-                // A delete after the move wins over this state.
+                // A delete after the move wins over this state;
+                // a superseding redownload owns it instead.
                 self.lock.lock()
                 let gone = self.suppressed.contains(id)
+                    || (self.tasksByID[id] != nil
+                        && self.tasksByID[id] !== downloadTask)
                 self.lock.unlock()
                 if !gone, self.localURL(for: id) != nil {
                     self.states[id] = .downloaded(size)
                 }
             }
         } catch {
-            lock.lock(); let suppressedNow = suppressed.contains(id)
+            lock.lock()
+            let suppressedNow = suppressed.contains(id)
+                || tasksByID[id] !== downloadTask
             lock.unlock()
             guard !suppressedNow else { return }
             setCache(id, nil)
+            progress(for: id).set(0)
             DispatchQueue.main.async {
                 self.lock.lock()
                 let gone = self.suppressed.contains(id)
+                    || (self.tasksByID[id] != nil
+                        && self.tasksByID[id] !== downloadTask)
                 self.lock.unlock()
                 // Never overwrite a downloaded/deleted state with
                 // a late failure from a superseded task.
@@ -900,12 +1092,21 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
                     didCompleteWithError error: Error?) {
         lock.lock()
         let id = tasks.removeValue(forKey: task.taskIdentifier)
+        // Owns the id only if no newer download replaced this
+        // task (MED7): a superseded task completing must not
+        // clear the new download's suppression/state.
+        var ownsID = false
         if let id {
-            if tasksByID[id] === task { tasksByID[id] = nil }
-            suppressed.remove(id)
+            if tasksByID[id] === task {
+                tasksByID[id] = nil
+                ownsID = true
+            } else if tasksByID[id] == nil {
+                ownsID = true
+            }
+            if ownsID { suppressed.remove(id) }
         }
         lock.unlock()
-        guard let id, let error else { return }
+        guard let id, ownsID, let error else { return }
         // A deliberate cancel is not a failure.
         if (error as NSError).code == NSURLErrorCancelled {
             DispatchQueue.main.async {
@@ -915,6 +1116,7 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
             }
             return
         }
+        progress(for: id).set(0)
         DispatchQueue.main.async {
             if case .downloaded = self.states[id] ?? .none { return }
             self.states[id] = .failed(L10n.t("audioLoadFailed"))
@@ -935,7 +1137,11 @@ enum WaveformPeaks {
         let key = "\(id)|\(bars)"
         lock.lock(); let hit = cache[key]; lock.unlock()
         if let hit { return hit }
-        let peaks = await Task.detached(priority: .utility) {
+        // Not detached (build 98, MED11): a detached decode
+        // kept running after its row scrolled off / was
+        // covered. This task inherits cancellation and
+        // decode() checks it in its sample loop.
+        let peaks = await Task(priority: .utility) {
             decode(url: url, bars: bars)
         }.value
         if let peaks {
@@ -967,6 +1173,7 @@ enum WaveformPeaks {
         var chunkPeak = 0.0
         var inChunk = 0
         while let sample = output.copyNextSampleBuffer() {
+            if Task.isCancelled { reader.cancelReading(); return nil }
             guard let block = CMSampleBufferGetDataBuffer(sample) else { continue }
             var length = 0
             var pointer: UnsafeMutablePointer<Int8>?

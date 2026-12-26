@@ -105,7 +105,7 @@ struct HomeView: View {
             .sheet(isPresented: $showArrange, onDismiss: { arranging = false }) { arrangeSheet(simple: arrangeSimple).presentedSheetContent() }
             .sheet(isPresented: $showLearn) { LearnPrayerSheet().presentedSheetContent() }
             .sheet(isPresented: $showMosques) { MosquesSheet().presentedSheetContent() }
-            .sheet(isPresented: $showShare) { ShareSheet(items: shareItems) }
+            .sheet(isPresented: $showShare) { ShareSheet(items: shareItems).presentedSheetContent() }
             // Motions pause under any sheet (carousel/icons).
             .environment(\.pageIsActive,
                          pageIsActive && !(showCalendar || showSearch || showRamadan || showQibla
@@ -974,7 +974,7 @@ struct HomeView: View {
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
                     // Crescent on the trailing side, clear of the prayer
                     // name/time on the leading side (was overlapping الفجر).
-                    TripleCrescent().scaleEffect(0.78).opacity(0.92)
+                    VisibleCrescent().scaleEffect(0.78).opacity(0.92)
                         .padding(.trailing, 2).offset(y: -6)
                 })
             .clipShape(RoundedRectangle(cornerRadius: 24))
@@ -1406,11 +1406,18 @@ struct TodayCarousel: View {
 
     private var ink: Color { Theme.ink(scheme) }
     private var dark: Bool { scheme == .dark }
-    private var salawatToday: Int {
-        if let salawatLocal { return salawatLocal }
-        return UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
+    private var storedSalawat: Int {
+        UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
             ? UserDefaults.standard.integer(forKey: "salawatCount") : 0
     }
+    /// Fresh count (build 98): the local value only ever
+    /// raises the stored one — a count advanced elsewhere
+    /// (adhkar page) or a new day is never shadowed by a
+    /// stale local value left over from an earlier tap.
+    private var freshSalawatCount: Int {
+        max(salawatLocal ?? 0, storedSalawat)
+    }
+    private var salawatToday: Int { freshSalawatCount }
     private typealias Slide = (cap: String, big: String, sub: String,
                                btn: String, colors: [Color], act: () -> Void)
     private var slides: [Slide] {
@@ -1430,7 +1437,7 @@ struct TodayCarousel: View {
             (L10n.t("salawat"), L10n.num(salawatToday),
              L10n.t("salawatSlideSub"), L10n.t("prayOnHim"),
              [Theme.gold, Theme.hex(0x8a, 0x64, 0x14)],
-             { salawatLocal = salawatToday + 1 })
+             { salawatLocal = freshSalawatCount + 1 })
         ]
     }
     private var logicalIndex: Int {
@@ -1603,6 +1610,18 @@ struct TodayCarousel: View {
             UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
             UserDefaults.standard.set(max(stored, value), forKey: "salawatCount")
             WidgetSync.sync()
+            // Saved: drop the local shadow so the slide reads
+            // the stored count fresh from now on (build 98).
+            if salawatLocal == value { salawatLocal = nil }
+        }
+        .onChange(of: carouselVisible) { _, visible in
+            // Returning to the carousel: if the stored count
+            // moved past the local one (or the day rolled
+            // over), the stale local no longer shadows it.
+            if visible, let local = salawatLocal,
+               storedSalawat >= local {
+                salawatLocal = nil
+            }
         }
         .onDisappear {
             if let value = salawatLocal {
@@ -1643,5 +1662,21 @@ struct TodayCarousel: View {
         }
         .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         .accessibilityLabel(label)
+    }
+}
+
+/// TripleCrescent (Theme.swift) with real on-screen gating
+/// (build 98): the crescent already paused under a sheet, but
+/// kept swaying while scrolled off screen. Feeding it
+/// pageIsActive == false off screen pauses its loop through
+/// its own gate; the crescent itself still renders at rest.
+private struct VisibleCrescent: View {
+    @Environment(\.pageIsActive) private var pageIsActive
+    @State private var visible = false
+    var body: some View {
+        TripleCrescent()
+            .environment(\.pageIsActive, pageIsActive && visible)
+            .viewportVisibilityGate($visible)
+            .onDisappear { visible = false }
     }
 }

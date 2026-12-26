@@ -4,7 +4,18 @@ import WidgetKit
 /// مزامنة إعدادات الويدجت عبر App Group، مع بديل آمن لو انقطعت المشاركة بالتوقيع المجاني:
 /// الويدجت يحسب بنفسه على الافتراضي بدل عرض بيانات وهمية.
 enum WidgetSync {
-    static let appGroup = "group.com.dx.sakina"
+    /// Build 98: AltStore/SideStore free-team resigning grants
+    /// a team-suffixed group and publishes it as ALTAppGroups
+    /// in Info.plist; resolve that first (widget side does the
+    /// same), literal group as fallback.
+    static var appGroup: String {
+        if let groups = Bundle.main.object(
+            forInfoDictionaryKey: "ALTAppGroups") as? [String],
+           let first = groups.first, !first.isEmpty {
+            return first
+        }
+        return "group.com.dx.sakina"
+    }
     /// True only when this build's signing actually grants the App
     /// Group container. UserDefaults(suiteName:) is non-nil even
     /// without the entitlement, so it cannot detect the cut;
@@ -15,7 +26,15 @@ enum WidgetSync {
             forSecurityApplicationGroupIdentifier: appGroup) != nil
     }
     private static var lastSync = Date.distantPast
-    private static var pending = false
+    /// Reset generation (build 98 BIG3): a deferred sync
+    /// scheduled before a full reset used to fire 1.2s later
+    /// and re-write the (pre-reset / default) data into the
+    /// App Group the reset had just cleared, reviving it in
+    /// widgets. Every deferred/direct sync captures the
+    /// generation at call time; resetToDefault bumps it, and
+    /// a captured generation that no longer matches is dropped.
+    private static var generation = 0
+    private static var pendingGeneration: Int? = nil
     private static let lock = NSLock()
     /// Serializes the sync body itself (build 97): lastSync was
     /// read/written unlocked and concurrent syncs from counter
@@ -29,22 +48,62 @@ enum WidgetSync {
     /// navigation push on App Group writes / timeline reloads.
     static func syncDeferred() {
         lock.lock()
-        guard !pending else { lock.unlock(); return }
-        pending = true
+        let captured = generation
+        lock.unlock()
+        syncDeferred(generation: captured)
+    }
+
+    private static func syncDeferred(generation captured: Int) {
+        lock.lock()
+        // Coalesce only within the same generation: a deferred
+        // sync queued before a reset must not block (or be
+        // mistaken for) one queued after it. A stale captured
+        // generation (throttled path racing a reset) is dropped
+        // outright instead of re-capturing the new generation.
+        guard captured == generation,
+              pendingGeneration != generation else {
+            lock.unlock(); return
+        }
+        pendingGeneration = captured
         lock.unlock()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-            lock.lock(); pending = false; lock.unlock()
-            sync()
+            lock.lock()
+            if pendingGeneration == captured {
+                pendingGeneration = nil
+            }
+            let current = generation
+            lock.unlock()
+            // Reset landed while deferred: drop, never revive.
+            // Pass the captured generation on so a reset landing
+            // between this check and sync() still drops it.
+            guard captured == current else { return }
+            sync(force: false, generation: captured)
         }
     }
 
     static func sync(force: Bool = false) {
+        lock.lock()
+        let captured = generation
+        lock.unlock()
+        sync(force: force, generation: captured)
+    }
+
+    private static func sync(force: Bool, generation captured: Int) {
         syncLock.lock()
+        // A sync call that was blocked on syncLock while a
+        // reset ran must not write after the reset's clear.
+        lock.lock()
+        let stillCurrent = captured == generation
+        lock.unlock()
+        guard stillCurrent else { syncLock.unlock(); return }
         // Throttled, but never dropped: a counter burst inside the
         // window schedules one trailing sync with the final value.
         if !force, Date().timeIntervalSince(lastSync) < 1.5 {
             syncLock.unlock()
-            syncDeferred()
+            // Captured generation, not a fresh one: a reset that
+            // landed while this call held syncLock must not let
+            // the trailing sync re-capture post-reset state.
+            syncDeferred(generation: captured)
             return
         }
         lastSync = Date()
@@ -64,7 +123,11 @@ enum WidgetSync {
         group.set(city.timeZone.identifier, forKey: "sakina.timeZoneID")
         group.set(standard.string(forKey: "method") ?? CalculationMethod.egyptian.rawValue, forKey: "sakina.method")
         group.set(standard.string(forKey: "madhab") ?? AsrMadhab.standard.rawValue, forKey: "sakina.madhab")
-        group.set(standard.integer(forKey: "minuteAdjust"), forKey: "sakina.minuteAdjust")
+        // Clamped exactly like Prefs.calculator (MED6): an
+        // out-of-range stored value made widget times diverge
+        // from the app, which clamps to -30...30.
+        group.set(max(-30, min(30, standard.integer(forKey: "minuteAdjust"))),
+                  forKey: "sakina.minuteAdjust")
         group.set(standard.string(forKey: "widgetFace") ?? "strong", forKey: "sakina.widgetFace")
         group.set(standard.string(forKey: "widgetStyle") ?? "emerald", forKey: "sakina.widgetStyle")
         group.set(max(0, standard.integer(forKey: "tasbeehCount")), forKey: "sakina.tasbeehCount")
@@ -112,6 +175,14 @@ enum WidgetSync {
     /// pass cannot re-write after the clear; lastSync resets
     /// so the next real sync is not throttled away.
     static func resetToDefault() {
+        // Bump FIRST (BIG3): any deferred sync, throttled
+        // trailing sync, or sync blocked on syncLock that
+        // captured the old generation now drops instead of
+        // reviving data after the clear below.
+        lock.lock()
+        generation += 1
+        pendingGeneration = nil
+        lock.unlock()
         syncLock.lock()
         defer { syncLock.unlock() }
         if let group = UserDefaults(suiteName: appGroup) {

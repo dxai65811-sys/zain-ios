@@ -32,6 +32,11 @@ struct IntroView: View {
     @State private var nameIn = false
     @State private var tagIn = false
     @State private var finished = false
+    /// Entrance animations start only while the scene is
+    /// active (build 98, MED2): launching straight into the
+    /// background used to run the whole intro unseen, finish
+    /// it there, and consume the home entrance behind it.
+    @State private var started = false
     private func finishOnce() {
         guard !finished else { return }
         finished = true
@@ -48,6 +53,25 @@ struct IntroView: View {
     private var discMotion: Bool { MotionPrefs.crescent }
     private var textMotion: Bool { MotionPrefs.entrance }
     private var anyMotion: Bool { discMotion || textMotion }
+
+    private func startIfActive() {
+        guard !started, scenePhase == .active else { return }
+        started = true
+        if discMotion {
+            withAnimation(.timingCurve(0.32, 0.9, 0.3, 1,
+                                       duration: 1.6)) {
+                discIn = true
+            }
+        } else { discIn = true }
+        if textMotion {
+            withAnimation(.easeOut(duration: 1.1).delay(0.35)) {
+                nameIn = true
+            }
+            withAnimation(.easeOut(duration: 1.1).delay(0.55)) {
+                tagIn = true
+            }
+        } else { nameIn = true; tagIn = true }
+    }
 
     private let stars: [(CGFloat, CGFloat, CGFloat)] = [
         (0.18, 0.16, 2), (0.78, 0.12, 1.6), (0.64, 0.28, 1.8),
@@ -136,6 +160,8 @@ struct IntroView: View {
                         .accessibilityHidden(!(nameIn || !textMotion))
                     Text(L10n.t("calmTagline"))
                         .font(AppFont.ui(size: 15, weight: .semibold))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(Theme.hex(0xcf, 0xe3, 0xd6))
                         .opacity(tagIn || !textMotion ? 1 : 0)
                         .offset(y: tagIn || !textMotion ? 0 : 12)
@@ -173,53 +199,56 @@ struct IntroView: View {
                 .frame(width: geo.size.width, height: geo.size.height)
             }
         }
-        .onAppear {
-            if discMotion {
-                withAnimation(.timingCurve(0.32, 0.9, 0.3, 1,
-                                           duration: 1.6)) {
-                    discIn = true
-                }
-            } else { discIn = true }
-            if textMotion {
-                withAnimation(.easeOut(duration: 1.1).delay(0.35)) {
-                    nameIn = true
-                }
-                withAnimation(.easeOut(duration: 1.1).delay(0.55)) {
-                    tagIn = true
-                }
-            } else { nameIn = true; tagIn = true }
-        }
+        .onAppear { startIfActive() }
         .task {
-            if anyMotion {
-                // Disc ends 1.6s, tagline 0.55+1.1=1.65s. Force
-                // the finished frame then (no animation), hold
-                // it briefly so it is actually seen complete,
-                // then close into RootView's .45s exit fade.
-                try? await Task.sleep(nanoseconds: 1_650_000_000)
-                guard !Task.isCancelled else { return }
-                var t = Transaction()
-                t.disablesAnimations = true
-                withTransaction(t) {
-                    discIn = true; nameIn = true; tagIn = true
-                }
-                try? await Task.sleep(nanoseconds: 400_000_000)
-            } else {
+            // Timeline counts ACTIVE time only (build 98,
+            // MED2): backgrounding mid-intro pauses the clock
+            // instead of completing unseen and releasing the
+            // home entrance (pageIsActive = !showIntro) into
+            // the background. On return the remaining intro
+            // time plays out in front of the user.
+            let total = anyMotion ? 2.05 : 0.7
+            var elapsed = 0.0
+            var forced = !anyMotion
+            if forced {
                 discIn = true; nameIn = true; tagIn = true
-                try? await Task.sleep(nanoseconds: 700_000_000)
+            }
+            while elapsed < total {
+                if Task.isCancelled || finished { return }
+                if scenePhase == .active {
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                    elapsed += 0.05
+                    if !forced, elapsed >= 1.65 {
+                        // Disc ends 1.6s, tagline .55+1.1=1.65s:
+                        // force the finished frame (no animation)
+                        // and hold it so it is seen complete.
+                        forced = true
+                        var t = Transaction()
+                        t.disablesAnimations = true
+                        withTransaction(t) {
+                            discIn = true; nameIn = true; tagIn = true
+                        }
+                    }
+                } else {
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                }
+            }
+            // Backgrounded during the final tick: wait for the
+            // foreground instead of dropping the finish (the
+            // intro would stick until tapped) or finishing
+            // unseen in the background.
+            while scenePhase != .active, !Task.isCancelled, !finished {
+                try? await Task.sleep(nanoseconds: 200_000_000)
             }
             if !Task.isCancelled { finishOnce() }
         }
         .onChange(of: scenePhase) { _, phase in
-            // Backgrounded mid-intro: land on the finished frame
-            // so the return never shows a half-faded intro (and
-            // RootView keeps deferring its heavy reschedule
-            // until the intro actually finishes).
-            guard phase != .active else { return }
-            var t = Transaction()
-            t.disablesAnimations = true
-            withTransaction(t) {
-                discIn = true; nameIn = true; tagIn = true
-            }
+            // Returning to the foreground starts a not-yet-
+            // started entrance; a started one simply resumes
+            // its paused timeline above. No forced finished
+            // frame on backgrounding any more: that consumed
+            // the intro (and then the home entrance) unseen.
+            if phase == .active { startIfActive() }
         }
         .onTapGesture { finishOnce() }
     }
