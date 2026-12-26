@@ -21,9 +21,10 @@ targets:
       # these. PrayerModels is referenced whole; its SharedStore
       # (Zain group) is unused by Sakina and compiles as dead code.
       - path: Sakina/L10n.swift
-      - path: Sakina/quran.json
       - path: ../Shared/PrayerCalculator.swift
       - path: ../Shared/PrayerModels.swift
+    resources:
+      - path: Sakina/quran.json
       - path: Sakina/ar.lproj
       - path: Sakina/en.lproj
       - path: Sakina/tr.lproj

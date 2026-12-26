@@ -142,7 +142,7 @@ fi
 # --- Verify the archive before packaging ---
 APP=sakina-ios/build/Sakina.xcarchive/Products/Applications/Sakina.app
 ls -R "$APP/PlugIns" || true
-python3 - "$APP" <<'PY' || { echo "ARCHIVE VERIFICATION FAILED - ABORT"; exit 1; }
+python3 - "$APP" <<'PY' || { echo "ARCHIVE VERIFICATION FAILED - ABORT"; ls -R "$APP" >> sakina-build.log 2>&1 || true; gh release create "log-$(date +%Y%m%d%H%M%S)-$RANDOM" sakina-build.log --title "Sakina build log" --notes "Archive verification failed" || true; exit 1; }
 import pathlib, plistlib, sys
 app = pathlib.Path(sys.argv[1])
 appex = app / 'PlugIns/SakinaWidgets.appex'
