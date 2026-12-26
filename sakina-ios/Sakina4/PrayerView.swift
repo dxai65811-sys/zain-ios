@@ -36,9 +36,12 @@ struct PrayerView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     BarScrollReporter(tab: 1).id("pageTop")
                     header.staggeredEntry(0)
-                    hero.staggeredEntry(1)
+                    hero.prayerScrub().staggeredEntry(1)
                     SunArcCard().padding(.top, 14).staggeredEntry(2)
                     timesSection.staggeredEntry(3)
+                    PrayerTrackingCard().padding(.top, 14)
+                    FocusModeCard().padding(.top, 14)
+                    QadaCard().padding(.top, 14)
                     nightMarks
                     infoCard
                     tableSection

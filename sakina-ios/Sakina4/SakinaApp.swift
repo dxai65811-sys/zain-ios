@@ -56,6 +56,20 @@ struct RootView: View {
     @StateObject private var toasts = ToastCenter()
     @State private var tab = 0
     @State private var previousTab = 0
+    /// Build 93 page transition: outgoing page stays mounted,
+    /// frozen (pageIsActive false, hit-testing off, inner
+    /// animations disabled) for the .52s website transition,
+    /// then unmounts. Taps during the transition queue as
+    /// pendingTab and run right after; a 1.1s safety clears a
+    /// stuck transition. Card entrance is armed only for the
+    /// first open / after an interface switch.
+    @State private var outgoingTab: Int? = nil
+    @State private var outgoingPose = false
+    @State private var pendingTab: Int? = nil
+    @State private var transitionToken = 0
+    @State private var entranceArmed = true
+    @State private var entranceForCurrent = true
+    @AppStorage("interface") private var interface = "simple"
     @State private var activations = [0, 0, 0, 0, 0]
     @State private var activationSeq = 0
     @State private var showIntro = true
@@ -75,8 +89,10 @@ struct RootView: View {
     @AppStorage("motionReduceAll") private var reduceAll = false
     @StateObject private var barScroll = BarScrollTracker()
 
-    /// Website navigation: direction-aware page transition, entrance
-    /// replay on the newly opened page, same-tab tap scrolls to top.
+    /// Website navigation (build 93): direction-aware .52s page
+    /// transition, pending tap queued during it, follow actions
+    /// (tooltip) after 580ms, safety clear at 1100ms, same-tab
+    /// tap scrolls to top.
     private var tabBinding: Binding<Int> {
         Binding(get: { tab }, set: { newTab in
             guard newTab != tab else {
@@ -84,77 +100,136 @@ struct RootView: View {
                                                 userInfo: ["tab": newTab])
                 return
             }
-            previousTab = tab
-            barHidden = false
-            barScroll.lastY = 0; barScroll.anchorY = 0
-            // One transaction for tab + activation: setting the
-            // activation after the animated tab change forced a
-            // second render pass and re-fired entrance replays on
-            // the incoming page mid-slide.
-            activationSeq += 1; activations[newTab] = activationSeq
-            if MotionPrefs.page {
-                withAnimation(MotionPrefs.pageCurve) { tab = newTab }
-            } else {
-                tab = newTab
+            if outgoingTab != nil {
+                pendingTab = newTab
+                return
             }
-            // Tooltip once per tab per session, appearing only
-            // after the .28s page slide settles so transitions
-            // don't stack (page+cards+icons+indicator+tooltip on
-            // every tap was MED-motion2). Token cancels stale
-            // show/hide on a rapid next tap.
-            barTipToken += 1
-            let token = barTipToken
-            barTip = false
-            if MotionPrefs.page && !barTipShown.contains(newTab) {
-                barTipShown.insert(newTab)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
-                    guard barTipToken == token else { return }
-                    withAnimation(.easeOut(duration: 0.15)) { barTip = true }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                        if barTipToken == token {
-                            withAnimation(.easeOut(duration: 0.15)) { barTip = false }
-                        }
-                    }
-                }
-            }
+            startTransition(to: newTab)
         })
     }
 
-    /// Page transition, build 90 architecture: ONE live page.
-    /// Removal is always .identity — the outgoing page unmounts
-    /// on the tap instead of staying alive, translucent and
-    /// scaled under the incoming page for .52s (two heavy pages
-    /// compositing = the ghost overlap and slow response in
-    /// Dx's video). Insertion is transform-only over the opaque
-    /// root ground: no opacity, no scale, so text stays crisp
-    /// and labels never double up. Fade keeps a short opacity
-    /// insertion, but fades from the ground, not from the old
-    /// page. Total .28s.
+    private func startTransition(to newTab: Int) {
+        previousTab = tab
+        barHidden = false
+        barScroll.lastY = 0; barScroll.anchorY = 0
+        activationSeq += 1; activations[newTab] = activationSeq
+        entranceForCurrent = entranceArmed
+        entranceArmed = false
+        barTipToken += 1
+        let tipToken = barTipToken
+        barTip = false
+        guard MotionPrefs.page else {
+            outgoingTab = nil
+            outgoingPose = false
+            tab = newTab
+            return
+        }
+        outgoingTab = tab
+        outgoingPose = false
+        transitionToken += 1
+        let token = transitionToken
+        // Next runloop: the outgoing page first renders frozen
+        // at identity in its slot, then both poses animate.
+        DispatchQueue.main.async {
+            guard transitionToken == token else { return }
+            withAnimation(MotionPrefs.pageCurve) {
+                tab = newTab
+                outgoingPose = true
+            }
+        }
+        // Tooltip once per tab per session, after the 580ms
+        // follow-action delay so it never stacks on the slide.
+        if !barTipShown.contains(newTab) {
+            barTipShown.insert(newTab)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.58) {
+                guard barTipToken == tipToken else { return }
+                withAnimation(.easeOut(duration: 0.18)) { barTip = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    if barTipToken == tipToken {
+                        withAnimation(.easeOut(duration: 0.18)) { barTip = false }
+                    }
+                }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.52) {
+            guard transitionToken == token else { return }
+            finishTransition()
+        }
+        // Safety: never leave a frozen page mounted past 1.1s.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+            guard transitionToken == token, outgoingTab != nil else { return }
+            finishTransition()
+        }
+    }
+
+    private func finishTransition() {
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) {
+            outgoingTab = nil
+            outgoingPose = false
+        }
+        if let pending = pendingTab {
+            pendingTab = nil
+            if pending != tab { startTransition(to: pending) }
+        }
+    }
+
+    /// Page transition, build 93 (website View Transitions,
+    /// lightweight): both pages .52s pageCurve. Incoming slide
+    /// -64px scale .985 opacity 0 (stack -96, fade scale .99);
+    /// outgoing +42 scale .99 opacity 0 (stack scale .94
+    /// opacity .55 brightness .9) via pose modifiers on the
+    /// frozen outgoing page, removed after .52s, interruptible
+    /// through the pending queue. Direction mirrors in RTL/LTR
+    /// and forward/back like --vt-in/--vt-out.
+    private var forward: Bool { tab >= previousTab }
+    private var dirSign: CGFloat { L10n.isRTL ? 1 : -1 }
+    private var inX: CGFloat { (forward ? -64 : 64) * dirSign }
+    private var outX: CGFloat { (forward ? 42 : -42) * dirSign }
     private var pageTransition: AnyTransition {
         guard MotionPrefs.page else { return .identity }
-        let forward = tab >= previousTab
-        // RTL: forward enters from the left; LTR mirrors it.
-        let dir: CGFloat = L10n.isRTL ? 1 : -1
-        let inX: CGFloat = (forward ? -28 : 28) * dir
         switch MotionPrefs.pageStyle {
         case "fade":
-            return .asymmetric(insertion: .opacity, removal: .identity)
+            return .modifier(
+                active: PageSlideModifier(x: 0, scale: 0.99, opacity: 0),
+                identity: PageSlideModifier(x: 0, scale: 1, opacity: 1))
         case "stack":
-            return .asymmetric(
-                insertion: .offset(x: inX * 1.6),
-                removal: .identity)
+            return .modifier(
+                active: PageSlideModifier(x: inX * 1.5, scale: 1, opacity: 0),
+                identity: PageSlideModifier(x: 0, scale: 1, opacity: 1))
         case "cube":
-            return .asymmetric(
-                insertion: .modifier(
-                    active: PageCubeModifier(angle: forward ? 28 : -28,
-                                             anchor: forward ? .leading : .trailing),
-                    identity: PageCubeModifier(angle: 0,
-                                               anchor: forward ? .leading : .trailing)),
-                removal: .identity)
+            return .modifier(
+                active: PageCubeModifier(angle: forward ? 28 : -28,
+                                         anchor: forward ? .leading : .trailing),
+                identity: PageCubeModifier(angle: 0,
+                                           anchor: forward ? .leading : .trailing))
         default:
-            return .asymmetric(
-                insertion: .offset(x: inX),
-                removal: .identity)
+            return .modifier(
+                active: PageSlideModifier(x: inX, scale: 0.985, opacity: 0),
+                identity: PageSlideModifier(x: 0, scale: 1, opacity: 1))
+        }
+    }
+    /// Outgoing pose values at transition end (identity at rest).
+    private var outPose: (x: CGFloat, scale: CGFloat, opacity: Double,
+                          brightness: Double) {
+        guard outgoingPose else { return (0, 1, 1, 0) }
+        switch MotionPrefs.pageStyle {
+        case "fade": return (0, 1, 0, 0)
+        case "stack": return (0, 0.94, 0.55, -0.1)
+        case "cube": return (0, 1, 0, 0)
+        default: return (outX, 0.99, 0, 0)
+        }
+    }
+
+    @ViewBuilder
+    private func pageView(_ t: Int) -> some View {
+        switch t {
+        case 1: PrayerView()
+        case 2: MushafView()
+        case 3: AdhkarView()
+        case 4: SettingsView()
+        default: HomeView(tab: tabBinding)
         }
     }
 
@@ -170,19 +245,29 @@ struct RootView: View {
         // the outgoing one or the window.
         ZStack {
             Theme.bg(scheme).ignoresSafeArea()
-            Group {
-            switch tab {
-            case 1: PrayerView()
-            case 2: MushafView()
-            case 3: AdhkarView()
-            case 4: SettingsView()
-            default: HomeView(tab: tabBinding)
+            // Constant ForEach slots: the outgoing page keeps its
+            // identity (and scroll position) while frozen under
+            // the incoming page; only these two pages ever mount.
+            ForEach(0..<5, id: \.self) { t in
+                if t == tab || t == outgoingTab {
+                    let isOutgoing = t == outgoingTab && t != tab
+                    pageView(t)
+                        .pageActivation(activations[t])
+                        .environment(\.pageIsActive, !showIntro && !isOutgoing)
+                        .environment(\.entranceEnabled,
+                                     t == tab && entranceForCurrent)
+                        .transaction { tr in
+                            if isOutgoing { tr.disablesAnimations = true }
+                        }
+                        .allowsHitTesting(!isOutgoing)
+                        .offset(x: isOutgoing ? outPose.x : 0)
+                        .scaleEffect(isOutgoing ? outPose.scale : 1)
+                        .opacity(isOutgoing ? outPose.opacity : 1)
+                        .brightness(isOutgoing ? outPose.brightness : 0)
+                        .zIndex(t == tab ? 1 : 0)
+                        .transition(pageTransition)
+                }
             }
-            }
-            .pageActivation(activations[tab])
-            .environment(\.pageIsActive, !showIntro)
-            .id(tab)
-            .transition(pageTransition)
         }
         // One animation only (in tabBinding): the extra
         // .animation(value: tab) stacked a second curve (audit #4).
@@ -217,7 +302,7 @@ struct RootView: View {
                                                 .background(Theme.emerald)
                                                 .clipShape(Capsule())
                                                 .fixedSize()
-                                                .offset(y: -18)
+                                                .offset(y: barTip ? -18 : -14)
                                         }
                                     }
                             }
@@ -230,8 +315,10 @@ struct RootView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.bottom, 12)
-                .offset(y: barHidden ? 120 : 0)
                 .opacity(barHidden ? 0 : 1)
+                .animation(MotionPrefs.barHide ? MotionPrefs.barOpacityCurve : nil,
+                           value: barHidden)
+                .offset(y: barHidden ? 120 : 0)
                 .allowsHitTesting(!barHidden)
                 .animation(MotionPrefs.barHide ? MotionPrefs.barCurve : nil, value: barHidden)
         }
@@ -251,7 +338,7 @@ struct RootView: View {
                     if MotionPrefs.reduceAll || !MotionPrefs.page {
                         showIntro = false
                     } else {
-                        withAnimation(.easeOut(duration: 0.22)) { showIntro = false }
+                        withAnimation(.easeInOut(duration: 0.45)) { showIntro = false }
                     }
                 }
                 .transition(.opacity)
@@ -312,17 +399,14 @@ struct RootView: View {
             guard MotionPrefs.barHide, let info = note.userInfo,
                   let pageTab = info["tab"] as? Int, pageTab == tab,
                   let y = info["y"] as? CGFloat else { return }
-            // Anchor accumulation: slow scrolling adds up past the
-            // threshold instead of never beating a per-event delta.
+            // Website: hide scrolling down past 150, show on any
+            // scroll up or near the top (y < 70).
             if y < 70 {
                 if barHidden { barHidden = false }
-                barScroll.anchorY = y
-            } else if y - barScroll.anchorY > 60 {
+            } else if y > 150 && y > barScroll.lastY + 1 {
                 if !barHidden { barHidden = true }
-                barScroll.anchorY = y
-            } else if barScroll.anchorY - y > 40 {
+            } else if y < barScroll.lastY - 1 {
                 if barHidden { barHidden = false }
-                barScroll.anchorY = y
             }
             barScroll.lastY = y
         }
@@ -354,6 +438,7 @@ struct RootView: View {
         // scaled fonts refresh live.
         .animation(nil, value: dynamicTypeSize)
         .onChange(of: language) { _, _ in barTip = false }
+        .onChange(of: interface) { _, _ in entranceArmed = true }
         .onChange(of: accentTheme) { _, _ in barTip = false }
     }
 }
@@ -376,10 +461,13 @@ struct BarScrollReporter: View {
     }
 }
 
-/// Per-icon motion for the selected bar tab (approved preview
-/// «حركة أيقونات البار الحالي»): الرئيسية pulse + gold glow,
-/// المواقيت clock sway, المصحف page-flip tilt, الأذكار tasbeeh
-/// bounce, الإعدادات gear spin. Runs only while selected.
+/// Per-icon motion for the selected bar tab (build 93, website
+/// tabHome/tabClock/tabBook/tabMoon/icGear): cycle 3.6s
+/// ease-in-out, rest after 56%, full amplitudes — home y-3
+/// scale 1.14, clock +24/-18, mushaf rotateY 38 scale 1.12,
+/// crescent -17 scale 1.12, gear 7s linear continuous while
+/// visible (website; rests only when hidden/off/reduce/sheet).
+/// Driven by the shared IconMotionClock, no per-icon loop.
 struct BarIconMotion: View {
     let tag: Int
     let symbol: String
@@ -390,74 +478,71 @@ struct BarIconMotion: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.sheetDepth) private var sheetDepth
     @ObservedObject private var sheets = SheetMonitor.shared
-    @State private var wave: Double = 0
-    @State private var angle: Double = 0
+    @ObservedObject private var clock = IconMotionClock.shared
     @State private var retained = false
     private var active: Bool {
         visible && iconsOn && !reduceAll && !systemReduce
             && scenePhase == .active && sheets.depth <= sheetDepth
     }
-    // Sine wave from neutral: icons no longer start tilted, and the
-    // loop is a cancellable task that stops when the bar hides, the
-    // switch goes off, or Reduce Motion is on (audit 88 #5).
-    private var s: Double { wave }
+    /// (rotation, scale, offsetY, rotationY)
+    private var pose: (Double, Double, Double, Double) {
+        guard active else { return (0, 1, 0, 0) }
+        if tag == 4 {
+            let angle = clock.elapsed.truncatingRemainder(dividingBy: 7) / 7 * 360
+            return (angle, 1, 0, 0)
+        }
+        guard let f = IconMotionClock.cycle(elapsed: clock.elapsed,
+                                            delay: 0, period: 3.6)
+        else { return (0, 1, 0, 0) }
+        let k = IconMotionClock.key
+        switch tag {
+        case 0:
+            return (0,
+                    k([(0, 1), (0.12, 1.14), (0.24, 0.96), (0.36, 1.05),
+                       (0.48, 1), (1, 1)], f),
+                    k([(0, 0), (0.12, -3), (0.24, 0), (0.36, -1.5),
+                       (0.48, 0), (1, 0)], f), 0)
+        case 1:
+            return (k([(0, 0), (0.14, 24), (0.28, -18), (0.42, 10),
+                       (0.56, 0), (1, 0)], f), 1, 0, 0)
+        case 2:
+            return (0,
+                    k([(0, 1), (0.18, 1.12), (0.36, 1), (0.52, 1),
+                       (1, 1)], f),
+                    0,
+                    k([(0, 0), (0.18, 38), (0.36, -14), (0.52, 0),
+                       (1, 0)], f))
+        default:
+            return (k([(0, 0), (0.14, -17), (0.28, 13), (0.42, -6),
+                       (0.56, 0), (1, 0)], f),
+                    k([(0, 1), (0.14, 1.12), (0.28, 1), (0.56, 1),
+                       (1, 1)], f), 0, 0)
+        }
+    }
     var body: some View {
+        let pose = pose
         Image(systemName: symbol)
             .font(AppFont.ui(size: 21, weight: .regular))
-            // Transform-only: the old animated shadow radius
-            // re-rendered an offscreen shadow every frame.
-            .scaleEffect(tag == 0 ? 1 + 0.12 * s : 1)
-            .rotationEffect(.degrees(
-                tag == 4 ? angle
-                : tag == 1 ? 6 * s
-                : tag == 3 ? -5 * s : 0))
-            .rotation3DEffect(.degrees(tag == 2 ? 18 * s : 0),
+            .scaleEffect(pose.1)
+            .rotationEffect(.degrees(pose.0))
+            .rotation3DEffect(.degrees(pose.3),
                               axis: (x: 0, y: 1, z: 0), perspective: 0.6)
-            .offset(y: tag == 3 ? -2 * s : 0)
+            .offset(y: pose.2)
             .onAppear {
-                if !retained { retained = true; sheets.retain() }
+                if !retained {
+                    retained = true
+                    sheets.retain()
+                    clock.retain(depth: sheetDepth)
+                }
             }
             .onDisappear {
-                if retained { retained = false; sheets.release() }
+                if retained {
+                    retained = false
+                    sheets.release()
+                    clock.release(depth: sheetDepth)
+                }
             }
             .accessibilityHidden(true)
-            .task(id: active) { await loop() }
-    }
-    private func loop() async {
-        // Rest pose first: when a sheet covers the bar (or the
-        // switch turns off) the task restarts and the icon snaps
-        // to neutral immediately instead of finishing its cycle
-        // under the sheet (build 92, BIG2). Sleeps are also
-        // interruptible as a second guard.
-        wave = 0; angle = 0
-        guard active else { return }
-        while !Task.isCancelled {
-            if tag == 4 {
-                withAnimation(.linear(duration: 3.6)) { angle = 360 }
-                guard await MotionPrefs.sleepUnlessCovered(seconds: 3.6,
-                                                           ownDepth: sheetDepth)
-                else { break }
-                angle = 0
-            } else {
-                let duration: Double = tag == 0 ? 0.7 : tag == 3 ? 0.45 : 0.85
-                withAnimation(.easeInOut(duration: duration)) { wave = 1 }
-                guard await MotionPrefs.sleepUnlessCovered(seconds: duration,
-                                                           ownDepth: sheetDepth)
-                else { break }
-                withAnimation(.easeInOut(duration: duration * 2)) { wave = -1 }
-                guard await MotionPrefs.sleepUnlessCovered(seconds: duration * 2,
-                                                           ownDepth: sheetDepth)
-                else { break }
-                withAnimation(.easeInOut(duration: duration)) { wave = 0 }
-                guard await MotionPrefs.sleepUnlessCovered(seconds: duration,
-                                                           ownDepth: sheetDepth)
-                else { break }
-            }
-            guard await MotionPrefs.sleepUnlessCovered(seconds: 2.4,
-                                                       ownDepth: sheetDepth)
-            else { break }
-        }
-        wave = 0; angle = 0
     }
 }
 

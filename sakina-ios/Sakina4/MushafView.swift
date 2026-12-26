@@ -176,6 +176,13 @@ struct MushafView: View {
                             .frame(maxWidth: .infinity).padding(.top, 60)
                     } else {
                         continueCard
+                        SmartWirdCard {
+                            if let surah = continueSurah {
+                                pendingAyah = lastSurah > 0 ? max(1, lastAyah) : 1
+                                pendingReader = surah
+                            }
+                        }
+                        .padding(.top, 12)
                         segmentPills
                         if segment == 1 {
                             ajzaList

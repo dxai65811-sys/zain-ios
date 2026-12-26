@@ -380,8 +380,10 @@ struct PressStyle: ButtonStyle {
     @AppStorage("haptics") private var hapticsOn = true
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && MotionPrefs.press ? 0.98 : 1)
-            .animation(MotionPrefs.press ? MotionPrefs.pressCurve : nil, value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && MotionPrefs.press ? 0.985 : 1)
+            .animation(MotionPrefs.press
+                       ? .timingCurve(0.34, 1.56, 0.64, 1, duration: 0.16)
+                       : nil, value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, pressed in
                 if pressed { haptic(hapticsOn) }
             }

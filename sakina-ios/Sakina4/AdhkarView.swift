@@ -332,6 +332,7 @@ struct AdhkarView: View {
                     header.staggeredEntry(0)
                     categoryList.staggeredEntry(1)
                     counterCards.staggeredEntry(2)
+                    SavedDuasCard().padding(.top, 14)
                     toolsHead
                     toolsGrid
                 }

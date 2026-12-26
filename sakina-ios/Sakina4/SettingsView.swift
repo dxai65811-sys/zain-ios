@@ -72,6 +72,32 @@ struct SetIcon: View {
     var text: String? = nil
     var motionIndex: Int? = nil
     var popReplay: Int? = nil
+    @Environment(\.accessibilityReduceMotion) private var systemReduce
+    @Environment(\.pageIsActive) private var envActive
+    @AppStorage("motionIcons") private var iconsOn = true
+    @AppStorage("motionReduceAll") private var reduceAll = false
+    /// Whole-tile pop stage (build 93, website icPop): 0 =
+    /// scale .4 rotate -14 opacity 0, 1 = 1.22/+4 at 55%,
+    /// 2 = .94/-2 at 78%, 3 = rest; .55s cubic(.32,1.4,.4,1),
+    /// delay .07/row. Burst (icBurst .65) replays on row tap
+    /// via the sakinaIconBurst notification for this index.
+    @State private var popStage = 0
+    @State private var burstStage = 0
+    private var popOn: Bool {
+        motionIndex != nil && iconsOn && !reduceAll && !systemReduce
+    }
+    private var tileScale: CGFloat {
+        let pop: CGFloat = popStage == 0 ? 0.4 : popStage == 1 ? 1.22
+            : popStage == 2 ? 0.94 : 1
+        let burst: CGFloat = burstStage == 1 ? 1.35 : burstStage == 2 ? 0.9 : 1
+        return pop * burst
+    }
+    private var tileRotation: Double {
+        let pop: Double = popStage == 0 ? -14 : popStage == 1 ? 4
+            : popStage == 2 ? -2 : 0
+        let burst: Double = burstStage == 1 ? -6 : burstStage == 2 ? 3 : 0
+        return pop + burst
+    }
     var body: some View {
         RoundedRectangle(cornerRadius: 10)
             .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -79,8 +105,6 @@ struct SetIcon: View {
             .overlay(
                 Group {
                     if let text {
-                        // «Aa» moves too (was the one static icon):
-                        // same pop/idle system via a text symbol.
                         AnimatedTextIcon(text: text, popIndex: motionIndex)
                     } else {
                         AnimatedSymbol(symbol: symbol, popIndex: motionIndex, popReplay: popReplay)
@@ -89,48 +113,112 @@ struct SetIcon: View {
                 }
             )
             .modifier(IconShine(index: motionIndex ?? 0, pageActive: motionIndex != nil))
-            // (shine task itself guards pageActive; no sweep without index)
             .clipShape(RoundedRectangle(cornerRadius: 10))
+            .scaleEffect(popOn ? tileScale : 1)
+            .rotationEffect(.degrees(popOn ? tileRotation : 0))
+            .opacity(popOn && popStage == 0 ? 0 : 1)
+            .onAppear { playPop() }
+            .onChange(of: popReplay) { _, _ in playPop() }
+            .onReceive(NotificationCenter.default.publisher(
+                for: .sakinaIconBurst)) { note in
+                guard popOn, envActive,
+                      let idx = note.userInfo?["index"] as? Int,
+                      idx == motionIndex else { return }
+                playBurst()
+            }
+    }
+    private func playPop() {
+        guard popOn else { popStage = 3; return }
+        popStage = 0
+        let delay = Double(motionIndex ?? 0) * 0.07
+        DispatchQueue.main.async {
+            withAnimation(MotionPrefs.iconPopCurve.delay(delay)) {
+                popStage = 1
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay + 0.3025) {
+                withAnimation(.timingCurve(0.32, 1.4, 0.4, 1, duration: 0.1265)) {
+                    popStage = 2
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1265) {
+                    withAnimation(.timingCurve(0.32, 1.4, 0.4, 1, duration: 0.121)) {
+                        popStage = 3
+                    }
+                }
+            }
+        }
+    }
+    private func playBurst() {
+        burstStage = 0
+        DispatchQueue.main.async {
+            withAnimation(.timingCurve(0.32, 1.4, 0.4, 1, duration: 0.195)) {
+                burstStage = 1
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.195) {
+                withAnimation(.timingCurve(0.32, 1.4, 0.4, 1, duration: 0.195)) {
+                    burstStage = 2
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.195) {
+                    withAnimation(.timingCurve(0.32, 1.4, 0.4, 1, duration: 0.26)) {
+                        burstStage = 0
+                    }
+                }
+            }
+        }
     }
 }
 
-/// «Aa» font icon with the same pop + gentle idle as symbol icons.
+extension Notification.Name {
+    static let sakinaIconBurst = Notification.Name("sakinaIconBurst")
+}
+
+/// «Aa» font icon: website icType idle on the shared clock
+/// (cycle 3.8s, delay .45/row), tile pop handled by SetIcon.
 struct AnimatedTextIcon: View {
     let text: String
     var popIndex: Int? = nil
     @Environment(\.pageIsActive) private var envActive
+    @Environment(\.sheetDepth) private var sheetDepth
     @Environment(\.accessibilityReduceMotion) private var systemReduce
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("motionIcons") private var iconsOn = true
     @AppStorage("motionReduceAll") private var reduceAll = false
-    @State private var phase = false
-    @State private var popped = false
+    @ObservedObject private var clock = IconMotionClock.shared
+    @ObservedObject private var sheets = SheetMonitor.shared
+    @State private var retained = false
+    private var active: Bool {
+        popIndex != nil && envActive && iconsOn && !reduceAll
+            && !systemReduce && scenePhase == .active
+            && sheets.depth <= sheetDepth
+    }
+    private var pose: (Double, Double) {
+        guard active,
+              let f = IconMotionClock.cycle(
+                elapsed: clock.elapsed,
+                delay: Double(popIndex ?? 0) * 0.45, period: 3.8)
+        else { return (1, 0) }
+        let k = IconMotionClock.key
+        return (k([(0, 1), (0.10, 1.16), (0.20, 0.90), (0.30, 1.06),
+                   (0.40, 1), (1, 1)], f),
+                k([(0, 0), (0.10, -3.5), (0.20, 1.5), (0.30, -1.5),
+                   (0.40, 0), (1, 0)], f))
+    }
     var body: some View {
         Text(text).font(AppFont.ui(size: 15, weight: .bold)).foregroundStyle(.white)
-            .scaleEffect((popped || !iconsOn || reduceAll || systemReduce ? 1 : 0.4)
-                         * (phase ? 1.14 : 1))
+            .scaleEffect(x: 1, y: pose.0)
+            .offset(y: pose.1)
             .onAppear {
-                guard iconsOn, !reduceAll, !systemReduce else { popped = true; return }
-                popped = false
-                DispatchQueue.main.async {
-                    withAnimation(MotionPrefs.iconPopCurve
-                        .delay(Double(min(popIndex ?? 0, 10)) * 0.04)) { popped = true }
+                if !retained && popIndex != nil {
+                    retained = true
+                    sheets.retain()
+                    clock.retain(depth: sheetDepth)
                 }
             }
-            .offset(y: phase ? -2 : 0)
-            .task(id: "\(envActive)-\(iconsOn)-\(reduceAll)-\(systemReduce)") {
-                phase = false
-                guard envActive, iconsOn, !reduceAll, !systemReduce else { return }
-                try? await Task.sleep(nanoseconds: UInt64(Double((popIndex ?? 0) % 5) * 180_000_000))
-                while !Task.isCancelled {
-                    await MotionPrefs.waitWhileSheetPresented()
-                    if Task.isCancelled { break }
-                    withAnimation(.easeInOut(duration: 0.76)) { phase = true }
-                    try? await Task.sleep(nanoseconds: 760_000_000)
-                    if Task.isCancelled { break }
-                    withAnimation(.easeInOut(duration: 0.76)) { phase = false }
-                    try? await Task.sleep(nanoseconds: 3_040_000_000)
+            .onDisappear {
+                if retained {
+                    retained = false
+                    sheets.release()
+                    clock.release(depth: sheetDepth)
                 }
-                withAnimation(.easeOut(duration: 0.25)) { phase = false }
             }
     }
 }
@@ -438,45 +526,45 @@ struct SettingsView: View {
             sheetRow(kind: .location, symbol: "mappin.and.ellipse",
                      colors: [SetPal.hex(0xe0, 0x55, 0x6b), SetPal.hex(0xb0, 0x2a, 0x44)],
                      title: L10n.t("locationCity"),
-                     subtitle: "\(CityNames.display(Prefs.city.name)) — \(methodShort)", index: 6)
+                     subtitle: "\(CityNames.display(Prefs.city.name)) — \(methodShort)", index: 0)
             navRow(symbol: "speaker.wave.2.fill",
                    colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)],
                    title: L10n.t("adhanSounds"), subtitle: L10n.t("adhanSubtitle"),
-                   dest: "adhan", index: 7)
+                   dest: "adhan", index: 1)
             sheetRow(kind: .alarm, symbol: "bell.fill",
                      colors: [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)],
-                     title: setText("منبه الصلاة", "alarm"), subtitle: L10n.t("alarmSubtitle"), index: 8)
+                     title: setText("منبه الصلاة", "alarm"), subtitle: L10n.t("alarmSubtitle"), index: 2)
             salawatRow
             SetSectionHead(title: setText("المحتوى", "groupContent"), side: setText("اللغة والتلاوات", "groupContentSide"))
             sheetRow(kind: .language, symbol: "globe",
                      colors: [SetPal.hex(0x14, 0xb8, 0xa6), SetPal.hex(0x0d, 0x7a, 0x6e)],
-                     title: L10n.t("language"), subtitle: languageName, index: 10)
+                     title: L10n.t("language"), subtitle: languageName, index: 0)
             navRow(symbol: "headphones",
                    colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)],
                    title: L10n.t("recitations"), subtitle: L10n.t("recitationsSubtitle"),
-                   dest: "recitations", index: 11)
+                   dest: "recitations", index: 1)
             navRow(symbol: "moon.stars.fill",
                    colors: [SetPal.hex(0x1b, 0x24, 0x40), SetPal.hex(0x0d, 0x14, 0x28)],
                    title: L10n.t("ramadanWord"),
                    subtitle: "\(RamadanInfo.daysLabel) — \(setText("إمساكية وختمة", "imsakiaAndKhatma"))",
-                   dest: "ramadan", index: 12)
+                   dest: "ramadan", index: 2)
             SetSectionHead(title: setText("عام", "groupGeneral"), side: setText("التخزين وحول", "groupGeneralSide"))
             sheetRow(kind: .storage, symbol: "internaldrive.fill",
                      colors: [SetPal.hex(0x8b, 0x5c, 0xf6), SetPal.hex(0x63, 0x38, 0xc9)],
                      title: setText("التخزين والنسخ الاحتياطي", "storageAndBackup"),
-                     subtitle: L10n.t("storageSubtitle"), index: 13)
+                     subtitle: L10n.t("storageSubtitle"), index: 0)
             navRow(symbol: "info.circle.fill",
                    colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)],
                    title: L10n.t("aboutSakina"),
                    subtitle: setText("الشكل النهائي والمميزات", "finalLookFeatures"),
-                   dest: "about", index: 14)
+                   dest: "about", index: 1)
     }
 
     private var salawatRow: some View {
         HStack(spacing: 13) {
             SetIcon(symbol: "heart.fill",
                     colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)],
-                    motionIndex: 9)
+                    motionIndex: 3)
             VStack(alignment: .leading, spacing: 2) {
                 Text(setText("الصلاة على النبي ﷺ", "salawat"))
                     .font(AppFont.ui(size: 15.5, weight: .semibold))
@@ -492,7 +580,7 @@ struct SettingsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
         .padding(.bottom, 8)
-        .settingsRowEntry(9)
+        .settingsRowEntry(3)
         .onChange(of: salawatOn) { _, on in
             SalawatReminder.setEnabled(on)
             toasts.show(on ? L10n.t("reminderOn") : L10n.t("alertOff"), icon: "heart.fill")
@@ -590,9 +678,14 @@ struct SettingsView: View {
         .padding(.top, 24)
     }
 
+    private func burstIcon(_ index: Int) {
+        NotificationCenter.default.post(name: .sakinaIconBurst, object: nil,
+                                        userInfo: ["index": index])
+    }
+
     private func navRow(symbol: String, colors: [Color], title: String,
                         subtitle: String, dest: String, index: Int = 0) -> some View {
-        Button { path.append(dest) } label: {
+        Button { burstIcon(index); path.append(dest) } label: {
             SetRow(symbol: symbol, colors: colors, motionIndex: index,
                    title: title, subtitle: subtitle)
         }
@@ -608,7 +701,7 @@ struct SettingsView: View {
     private func sheetRow(kind: SetSheetKind, symbol: String, colors: [Color],
                           iconText: String? = nil,
                           title: String, subtitle: String, index: Int = 0) -> some View {
-        Button { sheet = kind } label: {
+        Button { burstIcon(index); sheet = kind } label: {
             SetRow(symbol: symbol, colors: colors, iconText: iconText,
                    motionIndex: index, title: title, subtitle: subtitle)
         }
@@ -1214,7 +1307,7 @@ struct InterfacePage: View {
                     radius: 9, y: 4)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.12))
         .animation(MotionPrefs.anim("motionPress", .easeInOut(duration: 0.2)), value: selected)
     }
 }
@@ -1225,10 +1318,20 @@ struct InterfacePage: View {
 /// content during the navigation push.
 extension View {
     func entryStep(_ index: Int, _ appeared: Bool) -> some View {
-        // Build 90 (#6): one subpage system — system push plus
-        // ScrollReveal/RevealOnAppear. entryStep stacked a second
-        // staggered entrance on Interface/Appearance.
-        self
+        // Build 93: real website entrance — y20, opacity 0,
+        // scale .985, .65s back.out, stagger .055 — driven by
+        // the page's appeared state, gated by the entrance
+        // switch (instant final state when off/reduce).
+        let enabled = MotionPrefs.entrance
+        return self
+            .opacity(appeared || !enabled ? 1 : 0)
+            .scaleEffect(appeared || !enabled ? 1 : 0.985)
+            .offset(y: appeared || !enabled ? 0 : 20)
+            .animation(enabled
+                       ? MotionPrefs.entranceCurve
+                           .delay(Double(min(max(index, 0), 15)) * 0.055)
+                       : nil,
+                       value: appeared)
     }
 }
 

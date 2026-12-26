@@ -109,19 +109,24 @@ enum MotionPrefs {
     static var pageStyle: String {
         UserDefaults.standard.string(forKey: "motionPageStyle") ?? "slide"
     }
-    // Website curve shapes, native durations (see header).
-    static var pageCurve: Animation { .timingCurve(0.32, 0.72, 0.24, 1, duration: 0.28) }
-    static var entranceCurve: Animation { .timingCurve(0.22, 1.0, 0.36, 1, duration: 0.26) }
-    static var revealCurve: Animation { .timingCurve(0.22, 1, 0.36, 1, duration: 0.30) }
-    static var settingsRowCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.24) }
-    static var iconPopCurve: Animation { .timingCurve(0.32, 1.4, 0.4, 1, duration: 0.32) }
-    static var pressCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.12) }
-    static var barCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.28) }
-    static var indicatorCurve: Animation {
-        .spring(response: 0.34, dampingFraction: 0.82)
-    }
-    static var toastCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.24) }
-    static var sheetCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.26) }
+    // Website curve shapes AND durations, exact (build 93):
+    // page .52 cubic(.32,.72,.24,1); entrance GSAP back.out(1.55)
+    // .65 (easeOutBack cubic approx); reveal power3.out .75;
+    // settingsRow .5 cubic(.32,.9,.3,1); iconPop .55
+    // cubic(.32,1.4,.4,1); press .18 cubic(.34,1.56,.64,1);
+    // bar .45 + opacity .35; indicator .52 cubic(.34,1.3,.64,1);
+    // toast .34; sheet .32.
+    static var pageCurve: Animation { .timingCurve(0.32, 0.72, 0.24, 1, duration: 0.52) }
+    static var entranceCurve: Animation { .timingCurve(0.175, 0.885, 0.32, 1.275, duration: 0.65) }
+    static var revealCurve: Animation { .timingCurve(0.215, 0.61, 0.355, 1, duration: 0.75) }
+    static var settingsRowCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.5) }
+    static var iconPopCurve: Animation { .timingCurve(0.32, 1.4, 0.4, 1, duration: 0.55) }
+    static var pressCurve: Animation { .timingCurve(0.34, 1.56, 0.64, 1, duration: 0.18) }
+    static var barCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.45) }
+    static var barOpacityCurve: Animation { .easeInOut(duration: 0.35) }
+    static var indicatorCurve: Animation { .timingCurve(0.34, 1.3, 0.64, 1, duration: 0.52) }
+    static var toastCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.34) }
+    static var sheetCurve: Animation { .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.32) }
 }
 
 /// One shared sheet-depth monitor for the whole app (build 92,
@@ -159,55 +164,76 @@ final class SheetMonitor: ObservableObject {
     }
 }
 
-/// One shared idle clock for every settings icon + shine (build
-/// 92, BIG1). Previously each icon ran its own pop task, idle
-/// task and shine task — dozens of perpetual loops with staggered
-/// sleeps keeping the display link and main thread busy. Now a
-/// single timer flips `phase` on a 4.5s cycle (1.3s active window
-/// covering the ≤.72s stagger + .5s motion, 3.2s rest); each icon
-/// derives its transform from phase with its own stagger delay.
-/// Views gate the transform themselves (visible, page active,
-/// switch on, not covered by a sheet), so the clock can keep its
-/// cheap cycle while covered icons sit at rest.
+/// One shared motion clock for every settings icon, shine and
+/// selected bar icon (build 93). A single 30fps timer publishes
+/// `elapsed`; each icon derives its exact website keyframe
+/// transform from it (idle cycle 3.8s delay .45/row, shine 4.8s
+/// delay .6/row, bar cycle 3.6s, gear 7s linear). No per-icon
+/// loops or repeatForever. The clock freezes (no publish, phase
+/// held) while every subscriber is covered by a sheet, and stops
+/// entirely with no subscribers. Icons also gate themselves
+/// (visible / page active / switch / reduce / scene), snapping
+/// to rest when covered.
 final class IconMotionClock: ObservableObject {
     static let shared = IconMotionClock()
-    @Published private(set) var phase = false
-    private var work: DispatchWorkItem?
-    private var subscribers = 0
+    @Published private(set) var elapsed: Double = 0
+    private var timer: Timer?
+    private var lastTick = Date()
+    private var depths: [Int: Int] = [:]
+    private var subscribers: Int { depths.values.reduce(0, +) }
     private init() { }
-    func retain() {
-        subscribers += 1
-        if subscribers == 1 { scheduleCycle() }
-    }
-    func release() {
-        subscribers = max(0, subscribers - 1)
-        if subscribers == 0 {
-            work?.cancel()
-            work = nil
-            phase = false
-        }
-    }
-    private func schedule(after seconds: Double, _ action: @escaping () -> Void) {
-        work?.cancel()
-        let item = DispatchWorkItem(block: action)
-        work = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: item)
-    }
-    private func scheduleCycle() {
-        // First pulse after .9s so the mount pop/entry finishes
-        // before idle starts (no entry+pop+idle stack at mount).
-        schedule(after: 0.9) { [weak self] in
-            guard let self, self.subscribers > 0 else { return }
-            self.phase = true
-            self.schedule(after: 1.3) { [weak self] in
-                guard let self, self.subscribers > 0 else { return }
-                self.phase = false
-                self.schedule(after: 3.2) { [weak self] in
-                    guard let self, self.subscribers > 0 else { return }
-                    self.scheduleCycle()
-                }
+    func retain(depth: Int = 0) {
+        depths[depth, default: 0] += 1
+        guard timer == nil else { return }
+        lastTick = Date()
+        let t = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let now = Date()
+            let dt = now.timeIntervalSince(self.lastTick)
+            self.lastTick = now
+            // Freeze while all subscribers sit under a sheet:
+            // sheet content (depth >= presented depth) keeps moving.
+            let presented = MotionPrefs.presentedDepth
+            let anyUncovered = self.depths.keys.contains { $0 >= presented }
+            if anyUncovered && dt > 0 && dt < 1 {
+                self.elapsed += dt
             }
         }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+    func release(depth: Int = 0) {
+        if let n = depths[depth] {
+            if n <= 1 { depths.removeValue(forKey: depth) }
+            else { depths[depth] = n - 1 }
+        }
+        if subscribers == 0 {
+            timer?.invalidate()
+            timer = nil
+        }
+    }
+    /// Keyframe interpolation with ease-in-out between points,
+    /// matching CSS keyframes (points are (fraction, value)).
+    static func key(_ points: [(Double, Double)], at f: Double) -> Double {
+        guard let first = points.first, let last = points.last else { return 0 }
+        if f <= first.0 { return first.1 }
+        if f >= last.0 { return last.1 }
+        for i in 1..<points.count where f <= points[i].0 {
+            let (f0, v0) = points[i - 1]
+            let (f1, v1) = points[i]
+            let u = f1 > f0 ? (f - f0) / (f1 - f0) : 1
+            let eased = u * u * (3 - 2 * u)
+            return v0 + (v1 - v0) * eased
+        }
+        return last.1
+    }
+    /// Cycle fraction for an icon: nil while its stagger delay
+    /// has not elapsed yet (website animation-delay, rest pose).
+    static func cycle(elapsed: Double, delay: Double,
+                      period: Double) -> Double? {
+        let t = elapsed - delay
+        guard t >= 0 else { return nil }
+        return t.truncatingRemainder(dividingBy: period) / period
     }
 }
 
@@ -248,8 +274,8 @@ final class ScrollActivity {
 enum MotionMigration {
     static func runOnce() {
         let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: "motionDefaultsV81") else { return }
-        defaults.set(true, forKey: "motionDefaultsV81")
+        guard !defaults.bool(forKey: "motionDefaultsV93") else { return }
+        defaults.set(true, forKey: "motionDefaultsV93")
         for key in ["motionPage", "motionScroll", "motionEntrance",
                     "motionIcons", "motionCrescent", "motionRolling",
                     "motionCarousel", "motionDrag", "motionFloating", "motionPress",
@@ -355,37 +381,55 @@ extension EnvironmentValues {
     }
 }
 
-/// Subpage entry: identity. The system push already slides the
-/// page; any extra whole-page fade/scale stacks a second motion
-/// on it and ghosts the cards underneath.
+/// Subpage entry (build 93): website page base fade .25s with
+/// y6 rise, once on mount, gated by the page-motion switch.
+/// The system push slides; this is the page's own settle, kept
+/// light so it never ghosts the cards underneath.
 struct PageEntryOnce: ViewModifier {
-    func body(content: Content) -> some View { content }
+    @State private var shown = false
+    func body(content: Content) -> some View {
+        let enabled = MotionPrefs.page
+        content
+            .opacity(shown || !enabled ? 1 : 0)
+            .offset(y: shown || !enabled ? 0 : 6)
+            .onAppear {
+                guard enabled else { shown = true; return }
+                withAnimation(.easeOut(duration: 0.25)) { shown = true }
+            }
+    }
 }
 
-/// Card entrance: transform-only, always opaque, 8pt rise,
-/// stagger capped at .06s total, settled by ~.32s. Plays on mount
-/// only (tab pages unmount when left, so mounting is activation)
-/// and is skipped entirely during a fast scroll (MED-motion7).
+/// Card entrance (build 93, website playEntrance): y20,
+/// opacity 0, scale .985 -> rest, .65s back.out(1.55), stagger
+/// .055 up to 16 cards, starting after the website's 80ms.
+/// Plays ONLY when entranceEnabled (first open / interface
+/// switch — RootView arms it) or on an explicit replay (motion
+/// demo); a tab switch is page transition only, never stacked
+/// card entrance (website entranceUnlessVT). Skipped during a
+/// fast scroll so rows never rise under the finger.
 struct StaggeredEntry: ViewModifier {
     let index: Int
     var replay: Int? = nil
     @Environment(\.entranceEnabled) private var entranceEnabled
     @State private var shown = false
+    private var armed: Bool { entranceEnabled || replay != nil }
     func body(content: Content) -> some View {
-        let enabled = MotionPrefs.entrance && (entranceEnabled || replay != nil)
+        let enabled = MotionPrefs.entrance && armed
         content
-            .offset(y: shown || !enabled ? 0 : 8)
+            .opacity(shown || !enabled ? 1 : 0)
+            .scaleEffect(shown || !enabled ? 1 : 0.985)
+            .offset(y: shown || !enabled ? 0 : 20)
             .onAppear { play() }
             .onChange(of: replay) { _, _ in
                 shown = false; play()
             }
     }
     private func play() {
-        guard MotionPrefs.entrance, entranceEnabled || replay != nil,
+        guard MotionPrefs.entrance, armed,
               !ScrollActivity.shared.isFastScrolling else {
             shown = true; return
         }
-        let delay = Double(min(max(index, 0), 3)) * 0.02
+        let delay = 0.08 + Double(min(max(index, 0), 15)) * 0.055
         withAnimation(MotionPrefs.entranceCurve.delay(delay)) { shown = true }
     }
 }
@@ -395,10 +439,13 @@ extension View {
     }
 }
 
-/// Scroll reveal: no GeometryReader per row, no opacity-0 start,
-/// no reverse-hide. Lazy containers build rows as they near the
-/// viewport, so onAppear is the trigger; during a fast scroll the
-/// row appears settled (no motion under the finger).
+/// Scroll reveal (build 93, website ScrollTrigger stReveal):
+/// side rows x\u{00B1}46, stacked blocks y38 scale .96, opacity 0
+/// -> rest, .75s power3.out, stagger .07. Lazy containers build
+/// rows near the viewport (the 94% trigger), and leaving the
+/// viewport resets the row so scrolling back up reverses and
+/// replays it like toggleActions "play none none reverse".
+/// During a fast scroll rows appear settled.
 struct ScrollReveal: ViewModifier {
     let index: Int
     let side: Bool
@@ -407,17 +454,20 @@ struct ScrollReveal: ViewModifier {
     func body(content: Content) -> some View {
         let enabled = MotionPrefs.reveal
         let dir: CGFloat = layoutDirection == .rightToLeft ? 1 : -1
-        let x: CGFloat = side ? (index % 2 == 0 ? 18 : -18) * dir : 0
+        let x: CGFloat = side ? (index % 2 == 0 ? 46 : -46) * dir : 0
         content
+            .opacity(shown || !enabled ? 1 : 0)
+            .scaleEffect(shown || !enabled || side ? 1 : 0.96)
             .offset(x: shown || !enabled ? 0 : x,
-                    y: shown || !enabled ? 0 : (side ? 0 : 10))
+                    y: shown || !enabled || side ? 0 : 38)
             .onAppear {
                 guard enabled, !ScrollActivity.shared.isFastScrolling else {
                     shown = true; return
                 }
-                let delay = Double(min(max(index, 0), 3)) * 0.02
+                let delay = Double(min(max(index, 0), 8)) * 0.07
                 withAnimation(MotionPrefs.revealCurve.delay(delay)) { shown = true }
             }
+            .onDisappear { if enabled { shown = false } }
     }
 }
 extension View {
@@ -426,41 +476,46 @@ extension View {
     }
 }
 
-/// Settings row entrance: opaque 8pt rise on mount, stagger
-/// capped at .06s. Returning from a pushed subpage keeps rows
-/// settled; fast-scroll rows appear settled.
+/// Settings row entrance (build 93): y14 + fade, .5s
+/// cubic(.32,.9,.3,1), delay .05/row capped at .65s. Returning
+/// from a pushed subpage keeps rows settled (mount only);
+/// fast-scroll rows appear settled.
 struct SettingsRowEntry: ViewModifier {
     let index: Int
     @State private var shown = false
     func body(content: Content) -> some View {
         let enabled = MotionPrefs.entrance
         content
-            .offset(y: shown || !enabled ? 0 : 8)
+            .opacity(shown || !enabled ? 1 : 0)
+            .offset(y: shown || !enabled ? 0 : 14)
             .onAppear {
                 guard enabled, !ScrollActivity.shared.isFastScrolling else {
                     shown = true; return
                 }
-                let delay = Double(min(max(index, 0), 3)) * 0.02
+                let delay = min(Double(max(index, 0)) * 0.05, 0.65)
                 withAnimation(MotionPrefs.settingsRowCurve.delay(delay)) { shown = true }
             }
     }
 }
-/// Reveal on appear: opaque 8pt rise, capped stagger, once;
-/// settled instantly during a fast scroll.
+/// Reveal on appear: y34 + fade + scale .97, .75s power3.out,
+/// stagger .07, resets offscreen (reverse on scroll up).
 struct RevealOnAppear: ViewModifier {
     let index: Int
     @State private var shown = false
     func body(content: Content) -> some View {
         let enabled = MotionPrefs.reveal
         content
-            .offset(y: shown || !enabled ? 0 : 8)
+            .opacity(shown || !enabled ? 1 : 0)
+            .scaleEffect(shown || !enabled ? 1 : 0.97)
+            .offset(y: shown || !enabled ? 0 : 34)
             .onAppear {
                 guard enabled, !ScrollActivity.shared.isFastScrolling else {
                     shown = true; return
                 }
-                let delay = Double(min(max(index, 0), 3)) * 0.02
+                let delay = Double(min(max(index, 0), 8)) * 0.07
                 withAnimation(MotionPrefs.revealCurve.delay(delay)) { shown = true }
             }
+            .onDisappear { if enabled { shown = false } }
     }
 }
 extension View {
@@ -491,6 +546,8 @@ struct ScrollProgressOverlay: View {
                          y: 1,
                          anchor: UnitPoint(x: L10n.isRTL ? 1 : 0, y: 0.5))
             .opacity(scrollOn && MotionPrefs.scroll && fraction > 0.005 ? 1 : 0)
+            .animation(MotionPrefs.scroll
+                       ? .easeOut(duration: 0.3) : nil, value: fraction)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .onChange(of: scrollOn) { _, on in
@@ -603,15 +660,17 @@ extension Notification.Name {
     static let subpagePushed = Notification.Name("sakinaSubpagePushed")
 }
 
-/// Cheap press motion (build 92, MED-motion10): transform-only
-/// .98 scale over .12s, haptic gated centrally by haptic().
-/// No shadow/opacity animation, so rapid counter taps don't stack
-/// scale+shadow+ring renders. Use instead of ad-hoc press styles.
+/// Press motion (build 93, website): general .97 over .18s
+/// cubic(.34,1.56,.64,1); cards/rows use PressStyle .985/.16
+/// (HomeCards). Variants below carry the website overrides:
+/// interface/widget .98/.12, ramadan grid .95/.15, counter
+/// .9/.15, tasbeeh .96/.1, icon card .94/.16, rows .98/.16.
+/// Haptic gated centrally by haptic().
 struct PressMotionStyle: ButtonStyle {
     @AppStorage("haptics") private var hapticsOn = true
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && MotionPrefs.press ? 0.98 : 1)
+            .scaleEffect(configuration.isPressed && MotionPrefs.press ? 0.97 : 1)
             .animation(MotionPrefs.press ? MotionPrefs.pressCurve : nil,
                        value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, pressed in
@@ -619,17 +678,32 @@ struct PressMotionStyle: ButtonStyle {
             }
     }
 }
+struct PressVariantStyle: ButtonStyle {
+    let scale: CGFloat
+    let duration: Double
+    @AppStorage("haptics") private var hapticsOn = true
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && MotionPrefs.press ? scale : 1)
+            .animation(MotionPrefs.press
+                       ? .timingCurve(0.34, 1.56, 0.64, 1, duration: duration)
+                       : nil,
+                       value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, pressed in
+                if pressed { haptic(hapticsOn) }
+            }
+    }
+}
 
-/// Animated symbol: website per-icon idle motions
-/// (rock/type/spin/bell/pin/heart/db/flip) driven by the ONE
-/// shared IconMotionClock, plus the pop entrance when `popIndex`
-/// is set. Build 92 (BIG1): no per-icon perpetual task; idle runs
-/// only for indexed (settings/demo) icons while visible, page
-/// active, switch on, app active and not covered by a sheet —
-/// plain GradientIcon glyphs elsewhere are static. When a sheet
-/// covers the icon the transform snaps to rest immediately
-/// (animation nil), and sheet content (sheetDepth ≥ depth) keeps
-/// moving.
+/// Animated symbol (build 93): website per-icon idle keyframes
+/// (rock/type/spin/bell/pin/heart/db/flip/swap) at full
+/// amplitude, cycle 3.8s, delay .45/row, rest after ~40% of the
+/// cycle, driven by the ONE shared IconMotionClock. The tile
+/// pop lives on SetIcon (whole tile); this is the glyph idle.
+/// Runs only for indexed (settings/demo) icons while visible,
+/// page active, switch on, app active and not covered by a
+/// sheet — plain GradientIcon glyphs elsewhere are static.
+/// Covered/hidden/off snaps to rest immediately.
 struct AnimatedSymbol: View {
     let symbol: String
     var popIndex: Int? = nil
@@ -643,23 +717,27 @@ struct AnimatedSymbol: View {
     @AppStorage("motionReduceAll") private var reduceAll = false
     @ObservedObject private var clock = IconMotionClock.shared
     @ObservedObject private var sheets = SheetMonitor.shared
-    @State private var popped = false
     @State private var visible = false
     @State private var retained = false
 
     private var kind: String {
         switch symbol {
-        case "moon.fill", "moon.stars.fill", "square.grid.2x2.fill",
-             "square.on.square", "sparkles": return "rock"
-        case "textformat": return "type"
+        case "moon.fill", "moon.stars.fill", "wand.and.stars": return "rock"
+        case "textformat", "square.grid.2x2.fill", "book.fill",
+             "text.book.closed.fill", "number": return "type"
         case "globe": return "spin"
-        case "bell.fill", "bell.badge.fill", "speaker.wave.2.fill": return "bell"
-        case "mappin.and.ellipse", "location.fill": return "pin"
-        case "heart.fill", "star.fill": return "heart"
-        case "internaldrive.fill", "square.stack.3d.up.fill": return "db"
-        case "info.circle.fill": return "flip"
-        case "headphones": return "heart"
-        case "book.fill": return "flip"
+        case "bell.fill", "bell.badge.fill", "speaker.wave.2.fill",
+             "waveform": return "bell"
+        case "mappin.and.ellipse", "location.fill",
+             "location.north.fill", "location.north.line.fill": return "pin"
+        case "heart.fill", "star.fill", "sparkles", "headphones",
+             "hand.tap.fill", "hand.point.up.left.fill": return "heart"
+        case "internaldrive.fill", "square.stack.3d.up.fill",
+             "rectangle.stack.fill", "square.3.layers.3d",
+             "dock.rectangle": return "db"
+        case "info.circle.fill", "eye.fill": return "flip"
+        case "arrow.left.arrow.right", "arrow.up.arrow.down": return "swap"
+        case "clock.fill": return "bell"
         default: return "rock"
         }
     }
@@ -667,111 +745,100 @@ struct AnimatedSymbol: View {
         iconsOn && !reduceAll && !systemReduce && pageActive && envActive
             && scenePhase == .active
     }
-    /// Idle only when indexed, visible, popped, enabled and not
-    /// covered by a sheet presented over this view's layer.
     private var idleActive: Bool {
-        popIndex != nil && visible && popped && enabled
-            && sheets.depth <= sheetDepth
+        popIndex != nil && visible && enabled && sheets.depth <= sheetDepth
     }
-    private var phaseOn: Bool { idleActive && clock.phase }
-    private var stagger: Double { Double((popIndex ?? 0) % 5) * 0.18 }
-    private var idleAnimation: Animation? {
-        guard idleActive else { return nil }
-        if kind == "spin" {
-            // Spin in over 1.2s; snap back 360→0 (identical pose).
-            return clock.phase ? .linear(duration: 1.2).delay(stagger) : nil
+    /// (rotation, scaleX, scaleY, offsetX, offsetY, rotationY)
+    private var pose: (Double, Double, Double, Double, Double, Double) {
+        guard idleActive,
+              let f = IconMotionClock.cycle(
+                elapsed: clock.elapsed,
+                delay: Double(popIndex ?? 0) * 0.45, period: 3.8)
+        else { return (0, 1, 1, 0, 0, 0) }
+        let k = IconMotionClock.key
+        switch kind {
+        case "rock":
+            return (k([(0, 0), (0.08, -16), (0.18, 14), (0.28, -8),
+                       (0.38, 0), (1, 0)], f), 1, 1, 0, 0, 0)
+        case "bell":
+            return (k([(0, 0), (0.07, 20), (0.15, -17), (0.23, 11),
+                       (0.31, -6), (0.40, 0), (1, 0)], f), 1, 1, 0, 0, 0)
+        case "heart":
+            let sc = k([(0, 1), (0.08, 1.34), (0.16, 0.92), (0.25, 1.24),
+                        (0.36, 1), (1, 1)], f)
+            return (0, sc, sc, 0, 0, 0)
+        case "pin":
+            return (0,
+                    k([(0, 1), (0.12, 0.93), (0.24, 1.14), (0.34, 0.98),
+                       (0.44, 1), (1, 1)], f),
+                    k([(0, 1), (0.12, 1.08), (0.24, 0.84), (0.34, 1.02),
+                       (0.44, 1), (1, 1)], f),
+                    0,
+                    k([(0, 0), (0.12, -5), (0.24, 0), (0.34, -2),
+                       (0.44, 0), (1, 0)], f), 0)
+        case "type":
+            return (0, 1,
+                    k([(0, 1), (0.10, 1.16), (0.20, 0.90), (0.30, 1.06),
+                       (0.40, 1), (1, 1)], f),
+                    0,
+                    k([(0, 0), (0.10, -3.5), (0.20, 1.5), (0.30, -1.5),
+                       (0.40, 0), (1, 0)], f), 0)
+        case "db":
+            return (0, 1,
+                    k([(0, 1), (0.12, 0.74), (0.24, 1.14), (0.36, 1),
+                       (1, 1)], f),
+                    0,
+                    k([(0, 0), (0.12, 2.5), (0.24, -1.5), (0.36, 0),
+                       (1, 0)], f), 0)
+        case "flip":
+            let sc = k([(0, 1), (0.22, 1.18), (0.44, 1), (1, 1)], f)
+            return (0, sc, sc, 0, 0,
+                    k([(0, 0), (0.22, 180), (0.44, 360), (1, 360)], f))
+        case "spin":
+            return (k([(0, 0), (0.42, 360), (1, 360)], f), 1, 1, 0, 0, 0)
+        case "swap":
+            return (0, 1, 1,
+                    k([(0, 0), (0.10, -4), (0.22, 4), (0.34, 0),
+                       (1, 0)], f), 0, 0)
+        default:
+            return (0, 1, 1, 0, 0, 0)
         }
-        return .easeInOut(duration: 0.5).delay(stagger)
     }
     var body: some View {
+        let pose = pose
         Image(systemName: symbol)
-            .scaleEffect(popScale * idleScale)
-            .scaleEffect(x: kind == "flip" && phaseOn ? 0.82 : 1,
-                         y: idleScaleY)
-            .rotationEffect(.degrees(popRotation + idleRotation))
-            .offset(y: idleOffsetY)
-            .animation(idleAnimation, value: "\(clock.phase)-\(idleActive)")
+            .scaleEffect(x: pose.1, y: pose.2)
+            .rotationEffect(.degrees(pose.0),
+                            anchor: kind == "bell"
+                                ? UnitPoint(x: 0.5, y: 0.12) : .center)
+            .rotation3DEffect(.degrees(pose.5), axis: (x: 0, y: 1, z: 0),
+                              perspective: 0.6)
+            .offset(x: pose.3, y: pose.4)
             .onAppear {
                 visible = true
                 if !retained && popIndex != nil {
                     retained = true
                     sheets.retain()
-                    clock.retain()
+                    clock.retain(depth: sheetDepth)
                 }
-                playPop()
             }
             .onDisappear {
                 visible = false
                 if retained {
                     retained = false
                     sheets.release()
-                    clock.release()
+                    clock.release(depth: sheetDepth)
                 }
-            }
-            .onChange(of: popReplay) { _, _ in
-                popped = false; playPop()
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
-    /// Icon pop: scale .7 rotate -6 → 1, .32s, stagger capped
-    /// at .08s, starting on mount with the row rise.
-    private var popScale: CGFloat {
-        guard popIndex != nil, iconsOn, MotionPrefs.icons else { return 1 }
-        return popped ? 1 : 0.7
-    }
-    private var popRotation: Double {
-        guard popIndex != nil, iconsOn, MotionPrefs.icons else { return 0 }
-        return popped ? 0 : -6
-    }
-    private func playPop() {
-        guard let popIndex, MotionPrefs.icons else {
-            popped = true; return
-        }
-        let delay = Double(min(max(popIndex, 0), 5)) * 0.016
-        withAnimation(MotionPrefs.iconPopCurve.delay(delay)) { popped = true }
-    }
-    private var idleScale: CGFloat {
-        guard phaseOn else { return 1 }
-        switch kind {
-        case "heart": return 1.10
-        case "pin": return 1.08
-        default: return 1
-        }
-    }
-    private var idleScaleY: CGFloat {
-        guard phaseOn else { return 1 }
-        switch kind {
-        case "type": return 1.10
-        case "db": return 0.88
-        default: return 1
-        }
-    }
-    private var idleRotation: Double {
-        guard idleActive else { return 0 }
-        switch kind {
-        case "rock": return clock.phase ? -6 : 0
-        case "bell": return clock.phase ? 8 : 0
-        case "spin": return clock.phase ? 360 : 0
-        default: return 0
-        }
-    }
-    private var idleOffsetY: CGFloat {
-        guard phaseOn else { return 0 }
-        switch kind {
-        case "type": return -2
-        case "pin": return -3
-        case "db": return 1.5
-        default: return 0
-        }
-    }
 }
 
-/// Settings icon shine sweep: gold diagonal band crosses the
-/// gradient tile once per shared clock cycle (4.5s), .6s sweep
-/// with the same stagger as the icon idle — one clock, no extra
-/// perpetual task (build 92, BIG1). Same gating as AnimatedSymbol:
-/// visible, page active, switch on, not covered by a sheet.
+/// Settings icon shine sweep (build 93, website icShine): white
+/// .5 diagonal band, cycle 4.8s, delay .6/row, rests off-tile
+/// until 55% then traverses by 85% (1.44s traverse), driven by
+/// the shared clock. Same gating as AnimatedSymbol.
 struct IconShine: ViewModifier {
     let index: Int
     var pageActive: Bool = true
@@ -790,27 +857,27 @@ struct IconShine: ViewModifier {
             && !systemReduce && scenePhase == .active
             && sheets.depth <= sheetDepth
     }
+    /// Band centre x: -36 (clipped) until 55%, +36 by 85%.
+    private var bandX: CGFloat {
+        guard active,
+              let f = IconMotionClock.cycle(
+                elapsed: clock.elapsed,
+                delay: Double(index) * 0.6, period: 4.8)
+        else { return -36 }
+        return CGFloat(IconMotionClock.key(
+            [(0, -36), (0.55, -36), (0.85, 36), (1, 36)], f))
+    }
     func body(content: Content) -> some View {
         content
             .overlay {
                 if active {
-                    // Fixed 38pt tile: no GeometryReader. Gold band
-                    // sweeps in .6s then rests off-tile; snap back
-                    // is invisible (band fully clipped at -36).
                     LinearGradient(colors: [.clear,
-                                            Color(red: 0.89, green: 0.70, blue: 0.31).opacity(0.75),
-                                            .white.opacity(0.85),
-                                            Color(red: 0.89, green: 0.70, blue: 0.31).opacity(0.75),
+                                            Color.white.opacity(0.5),
                                             .clear],
                                    startPoint: .leading, endPoint: .trailing)
-                        .frame(width: 22, height: 64)
+                        .frame(width: 18, height: 64)
                         .rotationEffect(.degrees(18))
-                        .offset(x: clock.phase ? 36 : -36)
-                        .animation(clock.phase
-                                   ? .easeInOut(duration: 0.6)
-                                       .delay(Double(index % 5) * 0.18)
-                                   : nil,
-                                   value: clock.phase)
+                        .offset(x: bandX)
                         .clipped()
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
@@ -821,7 +888,7 @@ struct IconShine: ViewModifier {
                 if !retained && pageActive {
                     retained = true
                     sheets.retain()
-                    clock.retain()
+                    clock.retain(depth: sheetDepth)
                 }
             }
             .onDisappear {
@@ -829,7 +896,7 @@ struct IconShine: ViewModifier {
                 if retained {
                     retained = false
                     sheets.release()
-                    clock.release()
+                    clock.release(depth: sheetDepth)
                 }
             }
     }
@@ -870,7 +937,7 @@ struct FloatingQuickMenu: View {
                     .accessibilityLabel(item.1)
                     .transition(MotionPrefs.floating
                         ? .move(edge: .bottom).combined(with: .opacity)
-                            .animation(.spring(response: 0.32, dampingFraction: 0.85)
+                            .animation(.timingCurve(0.32, 0.9, 0.3, 1, duration: 0.2)
                                 .delay(Double(min(idx, 4)) * 0.03))
                         : .identity)
                 }
@@ -903,7 +970,7 @@ struct FloatingQuickMenu: View {
     }
     private func setOpen(_ value: Bool) {
         if MotionPrefs.floating {
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+            withAnimation(.timingCurve(0.32, 0.9, 0.3, 1, duration: 0.2)) {
                 open = value
             }
         } else { open = value }
@@ -962,13 +1029,11 @@ extension View {
     }
 }
 
-/// Page-transition «try it» demo, build 92 (MED-motion3): shows
-/// the CURRENT transition — one opaque page, removal identity,
-/// insertion offset 28pt (slide) / 45pt (stack) / fade / 28°
-/// cube at ≥75% opacity, .28s pageCurve. The old demo still
-/// showed the pre-90 ghost (two translucent scaled pages, .52s).
-/// Stops cleanly when the page switch turns off mid-demo
-/// (MED-motion9): task is keyed on tick + switch.
+/// Page-transition «try it» demo, build 93: the CURRENT
+/// transition — both pages .52s pageCurve, incoming -64 scale
+/// .985 fade, outgoing +42 scale .99 fade (stack -96 / scale
+/// .94 opacity .55 brightness .9; fade scale .99). Stops
+/// cleanly when the page switch turns off mid-demo.
 struct PageTransitionDemo: View {
     let tick: Int
     @AppStorage("motionPage") private var pageOn = true
@@ -979,13 +1044,16 @@ struct PageTransitionDemo: View {
     private var motionOn: Bool { pageOn && !reduceAll && !systemReduce }
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Theme.soft(.light))
-                .overlay(Text(setText("الصفحة الأولى", "firstPage"))
-                    .font(.headline).foregroundStyle(Theme.muted(.light)))
+            if !shown {
+                demoCard(text: setText("الصفحة الأولى", "firstPage"),
+                         colors: [Theme.soft(.light), Theme.soft(.light)],
+                         fg: Theme.muted(.light))
+                    .transition(outTransition)
+            }
             if shown {
-                demoCard
-                    .transition(transition)
+                demoCard(text: setText("الصفحة الثانية", "secondPage"),
+                         colors: [Theme.emerald2, Theme.emerald], fg: .white)
+                    .transition(inTransition)
             }
         }
         .frame(height: 92).clipped()
@@ -998,27 +1066,98 @@ struct PageTransitionDemo: View {
         }
         .onDisappear { shown = false }
     }
-    private var transition: AnyTransition {
+    private func demoCard(text: String, colors: [Color], fg: Color) -> some View {
+        RoundedRectangle(cornerRadius: 16)
+            .fill(LinearGradient(colors: colors,
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay(Text(text).font(.headline).foregroundStyle(fg))
+    }
+    private var inTransition: AnyTransition {
         switch pageStyle {
         case "fade":
-            return .asymmetric(insertion: .opacity, removal: .identity)
+            return .modifier(
+                active: PageSlideModifier(x: 0, scale: 0.99, opacity: 0),
+                identity: PageSlideModifier(x: 0, scale: 1, opacity: 1))
         case "stack":
-            return .asymmetric(insertion: .offset(x: -45), removal: .identity)
+            return .modifier(
+                active: PageSlideModifier(x: -96, scale: 1, opacity: 0),
+                identity: PageSlideModifier(x: 0, scale: 1, opacity: 1))
         case "cube":
-            return .asymmetric(
-                insertion: .modifier(
-                    active: PageCubeModifier(angle: 28, anchor: .leading),
-                    identity: PageCubeModifier(angle: 0, anchor: .leading)),
-                removal: .identity)
+            return .modifier(
+                active: PageCubeModifier(angle: 28, anchor: .leading),
+                identity: PageCubeModifier(angle: 0, anchor: .leading))
         default:
-            return .asymmetric(insertion: .offset(x: -28), removal: .identity)
+            return .modifier(
+                active: PageSlideModifier(x: -64, scale: 0.985, opacity: 0),
+                identity: PageSlideModifier(x: 0, scale: 1, opacity: 1))
         }
     }
-    private var demoCard: some View {
-        RoundedRectangle(cornerRadius: 16)
-            .fill(LinearGradient(colors: [Theme.emerald2, Theme.emerald],
-                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay(Text(setText("الصفحة الثانية", "secondPage"))
-                .font(.headline).foregroundStyle(.white))
+    private var outTransition: AnyTransition {
+        switch pageStyle {
+        case "fade":
+            return .opacity
+        case "stack":
+            return .modifier(
+                active: PageSlideModifier(x: 0, scale: 0.94, opacity: 0.55,
+                                          brightness: -0.1),
+                identity: PageSlideModifier(x: 0, scale: 1, opacity: 1))
+        case "cube":
+            return .modifier(
+                active: PageCubeModifier(angle: -28, anchor: .trailing),
+                identity: PageCubeModifier(angle: 0, anchor: .trailing))
+        default:
+            return .modifier(
+                active: PageSlideModifier(x: 42, scale: 0.99, opacity: 0),
+                identity: PageSlideModifier(x: 0, scale: 1, opacity: 1))
+        }
     }
+}
+
+/// Website page-transition pose: translateX + scale + opacity
+/// (+ brightness for stack-out), interpolated by pageCurve.
+struct PageSlideModifier: ViewModifier {
+    let x: CGFloat
+    let scale: CGFloat
+    let opacity: Double
+    var brightness: Double = 0
+    func body(content: Content) -> some View {
+        content
+            .offset(x: x)
+            .scaleEffect(scale)
+            .opacity(opacity)
+            .brightness(brightness)
+    }
+}
+
+
+/// Prayer-card scroll scrub (build 93, website stScrubCard):
+/// as the card scrolls up it scales to .93, fades to .5 and
+/// rises y-10 (parallax), driven by its own global position.
+/// One GeometryReader on the hero only; gated by the scroll
+/// switch / Reduce Motion, quantized so it never churns state.
+struct PrayerScrub: ViewModifier {
+    @State private var progress: CGFloat = 0
+    @State private var last: CGFloat = -1
+    func body(content: Content) -> some View {
+        let enabled = MotionPrefs.scroll
+        content
+            .scaleEffect(enabled ? 1 - 0.07 * progress : 1)
+            .opacity(enabled ? 1 - 0.5 * progress : 1)
+            .offset(y: enabled ? -10 * progress : 0)
+            .background(
+                GeometryReader { geo in
+                    Color.clear
+                        .onChange(of: geo.frame(in: .global).minY) { _, minY in
+                            guard enabled else { return }
+                            let p = min(1, max(0, (150 - minY) / 280))
+                            guard abs(p - last) > 0.02 else { return }
+                            last = p
+                            progress = p
+                        }
+                }
+            )
+    }
+}
+extension View {
+    func prayerScrub() -> some View { modifier(PrayerScrub()) }
 }

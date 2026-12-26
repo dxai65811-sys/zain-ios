@@ -291,7 +291,20 @@ struct HomeView: View {
         case "ramadan": ramadanCard
         case "quick": quickAccess
         case "salawat": salawatWide
-        case "wird": wirdGrid
+        case "wird": VStack(spacing: 12) {
+            wirdGrid
+            PrayerTrackingHomeRow { tab = 1 }
+            SmartWirdCard {
+                let ls = UserDefaults.standard.integer(forKey: "lastSurah")
+                if ls > 0 {
+                    UserDefaults.standard.set(ls, forKey: "pendingSurah")
+                    UserDefaults.standard.set(
+                        max(1, UserDefaults.standard.integer(forKey: "lastAyah")),
+                        forKey: "pendingAyah")
+                }
+                tab = 2
+            }
+        }
         case "verse": verseCard
         case "moment": momentDhikrCard
         default: progressCard
@@ -513,7 +526,8 @@ struct HomeView: View {
                 ForEach(quickItems, id: \.0) { item in
                     Button { trackQuick(item.0); item.3() } label: {
                         VStack(spacing: 8) {
-                            softIcon(item.1, size: 46)
+                            EmeraldGlassIcon(symbol: item.1, size: 52,
+                                             motionIndex: quickItems.firstIndex(where: { $0.0 == item.0 }) ?? 0)
                             Text(item.2).font(AppFont.ui(size: 13, weight: .semibold))
                                 .foregroundStyle(ink).lineLimit(1)
                         }
@@ -983,7 +997,21 @@ struct HomeView: View {
         switch block {
         case "m-prayer": VStack(spacing: 12) { simplePrayerCard; prayerBtnRow }
         case "m-circles": VStack(spacing: 14) { circlesRow; todayCarousel }
-        case "m-rows": VStack(spacing: 14) { ramadanCard; continueRow; eveningRow; ayahRow }
+        case "m-rows": VStack(spacing: 14) {
+            ramadanCard; continueRow
+            PrayerTrackingHomeRow { tab = 1 }
+            SmartWirdCard {
+                let ls = UserDefaults.standard.integer(forKey: "lastSurah")
+                if ls > 0 {
+                    UserDefaults.standard.set(ls, forKey: "pendingSurah")
+                    UserDefaults.standard.set(
+                        max(1, UserDefaults.standard.integer(forKey: "lastAyah")),
+                        forKey: "pendingAyah")
+                }
+                tab = 2
+            }
+            eveningRow; ayahRow
+        }
         case "m-steps": yourDaySteps
         default: salawatRow
         }
@@ -1109,11 +1137,10 @@ struct HomeView: View {
                     action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 9) {
-                RoundedRectangle(cornerRadius: 18)
-                    .fill(dark ? Theme.hex(0x16, 0x24, 0x1d) : bg)
-                    .frame(width: 64, height: 64)
-                    .overlay(Image(systemName: icon)
-                        .font(AppFont.ui(size: 25, weight: .regular)).foregroundStyle(fg))
+                // Emerald-glass quick icon, design1 (build 93),
+                // same in both interfaces, shine + idle motion.
+                EmeraldGlassIcon(symbol: icon, size: 64,
+                                 motionIndex: abs(icon.hashValue) % 4)
                 Text(title).font(AppFont.ui(size: 14, weight: .semibold)).foregroundStyle(ink)
             }
             .frame(maxWidth: .infinity)

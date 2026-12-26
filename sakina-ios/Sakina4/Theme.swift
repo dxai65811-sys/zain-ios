@@ -439,7 +439,7 @@ struct RollingNumber: View {
             .monospacedDigit()
             .contentTransition(MotionPrefs.rolling ? .numericText() : .identity)
             .animation(MotionPrefs.rolling
-                       ? .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.32) : nil,
+                       ? .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.55) : nil,
                        value: value)
     }
 }
@@ -550,7 +550,7 @@ final class ToastCenter: ObservableObject {
     }
     func dismiss(_ id: UUID) {
         if MotionPrefs.on("motionToasts") {
-            withAnimation(.timingCurve(0.32, 0.9, 0.3, 1, duration: 0.28)) {
+            withAnimation(.timingCurve(0.32, 0.9, 0.3, 1, duration: 0.27)) {
                 stack.removeAll { $0.id == id }
             }
         } else {
