@@ -63,9 +63,13 @@ enum L10n {
             // Resolve the signer-granted group (ALTAppGroups,
             // build 99): a resign that rewrites the group used
             // to lose the language entirely.
-            let groupID = (Bundle.main.object(
+            let groupID = ((Bundle.main.object(
                 forInfoDictionaryKey: "ALTAppGroups") as? [String])?
-                .first ?? "group.com.dx.sakina"
+                .first(where: { $0.hasPrefix("group.") }))
+                ?? ((Bundle.main.object(
+                    forInfoDictionaryKey: "ALTAppGroups") as? String)
+                    .flatMap { $0.hasPrefix("group.") ? $0 : nil })
+                ?? "group.com.dx.sakina"
             let saved = UserDefaults(suiteName: groupID)?
                 .string(forKey: "sakina.language")
             if let saved, supported.contains(saved) {

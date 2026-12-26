@@ -92,14 +92,16 @@ enum QuranStore {
     private static var cache: [Surah]? = nil
     private static let lock = NSLock()
     static func load() -> [Surah] {
-        lock.lock()
-        if let cache { lock.unlock(); return cache }
-        lock.unlock()
+        // Hold the lock across the decode (build 102): the
+        // check-then-decode race let two detached callers
+        // decode all 6236 ayahs twice at launch.
+        lock.lock(); defer { lock.unlock() }
+        if let cache { return cache }
         guard let url = Bundle.main.url(forResource: "quran", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let decoded = try? JSONDecoder().decode([Surah].self, from: data)
         else { return [] }
-        lock.lock(); cache = decoded; lock.unlock()
+        cache = decoded
         return decoded
     }
 }

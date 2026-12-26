@@ -12,9 +12,15 @@ struct SakinaApp: App {
         // cheap). Marker FILE verification is deferred off the
         // launch path (build 101): atomic file writes + retries
         // in App.init can stall cold launch before first frame.
+        // Build 102: restore marker flags BEFORE runOnce
+        // (cheap fileExists reads only, no writes on the
+        // launch path). The deferred restore in build 101
+        // ran after runOnce, so a reset that wiped the flag
+        // re-armed the force-enable repair before the
+        // restore could stop it.
+        Self.restoreMigrationMarkerIfNeeded()
         MotionMigration.runOnce()
         DispatchQueue.global(qos: .utility).async {
-            Self.restoreMigrationMarkerIfNeeded()
             Self.verifyMigrationMarker()
         }
         AdhanNotificationDelegate.install()
@@ -81,11 +87,12 @@ struct SakinaApp: App {
     /// marker is missing, restore both so the migration sees
     /// "done" and never force-enables motion again.
     private static func restoreMigrationMarkerIfNeeded() {
-        let urls = migrationMarkerURLs
-        guard urls.contains(where: markerOK) else { return }
+        // Reads only (build 102): marker file writes happen
+        // in verifyMigrationMarker off the launch path.
+        guard migrationMarkerURLs.contains(where: markerOK)
+        else { return }
         UserDefaults.standard.set(true, forKey: "motionDefaultsV95")
         UserDefaults.standard.set(true, forKey: "motionDefaultsV94")
-        for url in urls { writeMarker(url) }
     }
     /// Internal (not private): reset/restore in SettingsPages
     /// re-verify at the moment of danger, not only at launch.
@@ -478,6 +485,39 @@ struct RootView: View {
     }
 
     var body: some View {
+        // Build 102 (BIG1): the intro is ALONE. Home, bar,
+        // toast, quran warm-up and notification renewal all
+        // mount only after it closes — in builds 98-101 the
+        // page mounted and worked under the intro, starving
+        // its close timer on the main thread (Dx: «التطبيق
+        // مش بيفتح اصلا»).
+        if showIntro {
+            IntroView {
+                guard showIntro else { return }
+                entranceForCurrent = true
+                ScrollActivity.shared.reset()
+                activationSeq += 1
+                activations[tab] = activationSeq
+                if MotionPrefs.reduceAll || !MotionPrefs.entrance {
+                    showIntro = false
+                } else {
+                    withAnimation(.easeInOut(duration: 0.4)) {
+                        showIntro = false
+                    }
+                }
+            }
+            .transition(.opacity)
+            .environment(\.layoutDirection,
+                         L10n.isRTL ? .rightToLeft : .leftToRight)
+            .preferredColorScheme(appearance == "dark" ? .dark
+                                  : appearance == "light" ? .light : nil)
+        } else {
+            mainContent
+                .transition(.opacity)
+        }
+    }
+
+    private var mainContent: some View {
         let _ = dynamicTypeSize
         // Only the selected page exists, ever (build 98
         // video ghosting fix): the old page unmounts at
@@ -498,7 +538,7 @@ struct RootView: View {
                         .pageActivation(activations[t])
                         .environment(\.motionEpochKey,
                                      "tab\(t)-\(activations[t])")
-                        .environment(\.pageIsActive, !showIntro && !transitioning)
+                        .environment(\.pageIsActive, !showIntro)
                         // Entrance starts AFTER the .52s slide
                         // (build 99, BIG4): pageIsActive above is
                         // false while transitioning, so entrance
@@ -610,23 +650,6 @@ struct RootView: View {
         // descendant of the environmentObject modifier above, and reading a
         // missing @EnvironmentObject is a fatal error at launch.
         .overlay(alignment: .bottom) { ToastOverlay(toasts: toasts) }
-        .overlay {
-            if showIntro {
-                IntroView {
-                    guard showIntro else { return }
-                    entranceForCurrent = true
-                    ScrollActivity.shared.reset()
-                    activationSeq += 1
-                    activations[tab] = activationSeq
-                    if MotionPrefs.reduceAll || !MotionPrefs.entrance {
-                        showIntro = false
-                    } else {
-                        withAnimation(.easeInOut(duration: 0.45)) { showIntro = false }
-                    }
-                }
-                .transition(.opacity)
-            }
-        }
         .onOpenURL { url in
             guard url.scheme == "sakina" else { return }
             let host = url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -657,20 +680,29 @@ struct RootView: View {
         }
         .task(id: showIntro) {
             guard !showIntro else { return }
-            // Renew the scheduled notification window on launch
-            // (no permission prompt, no-op if nothing is enabled).
+            // Build 102: stagger post-intro work so the first
+            // interaction never shakes under accumulated load
+            // (widget sync, notification renewal, quran warm,
+            // key pruning all landed in one frame before).
+            // Widget sync at open (was missing: widgets kept
+            // yesterday's counters until some other sync).
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            WidgetSync.sync()
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
             NotificationScheduler.rescheduleAll(requestIfNeeded: false)
             warnIfNotificationStyleDisabled()
-            // Warm the mushaf cache off the main thread,
-            // after the intro (build 99, BIG2).
-            Task.detached(priority: .utility) { _ = QuranStore.load() }
-            // Prune accumulated daily keys on launch (build 99):
-            // step-<date>-<id> keys grew forever between exports.
-            let defaults = UserDefaults.standard
-            let todayPrefix = "step-\(HomeData.todayKey)-"
-            for key in defaults.dictionaryRepresentation().keys
-            where key.hasPrefix("step-") && !key.hasPrefix(todayPrefix) {
-                defaults.removeObject(forKey: key)
+            Task.detached(priority: .utility) {
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                _ = QuranStore.load()
+                let defaults = UserDefaults.standard
+                let todayPrefix = "step-\(HomeData.todayKey)-"
+                for key in defaults.dictionaryRepresentation().keys
+                where key.hasPrefix("step-")
+                    && !key.hasPrefix(todayPrefix) {
+                    defaults.removeObject(forKey: key)
+                }
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -697,7 +729,12 @@ struct RootView: View {
             // Pushed subpage: show the bar (it used to stay hidden
             // because subpages never reported scroll offsets).
             barHidden = false
-            barScroll.lastY = 0
+            // Build 102 (BIG6): lastY=0 made the first scroll
+            // report after returning from a subpage (y>150)
+            // read as scrolling down and hide the bar at
+            // once. Seed high so the first report only
+            // re-baselines.
+            barScroll.lastY = .greatestFiniteMagnitude
         }
         .onReceive(NotificationCenter.default.publisher(for: .goToTab)) { note in
             if let target = note.userInfo?["tab"] as? Int { tabBinding.wrappedValue = target }

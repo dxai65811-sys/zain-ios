@@ -235,7 +235,11 @@ enum MotionPrefs {
         // active layer, so a card on screen under the intro
         // or on an inactive tab keeps its full entrance
         // window after activation — but on-screen time is
-        // capped at ~6s: if the active flag never arrives
+        // capped at ~2.2s (build 102: the 6s cap left cards
+        // transparent through a whole page transition; the
+        // isActive closure also captures a stale page state,
+        // so on-screen time alone must bound the wait): if
+        // the active flag never arrives
         // (stuck sheet state, wrong environment) the rescue
         // still forces an ON-SCREEN card shown instead of
         // leaving it invisible and unhittable forever. The
@@ -247,7 +251,7 @@ enum MotionPrefs {
         // these, and 100ms steps doubled their wakeups for
         // no visible gain (deadline precision .2s is fine
         // for a 1.6s rescue).
-        while remaining > 0 && onScreen < 6 && !Task.isCancelled {
+        while remaining > 0 && onScreen < 2.2 && !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 200_000_000)
             onScreen += 0.2
             if isActive() { remaining -= 0.2 }
@@ -530,7 +534,7 @@ final class IconMotionClock {
         timer?.invalidate()
         timer = nil
         lastTick = Date()
-        scheduleTick(after: 1.0 / 30.0)
+        scheduleTick(after: 1.0 / 20.0)
     }
     /// One-shot chain: 30fps only while some icon is inside a
     /// moving window; while every icon rests, sleep until the
@@ -567,7 +571,7 @@ final class IconMotionClock {
             let f = t.truncatingRemainder(dividingBy: channel.period)
                 / channel.period
             if channel.windows.contains(where: { f >= $0.0 && f <= $0.1 }) {
-                return 1.0 / 30.0
+                return 1.0 / 20.0
             }
             for w in channel.windows {
                 let delta = w.0 > f ? (w.0 - f) * channel.period
@@ -575,7 +579,7 @@ final class IconMotionClock {
                 best = min(best, delta)
             }
         }
-        return best.isFinite ? max(1.0 / 30.0, best) : 1.0
+        return best.isFinite ? max(1.0 / 20.0, best) : 1.0
     }
 
     private func tick() {
@@ -589,7 +593,7 @@ final class IconMotionClock {
             return
         }
         guard dt > 0 else {
-            if !channels.isEmpty { scheduleTick(after: 1.0 / 30.0) }
+            if !channels.isEmpty { scheduleTick(after: 1.0 / 20.0) }
             return
         }
         // Long dt is a resting sleep (or suspension): phase is
@@ -725,12 +729,11 @@ enum MotionMigration {
         return FileManager.default.fileExists(atPath: url.path)
     }
     private static func markV95Done() {
+        // Defaults only (build 102): the marker FILE write
+        // is verifyMigrationMarker's job, off the launch
+        // path — atomic writes + retries in App.init could
+        // stall cold launch before the first frame.
         UserDefaults.standard.set(true, forKey: v95FlagKey)
-        guard let url = v95MarkerURL else { return }
-        try? FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(),
-            withIntermediateDirectories: true)
-        try? Data().write(to: url)
     }
     static func runOnce() {
         let defaults = UserDefaults.standard
@@ -1111,11 +1114,14 @@ struct ViewportVisibilityGate: ViewModifier {
         // still below the fold, spending their scroll motion
         // and moving settings rows before they were seen.
         let nowNear = overlapY > 0 && overlapX > 8
-        if inScreenBounds != nowVisible || nearScreen != nowNear {
-            inScreenBounds = nowVisible
-            nearScreen = nowNear
-            publish()
-        }
+        inScreenBounds = nowVisible
+        nearScreen = nowNear
+        // Build 102 (BIG2): ALWAYS publish. The epoch/replay
+        // reset clears the caller's binding while this gate's
+        // internal state is unchanged, so publishing only on
+        // internal change left the binding false forever
+        // (card transparent until a ~12pt scroll).
+        publish()
     }
 }
 extension View {
@@ -1144,7 +1150,9 @@ struct PageEntryOnce: ViewModifier {
     private var enabled: Bool { pageOn && !reduceAll && !systemReduce }
     func body(content: Content) -> some View {
         content
-            .opacity(shown || !enabled ? 1 : 0)
+            // Build 102: opaque rise only — opacity 0 during
+            // the system push read as a ghost page.
+            .opacity(1)
             .offset(y: shown || !enabled ? 0 : 6)
             // Invisible page content is never hittable or
             // VoiceOver-reachable; it becomes so the moment
@@ -1157,7 +1165,6 @@ struct PageEntryOnce: ViewModifier {
                     if !enabled { shown = true }
                     return
                 }
-                await MotionPrefs.waitUntilUncovered(ownDepth: sheetDepth)
                 guard !Task.isCancelled, !shown else { return }
                 withAnimation(.easeOut(duration: 0.25)) { shown = true }
             }

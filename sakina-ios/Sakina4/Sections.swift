@@ -70,18 +70,22 @@ enum AdhanCatalog {
            all.contains(where: { $0.id == saved }) { return saved }
         let fallback = defaultPerPrayer[prayer]
             ?? defaults.string(forKey: "adhanChoice") ?? "makkah"
-        let id = byID(fallback).id
-        if prayerKeys.contains(prayer) {
-            defaults.set(id, forKey: "adhanFor_\(prayer)")
-        }
-        return id
+        // No defaults write here (build 102): the scheduler
+        // calls this per prayer while scheduling, and the
+        // writes churned UserDefaults mid-schedule.
+        // persistPerPrayerDefaults is the explicit writer.
+        return byID(fallback).id
     }
 
     /// Persist every displayed per-prayer default up front.
     static func persistPerPrayerDefaults() -> [String: String] {
-        Dictionary(uniqueKeysWithValues: prayerKeys.map {
+        let map = Dictionary(uniqueKeysWithValues: prayerKeys.map {
             ($0, resolvedID(forPrayer: $0))
         })
+        for (prayer, id) in map {
+            UserDefaults.standard.set(id, forKey: "adhanFor_\(prayer)")
+        }
+        return map
     }
 }
 

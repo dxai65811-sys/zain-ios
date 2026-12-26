@@ -9,10 +9,19 @@ enum WidgetSync {
     /// in Info.plist; resolve that first (widget side does the
     /// same), literal group as fallback.
     static var appGroup: String {
+        // Unified resolver (build 102, BIG7): app, widget
+        // and L10n all take the first group.* entry (array
+        // or string form) — picking different entries split
+        // the shared container after a resign.
         if let groups = Bundle.main.object(
             forInfoDictionaryKey: "ALTAppGroups") as? [String],
-           let first = groups.first, !first.isEmpty {
+           let first = groups.first(where: { $0.hasPrefix("group.") }) {
             return first
+        }
+        if let group = Bundle.main.object(
+            forInfoDictionaryKey: "ALTAppGroups") as? String,
+           group.hasPrefix("group.") {
+            return group
         }
         return "group.com.dx.sakina"
     }

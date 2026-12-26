@@ -185,7 +185,7 @@ struct LocationPage: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(.horizontal, 20).padding(.bottom, 16)
+                .padding(.horizontal, 20).padding(.bottom, 124)
             }
         }
         .background(Theme.bg(scheme))
@@ -420,7 +420,7 @@ struct StoragePage: View {
                     }
                     .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 }
-                .padding(.horizontal, 20).padding(.bottom, 16)
+                .padding(.horizontal, 20).padding(.bottom, 124)
             }
         }
         .background(Theme.bg(scheme))
@@ -815,7 +815,7 @@ struct StoragePage: View {
             "bell-fajr", "bell-dhuhr", "bell-asr", "bell-maghrib", "bell-isha"]
         let enumValues: [String: Set<String>] = [
             "interface": ["simple", "distinctive"],
-            "language": ["", "ar", "en", "tr", "fr", "ur", "id", "ms"],
+            "language": ["", "device", "ar", "en", "tr", "fr", "ur", "id", "ms"],
             "appearance": ["system", "light", "dark"],
             "accentTheme": ["emerald", "blackgold", "navy"],
             "method": Set(CalculationMethod.allCases.map(\.rawValue)),
@@ -1440,7 +1440,7 @@ struct MotionsInline: View {
             .background(Theme.line(scheme).opacity(0.45))
             .clipShape(RoundedRectangle(cornerRadius: 14))
         }
-        .padding(.horizontal, 16).padding(.bottom, 14)
+        .padding(.horizontal, 16).padding(.bottom, 124)
     }
 
     private func styleButton(_ key: String, _ label: String) -> some View {
