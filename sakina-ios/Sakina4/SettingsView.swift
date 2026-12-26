@@ -770,7 +770,7 @@ struct IconsPage: View {
                         .font(.headline).foregroundStyle(.white)
                         .frame(maxWidth: .infinity).padding(.vertical, 14)
                         .background(selectedIsCurrent ? SetPal.muted(scheme)
-                                    : SetPal.emerald2))
+                                    : SetPal.emerald2)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                 }
                 .disabled(selectedIsCurrent || !iconsSupported)
