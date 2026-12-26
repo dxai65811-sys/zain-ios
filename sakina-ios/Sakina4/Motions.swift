@@ -405,7 +405,7 @@ struct AnimatedSymbol: View {
             .rotationEffect(.degrees(popRotation + idleRotation))
             .scaleEffect(x: kind == "flip" && enabled && phase ? 0.55 : 1, y: 1)
             .offset(y: idleOffsetY)
-            .opacity(popIndex == nil || popped || !MotionPrefs.icons ? 1 : 0)
+            .opacity(1)
             .onAppear { start() }
             .onChange(of: activation) { _, _ in start() }
             .onChange(of: pageActive) { _, active in
@@ -416,14 +416,8 @@ struct AnimatedSymbol: View {
             }
             .allowsHitTesting(false)
     }
-    private var popScale: CGFloat {
-        guard popIndex != nil, MotionPrefs.icons else { return 1 }
-        return popped ? 1 : 0.4
-    }
-    private var popRotation: Double {
-        guard popIndex != nil, MotionPrefs.icons else { return 0 }
-        return popped ? 0 : -14
-    }
+    private var popScale: CGFloat { 1 }
+    private var popRotation: Double { 0 }
     private var idleScale: CGFloat {
         guard MotionPrefs.icons, pageActive, envActive, phase else { return 1 }
         switch kind {
@@ -473,15 +467,14 @@ struct AnimatedSymbol: View {
         // even in Release. Pop entrance + shine sweep remain.
         guard pageActive, envActive, kind != "none" else { return }
         phase = false
-        let delay = Double(min(popIndex ?? 0, 13)) * 0.06
+        let delay = Double(min(popIndex ?? 0, 13)) * 0.18
         if kind == "spin" {
             spinAngle = 0
-            withAnimation(.easeInOut(duration: 1.4).delay(delay)) { spinAngle = 360 }
+            withAnimation(.linear(duration: 3.8).delay(delay)
+                .repeatForever(autoreverses: false)) { spinAngle = 360 }
         } else {
-            withAnimation(.easeInOut(duration: 0.95).delay(delay)) { phase = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay + 0.95) {
-                withAnimation(.easeInOut(duration: 0.95)) { phase = false }
-            }
+            withAnimation(.easeInOut(duration: 1.9).delay(delay)
+                .repeatForever(autoreverses: true)) { phase = true }
         }
     }
 }

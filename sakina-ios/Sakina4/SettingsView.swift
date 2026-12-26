@@ -84,7 +84,6 @@ struct SetIcon: View {
             .modifier(IconShine(index: motionIndex ?? 0, pageActive: motionIndex != nil))
             // (shine task itself guards pageActive; no sweep without index)
             .clipShape(RoundedRectangle(cornerRadius: 10))
-            .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
     }
 }
 
@@ -211,12 +210,12 @@ struct SettingsView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         BarScrollReporter(tab: 4).id("pageTop")
-                        header.staggeredEntry(0)
-                        perksCard.staggeredEntry(1)
+                        header
+                        perksCard
                         settingsRows(proxy)
-                        readingSection.staggeredEntry(3)
+                        readingSection
                         if showMotions { MotionsInline() }
-                        footer.staggeredEntry(4)
+                        footer
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 140)

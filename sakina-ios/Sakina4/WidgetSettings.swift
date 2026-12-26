@@ -79,18 +79,15 @@ struct WidgetPage: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
-                    header.entryStep(0, appeared)
-                    faceChooser.entryStep(1, appeared)
-                    // Controls only get the entry transform — never the
-                    // huge stage subtree (offscreen pass per frame).
-                    stageControls.entryStep(2, appeared)
-                    stageArea.id("widgetStage")
-                    // Dx correction build 85: comparison removed only;
-                    // preview stays, lightweight (minute timers, on demand).
+                    header
+                    faceChooser
+                    // Build 86 (Dx verdict 85: page opened, no widgets
+                    // visible): the widget list is FIRST and always
+                    // visible; preview below it auto-mounts.
                     allWidgetsHeader
-                    // Each row is its own lazy child; one VStack child
-                    // containing all rows defeated laziness entirely.
                     widgetRows(proxy)
+                    stageControls
+                    stageArea.id("widgetStage")
                     addSteps
                 }
                 .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 118)
@@ -103,10 +100,18 @@ struct WidgetPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             previewTab = face
-            // Build 85: preview loads on demand only (tap in the
-            // placeholder). Auto-mounting the stage <1s after entry
-            // crashed builds 81-84; header/chooser/controls are light
-            // and open immediately.
+            // Build 86: preview auto-mounts progressively after the
+            // push settles (list above is already visible). On-demand
+            // only in 85 read as "no widgets" to Dx.
+            if !stageReady {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                    stageReady = true; stageStep = 1
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        stageStep = 2
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { stageStep = 3 }
+                    }
+                }
+            }
             guard !appeared else { return }
             if MotionPrefs.entrance {
                 DispatchQueue.main.async {
@@ -560,6 +565,10 @@ struct WidgetPage: View {
         Button {
             if previewTab == "compare" { previewTab = face }
             screenTab = id == "lock" ? "lock" : "home"
+            if !stageReady { stageReady = true; stageStep = 3 }
+            withAnimation(.easeInOut(duration: 0.45)) {
+                proxy.scrollTo("widgetStage", anchor: .top)
+            }
             highlight = id
             haptic(true)
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {

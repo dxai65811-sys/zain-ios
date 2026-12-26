@@ -91,18 +91,19 @@ struct IntroView: View {
                     Spacer()
                     ZStack {
                         CrescentSliver()
-                            .fill(goldGrad)
-                            .frame(width: geo.size.height * 0.27,
-                                   height: geo.size.height * 0.27)
-                            .opacity(crescent)
-                            .scaleEffect(0.85 + 0.15 * crescent)
+                            .trim(from: 0, to: crescent)
+                            .stroke(goldGrad, style: StrokeStyle(
+                                lineWidth: geo.size.width * 0.028,
+                                lineCap: .round))
+                            .frame(width: geo.size.width * 0.56,
+                                   height: geo.size.width * 0.56)
                             .shadow(color: Color(red: 0.93, green: 0.76, blue: 0.42)
                                         .opacity(0.75), radius: 10)
                         Image("SakinaIcon")
                             .resizable().scaledToFit()
-                            .frame(width: geo.size.height * 0.165, height: geo.size.height * 0.165)
-                            .clipShape(RoundedRectangle(cornerRadius: geo.size.height * 0.165 * 0.24))
-                            .overlay(RoundedRectangle(cornerRadius: geo.size.height * 0.165 * 0.24)
+                            .frame(width: geo.size.width * 0.347, height: geo.size.width * 0.347)
+                            .clipShape(RoundedRectangle(cornerRadius: geo.size.width * 0.347 * 0.24))
+                            .overlay(RoundedRectangle(cornerRadius: geo.size.width * 0.347 * 0.24)
                                 .stroke(Color(red: 0.93, green: 0.76, blue: 0.42)
                                             .opacity(0.35), lineWidth: 1))
                             .shadow(color: .black.opacity(0.6), radius: 22, y: 18)
@@ -112,12 +113,14 @@ struct IntroView: View {
                     }
                     VStack(alignment: .center, spacing: 8) {
                         Text(L10n.lang == "ar" || L10n.lang == "ur" ? "سكينة" : "Sakina")
-                            .font(.system(size: geo.size.height * 0.072, weight: .heavy, design: .serif))
+                            .font(.system(size: geo.size.width * 0.153, weight: .heavy))
                             .foregroundStyle(scheme == .dark
                                              ? Color(red: 0.96, green: 0.94, blue: 0.87)
                                              : Color(red: 0.17, green: 0.14, blue: 0.07))
                             .opacity(nameIn ? 1 : 0.4)
                             .blur(radius: nameIn ? 0 : 6)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity, alignment: .center)
                         Text(L10n.t("calmTagline"))
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(scheme == .dark
@@ -126,15 +129,32 @@ struct IntroView: View {
                             .opacity(tagIn ? 0.75 : 0)
                     }
                     Spacer()
-                    Button(L10n.t("skip")) { finishOnce() }
-                        .accessibilityLabel(L10n.t("skip"))
-                        .font(.subheadline.bold()).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .center)
-                        .padding(.bottom, 30)
+                    GeometryReader { bar in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.25))
+                            Capsule().fill(goldGrad)
+                                .frame(width: bar.size.width * (tagIn ? 1 : 0.08))
+                        }
+                    }
+                    .frame(width: geo.size.width * 0.42, height: 3)
+                    .animation(.linear(duration: 1.9), value: tagIn)
+                    .padding(.bottom, 44)
                 }
                 .frame(width: geo.size.width, height: geo.size.height,
                        alignment: .center)
-                .padding(.bottom, geo.size.height * 0.06)
+                VStack {
+                    Button(L10n.t("skip")) { finishOnce() }
+                        .accessibilityLabel(L10n.t("skip"))
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(scheme == .dark ? .white : Color(red: 0.17, green: 0.14, blue: 0.07))
+                        .padding(.horizontal, 18).padding(.vertical, 8)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().stroke(goldGrad, lineWidth: 1))
+                    Spacer()
+                }
+                .frame(width: geo.size.width, height: geo.size.height,
+                       alignment: .top)
+                .padding(.top, 54)
             }
         }
         .onAppear {
