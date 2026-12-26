@@ -248,6 +248,7 @@ struct RootView: View {
     @State private var activations = [0, 0, 0, 0, 0]
     @State private var activationSeq = 0
     @State private var showIntro = true
+    @State private var introCloseScheduled = false
     @State private var barHidden = false
     @State private var barTip = false
     /// Tabs whose tooltip already showed this session: tooltip
@@ -454,6 +455,28 @@ struct RootView: View {
         finishTransition()
     }
 
+    /// Build 100: RootView owns intro closing with plain
+    /// DispatchQueue timers scheduled once on appear — no
+    /// SwiftUI .task, no scenePhase keying, no 50ms state
+    /// loop re-rendering the intro (build 99's cap lived
+    /// inside that loop and never fired on Dx's phone).
+    /// Two independent timers: normal close + hard safety.
+    private func closeIntro() {
+        guard showIntro else { return }
+        entranceForCurrent = true
+        ScrollActivity.shared.reset()
+        activationSeq += 1
+        activations[tab] = activationSeq
+        showIntro = false
+    }
+    private func scheduleIntroClose() {
+        guard !introCloseScheduled else { return }
+        introCloseScheduled = true
+        let normal = (MotionPrefs.reduceAll || !MotionPrefs.entrance) ? 0.7 : 2.05
+        DispatchQueue.main.asyncAfter(deadline: .now() + normal) { closeIntro() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { closeIntro() }
+    }
+
     @ViewBuilder
     private func pageView(_ t: Int) -> some View {
         switch t {
@@ -551,7 +574,7 @@ struct RootView: View {
             // as a row it grew the stack and shoved the bar up
             // 36pt, then dropped it back — visible bar jump on
             // every tap, on top of covering content for ~2s.
-            WebsiteTabBar(tab: tabBinding, visible: !barHidden, motionActive: !showIntro && !transitioning && !barHidden)
+            if !showIntro { WebsiteTabBar(tab: tabBinding, visible: !barHidden, motionActive: !showIntro && !transitioning && !barHidden)
                 .overlay(alignment: .top) {
                     if barTip && !barHidden {
                         // Five equal slots matching the bar buttons;
@@ -599,32 +622,15 @@ struct RootView: View {
                 .accessibilityHidden(barHidden)
                 .animation(MotionPrefs.barHide ? MotionPrefs.barCurve : nil,
                            value: barHidden)
+            }
         }
         // ToastOverlay receives the center explicitly: overlay content is not a
         // descendant of the environmentObject modifier above, and reading a
         // missing @EnvironmentObject is a fatal error at launch.
-        .overlay(alignment: .bottom) { ToastOverlay(toasts: toasts) }
+        .overlay(alignment: .bottom) { if !showIntro { ToastOverlay(toasts: toasts) } }
         .overlay {
             if showIntro {
-                IntroView {
-                    guard showIntro else { return }
-                    // Home entrance + icon phase start NOW, as the
-                    // intro lifts (they used to run unseen beneath
-                    // it): pageIsActive flipping arms the entrance
-                    // gate, and the activation bump gives home a
-                    // fresh motion epoch. Entrance is consumed so
-                    // the next tab does not replay cards.
-                    entranceForCurrent = true
-                    ScrollActivity.shared.reset()
-                    activationSeq += 1
-                    activations[tab] = activationSeq
-                    if MotionPrefs.reduceAll || !MotionPrefs.entrance {
-                        showIntro = false
-                    } else {
-                        withAnimation(.easeInOut(duration: 0.45)) { showIntro = false }
-                    }
-                }
-                .transition(.opacity)
+                IntroView { closeIntro() }
             }
         }
         .onOpenURL { url in
@@ -641,6 +647,7 @@ struct RootView: View {
             if target != tab { tabBinding.wrappedValue = target }
         }
         .onAppear {
+            scheduleIntroClose()
             syncSheetMonitor()
             // Build 99 (SMALL1): Arabic is the default unless
             // the user explicitly chose a language. An English

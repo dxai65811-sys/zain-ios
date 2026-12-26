@@ -27,20 +27,11 @@ import SwiftUI
 /// reschedule) is deferred until after the intro in RootView.
 struct IntroView: View {
     let finish: () -> Void
-    @Environment(\.scenePhase) private var scenePhase
     @State private var discIn = false
     @State private var nameIn = false
     @State private var tagIn = false
     @State private var finished = false
-    /// Entrance animations start only while the scene is
-    /// active (build 98, MED2): launching straight into the
-    /// background used to run the whole intro unseen, finish
-    /// it there, and consume the home entrance behind it.
     @State private var started = false
-    /// Build 99 (BIG1): timeline progress survives scenePhase
-    /// task restarts; cold launch is .inactive, not .active.
-    @State private var introElapsed = 0.0
-    @State private var introForced = false
     private func finishOnce() {
         guard !finished else { return }
         finished = true
@@ -59,7 +50,7 @@ struct IntroView: View {
     private var anyMotion: Bool { discMotion || textMotion }
 
     private func startIfActive() {
-        guard !started, scenePhase != .background else { return }
+        guard !started else { return }
         started = true
         if discMotion {
             withAnimation(.timingCurve(0.32, 0.9, 0.3, 1,
@@ -182,7 +173,7 @@ struct IntroView: View {
                         .offset(y: tagIn || !textMotion ? 0 : 12)
                         .accessibilityHidden(!(tagIn || !textMotion))
                     Button(L10n.t("skip")) { finishOnce() }
-                        .buttonStyle(PressMotionStyle())
+                        .buttonStyle(.plain)
                         .accessibilityLabel(L10n.t("skip"))
                         .font(AppFont.ui(size: 15, weight: .bold))
                         .foregroundStyle(.white)
@@ -204,46 +195,6 @@ struct IntroView: View {
             }
         }
         .onAppear { startIfActive() }
-        .task(id: scenePhase) {
-            // Build 99 (BIG1): keyed to scenePhase so the
-            // captured phase can never go stale (build 98's
-            // unkeyed task read the cold-launch .inactive
-            // forever and the intro never closed). .inactive
-            // counts (cold launch); only .background pauses.
-            // Hard safety cap: force-close at ~3s of
-            // foreground time no matter what.
-            guard scenePhase != .background else { return }
-            startIfActive()
-            let total = anyMotion ? 2.05 : 0.7
-            if !anyMotion && !introForced {
-                introForced = true
-                discIn = true; nameIn = true; tagIn = true
-            }
-            while introElapsed < 3.0 {
-                if Task.isCancelled || finished { return }
-                try? await Task.sleep(nanoseconds: 50_000_000)
-                if Task.isCancelled || finished { return }
-                introElapsed += 0.05
-                if anyMotion, !introForced, introElapsed >= 1.65 {
-                    introForced = true
-                    var t = Transaction()
-                    t.disablesAnimations = true
-                    withTransaction(t) {
-                        discIn = true; nameIn = true; tagIn = true
-                    }
-                }
-                if introElapsed >= total { break }
-            }
-            if !Task.isCancelled { finishOnce() }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            // Returning to the foreground starts a not-yet-
-            // started entrance; a started one simply resumes
-            // its paused timeline above. No forced finished
-            // frame on backgrounding any more: that consumed
-            // the intro (and then the home entrance) unseen.
-            if phase != .background { startIfActive() }
-        }
         .onTapGesture { finishOnce() }
     }
 }
