@@ -12,11 +12,40 @@ enum L10n {
         }
         return "ar"
     }
+    /// Widget extension process (appex bundle): its standard
+    /// defaults are its own, so the explicit language must come
+    /// from the App Group. In the app, standard defaults are the
+    /// source of truth and one read per access keeps a language
+    /// change instant (no stale cache) — previously every t() call
+    /// read BOTH suites plus Locale.preferredLanguages in render.
+    private static let isExtension =
+        Bundle.main.bundlePath.hasSuffix(".appex")
+    private static var widgetLangCache: (value: String, at: Date)?
+    private static let langLock = NSLock()
     static var lang: String {
         // Only a validated explicit choice wins; ""/unknown (device
         // option, stale or restored junk) follows the device.
-        if let saved = UserDefaults(suiteName: "group.com.dx.sakina")?.string(forKey: "sakina.language"),
-           supported.contains(saved) { return saved }
+        if isExtension {
+            langLock.lock()
+            if let cached = widgetLangCache,
+               Date().timeIntervalSince(cached.at) < 2 {
+                langLock.unlock()
+                return cached.value
+            }
+            langLock.unlock()
+            let value: String
+            if let saved = UserDefaults(suiteName: "group.com.dx.sakina")?
+                .string(forKey: "sakina.language"),
+               supported.contains(saved) {
+                value = saved
+            } else {
+                value = deviceLang
+            }
+            langLock.lock()
+            widgetLangCache = (value, Date())
+            langLock.unlock()
+            return value
+        }
         if let saved = UserDefaults.standard.string(forKey: "language"),
            supported.contains(saved) { return saved }
         return deviceLang
@@ -384,33 +413,33 @@ enum L10n {
         "bellEnabled":["ar":"التنبيه مفعّل","en":"alert enabled","tr":"bildirim açık","fr":"alerte activée","ur":"تنبیہ فعال ہے","id":"pengingat aktif","ms":"peringatan aktif"],
         "bellDisabled":["ar":"التنبيه مطفي","en":"alert off","tr":"bildirim kapalı","fr":"alerte désactivée","ur":"تنبیہ بند ہے","id":"pengingat mati","ms":"peringatan mati"],
         "stepsSub":["ar":"ثلاث خطوات فقط لليوم — اضغط للتعليم عليها","en":"Just three steps for today — tap to mark them","tr":"Bugün için sadece üç adım — işaretlemek için dokun","fr":"Trois pas seulement — touchez pour cocher","ur":"آج کے لیے صرف تین قدم — نشان لگانے کے لیے دبائیں","id":"Tiga langkah saja hari ini — ketuk untuk menandai","ms":"Tiga langkah sahaja hari ini — ketik untuk tanda"],
-        "adhanSounds":["ar":"أصوات الأذان","en":"Adhan Sounds","tr":"Adhan Sounds","fr":"Adhan Sounds","ur":"اذان کی آوازیں","id":"Adhan Sounds","ms":"Adhan Sounds"],
-        "recitations":["ar":"التلاوات","en":"Recitations","tr":"Recitations","fr":"Recitations","ur":"تلاوتیں","id":"Recitations","ms":"Recitations"],
-        "soundPerPrayer":["ar":"صوت لكل صلاة","en":"Sound per prayer","tr":"Sound per prayer","fr":"Sound per prayer","ur":"ہر نماز کے لیے آواز","id":"Sound per prayer","ms":"Sound per prayer"],
-        "fadeIn":["ar":"بدء تدريجي","en":"Fade in","tr":"Fade in","fr":"Fade in","ur":"بتدریج آغاز","id":"Fade in","ms":"Fade in"],
-        "vibration":["ar":"الاهتزاز","en":"Vibration","tr":"Vibration","fr":"Vibration","ur":"وائبریشن","id":"Vibration","ms":"Vibration"],
-        "fajrSpecialSound":["ar":"صوت خاص للفجر","en":"Special Fajr sound","tr":"Special Fajr sound","fr":"Special Fajr sound","ur":"فجر کے لیے خاص آواز","id":"Special Fajr sound","ms":"Special Fajr sound"],
-        "audioStreamNote":["ar":"تسجيلات حقيقية تُبث من الإنترنت، أو حمّلها للاستماع دون إنترنت","en":"Real recordings streamed online, or download for offline listening","tr":"Real recordings streamed online, or download for offline listening","fr":"Real recordings streamed online, or download for offline listening","ur":"اصل ریکارڈنگز انٹرنیٹ سے چلتی ہیں، یا آف لائن سننے کے لیے ڈاؤن لوڈ کریں","id":"Real recordings streamed online, or download for offline listening","ms":"Real recordings streamed online, or download for offline listening"],
-        "audioLoadFailed":["ar":"تعذّر تحميل الصوت — تحقق من الإنترنت وحاول تاني","en":"Could not load audio — check your connection and retry","tr":"Could not load audio — check your connection and retry","fr":"Could not load audio — check your connection and retry","ur":"آواز لوڈ نہ ہو سکی — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں","id":"Could not load audio — check your connection and retry","ms":"Could not load audio — check your connection and retry"],
-        "audioLoading":["ar":"جارٍ تحميل الصوت…","en":"Loading audio…","tr":"Loading audio…","fr":"Loading audio…","ur":"آواز لوڈ ہو رہی ہے…","id":"Loading audio…","ms":"Loading audio…"],
-        "downloadWord":["ar":"تحميل دون إنترنت","en":"Download offline","tr":"Download offline","fr":"Download offline","ur":"آف لائن ڈاؤن لوڈ","id":"Download offline","ms":"Download offline"],
-        "downloadedWord":["ar":"محمّل دون إنترنت","en":"Downloaded offline","tr":"Downloaded offline","fr":"Downloaded offline","ur":"آف لائن ڈاؤن لوڈ شدہ","id":"Downloaded offline","ms":"Downloaded offline"],
-        "downloadingWord":["ar":"جارٍ التحميل","en":"Downloading","tr":"Downloading","fr":"Downloading","ur":"ڈاؤن لوڈ ہو رہا ہے","id":"Downloading","ms":"Downloading"],
-        "allWord":["ar":"الكل","en":"All","tr":"All","fr":"All","ur":"سب","id":"All","ms":"All"],
-        "favouritesWord":["ar":"المفضلة","en":"Favourites","tr":"Favourites","fr":"Favourites","ur":"پسندیدہ","id":"Favourites","ms":"Favourites"],
-        "approxAyahTiming":["ar":"متابعة الآيات تقريبية حسب موضع التشغيل","en":"Ayah follow is approximate from playback position","tr":"Ayah follow is approximate from playback position","fr":"Ayah follow is approximate from playback position","ur":"آیات کی پیروی پلے بیک مقام کے مطابق تقریبی ہے","id":"Ayah follow is approximate from playback position","ms":"Ayah follow is approximate from playback position"],
-        "notifSoundLimit":["ar":"المعاينة تشغّل الأذان كاملًا داخل التطبيق. تنبيه iOS المجدول يستخدم صوت النظام الافتراضي، لأن iOS لا يسمح ببث أذان كامل كصوت إشعار.","en":"Preview plays the full adhan in-app. Scheduled iOS alerts use the system default sound because iOS cannot stream a full adhan as a notification sound.","tr":"Preview plays the full adhan in-app. Scheduled iOS alerts use the system default sound because iOS cannot stream a full adhan as a notification sound.","fr":"Preview plays the full adhan in-app. Scheduled iOS alerts use the system default sound because iOS cannot stream a full adhan as a notification sound.","ur":"پیش نظارہ مکمل اذان ایپ کے اندر چلاتا ہے۔ iOS کی شیڈول اطلاع سسٹم کی ڈیفالٹ آواز استعمال کرتی ہے، کیونکہ iOS مکمل اذان کو اطلاع کی آواز نہیں بنا سکتا۔","id":"Preview plays the full adhan in-app. Scheduled iOS alerts use the system default sound because iOS cannot stream a full adhan as a notification sound.","ms":"Preview plays the full adhan in-app. Scheduled iOS alerts use the system default sound because iOS cannot stream a full adhan as a notification sound."],
-        "adhanSubtitle":["ar":"اختر المؤذن لكل صلاة","en":"Choose the muezzin per prayer","tr":"Choose the muezzin per prayer","fr":"Choose the muezzin per prayer","ur":"ہر نماز کے لیے مؤذن چنیں","id":"Choose the muezzin per prayer","ms":"Choose the muezzin per prayer"],
-        "recitationsSubtitle":["ar":"قرّاء ومتابعة استماع","en":"Readers and continue listening","tr":"Readers and continue listening","fr":"Readers and continue listening","ur":"قاری اور سننا جاری رکھیں","id":"Readers and continue listening","ms":"Readers and continue listening"],
-        "continueListening":["ar":"أكمل الاستماع","en":"Continue listening","tr":"Continue listening","fr":"Continue listening","ur":"سننا جاری رکھیں","id":"Continue listening","ms":"Continue listening"],
-        "repeatOne":["ar":"تكرار السورة","en":"Repeat surah","tr":"Repeat surah","fr":"Repeat surah","ur":"سورہ دہرائیں","id":"Repeat surah","ms":"Repeat surah"],
-        "repeatAll":["ar":"تكرار الكل","en":"Repeat all","tr":"Repeat all","fr":"Repeat all","ur":"سب دہرائیں","id":"Repeat all","ms":"Repeat all"],
-        "minutesWord":["ar":"دقيقة","en":"min","tr":"min","fr":"min","ur":"منٹ","id":"min","ms":"min"],
-        "motionEntrance":["ar":"حركات دخول البطاقات","en":"Card entrance motion","tr":"Card entrance motion","fr":"Card entrance motion","ur":"کارڈ داخلے کی حرکت","id":"Card entrance motion","ms":"Card entrance motion"],
-        "motionPageFade":["ar":"تلاشٍ","en":"Fade","tr":"Fade","fr":"Fade","ur":"مدھم","id":"Fade","ms":"Fade"],
+        "adhanSounds":["ar":"أصوات الأذان","en":"Adhan Sounds","tr":"Ezan Sesleri","fr":"Sons de l'adhan","ur":"اذان کی آوازیں","id":"Suara Azan","ms":"Bunyi Azan"],
+        "recitations":["ar":"التلاوات","en":"Recitations","tr":"Tilavetler","fr":"Récitations","ur":"تلاوتیں","id":"Tilawah","ms":"Tilawah"],
+        "soundPerPrayer":["ar":"صوت لكل صلاة","en":"Sound per prayer","tr":"Her namaza ses","fr":"Un son par prière","ur":"ہر نماز کے لیے آواز","id":"Suara tiap salat","ms":"Bunyi setiap solat"],
+        "fadeIn":["ar":"بدء تدريجي","en":"Fade in","tr":"Yumuşak başlangıç","fr":"Démarrage progressif","ur":"بتدریج آغاز","id":"Mulai perlahan","ms":"Mula perlahan"],
+        "vibration":["ar":"الاهتزاز","en":"Vibration","tr":"Titreşim","fr":"Vibration","ur":"وائبریشن","id":"Getaran","ms":"Getaran"],
+        "fajrSpecialSound":["ar":"صوت خاص للفجر","en":"Special Fajr sound","tr":"Sabah için özel ses","fr":"Son spécial du Fajr","ur":"فجر کے لیے خاص آواز","id":"Suara khusus Subuh","ms":"Bunyi khas Subuh"],
+        "audioStreamNote":["ar":"تسجيلات حقيقية تُبث من الإنترنت، أو حمّلها للاستماع دون إنترنت","en":"Real recordings streamed online, or download for offline listening","tr":"Gerçek kayıtlar çevrimiçi çalınır veya çevrimdışı için indirilir","fr":"Enregistrements réels en streaming, ou à télécharger pour hors ligne","ur":"اصل ریکارڈنگز انٹرنیٹ سے چلتی ہیں، یا آف لائن سننے کے لیے ڈاؤن لوڈ کریں","id":"Rekaman asli diputar online, atau unduh untuk offline","ms":"Rakaman sebenar distrim dalam talian, atau muat turun untuk luar talian"],
+        "audioLoadFailed":["ar":"تعذّر تحميل الصوت — تحقق من الإنترنت وحاول تاني","en":"Could not load audio — check your connection and retry","tr":"Ses yüklenemedi — bağlantıyı kontrol edip tekrar deneyin","fr":"Audio introuvable — vérifiez la connexion et réessayez","ur":"آواز لوڈ نہ ہو سکی — انٹرنیٹ چیک کر کے دوبارہ کوشش کریں","id":"Gagal memuat audio — periksa koneksi dan coba lagi","ms":"Gagal memuat bunyi — semak sambungan dan cuba lagi"],
+        "audioLoading":["ar":"جارٍ تحميل الصوت…","en":"Loading audio…","tr":"Ses yükleniyor…","fr":"Chargement de l'audio…","ur":"آواز لوڈ ہو رہی ہے…","id":"Memuat audio…","ms":"Memuat bunyi…"],
+        "downloadWord":["ar":"تحميل دون إنترنت","en":"Download offline","tr":"Çevrimdışı indir","fr":"Télécharger hors ligne","ur":"آف لائن ڈاؤن لوڈ","id":"Unduh offline","ms":"Muat turun luar talian"],
+        "downloadedWord":["ar":"محمّل دون إنترنت","en":"Downloaded offline","tr":"Çevrimdışı indirildi","fr":"Téléchargé hors ligne","ur":"آف لائن ڈاؤن لوڈ شدہ","id":"Terunduh offline","ms":"Dimuat turun luar talian"],
+        "downloadingWord":["ar":"جارٍ التحميل","en":"Downloading","tr":"İndiriliyor","fr":"Téléchargement…","ur":"ڈاؤن لوڈ ہو رہا ہے","id":"Mengunduh","ms":"Memuat turun"],
+        "allWord":["ar":"الكل","en":"All","tr":"Tümü","fr":"Tout","ur":"سب","id":"Semua","ms":"Semua"],
+        "favouritesWord":["ar":"المفضلة","en":"Favourites","tr":"Favoriler","fr":"Favoris","ur":"پسندیدہ","id":"Favorit","ms":"Kegemaran"],
+        "approxAyahTiming":["ar":"متابعة الآيات تقريبية حسب موضع التشغيل","en":"Ayah follow is approximate from playback position","tr":"Ayet takibi çalma konumuna göre yaklaşıktır","fr":"Le suivi des versets est approximatif selon la lecture","ur":"آیات کی پیروی پلے بیک مقام کے مطابق تقریبی ہے","id":"Ikuti ayat bersifat perkiraan dari posisi putar","ms":"Ikutan ayat adalah anggaran dari kedudukan main"],
+        "notifSoundLimit":["ar":"المعاينة تشغّل الأذان كاملًا داخل التطبيق. تنبيه iOS المجدول يستخدم صوت النظام الافتراضي، لأن iOS لا يسمح ببث أذان كامل كصوت إشعار.","en":"Preview plays the full adhan in-app. Scheduled iOS alerts use the system default sound because iOS cannot stream a full adhan as a notification sound.","tr":"Önizleme ezanı uygulamada tam çalar. Zamanlanmış iOS bildirimleri sistem sesini kullanır; iOS tam ezanı bildirim sesi yapamaz.","fr":"L'aperçu joue l'adhan complet dans l'app. Les alertes iOS programmées utilisent le son système, car iOS ne peut pas diffuser un adhan complet en son de notification.","ur":"پیش نظارہ مکمل اذان ایپ کے اندر چلاتا ہے۔ iOS کی شیڈول اطلاع سسٹم کی ڈیفالٹ آواز استعمال کرتی ہے، کیونکہ iOS مکمل اذان کو اطلاع کی آواز نہیں بنا سکتا۔","id":"Pratinjau memutar azan penuh di aplikasi. Notifikasi iOS terjadwal memakai suara sistem karena iOS tidak bisa menjadikan azan penuh suara notifikasi.","ms":"Pratonton memainkan azan penuh dalam aplikasi. Pemberitahuan iOS berjadual menggunakan bunyi sistem kerana iOS tidak boleh menjadikan azan penuh bunyi pemberitahuan."],
+        "adhanSubtitle":["ar":"اختر المؤذن لكل صلاة","en":"Choose the muezzin per prayer","tr":"Her namaz için müezzini seçin","fr":"Choisissez le muezzin par prière","ur":"ہر نماز کے لیے مؤذن چنیں","id":"Pilih muazin tiap salat","ms":"Pilih muazin setiap solat"],
+        "recitationsSubtitle":["ar":"قرّاء ومتابعة استماع","en":"Readers and continue listening","tr":"Kâriler ve dinlemeye devam","fr":"Récitateurs et reprise d'écoute","ur":"قاری اور سننا جاری رکھیں","id":"Qari dan lanjut mendengar","ms":"Qari dan sambung mendengar"],
+        "continueListening":["ar":"أكمل الاستماع","en":"Continue listening","tr":"Dinlemeye devam et","fr":"Continuer l'écoute","ur":"سننا جاری رکھیں","id":"Lanjut mendengar","ms":"Sambung mendengar"],
+        "repeatOne":["ar":"تكرار السورة","en":"Repeat surah","tr":"Sureyi tekrarla","fr":"Répéter la sourate","ur":"سورہ دہرائیں","id":"Ulangi surah","ms":"Ulang surah"],
+        "repeatAll":["ar":"تكرار الكل","en":"Repeat all","tr":"Tümünü tekrarla","fr":"Tout répéter","ur":"سب دہرائیں","id":"Ulangi semua","ms":"Ulang semua"],
+        "minutesWord":["ar":"دقيقة","en":"min","tr":"dk","fr":"min","ur":"منٹ","id":"mnt","ms":"min"],
+        "motionEntrance":["ar":"حركات دخول البطاقات","en":"Card entrance motion","tr":"Kart giriş hareketi","fr":"Entrée des cartes","ur":"کارڈ داخلے کی حرکت","id":"Gerakan masuk kartu","ms":"Gerakan masuk kad"],
+        "motionPageFade":["ar":"تلاشٍ","en":"Fade","tr":"Solma","fr":"Fondu","ur":"مدھم","id":"Memudar","ms":"Pudar"],
         "motionPress":["ar":"حركة الضغط على البطاقات","en":"Card press motion","tr":"Kart basma hareketi","fr":"Pression des cartes","ur":"کارڈ دبانے کی حرکت","id":"Gerakan tekan kartu","ms":"Gerakan tekan kad"],
         "motionPressDesc":["ar":"البطاقة تصغر بخفة وانت ضاغط عليها","en":"Cards shrink lightly while pressed","tr":"Kartlar basılıyken hafifçe küçülür","fr":"Les cartes rétrécissent légèrement","ur":"کارڈ دبانے پر ہلکا سکڑتا ہے","id":"Kartu menyusut ringan saat ditekan","ms":"Kad mengecut ringan semasa ditekan"],
-        "motionTryOff":["ar":"شغّل الحركة الأول عشان تجربها","en":"Turn the motion on first to try it","tr":"Turn the motion on first to try it","fr":"Turn the motion on first to try it","ur":"آزمانے کے لیے پہلے حرکت آن کریں","id":"Turn the motion on first to try it","ms":"Turn the motion on first to try it"],
+        "motionTryOff":["ar":"شغّل الحركة الأول عشان تجربها","en":"Turn the motion on first to try it","tr":"Denemek için önce hareketi açın","fr":"Activez d'abord le mouvement pour l'essayer","ur":"آزمانے کے لیے پہلے حرکت آن کریں","id":"Aktifkan gerakan dulu untuk mencobanya","ms":"Hidupkan gerakan dahulu untuk mencubanya"],
         "groupCustomize":["ar":"التخصيص","en":"Customisation","tr":"Özelleştirme","fr":"Personnalisation","ur":"حسبِ پسند","id":"Kustomisasi","ms":"Penyesuaian"],
         "groupCustomizeSide":["ar":"الواجهة والمظهر","en":"Interface & appearance","tr":"Arayüz ve görünüm","fr":"Interface et apparence","ur":"انٹرفیس اور ظاہری شکل","id":"Antarmuka & tampilan","ms":"Antara muka & penampilan"],
         "groupPrayerAlerts":["ar":"الصلاة والتنبيهات","en":"Prayer & alerts","tr":"Namaz ve bildirimler","fr":"Prière et alertes","ur":"نماز اور اطلاعات","id":"Salat & pengingat","ms":"Solat & peringatan"],
@@ -440,8 +469,8 @@ enum L10n {
         "southWord":["ar":"جنوب","en":"South","tr":"Güney","fr":"Sud","ur":"جنوب کی سمت","id":"Selatan","ms":"Selatan"],
         "westWord":["ar":"غرب","en":"West","tr":"Batı","fr":"Ouest","ur":"مغرب","id":"Barat","ms":"Barat"],
         "kaabaWord":["ar":"الكعبة","en":"Kaaba","tr":"Kâbe","fr":"Kaaba","ur":"کعبہ","id":"Kaaba","ms":"Kaabah"],
-        "murattalWord":["ar":"مرتّل","en":"Murattal","tr":"Murattal","fr":"Murattal","ur":"مرتل","id":"Murattal","ms":"Murattal"],
-        "mujawwadWord":["ar":"مجوّد","en":"Mujawwad","tr":"Mujawwad","fr":"Mujawwad","ur":"مجود","id":"Mujawwad","ms":"Mujawwad"],
+        "murattalWord":["ar":"مرتّل","en":"Murattal","tr":"Mürattel","fr":"Murattal","ur":"مرتل","id":"Murattal","ms":"Murattal"],
+        "mujawwadWord":["ar":"مجوّد","en":"Mujawwad","tr":"Mücevved","fr":"Mujawwad","ur":"مجود","id":"Mujawwad","ms":"Mujawwad"],
         "adhanPreviewOnly":["ar":"يُطبَّق على تشغيل الأذان داخل التطبيق — المعاينة والضغط على الإشعار (مش صوت الإشعار نفسه)","en":"Applies to adhan playback in the app — preview and tapping the notification (not the notification sound itself)","tr":"Uygulamada ezan çalmaya uygulanır — önizleme ve bildirime dokunma (bildirim sesinin kendisi değil)","fr":"S'applique à la lecture de l'adhan dans l'app — aperçu et toucher de la notification (pas le son de la notification)","ur":"ایپ میں اذان چلنے پر لاگو — پیش نظارہ اور اطلاع دبانا (اطلاع کی آواز خود نہیں)","id":"Berlaku untuk pemutaran azan di aplikasi — pratinjau dan ketuk notifikasi (bukan suara notifikasinya)","ms":"Terpakai pada mainan azan dalam aplikasi — pratonton dan ketik pemberitahuan (bukan bunyi pemberitahuan itu sendiri)"],
         "adhanVibrateDesc":["ar":"يهتز الهاتف عند الضغط على إشعار الأذان، وتجربته، واختيار الصوت","en":"Vibrates when you tap the adhan notification, preview it, and choose a sound","tr":"Ezan bildirimine dokununca, denerken ve ses seçerken titrer","fr":"Vibre au toucher de la notification d'adhan, à l'aperçu et au choix du son","ur":"اذان اطلاع دبانے، آزمانے اور آواز منتخب کرنے پر وائبریٹ ہوتا ہے","id":"Bergetar saat notifikasi azan diketuk, dicoba, dan suara dipilih","ms":"Bergetar apabila pemberitahuan azan diketik, dicuba dan bunyi dipilih"],
         "searchingWord":["ar":"جارٍ البحث…","en":"Searching…","tr":"Aranıyor…","fr":"Recherche…","ur":"تلاش جاری ہے…","id":"Mencari…","ms":"Mencari…"],
@@ -452,10 +481,10 @@ enum L10n {
         "nearbyDeviceWord":["ar":"حول موقعك الحالي","en":"Around your current location","tr":"Konumunuzun çevresinde","fr":"Autour de votre position","ur":"آپ کے موجودہ مقام کے ارد گرد","id":"Di sekitar lokasi Anda","ms":"Sekitar lokasi anda"],
         "aroundCityWord":["ar":"حول المدينة المختارة","en":"Around the selected city","tr":"Seçili şehrin çevresinde","fr":"Autour de la ville choisie","ur":"منتخب شہر کے ارد گرد","id":"Di sekitar kota terpilih","ms":"Sekitar bandar dipilih"],
         "seekBarWord":["ar":"شريط التقديم","en":"Seek bar","tr":"İlerleme çubuğu","fr":"Barre de lecture","ur":"سیک بار","id":"Bilah pencarian","ms":"Bar carian"],
-        "fontClassic":["ar":"الكلاسيكي","en":"Classic","tr":"Classic","fr":"Classic","ur":"کلاسیکی","id":"Classic","ms":"Classic"],
+        "fontClassic":["ar":"الكلاسيكي","en":"Classic","tr":"Klasik","fr":"Classique","ur":"کلاسیکی","id":"Klasik","ms":"Klasik"],
         "fontDecorated":["ar":"المزخرف","en":"Serif","tr":"Serif","fr":"Serif","ur":"سیرف","id":"Serif","ms":"Serif"],
-        "fontRoundedName":["ar":"المستدير","en":"Rounded","tr":"Rounded","fr":"Rounded","ur":"گول","id":"Rounded","ms":"Rounded"],
-        "fontHeavyName":["ar":"عريض غامق","en":"Heavy","tr":"Heavy","fr":"Heavy","ur":"موٹا گہرا","id":"Heavy","ms":"Heavy"],
+        "fontRoundedName":["ar":"المستدير","en":"Rounded","tr":"Yuvarlak","fr":"Arrondi","ur":"گول","id":"Membulat","ms":"Membulat"],
+        "fontHeavyName":["ar":"عريض غامق","en":"Heavy","tr":"Kalın","fr":"Gras","ur":"موٹا گہرا","id":"Tebal","ms":"Tebal"],
         "fontDescClassic":["ar":"سيريف المصحف مع واجهة نظام عادية","en":"Serif mushaf with regular system interface","tr":"Serif Kur’an, normal sistem arayüzü","fr":"Coran serif, interface système régulière","ur":"سیرف قرآن، عام سسٹم انٹرفیس","id":"Mushaf serif dengan antarmuka sistem biasa","ms":"Mushaf serif dengan antara muka sistem biasa"],
         "fontDescSerif":["ar":"سيريف عريض واضح ومريح للقراءة الطويلة","en":"Bold serif, clear for long reading","tr":"Kalın serif, uzun okuma için net","fr":"Serif gras, clair pour longue lecture","ur":"موٹا سیرف، طویل تلاوت کے لیے واضح","id":"Serif tebal, jelas untuk membaca lama","ms":"Serif tebal, jelas untuk bacaan panjang"],
         "fontDescRounded":["ar":"مستدير عصري ونظيف للواجهة والأذكار","en":"Modern rounded for interface and adhkar","tr":"Arayüz ve zikir için modern yuvarlak","fr":"Arrondie moderne pour interface et invocations","ur":"انٹرفیس اور اذکار کے لیے جدید گول","id":"Bulat modern untuk antarmuka dan zikir","ms":"Bulat moden untuk antara muka dan zikir"],
@@ -465,8 +494,8 @@ enum L10n {
         "fontDescHelvetica":["ar":"نظيف خفيف بسيط للواجهة","en":"Clean light simple interface font","tr":"Temiz hafif sade arayüz yazısı","fr":"Police d’interface légère et simple","ur":"صاف ہلکا سادہ انٹرفیس فونٹ","id":"Font antarmuka ringan bersih","ms":"Fon antara muka ringan bersih"],
         "fontDescTimes":["ar":"سيريف مضغوط كالصحف الكلاسيكية","en":"Condensed newspaper serif","tr":"Sıkışık gazete serifi","fr":"Serif de journal condensé","ur":"دبا ہوا اخباری سیرف","id":"Serif koran padat","ms":"Serif akhbar padat"],
         "fontDescCourier":["ar":"أحادي العرض مميز كالآلة الكاتبة","en":"Monospaced typewriter style","tr":"Daktilo tarzı tek aralıklı","fr":"Style machine à écrire monospace","ur":"ٹائپ رائٹر انداز یکساں چوڑائی","id":"Gaya mesin tik monospace","ms":"Gaya mesin taip monospace"],
-        "fontDescHeavy":["ar":"خط عريض غامق واضح لكل التطبيق","en":"Bold heavy font for the whole app","tr":"Bold heavy font for the whole app","fr":"Bold heavy font for the whole app","ur":"پورے ایپ کے لیے موٹا واضح فونٹ","id":"Bold heavy font for the whole app","ms":"Bold heavy font for the whole app"],
-        "fontAppliedWord":["ar":"تم تطبيق الخط على التطبيق كله","en":"Font applied to the whole app","tr":"Font applied to the whole app","fr":"Font applied to the whole app","ur":"فونٹ پورے ایپ پر لاگو ہو گیا","id":"Font applied to the whole app","ms":"Font applied to the whole app"],
+        "fontDescHeavy":["ar":"خط عريض غامق واضح لكل التطبيق","en":"Bold heavy font for the whole app","tr":"Tüm uygulama için kalın net yazı","fr":"Police grasse et nette pour toute l'app","ur":"پورے ایپ کے لیے موٹا واضح فونٹ","id":"Font tebal jelas untuk seluruh aplikasi","ms":"Fon tebal jelas untuk seluruh aplikasi"],
+        "fontAppliedWord":["ar":"تم تطبيق الخط على التطبيق كله","en":"Font applied to the whole app","tr":"Yazı tüm uygulamaya uygulandı","fr":"Police appliquée à toute l'app","ur":"فونٹ پورے ایپ پر لاگو ہو گیا","id":"Font diterapkan ke seluruh aplikasi","ms":"Fon digunakan pada seluruh aplikasi"],
         "iconsSection":["ar":"الأيقونات","en":"Icons","tr":"Simgeler","fr":"Icônes","ur":"آئیکنز","id":"Ikon","ms":"Ikon"],
         "allTimes":["ar":"كل المواقيت","en":"All times","tr":"Tüm vakitler","fr":"Tous les horaires","ur":"تمام اوقات","id":"Semua jadwal","ms":"Semua waktu"],
         "khatmaJuzProgress":["ar":"أنت في الجزء %@ من ٣٠ — أنجزت %@ صفحة","en":"You are in juz %@ of 30 — %@ pages done","tr":"30 cüzden %@. cüzdesiniz — %@ sayfa bitti","fr":"Vous êtes au juz %@ sur 30 — %@ pages terminées","ur":"آپ 30 میں سے جز %@ میں ہیں — %@ صفحات مکمل","id":"Anda di juz %@ dari 30 — %@ halaman selesai","ms":"Anda di juzuk %@ daripada 30 — %@ halaman selesai"],
@@ -617,6 +646,7 @@ enum L10n {
         "largeWord":["ar":"كبير","en":"Large","tr":"Büyük","fr":"Grand","ur":"بڑا","id":"Besar","ms":"Besar"],
         "earlyReminderOn":["ar":"تم تفعيل التذكير قبل الصلاة بعشر دقائق","en":"Reminder 10 minutes before prayer enabled","tr":"Namazdan 10 dakika önce hatırlatma açıldı","fr":"Rappel 10 minutes avant la prière activé","ur":"نماز سے دس منٹ پہلے یاددہانی فعال ہو گئی","id":"Pengingat 10 menit sebelum salat diaktifkan","ms":"Peringatan 10 minit sebelum solat diaktifkan"],
         "earlyReminderOff":["ar":"تم إيقاف التذكير المبكر","en":"Early reminder turned off","tr":"Erken hatırlatma kapatıldı","fr":"Rappel anticipé désactivé","ur":"جلدی یاددہانی بند ہو گئی","id":"Pengingat awal dimatikan","ms":"Peringatan awal dimatikan"],
+        "earlyReminderNeedsMain":["ar":"التذكير المبكر جاهز — فعّل التنبيهات الرئيسية ليعمل","en":"Early reminder is set — turn on main notifications for it to work","tr":"Erken hatırlatma hazır — çalışması için ana bildirimleri açın","fr":"Rappel anticipé prêt — activez les notifications principales pour qu'il fonctionne","ur":"جلدی یاددہانی تیار ہے — اس کے کام کرنے کے لیے مرکزی اطلاعات فعال کریں","id":"Pengingat awal siap — aktifkan notifikasi utama agar bekerja","ms":"Peringatan awal sedia — hidupkan pemberitahuan utama untuk ia berfungsi"],
         "reminderTenBefore":["ar":"تذكير قبل الصلاة بعشر دقائق","en":"Reminder 10 minutes before prayer","tr":"Namazdan 10 dakika önce hatırlatma","fr":"Rappel 10 minutes avant la prière","ur":"نماز سے دس منٹ پہلے یاددہانی","id":"Pengingat 10 menit sebelum salat","ms":"Peringatan 10 minit sebelum solat"],
         "extraAlertBeforeAdhan":["ar":"تنبيه إضافي قبل الأذان","en":"Extra alert before adhan","tr":"Ezandan önce ek uyarı","fr":"Alerte supplémentaire avant l'adhan","ur":"اذان سے پہلے اضافی اطلاع","id":"Pengingat tambahan sebelum azan","ms":"Peringatan tambahan sebelum azan"],
         "prayerAlertsDevice":["ar":"تنبيهات الصلاة على هذا الجهاز","en":"Prayer alerts on this device","tr":"Bu cihazda namaz bildirimleri","fr":"Alertes de prière sur cet appareil","ur":"اس آلے پر نماز کی اطلاعات","id":"Pengingat salat di perangkat ini","ms":"Peringatan solat pada peranti ini"],
@@ -663,7 +693,7 @@ enum L10n {
         "alertEnabledAtAdhan":["ar":"تنبيه %@ مفعّل عند الأذان","en":"%@ alert enabled at adhan","tr":"%@ uyarısı ezanda açık","fr":"Alerte %@ activée à l'adhan","ur":"%@ اطلاع اذان پر فعال ہے","id":"Pengingat %@ aktif saat azan","ms":"Peringatan %@ aktif semasa azan"],
         "alertTurnedOffFmt":["ar":"تم إيقاف تنبيه %@","en":"%@ alert turned off","tr":"%@ uyarısı kapatıldı","fr":"Alerte %@ désactivée","ur":"%@ اطلاع بند ہو گئی","id":"Pengingat %@ dimatikan","ms":"Peringatan %@ dimatikan"],
         "sakinaWidgetsWord":["ar":"ويدجت سكينة","en":"Sakina widgets","tr":"Sakina widgetları","fr":"Widgets Sakina","ur":"سکینہ ویجٹس","id":"Widget Sakina","ms":"Widget Sakina"],
-        "widgetPreviewLong":["ar":"معاينة تفاعلية لوجهتي الويدجت. الواجهة المختارة دلوقتي «%@» هي اللي بتظهر على الويدجت الفعلي على شاشتك — بمواقيت مدينتك %@ وعدّاد حي للصلاة القادمة. إضافة الويدجت من الشاشة الرئيسية بالضغط المطوّل.","en":"Interactive preview of both widget faces. The face selected now «%@» is the one shown on the actual widget on your screen — with your city %@ times and a live next-prayer countdown. Add the widget by long-pressing the Home Screen.","tr":"İki widget yüzünün etkileşimli önizlemesi. Şu an seçili «%@» yüzü, ekranınızdaki gerçek widgetta gösterilir — şehriniz %@ vakitleri ve canlı geri sayımla. Widgetı Ana Ekran'a uzun basarak ekleyin.","fr":"Aperçu interactif des deux faces. La face choisie «%@» est celle du widget réel sur votre écran — horaires de %@ et compte à rebours en direct. Ajoutez le widget par appui long sur l'écran d'accueil.","ur":"دونوں ویجٹ چہروں کا انٹرایکٹو پیش نظارہ۔ موجودہ منتخب چہرہ «%@» ہی آپ کی اسکرین کے اصل ویجٹ پر نظر آتا ہے — آپ کے شہر %@ کے اوقات اور لائیو الٹی گنتی کے ساتھ۔ ویجٹ ہوم اسکرین پر دیر تک دبا کر شامل کریں۔","id":"Pratinjau interaktif kedua wajah widget. Wajah terpilih sekarang «%@» adalah yang tampil di widget sebenarnya di layar Anda — jadwal kota %@ dan hitung mundur langsung. Tambah widget dengan menekan lama Layar Utama.","ms":"Pratonton interaktif kedua-dua wajah widget. Wajah dipilih sekarang «%@» ialah yang dipaparkan pada widget sebenar di skrin anda — waktu bandar %@ dan kira detik langsung. Tambah widget dengan tekan lama Skrin Utama."],
+        "widgetPreviewLong":["ar":"معاينة تفاعلية لوجهتي الويدجت. الواجهة المختارة دلوقتي «%@» هي اللي بتظهر على الويدجت الفعلي على شاشتك — بمواقيت مدينتك %@ وعدّاد للصلاة القادمة. إضافة الويدجت من الشاشة الرئيسية بالضغط المطوّل.","en":"Interactive preview of both widget faces. The face selected now «%@» is the one shown on the actual widget on your screen — with your city %@ times and a next-prayer countdown. Add the widget by long-pressing the Home Screen.","tr":"İki widget yüzünün etkileşimli önizlemesi. Şu an seçili «%@» yüzü, ekranınızdaki gerçek widgetta gösterilir — şehriniz %@ vakitleri ve geri sayımla. Widgetı Ana Ekran'a uzun basarak ekleyin.","fr":"Aperçu interactif des deux faces. La face choisie «%@» est celle du widget réel sur votre écran — horaires de %@ et compte à rebours. Ajoutez le widget par appui long sur l'écran d'accueil.","ur":"دونوں ویجٹ چہروں کا انٹرایکٹو پیش نظارہ۔ موجودہ منتخب چہرہ «%@» ہی آپ کی اسکرین کے اصل ویجٹ پر نظر آتا ہے — آپ کے شہر %@ کے اوقات اور الٹی گنتی کے ساتھ۔ ویجٹ ہوم اسکرین پر دیر تک دبا کر شامل کریں۔","id":"Pratinjau interaktif kedua wajah widget. Wajah terpilih sekarang «%@» adalah yang tampil di widget sebenarnya di layar Anda — jadwal kota %@ dan hitung mundur. Tambah widget dengan menekan lama Layar Utama.","ms":"Pratonton interaktif kedua-dua wajah widget. Wajah dipilih sekarang «%@» ialah yang dipaparkan pada widget sebenar di skrin anda — waktu bandar %@ dan kira detik. Tambah widget dengan tekan lama Skrin Utama."],
         "widgetFacePreviewTap":["ar":"واجهة الويدجت الفعلية على شاشتك — اضغط للتبديل","en":"Actual widget face on your screen — tap to switch","tr":"Ekranınızdaki gerçek widget yüzü — değiştirmek için dokunun","fr":"Face réelle du widget sur votre écran — touchez pour changer","ur":"آپ کی اسکرین پر اصل ویجٹ چہرہ — بدلنے کے لیے دبائیں","id":"Wajah widget sebenarnya di layar Anda — ketuk untuk ganti","ms":"Wajah widget sebenar di skrin anda — ketik untuk tukar"],
         "calmWidgetDesc2":["ar":"بطاقات بيضاء بسيطة وواضحة، إحساس طبيعي زي ويدجت آيفون","en":"Simple clear white cards, a natural feel like iPhone widgets","tr":"Basit net beyaz kartlar, iPhone widgetları gibi doğal his","fr":"Cartes blanches simples et claires, sensation naturelle comme les widgets iPhone","ur":"سادہ واضح سفید کارڈز، آئی فون ویجٹس جیسا قدرتی احساس","id":"Kartu putih sederhana dan jelas, rasa alami seperti widget iPhone","ms":"Kad putih ringkas dan jelas, rasa semula jadi seperti widget iPhone"],
         "strongWidgetDesc2":["ar":"قوس شمس حي وبطاقات زمردية وذهبية، حضور أقوى على الشاشة","en":"Live sun arc with emerald and gold cards, stronger presence on screen","tr":"Canlı güneş yayı, zümrüt ve altın kartlar, ekranda güçlü varlık","fr":"Arc solaire vivant, cartes émeraude et or, présence plus forte","ur":"لائیو سورج قوس زمرد اور سنہرے کارڈز کے ساتھ، اسکرین پر مضبوط موجودگی","id":"Busur matahari langsung, kartu zamrud dan emas, kehadiran lebih kuat di layar","ms":"Lengkung matahari langsung, kad zamrud dan emas, kehadiran lebih kuat pada skrin"],
@@ -694,9 +724,9 @@ enum L10n {
         "liquidGlassDesc":["ar":"زجاج سائل شفاف فوق الخلفية","en":"Transparent liquid glass over the background","tr":"Arka plan üzerinde şeffaf sıvı cam","fr":"Verre liquide transparent sur le fond","ur":"پس منظر پر شفاف مائع شیشہ","id":"Kaca cair transparan di atas latar","ms":"Kaca cecair lutsinar di atas latar"],
         "allWidgets9":["ar":"كل الويدجت (٩)","en":"All widgets (9)","tr":"Tüm widgetlar (9)","fr":"Tous les widgets (9)","ur":"تمام ویجٹس (9)","id":"Semua widget (9)","ms":"Semua widget (9)"],
         "tapWidgetSeeScreen":["ar":"اضغط أي ويدجت لتشوفه على الشاشة","en":"Tap any widget to see it on screen","tr":"Ekranda görmek için widgeta dokunun","fr":"Touchez un widget pour le voir à l'écran","ur":"اسکرین پر دیکھنے کے لیے کسی ویجٹ پر دبائیں","id":"Ketuk widget untuk melihatnya di layar","ms":"Ketik widget untuk melihatnya pada skrin"],
-        "strongWidgetList":["ar":"قوس الشمس والعدّاد والمواقيت الستة والهجري — وشاشة القفل","en":"Sun arc, countdown, six times and Hijri — plus lock screen","tr":"Güneş yayı, geri sayım, altı vakit ve hicri — kilit ekranıyla","fr":"Arc solaire, compte à rebours, six horaires et hégirien — plus écran verrouillé","ur":"سورج قوس، الٹی گنتی، چھ اوقات اور ہجری — لاک اسکرین کے ساتھ","id":"Busur matahari, hitung mundur, enam jadwal dan Hijriah — plus layar kunci","ms":"Lengkung matahari, kira detik, enam waktu dan Hijrah — serta skrin kunci"],
+        "strongWidgetList":["ar":"قوس الشمس والعدّاد والصلوات الخمس والهجري — وشاشة القفل","en":"Sun arc, countdown, five prayers and Hijri — plus lock screen","tr":"Güneş yayı, geri sayım, beş namaz ve hicri — kilit ekranıyla","fr":"Arc solaire, compte à rebours, cinq prières et hégirien — plus écran verrouillé","ur":"سورج قوس، الٹی گنتی، پانچ نمازیں اور ہجری — لاک اسکرین کے ساتھ","id":"Busur matahari, hitung mundur, lima salat dan Hijriah — plus layar kunci","ms":"Lengkung matahari, kira detik, lima solat dan Hijrah — serta skrin kunci"],
         "sizesSmallMedLarge":["ar":"صغير / متوسط / كبير","en":"Small / Medium / Large","tr":"Küçük / Orta / Büyük","fr":"Petit / Moyen / Grand","ur":"چھوٹا / درمیانہ / بڑا","id":"Kecil / Sedang / Besar","ms":"Kecil / Sederhana / Besar"],
-        "verseRenewedDaily":["ar":"آية تتجدد كل يوم من المصحف","en":"A verse renewed every day from the Quran","tr":"Kur'an'dan her gün yenilenen ayet","fr":"Un verset renouvelé chaque jour du Coran","ur":"قرآن سے روزانہ تجدید ہونے والی آیت","id":"Ayat yang diperbarui tiap hari dari Al-Qur'an","ms":"Ayat yang diperbaharui setiap hari dari Al-Quran"],
+        "verseRenewedDaily":["ar":"آية مختارة تتجدد كل يوم","en":"A selected verse, renewed every day","tr":"Her gün yenilenen seçili ayet","fr":"Un verset choisi, renouvelé chaque jour","ur":"منتخب آیت، روزانہ تجدید","id":"Ayat pilihan, diperbarui setiap hari","ms":"Ayat pilihan, diperbaharui setiap hari"],
         "sizesSmallMed":["ar":"صغير / متوسط","en":"Small / Medium","tr":"Küçük / Orta","fr":"Petit / Moyen","ur":"چھوٹا / درمیانہ","id":"Kecil / Sedang","ms":"Kecil / Sederhana"],
         "dhikrAndSectionsDone":["ar":"ذكر اليوم وأقسام أذكارك المنجزة","en":"Dhikr of the day and your completed adhkar sections","tr":"Günün zikri ve tamamlanan zikir bölümleriniz","fr":"Dhikr du jour et vos sections terminées","ur":"آج کا ذکر اور آپ کے مکمل اذکار حصے","id":"Zikir hari ini dan bagian zikir Anda yang selesai","ms":"Zikir hari ini dan bahagian zikir anda yang selesai"],
         "adhkarSectionsDoneLock":["ar":"أقسام أذكارك المنجزة اليوم — وشاشة القفل","en":"Your completed adhkar sections today — plus lock screen","tr":"Bugün tamamlanan zikir bölümleriniz — kilit ekranıyla","fr":"Vos sections terminées aujourd'hui — plus écran verrouillé","ur":"آج آپ کے مکمل اذکار حصے — لاک اسکرین کے ساتھ","id":"Bagian zikir Anda selesai hari ini — plus layar kunci","ms":"Bahagian zikir anda selesai hari ini — serta skrin kunci"],
@@ -710,7 +740,7 @@ enum L10n {
         "tapPlusSearchSakina":["ar":"اضغط علامة + وابحث عن سكينة","en":"Tap + and search for Sakina","tr":"+ işaretine dokunun, Sakina arayın","fr":"Touchez + et cherchez Sakina","ur":"+ دبائیں اور سکینہ تلاش کریں","id":"Ketuk + dan cari Sakina","ms":"Ketik + dan cari Sakina"],
         "chooseWidgetSizeAdd":["ar":"اختر الويدجت والحجم — صغير أو متوسط أو كبير — واضغط «إضافة»","en":"Choose widget and size — small, medium or large — tap «Add»","tr":"Widget ve boyut seçin — küçük, orta veya büyük — «Ekle»ye dokunun","fr":"Choisissez widget et taille — petit, moyen ou grand — touchez «Ajouter»","ur":"ویجٹ اور سائز چنیں — چھوٹا، درمیانہ یا بڑا — «شامل کریں» دبائیں","id":"Pilih widget dan ukuran — kecil, sedang atau besar — ketuk «Tambah»","ms":"Pilih widget dan saiz — kecil, sederhana atau besar — ketik «Tambah»"],
         "lockScreenAddSteps":["ar":"لشاشة القفل: اضغط مطوّلًا عليها ثم «تخصيص» واختر ويدجت سكينة","en":"For lock screen: long-press it, then «Customize» and choose Sakina widgets","tr":"Kilit ekranı için: uzun basın, «Özelleştir» ve Sakina widgetlarını seçin","fr":"Écran verrouillé : appui long, «Personnaliser», choisissez Sakina","ur":"لاک اسکرین کے لیے: دیر تک دبائیں، پھر «حسب منشا» اور سکینہ ویجٹس چنیں","id":"Layar kunci: tekan lama, lalu «Sesuaikan» dan pilih widget Sakina","ms":"Skrin kunci: tekan lama, kemudian «Sesuaikan» dan pilih widget Sakina"],
-        "widgetPreviewNoteLong":["ar":"دي معاينة بمواقيت مدينتك وعدّادك الحي — الإضافة الفعلية على شاشتك تتم من التطبيق، والواجهة والأسلوب اللي تختارهم هنا بيوصلوا للويدجت المثبتة.","en":"This preview uses your city times and live countdown — adding to your screen is done from the app, and the face and style you choose here reach the installed widgets.","tr":"Bu önizleme şehriniz vakitleri ve canlı geri sayımla — ekrana ekleme uygulamadan yapılır, seçtiğiniz yüz ve stil kurulu widgetlara ulaşır.","fr":"Aperçu avec vos horaires et compte à rebours en direct — l'ajout se fait depuis l'app, face et style choisis ici arrivent aux widgets installés.","ur":"یہ پیش نظارہ آپ کے شہر کے اوقات اور لائیو الٹی گنتی کے ساتھ ہے — اسکرین پر اضافہ ایپ سے ہوتا ہے، یہاں منتخب چہرہ اور انداز نصب ویجٹس تک پہنچتا ہے۔","id":"Pratinjau ini dengan jadwal kota dan hitung mundur langsung — menambah ke layar dari aplikasi, wajah dan gaya pilihan Anda sampai ke widget terpasang.","ms":"Pratonton ini dengan waktu bandar dan kira detik langsung — menambah ke skrin dari aplikasi, wajah dan gaya pilihan anda sampai ke widget terpasang."],
+        "widgetPreviewNoteLong":["ar":"دي معاينة بمواقيت مدينتك وعدّادك — الإضافة الفعلية على شاشتك من الشاشة الرئيسية، والواجهة والأسلوب اللي تختارهم هنا بيوصلوا للويدجت المثبتة لو مشاركة App Group شغالة في توقيع نسختك.","en":"This preview uses your city times and counters — add the widget from the Home Screen; the face and style you choose here reach installed widgets only if App Group sharing works in your signed build.","tr":"Bu önizleme şehriniz vakitleri ve geri sayımla — widgetı Ana Ekran'dan ekleyin; seçtiğiniz yüz ve stil kurulu widgetlara ancak App Group paylaşımı imzanızda çalışıyorsa ulaşır.","fr":"Aperçu avec vos horaires et compte à rebours — ajoutez le widget depuis l'écran d'accueil; face et style choisis ici n'arrivent aux widgets installés que si le partage App Group fonctionne dans votre signature.","ur":"یہ پیش نظارہ آپ کے شہر کے اوقات اور لائیو الٹی گنتی کے ساتھ ہے — اسکرین پر اضافہ ایپ سے ہوتا ہے، یہاں منتخب چہرہ اور انداز نصب ویجٹس تک پہنچتا ہے۔","id":"Pratinjau ini dengan jadwal kota dan hitung mundur — tambahkan widget dari Layar Utama; wajah dan gaya pilihan Anda sampai ke widget terpasang hanya jika berbagi App Group bekerja pada tanda tangan Anda.","ms":"Pratonton ini dengan waktu bandar dan kira detik — tambah widget dari Skrin Utama; wajah dan gaya pilihan anda sampai ke widget terpasang hanya jika perkongsian App Group berfungsi dalam tandatangan anda."],
         "continueListeningDiamond":["ar":"◆ أكمل الاستماع","en":"◆ Continue listening","tr":"◆ Dinlemeye devam et","fr":"◆ Continuer l'écoute","ur":"◆ سننا جاری رکھیں","id":"◆ Lanjut mendengarkan","ms":"◆ Sambung mendengar"],
         "startListeningDiamond":["ar":"◆ ابدأ الاستماع","en":"◆ Start listening","tr":"◆ Dinlemeye başla","fr":"◆ Commencer l'écoute","ur":"◆ سننا شروع کریں","id":"◆ Mulai mendengarkan","ms":"◆ Mula mendengar"],
         "murattalHaram":["ar":"مرتّل · الحرم المكي","en":"Murattal · Makkah Haram","tr":"Murattal · Mekke Haremi","fr":"Murattal · Haram de La Mecque","ur":"مرتل · حرم مکی","id":"Murattal · Haram Makkah","ms":"Murattal · Haram Makkah"],
@@ -821,29 +851,54 @@ enum L10n {
         "duaCopied":["ar":"تم نسخ الدعاء","en":"Dua copied","tr":"Dua kopyalandı","fr":"Invocation copiée","ur":"دعا نقل ہو گئی","id":"Doa disalin","ms":"Doa disalin"],
         "noSavedDuas":["ar":"لا توجد أدعية محفوظة بعد","en":"No saved duas yet","tr":"Henüz kaydedilen dua yok","fr":"Aucune invocation enregistrée","ur":"ابھی کوئی محفوظ دعا نہیں","id":"Belum ada doa tersimpan","ms":"Tiada doa tersimpan lagi"],
         "deleteWord":["ar":"حذف","en":"Delete","tr":"Sil","fr":"Supprimer","ur":"حذف کریں","id":"Hapus","ms":"Padam"],
+        "muezzinDesc_makkah":["ar":"من الحرم المكي الشريف","en":"From the Grand Mosque in Makkah","tr":"Mekke'deki Mescid-i Haram'dan","fr":"Depuis la Grande Mosquée de La Mecque","ur":"مسجد الحرام مکہ سے","id":"Dari Masjidil Haram, Makkah","ms":"Dari Masjidil Haram, Makkah"],
+        "muezzinDesc_madinah":["ar":"من المسجد النبوي الشريف","en":"From the Prophet's Mosque in Madinah","tr":"Medine'deki Mescid-i Nebevi'den","fr":"Depuis la Mosquée du Prophète à Médine","ur":"مسجد نبوی مدینہ سے","id":"Dari Masjid Nabawi, Madinah","ms":"Dari Masjid Nabawi, Madinah"],
+        "muezzinDesc_azhar":["ar":"بصوت مؤذني الجامع الأزهر","en":"By the muezzins of Al-Azhar Mosque","tr":"Ezher Camii müezzinlerinin sesiyle","fr":"Par les muezzins de la mosquée Al-Azhar","ur":"جامع ازہر کے مؤذنوں کی آواز میں","id":"Oleh muazin Masjid Al-Azhar","ms":"Oleh muazin Masjid Al-Azhar"],
+        "muezzinDesc_mishary":["ar":"تلاوة هادئة بصوته المعروف","en":"A calm recitation in his well-known voice","tr":"Tanıdık sesiyle sakin bir tilavet","fr":"Une récitation calme de sa voix connue","ur":"ان کی معروف آواز میں پرسکون تلاوت","id":"Tilawah tenang dengan suaranya yang dikenal","ms":"Tilawah tenang dengan suaranya yang dikenali"],
+        "muezzinDesc_qahtani":["ar":"صوت رخيم من الرياض","en":"A mellow voice from Riyadh","tr":"Riyad'dan yumuşak bir ses","fr":"Une voix douce de Riyad","ur":"ریاض سے نرم آواز","id":"Suara lembut dari Riyadh","ms":"Suara lembut dari Riyadh"],
+        "muezzinDesc_fajr":["ar":"مع «الصلاة خير من النوم»","en":"With «prayer is better than sleep»","tr":"«Namaz uykudan hayırlıdır» ile","fr":"Avec «la prière vaut mieux que le sommeil»","ur":"«نماز نیند سے بہتر ہے» کے ساتھ","id":"Dengan «salat lebih baik daripada tidur»","ms":"Dengan «solat lebih baik daripada tidur»"],
+        "appGroupUnavailable":["ar":"مشاركة البيانات مع الويدجت (App Group) مش شغالة في توقيع النسخة دي، فالويدجت المثبتة هتستخدم الافتراضي (القاهرة/الطريقة المصرية) ومش هتستقبل مدينتك أو عدّاداتك أو الواجهة والأسلوب. ده بيتصلح بتوقيع يحافظ على App Group في التطبيق والويدجت معًا.","en":"Data sharing with widgets (App Group) is not active in this build's signing, so installed widgets use defaults (Cairo/Egyptian method) and will not receive your city, counters, face or style. Signing that preserves the App Group in both app and widget fixes this.","tr":"Widgetlarla veri paylaşımı (App Group) bu imzada aktif değil; kurulu widgetlar varsayılanları (Kahire/Mısır yöntemi) kullanır, şehrinizi, sayaçlarınızı, yüzü veya stili almaz. App Group'u hem uygulamada hem widgetta koruyan imza bunu düzeltir.","fr":"Le partage de données avec les widgets (App Group) n'est pas actif dans la signature de cette version : les widgets installés utilisent les défauts (Le Caire/méthode égyptienne) sans votre ville, compteurs, face ni style. Une signature préservant l'App Group dans l'app et le widget corrige cela.","ur":"اس بلڈ کے دستخط میں ویجٹس کے ساتھ ڈیٹا شیئرنگ (App Group) فعال نہیں، اس لیے نصب ویجٹس ڈیفالٹ (قاہرہ/مصری طریقہ) استعمال کریں گے اور آپ کا شہر، کاؤنٹر، چہرہ یا انداز نہیں ملے گا۔ ایپ اور ویجٹ دونوں میں App Group برقرار رکھنے والے دستخط سے یہ ٹھیک ہوگا۔","id":"Berbagi data dengan widget (App Group) tidak aktif pada tanda tangan build ini, jadi widget terpasang memakai bawaan (Kairo/metode Mesir) dan tidak menerima kota, penghitung, wajah, atau gaya Anda. Penandatanganan yang mempertahankan App Group di aplikasi dan widget memperbaikinya.","ms":"Perkongsian data dengan widget (App Group) tidak aktif dalam tandatangan binaan ini, jadi widget terpasang menggunakan lalai (Kaherah/kaedah Mesir) dan tidak menerima bandar, pembilang, wajah atau gaya anda. Tandatangan yang mengekalkan App Group dalam aplikasi dan widget membaikinya."],
+        "sizesAllLock":["ar":"صغير / متوسط / كبير / قفل","en":"Small / Medium / Large / Lock","tr":"Küçük / Orta / Büyük / Kilit","fr":"Petit / Moyen / Grand / Verrouillé","ur":"چھوٹا / درمیانہ / بڑا / لاک","id":"Kecil / Sedang / Besar / Kunci","ms":"Kecil / Sederhana / Besar / Kunci"],
+        "sizesSmallLock":["ar":"صغير / قفل","en":"Small / Lock","tr":"Küçük / Kilit","fr":"Petit / Verrouillé","ur":"چھوٹا / لاک","id":"Kecil / Kunci","ms":"Kecil / Kunci"],
+        "sizesSmallMedLock":["ar":"صغير / متوسط / قفل","en":"Small / Medium / Lock","tr":"Küçük / Orta / Kilit","fr":"Petit / Moyen / Verrouillé","ur":"چھوٹا / درمیانہ / لاک","id":"Kecil / Sedang / Kunci","ms":"Kecil / Sederhana / Kunci"],
     ]
     static func t(_ key:String)->String{ table[key]?[lang] ?? table[key]?["ar"] ?? key }
+    /// NumberFormatters are expensive to create and num() runs in
+    /// render loops; cache one per language+style (build 94).
+    private static var formatterCache: [String: NumberFormatter] = [:]
+    private static let formatterLock = NSLock()
+    private static func formatter(_ style: NumberFormatter.Style,
+                                  maxFraction: Int = 0) -> NumberFormatter {
+        let key = lang + "|" + String(style.rawValue) + "|" + String(maxFraction)
+        formatterLock.lock()
+        defer { formatterLock.unlock() }
+        if let cached = formatterCache[key] { return cached }
+        let f = NumberFormatter()
+        f.locale = Locale(identifier: lang)
+        f.numberStyle = style
+        f.maximumFractionDigits = maxFraction
+        f.minimumFractionDigits = 0
+        formatterCache[key] = f
+        return f
+    }
     /// Numbers follow the chosen language (Arabic-Indic in Arabic,
     /// Western digits in en/tr/fr/id/ms, Urdu digits in Urdu).
     static func num(_ n: Int) -> String {
-        let f = NumberFormatter(); f.locale = Locale(identifier: lang)
-        f.numberStyle = .none
-        return f.string(from: NSNumber(value: n)) ?? "\(n)"
+        formatter(.none).string(from: NSNumber(value: n)) ?? "\(n)"
     }
     static var isRTL: Bool { lang=="ar" || lang=="ur" }
     /// Percent with the sign/digits of the chosen language
     /// (٪ in ar/ur, % elsewhere) — never a hard-coded Arabic sign.
+    /// Input is clamped: a khatma past 604 pages read >100%.
     static func percent(_ value: Int) -> String {
-        let f = NumberFormatter(); f.locale = Locale(identifier: lang)
-        f.numberStyle = .percent; f.maximumFractionDigits = 0
-        return f.string(from: NSNumber(value: Double(value) / 100))
-            ?? "\(num(value))%"
+        let clamped = min(100, max(0, value))
+        return formatter(.percent)
+            .string(from: NSNumber(value: Double(clamped) / 100))
+            ?? "\(num(clamped))%"
     }
     /// Recitation speed label in the chosen language's digits.
     static func speedLabel(_ speed: Double) -> String {
-        let f = NumberFormatter(); f.locale = Locale(identifier: lang)
-        f.numberStyle = .decimal; f.maximumFractionDigits = 2
-        f.minimumFractionDigits = 0
-        return (f.string(from: NSNumber(value: speed)) ?? "\(speed)") + "\u{00D7}"
+        (formatter(.decimal, maxFraction: 2)
+            .string(from: NSNumber(value: speed)) ?? "\(speed)") + "\u{00D7}"
     }
 }

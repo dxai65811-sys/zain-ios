@@ -48,10 +48,28 @@ enum WidgetStore {
     /// HomeData.todayKey; entries after city midnight must read the
     /// new day even if the device is in another zone).
     static func todayKey(at date: Date = Date()) -> String {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
-        f.timeZone = city.timeZone
-        f.locale = Locale(identifier: "en_US_POSIX")
-        return f.string(from: date)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = city.timeZone
+        let c = cal.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d",
+                      c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+    /// Next city midnight, DST-correct (build 94): startOfDay +
+    /// 24h is an hour late on spring-forward days and an hour
+    /// early on fall-back days, so counters flipped at 01:00/23:00.
+    static func nextMidnight(after date: Date) -> Date {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = city.timeZone
+        let start = cal.startOfDay(for: date)
+        return cal.date(byAdding: .day, value: 1, to: start)
+            ?? start.addingTimeInterval(24 * 3600)
+    }
+    /// True when signing actually grants the App Group container;
+    /// without it every read below is a default, honestly labelled
+    /// by the Cairo city name the widget then displays.
+    static var isShared: Bool {
+        FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: appGroup) != nil
     }
     static var todayKey: String { todayKey() }
     /// Completed adhkar sections today (ALL sections: the app syncs
@@ -83,14 +101,38 @@ enum WidgetStore {
     static var cityDisplayName: String {
         let name = city.name
         if L10n.lang == "ar" || L10n.lang == "ur" { return name }
-        let map = ["القاهرة": "Cairo", "الإسكندرية": "Alexandria",
-                   "مكة المكرمة": "Makkah", "المدينة المنورة": "Madinah",
-                   "الرياض": "Riyadh", "دبي": "Dubai", "أبوظبي": "Abu Dhabi",
-                   "الكويت": "Kuwait City", "الدوحة": "Doha",
-                   "عمّان": "Amman", "القدس": "Jerusalem",
-                   "موقعي الحالي": "My location", "إسطنبول": "Istanbul",
-                   "لندن": "London"]
-        return map[name] ?? name
+        // ar -> [en, tr, fr, id, ms], mirroring CityNames in the app
+        let table: [String: [String]] = [
+            "القاهرة": ["Cairo", "Kahire", "Le Caire", "Kairo", "Kaherah"],
+            "الجيزة": ["Giza", "Gize", "Gizeh", "Giza", "Giza"],
+            "الإسكندرية": ["Alexandria", "İskenderiye", "Alexandrie", "Iskandariyah", "Iskandariah"],
+            "المنصورة": ["Mansoura", "Mansura", "Mansourah", "Mansoura", "Mansoura"],
+            "طنطا": ["Tanta", "Tanta", "Tanta", "Tanta", "Tanta"],
+            "أسيوط": ["Asyut", "Asyut", "Assiout", "Asyut", "Asyut"],
+            "الأقصر": ["Luxor", "Luksor", "Louxor", "Luxor", "Luxor"],
+            "أسوان": ["Aswan", "Asvan", "Assouan", "Aswan", "Aswan"],
+            "مكة المكرمة": ["Makkah", "Mekke", "La Mecque", "Mekkah", "Makkah"],
+            "المدينة المنورة": ["Madinah", "Medine", "Médine", "Madinah", "Madinah"],
+            "الرياض": ["Riyadh", "Riyad", "Riyad", "Riyadh", "Riyadh"],
+            "جدة": ["Jeddah", "Cidde", "Djeddah", "Jeddah", "Jeddah"],
+            "دبي": ["Dubai", "Dubai", "Dubaï", "Dubai", "Dubai"],
+            "أبوظبي": ["Abu Dhabi", "Abu Dabi", "Abou Dabi", "Abu Dhabi", "Abu Dhabi"],
+            "الكويت": ["Kuwait City", "Kuveyt", "Koweït", "Kota Kuwait", "Bandar Kuwait"],
+            "الدوحة": ["Doha", "Doha", "Doha", "Doha", "Doha"],
+            "عمّان": ["Amman", "Amman", "Amman", "Amman", "Amman"],
+            "القدس": ["Jerusalem", "Kudüs", "Jérusalem", "Yerusalem", "Baitulmaqdis"],
+            "موقعي الحالي": ["My location", "Konumum", "Ma position", "Lokasi saya", "Lokasi saya"],
+            "إسطنبول": ["Istanbul", "İstanbul", "Istanbul", "Istanbul", "Istanbul"],
+            "لندن": ["London", "Londra", "Londres", "London", "London"],
+        ]
+        guard let names = table[name] else { return name }
+        switch L10n.lang {
+        case "tr": return names[1]
+        case "fr": return names[2]
+        case "id": return names[3]
+        case "ms": return names[4]
+        default: return names[0]
+        }
     }
     static var layoutDirection: LayoutDirection {
         L10n.isRTL ? .rightToLeft : .leftToRight
@@ -191,7 +233,7 @@ struct SakinaProvider: TimelineProvider {
         // City-midnight entry: date-gated counters (adhkar/salawat)
         // and the Hijri date flip to the new day without the app
         // being opened (build 92).
-        let midnight = cityCal.startOfDay(for: now).addingTimeInterval(24 * 3600)
+        let midnight = WidgetStore.nextMidnight(after: now)
         if midnight > now {
             entries.append(makeEntry(at: midnight.addingTimeInterval(60),
                                      calculator: calculator))
@@ -212,18 +254,35 @@ struct SakinaProvider: TimelineProvider {
 }
 
 enum WFmt {
+    /// Cached formatters (build 94): views called these in render
+    /// and built a DateFormatter per call.
+    private static var cache: [String: DateFormatter] = [:]
+    private static let cacheLock = NSLock()
+    private static func formatter(_ kind: String,
+                                  _ build: (DateFormatter) -> Void)
+        -> DateFormatter {
+        let key = kind + "|" + L10n.lang + "|"
+            + WidgetStore.city.timeZone.identifier
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        if let cached = cache[key] { return cached }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: L10n.lang)
+        f.timeZone = WidgetStore.city.timeZone
+        build(f)
+        cache[key] = f
+        return f
+    }
     static func time(_ date: Date) -> String {
         // City wall time, not device wall time (#12).
-        let f = DateFormatter(); f.locale = Locale(identifier: L10n.lang)
-        f.timeZone = WidgetStore.city.timeZone
-        f.timeStyle = .short; f.dateStyle = .none
-        return f.string(from: date)
+        formatter("time") { $0.timeStyle = .short; $0.dateStyle = .none }
+            .string(from: date)
     }
     static func hijri(_ date: Date) -> String {
-        let f = DateFormatter(); f.calendar = Calendar(identifier: .islamicUmmAlQura)
-        f.locale = Locale(identifier: L10n.lang); f.dateStyle = .long
-        f.timeZone = WidgetStore.city.timeZone
-        return f.string(from: date)
+        formatter("hijri") {
+            $0.calendar = Calendar(identifier: .islamicUmmAlQura)
+            $0.dateStyle = .long
+        }.string(from: date)
     }
     static func hijriShort(_ date: Date) -> String {
         var cal = Calendar(identifier: .islamicUmmAlQura)
@@ -232,10 +291,10 @@ enum WFmt {
         let month = cal.component(.month, from: date)
         let year = cal.component(.year, from: date)
         if L10n.lang != "ar" {
-            let f = DateFormatter(); f.calendar = cal
-            f.locale = Locale(identifier: L10n.lang); f.dateFormat = "d MMMM yyyy"
-            f.timeZone = WidgetStore.city.timeZone
-            return f.string(from: date)
+            return formatter("hijriShort") {
+                $0.calendar = Calendar(identifier: .islamicUmmAlQura)
+                $0.dateFormat = "d MMMM yyyy"
+            }.string(from: date)
         }
         let names = ["محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة",
                      "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"]
@@ -243,12 +302,10 @@ enum WFmt {
         return "\(L10n.num(day)) \(name) \(L10n.num(year))"
     }
     static func hijriMonthName(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.calendar = Calendar(identifier: .islamicUmmAlQura)
-        f.locale = Locale(identifier: L10n.lang)
-        f.dateFormat = "MMMM"
-        f.timeZone = WidgetStore.city.timeZone
-        return f.string(from: date)
+        formatter("hijriMonth") {
+            $0.calendar = Calendar(identifier: .islamicUmmAlQura)
+            $0.dateFormat = "MMMM"
+        }.string(from: date)
     }
     static func verseOfDay(at date: Date) -> (String, String) {
         // Verse text stays Arabic (Quran); the reference localizes.
@@ -363,8 +420,8 @@ struct SakinaWidgetView: View {
     @Environment(\.colorScheme) private var scheme
     let entry: SakinaEntry
 
-    private var fg: Color { WTheme.foreground(style: entry.style, scheme: scheme, face: WidgetStore.face) }
-    private var sub: Color { WTheme.secondary(style: entry.style, scheme: scheme, face: WidgetStore.face) }
+    private var fg: Color { WTheme.foreground(style: entry.style, scheme: scheme, face: entry.face) }
+    private var sub: Color { WTheme.secondary(style: entry.style, scheme: scheme, face: entry.face) }
     private var strong: Bool { entry.face != "calm" }
 
     var body: some View {
@@ -373,7 +430,7 @@ struct SakinaWidgetView: View {
             .accessibilityLabel("\(L10n.t("nextPrayer")): \(entry.nextPrayer.localizedName), \(WFmt.time(entry.nextTime)), \(entry.cityName)")
             .environment(\.layoutDirection, WidgetStore.layoutDirection)
             .containerBackground(for: .widget) {
-                WTheme.background(style: entry.style, scheme: scheme, face: WidgetStore.face)
+                WTheme.background(style: entry.style, scheme: scheme, face: entry.face)
             }
     }
 
@@ -391,7 +448,7 @@ struct SakinaWidgetView: View {
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
-                    Image(systemName: "moon.fill").foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: WidgetStore.face))
+                    Image(systemName: "moon.fill").foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: entry.face))
                     Text("\(entry.nextPrayer.localizedName) \(WFmt.time(entry.nextTime))").font(.headline).lineLimit(1)
                 }
                 HStack(spacing: 4) {
@@ -408,7 +465,7 @@ struct SakinaWidgetView: View {
                     Spacer()
                     Image(systemName: "moon.fill").foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: entry.face))
                 }
-                Text(entry.nextPrayer.localizedName).font(.title.bold()).foregroundStyle(fg)
+                Text(entry.nextPrayer.localizedName).font(.title.bold()).foregroundStyle(fg).lineLimit(1).minimumScaleFactor(0.7)
                 Text(WFmt.time(entry.nextTime)).font(.headline).foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: entry.face))
                 CountdownText(entry: entry, size: 20).foregroundStyle(fg)
                 Spacer(minLength: 0)
@@ -438,7 +495,7 @@ struct SakinaWidgetView: View {
             header
             SunArc(entry: entry).frame(height: 52)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(entry.nextPrayer.localizedName).font(.title.bold()).foregroundStyle(fg)
+                Text(entry.nextPrayer.localizedName).font(.title.bold()).foregroundStyle(fg).lineLimit(1).minimumScaleFactor(0.7)
                 CountdownText(entry: entry, size: 26).foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: entry.face))
                 Text(L10n.t("remainingWord")).font(.caption).foregroundStyle(sub)
             }
@@ -521,21 +578,24 @@ struct SakinaWidgetView: View {
 struct VerseEntry: TimelineEntry {
     let date: Date
     let style: String
+    let face: String
 }
 
 struct VerseProvider: TimelineProvider {
-    func placeholder(in context: Context) -> VerseEntry { VerseEntry(date: Date(), style: WidgetStore.style) }
+    func placeholder(in context: Context) -> VerseEntry { VerseEntry(date: Date(), style: WidgetStore.style,
+                          face: WidgetStore.face) }
     func getSnapshot(in context: Context, completion: @escaping (VerseEntry) -> Void) {
-        completion(VerseEntry(date: Date(), style: WidgetStore.style))
+        completion(VerseEntry(date: Date(), style: WidgetStore.style,
+                          face: WidgetStore.face))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<VerseEntry>) -> Void) {
         let now = Date()
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = WidgetStore.city.timeZone
-        let midnight = cal.startOfDay(for: now).addingTimeInterval(24 * 3600)
-        completion(Timeline(entries: [VerseEntry(date: now, style: WidgetStore.style),
+        let midnight = WidgetStore.nextMidnight(after: now)
+        completion(Timeline(entries: [VerseEntry(date: now, style: WidgetStore.style,
+                                                 face: WidgetStore.face),
                                       VerseEntry(date: midnight.addingTimeInterval(60),
-                                                 style: WidgetStore.style)],
+                                                 style: WidgetStore.style,
+                                                 face: WidgetStore.face)],
                             policy: .after(midnight.addingTimeInterval(120))))
     }
 }
@@ -545,11 +605,11 @@ struct VerseWidgetView: View {
     @Environment(\.colorScheme) private var scheme
     let entry: VerseEntry
     var body: some View {
-        let fg = WTheme.foreground(style: entry.style, scheme: scheme, face: WidgetStore.face)
-        let sub = WTheme.secondary(style: entry.style, scheme: scheme, face: WidgetStore.face)
+        let fg = WTheme.foreground(style: entry.style, scheme: scheme, face: entry.face)
+        let sub = WTheme.secondary(style: entry.style, scheme: scheme, face: entry.face)
         VStack(spacing: 6) {
             HStack(spacing: 4) {
-                Image(systemName: "moon.fill").foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: WidgetStore.face))
+                Image(systemName: "moon.fill").foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: entry.face))
                 Text(L10n.t("verseOfDayW")).font(.caption).foregroundStyle(sub)
                 Spacer()
             }
@@ -557,7 +617,7 @@ struct VerseWidgetView: View {
                 Spacer(minLength: 0)
                 Text(WFmt.verseOfDay(at: entry.date).0).font(.headline.bold()).foregroundStyle(fg)
                     .multilineTextAlignment(.center).lineLimit(4)
-                Text(WFmt.verseOfDay(at: entry.date).1).font(.caption2.bold()).foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: WidgetStore.face))
+                Text(WFmt.verseOfDay(at: entry.date).1).font(.caption2.bold()).foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: entry.face))
                 Spacer(minLength: 0)
             } else {
                 Spacer(minLength: 0)
@@ -570,9 +630,11 @@ struct VerseWidgetView: View {
             }
         }
         .padding(6)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(L10n.t("verseOfDayW")): \(WFmt.verseOfDay(at: entry.date).0) \(WFmt.verseOfDay(at: entry.date).1)")
         .environment(\.layoutDirection, WidgetStore.layoutDirection)
         .containerBackground(for: .widget) {
-            WTheme.background(style: entry.style, scheme: scheme, face: WidgetStore.face)
+            WTheme.background(style: entry.style, scheme: scheme, face: entry.face)
         }
     }
 }
@@ -581,6 +643,7 @@ struct SakinaPrayerWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "SakinaPrayerWidget", provider: SakinaProvider()) { entry in
             SakinaWidgetView(entry: entry)
+                .widgetURL(URL(string: "sakina://prayer"))
         }
         .configurationDisplayName(L10n.t("prayerWidgetName"))
         .description(L10n.t("prayerWidgetDesc"))
@@ -593,6 +656,7 @@ struct SakinaVerseWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "SakinaVerseWidget", provider: VerseProvider()) { entry in
             VerseWidgetView(entry: entry)
+                .widgetURL(URL(string: "sakina://mushaf"))
         }
         .configurationDisplayName(L10n.t("verseOfDayW"))
         .description(L10n.t("verseWidgetDesc"))
@@ -602,22 +666,58 @@ struct SakinaVerseWidget: Widget {
 
 // MARK: - سبحة / أيام بيض / تقويم هجري (من معاينة الموقع، بيانات حقيقية)
 
-struct SimpleEntry: TimelineEntry { let date: Date; let style: String }
+/// Counter snapshot taken by the provider (build 94): views used
+/// to read App Group defaults in render, and a post-midnight entry
+/// built the day before must read date-gated counters as 0.
+struct SimpleEntry: TimelineEntry {
+    let date: Date
+    let style: String
+    let face: String
+    let tasbeehCount: Int
+    let tasbeehTotal: Int
+    let tasbeehGoal: Int
+    let adhkarDone: Int
+    let adhkarTotal: Int
+    let salawat: Int
+    let khatmaPages: Int
+    static func make(at date: Date) -> SimpleEntry {
+        let defaults = WidgetStore.defaults
+        let sections = defaults?.integer(
+            forKey: "sakina.adhkarSectionsTotal") ?? 0
+        return SimpleEntry(
+            date: date, style: WidgetStore.style, face: WidgetStore.face,
+            tasbeehCount: max(0, defaults?.integer(
+                forKey: "sakina.tasbeehCount") ?? 0),
+            tasbeehTotal: max(0, defaults?.integer(
+                forKey: "sakina.tasbeehTotal") ?? 0),
+            tasbeehGoal: WidgetStore.tasbeehGoal,
+            adhkarDone: WidgetStore.adhkarDone(at: date),
+            adhkarTotal: sections > 0 ? sections : 10,
+            salawat: WidgetStore.salawatCount(at: date),
+            khatmaPages: max(0, defaults?.integer(
+                forKey: "sakina.khatmaPages") ?? 0))
+    }
+    /// Ring fraction: exactly at the goal the ring is FULL, not
+    /// empty (count % goal == 0 previously drew 0).
+    var tasbeehFraction: Double {
+        let goal = max(1, tasbeehGoal)
+        if tasbeehCount > 0 && tasbeehCount % goal == 0 { return 1 }
+        return Double(tasbeehCount % goal) / Double(goal)
+    }
+}
 struct SimpleProvider: TimelineProvider {
-    func placeholder(in context: Context) -> SimpleEntry { SimpleEntry(date: Date(), style: WidgetStore.style) }
+    func placeholder(in context: Context) -> SimpleEntry { SimpleEntry.make(at: Date()) }
     func getSnapshot(in context: Context, completion: @escaping (SimpleEntry) -> Void) {
-        completion(SimpleEntry(date: Date(), style: WidgetStore.style))
+        completion(SimpleEntry.make(at: Date()))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<SimpleEntry>) -> Void) {
         let now = Date()
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = WidgetStore.city.timeZone
-        let midnight = cal.startOfDay(for: now).addingTimeInterval(24 * 3600)
+        let midnight = WidgetStore.nextMidnight(after: now)
         // Entry just after city midnight so date-gated counters read
         // 0 on the new day without the app being opened.
-        completion(Timeline(entries: [SimpleEntry(date: now, style: WidgetStore.style),
-                                      SimpleEntry(date: midnight.addingTimeInterval(60),
-                                                  style: WidgetStore.style)],
+        completion(Timeline(entries: [SimpleEntry.make(at: now),
+                                      SimpleEntry.make(
+                                          at: midnight.addingTimeInterval(60))],
                             policy: .after(midnight.addingTimeInterval(120))))
     }
 }
@@ -628,11 +728,10 @@ struct TasbeehWidgetView: View {
     let entry: SimpleEntry
     var body: some View {
         if family == .accessoryCircular {
-            let count = WidgetStore.defaults?.integer(forKey: "sakina.tasbeehCount") ?? 0
-            let goal = WidgetStore.tasbeehGoal
+            let count = entry.tasbeehCount
             return AnyView(ZStack {
                 Circle().stroke(Color.white.opacity(0.35), lineWidth: 5)
-                Circle().trim(from: 0, to: Double(count % goal) / Double(goal))
+                Circle().trim(from: 0, to: entry.tasbeehFraction)
                     .stroke(WTheme.goldLight, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 0) {
@@ -647,24 +746,23 @@ struct TasbeehWidgetView: View {
         return AnyView(tasbeehBody)
     }
     var tasbeehBody: some View {
-        let fg = WTheme.foreground(style: entry.style, scheme: scheme, face: WidgetStore.face)
-        let sub = WTheme.secondary(style: entry.style, scheme: scheme, face: WidgetStore.face)
-        let count = WidgetStore.defaults?.integer(forKey: "sakina.tasbeehCount") ?? 0
-        let goal = WidgetStore.tasbeehGoal
-        let total = WidgetStore.defaults?.integer(forKey: "sakina.tasbeehTotal") ?? 0
+        let fg = WTheme.foreground(style: entry.style, scheme: scheme, face: entry.face)
+        let sub = WTheme.secondary(style: entry.style, scheme: scheme, face: entry.face)
+        let count = entry.tasbeehCount
+        let total = entry.tasbeehTotal
         return VStack(spacing: 4) {
             HStack(spacing: 4) {
-                Image(systemName: "circle.grid.cross.fill").foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: WidgetStore.face))
+                Image(systemName: "circle.grid.cross.fill").foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: entry.face))
                 Text(L10n.t("tasbeeh")).font(.caption).foregroundStyle(sub)
                 Spacer()
             }
             Spacer(minLength: 0)
             ZStack {
                 Circle().stroke(WTheme.track(style: entry.style, scheme: scheme,
-                                              face: WidgetStore.face), lineWidth: 6)
-                Circle().trim(from: 0, to: Double(count % goal) / Double(goal))
+                                              face: entry.face), lineWidth: 6)
+                Circle().trim(from: 0, to: entry.tasbeehFraction)
                     .stroke(WTheme.accent(style: entry.style, scheme: scheme,
-                                          face: WidgetStore.face),
+                                          face: entry.face),
                             style: StrokeStyle(lineWidth: 6, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text(L10n.num(count)).font(.title2.bold()).foregroundStyle(fg).monospacedDigit()
@@ -675,7 +773,7 @@ struct TasbeehWidgetView: View {
         }
         .padding(6)
         .environment(\.layoutDirection, WidgetStore.layoutDirection)
-        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme, face: WidgetStore.face) }
+        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme, face: entry.face) }
     }
 }
 
@@ -683,21 +781,23 @@ struct WhiteDaysWidgetView: View {
     @Environment(\.colorScheme) private var scheme
     let entry: SimpleEntry
     var body: some View {
-        let fg = WTheme.foreground(style: entry.style, scheme: scheme, face: WidgetStore.face)
-        let sub = WTheme.secondary(style: entry.style, scheme: scheme, face: WidgetStore.face)
+        let fg = WTheme.foreground(style: entry.style, scheme: scheme, face: entry.face)
+        let sub = WTheme.secondary(style: entry.style, scheme: scheme, face: entry.face)
         var cal = Calendar(identifier: .islamicUmmAlQura)
         cal.timeZone = WidgetStore.city.timeZone
         let day = cal.component(.day, from: entry.date)
         let inside = (13...15).contains(day)
         var left = 0
         if !inside {
-            for offset in 1...32 where cal.component(.day, from: entry.date.addingTimeInterval(Double(offset) * 86400)) == 13 {
+            for offset in 1...32
+            where cal.date(byAdding: .day, value: offset, to: entry.date)
+                .map({ cal.component(.day, from: $0) }) == 13 {
                 left = offset; break
             }
         }
         return VStack(spacing: 4) {
             HStack(spacing: 4) {
-                Image(systemName: "moon.stars.fill").foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: WidgetStore.face))
+                Image(systemName: "moon.stars.fill").foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: entry.face))
                 Text(L10n.t("whiteDaysW")).font(.caption).foregroundStyle(sub)
                 Spacer()
             }
@@ -708,7 +808,7 @@ struct WhiteDaysWidgetView: View {
                         .frame(width: 38, height: 38)
                         .background(day == d ? WTheme.goldLight
                             : WTheme.track(style: entry.style, scheme: scheme,
-                                           face: WidgetStore.face))
+                                           face: entry.face))
                         .foregroundStyle(day == d ? .black : fg)
                         .clipShape(Circle())
                 }
@@ -720,7 +820,7 @@ struct WhiteDaysWidgetView: View {
         }
         .padding(6)
         .environment(\.layoutDirection, WidgetStore.layoutDirection)
-        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme, face: WidgetStore.face) }
+        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme, face: entry.face) }
     }
 }
 
@@ -729,8 +829,8 @@ struct HijriWidgetView: View {
     @Environment(\.colorScheme) private var scheme
     let entry: SimpleEntry
     var body: some View {
-        let fg = WTheme.foreground(style: entry.style, scheme: scheme, face: WidgetStore.face)
-        let sub = WTheme.secondary(style: entry.style, scheme: scheme, face: WidgetStore.face)
+        let fg = WTheme.foreground(style: entry.style, scheme: scheme, face: entry.face)
+        let sub = WTheme.secondary(style: entry.style, scheme: scheme, face: entry.face)
         var cal = Calendar(identifier: .islamicUmmAlQura)
         cal.timeZone = WidgetStore.city.timeZone
         let day = cal.component(.day, from: entry.date)
@@ -750,14 +850,14 @@ struct HijriWidgetView: View {
         }
         return AnyView(VStack(spacing: 2) {
             HStack(spacing: 4) {
-                Image(systemName: "calendar").foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: WidgetStore.face))
+                Image(systemName: "calendar").foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: entry.face))
                 Text(L10n.t("hijriCalendar")).font(.caption).foregroundStyle(sub)
                 Spacer()
             }
             Spacer(minLength: 0)
             Text(L10n.num(day)).font(.system(size: family == .systemSmall ? 44 : 56, weight: .bold))
                 .foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme,
-                                            face: WidgetStore.face)).monospacedDigit()
+                                            face: entry.face)).monospacedDigit()
             Text(L10n.lang == "ar" && (1...12).contains(month) ? names[month - 1]
                  : WFmt.hijriMonthName(entry.date)).font(.headline).foregroundStyle(fg)
             Text("\(L10n.num(year)) \(L10n.t("hijriShortW"))").font(.subheadline).foregroundStyle(sub)
@@ -768,7 +868,7 @@ struct HijriWidgetView: View {
         }
         .padding(6)
         .environment(\.layoutDirection, WidgetStore.layoutDirection)
-        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme, face: WidgetStore.face) })
+        .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme, face: entry.face) })
     }
 }
 
@@ -776,6 +876,7 @@ struct SakinaTasbeehWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "SakinaTasbeehWidget", provider: SimpleProvider()) { entry in
             TasbeehWidgetView(entry: entry)
+                .widgetURL(URL(string: "sakina://tasbeeh"))
         }
         .configurationDisplayName(L10n.t("tasbeehWidgetName"))
         .description(L10n.t("tasbeehWidgetDesc"))
@@ -786,6 +887,7 @@ struct SakinaWhiteDaysWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "SakinaWhiteDaysWidget", provider: SimpleProvider()) { entry in
             WhiteDaysWidgetView(entry: entry)
+                .widgetURL(URL(string: "sakina://calendar"))
         }
         .configurationDisplayName(L10n.t("whiteDaysW"))
         .description(L10n.t("whiteDaysWidgetDesc"))
@@ -796,6 +898,7 @@ struct SakinaHijriWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "SakinaHijriWidget", provider: SimpleProvider()) { entry in
             HijriWidgetView(entry: entry)
+                .widgetURL(URL(string: "sakina://calendar"))
         }
         .configurationDisplayName(L10n.t("hijriCalendar"))
         .description(L10n.t("hijriWidgetDesc"))
@@ -807,62 +910,59 @@ struct CounterWidgetView: View {
     let entry: SimpleEntry
     let title: String
     let icon: String
-    let key: String
+    /// Snapshot value from the provider (date-gated there against
+    /// the entry's day); the view reads no defaults in render.
+    let value: Int
     let suffix: String
     var ringTotal: Int = 0
-    /// When set, the value only counts if this date key is today.
-    var dateKey: String? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetFamily) private var family
-    private var calm: Bool { WidgetStore.face == "calm" }
-    private var value: Int {
-        // Gate against the ENTRY's day, so the post-midnight timeline
-        // entry reads 0 even though it was built the day before.
-        if let dateKey,
-           WidgetStore.defaults?.string(forKey: dateKey)
-               != WidgetStore.todayKey(at: entry.date) {
-            return 0
-        }
-        return WidgetStore.defaults?.integer(forKey: key) ?? 0
+    private var calm: Bool { entry.face == "calm" }
+    /// Khatma pages past 604 (a second khatma) must not read
+    /// >100% or "700/604" (build 94).
+    private var shownValue: Int {
+        ringTotal > 0 ? min(max(0, value), ringTotal) : max(0, value)
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
-                Image(systemName: icon).foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: WidgetStore.face))
+                Image(systemName: icon).foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: entry.face))
                 Text(title).font(.caption.bold()).lineLimit(1)
             }
             if ringTotal > 0, family != .accessoryCircular {
                 ZStack {
                     Circle().stroke(WTheme.track(style: entry.style, scheme: scheme,
-                                                  face: WidgetStore.face), lineWidth: 7)
-                    Circle().trim(from: 0, to: min(1, Double(value) / Double(ringTotal)))
+                                                  face: entry.face), lineWidth: 7)
+                    Circle().trim(from: 0, to: Double(shownValue) / Double(ringTotal))
                         .stroke(WTheme.accent(style: entry.style, scheme: scheme,
-                                              face: WidgetStore.face),
+                                              face: entry.face),
                                 style: StrokeStyle(lineWidth: 7, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     VStack(spacing: 0) {
-                        Text(L10n.percent(value * 100 / ringTotal)).font(.title3.bold()).monospacedDigit()
-                        Text("\(L10n.num(value))/\(L10n.num(ringTotal))").font(.caption2).monospacedDigit()
+                        Text(L10n.percent(shownValue * 100 / ringTotal)).font(.title3.bold()).monospacedDigit()
+                        Text("\(L10n.num(shownValue))/\(L10n.num(ringTotal))").font(.caption2).monospacedDigit()
                     }
                 }
                 .frame(width: 82, height: 82)
             } else {
-                Text(L10n.num(value)).font(.system(size: family == .accessoryCircular ? 20 : 34, weight: .bold, design: .rounded))
+                Text(L10n.num(shownValue)).font(.system(size: family == .accessoryCircular ? 20 : 34, weight: .bold, design: .rounded))
                     .monospacedDigit()
             }
             if !suffix.isEmpty { Text(suffix).font(.caption2).opacity(0.8).lineLimit(2) }
             Spacer(minLength: 0)
         }
         .padding(6)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title): \(L10n.num(shownValue)) \(suffix)")
         .foregroundStyle(calm && scheme != .dark ? WTheme.emeraldDeep
-                         : WTheme.foreground(style: entry.style, scheme: scheme, face: WidgetStore.face))
+                         : WTheme.foreground(style: entry.style, scheme: scheme, face: entry.face))
         .environment(\.layoutDirection, WidgetStore.layoutDirection)
         .containerBackground(for: .widget) {
             if calm {
                 LinearGradient(colors: scheme == .dark ? [Color(red: 0.08, green: 0.16, blue: 0.13)] : [.white],
                                startPoint: .top, endPoint: .bottom)
             } else {
-                WTheme.background(style: entry.style, scheme: scheme, face: WidgetStore.face)
+                WTheme.background(style: entry.style, scheme: scheme, face: entry.face)
             }
         }
     }
@@ -871,8 +971,9 @@ struct SakinaAdhkarWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "SakinaAdhkarWidget", provider: SimpleProvider()) { entry in
             CounterWidgetView(entry: entry, title: L10n.t("adhkar"), icon: "hands.sparkles.fill",
-                              key: "sakina.adhkarDoneTotal", suffix: L10n.t("sectionsDoneToday"),
-                              dateKey: "sakina.adhkarDoneTotalDate")
+                              value: entry.adhkarDone,
+                              suffix: "\(L10n.num(entry.adhkarDone))/\(L10n.num(entry.adhkarTotal)) \(L10n.t("sectionsDoneToday"))")
+                .widgetURL(URL(string: "sakina://adhkar"))
         }
         .configurationDisplayName(L10n.t("adhkarWidgetName"))
         .description(L10n.t("adhkarWidgetDesc"))
@@ -883,8 +984,8 @@ struct SakinaSalawatWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "SakinaSalawatWidget", provider: SimpleProvider()) { entry in
             CounterWidgetView(entry: entry, title: L10n.t("salawat"), icon: "heart.fill",
-                              key: "sakina.salawatCount", suffix: L10n.t("todayWord"),
-                              dateKey: "sakina.salawatDate")
+                              value: entry.salawat, suffix: L10n.t("todayWord"))
+                .widgetURL(URL(string: "sakina://salawat"))
         }
         .configurationDisplayName(L10n.t("salawat"))
         .description(L10n.t("salawatWidgetDesc"))
@@ -895,7 +996,9 @@ struct SakinaKhatmaWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "SakinaKhatmaWidget", provider: SimpleProvider()) { entry in
             CounterWidgetView(entry: entry, title: L10n.t("khatma"), icon: "book.pages.fill",
-                              key: "sakina.khatmaPages", suffix: L10n.t("pagesOf604"), ringTotal: 604)
+                              value: entry.khatmaPages, suffix: L10n.t("pagesOf604"),
+                              ringTotal: 604)
+                .widgetURL(URL(string: "sakina://khatma"))
         }
         .configurationDisplayName(L10n.t("khatmaWidgetName"))
         .description(L10n.t("khatmaWidgetDesc"))
@@ -908,26 +1011,26 @@ struct DhikrWidgetView: View {
     @Environment(\.colorScheme) private var scheme
     let entry: SimpleEntry
     var body: some View {
-        let fg = WTheme.foreground(style: entry.style, scheme: scheme, face: WidgetStore.face)
-        let sub = WTheme.secondary(style: entry.style, scheme: scheme, face: WidgetStore.face)
-        let done = WidgetStore.adhkarDone(at: entry.date)
+        let fg = WTheme.foreground(style: entry.style, scheme: scheme, face: entry.face)
+        let sub = WTheme.secondary(style: entry.style, scheme: scheme, face: entry.face)
+        let done = entry.adhkarDone
         VStack(spacing: 6) {
             HStack(spacing: 4) {
-                Image(systemName: "hands.sparkles.fill").foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: WidgetStore.face))
+                Image(systemName: "hands.sparkles.fill").foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: entry.face))
                 Text(L10n.t("dhikrOfDayW")).font(.caption).foregroundStyle(sub)
                 Spacer()
             }
             Spacer(minLength: 0)
             Text(WFmt.dhikrOfDay(at: entry.date)).font(.title3.bold()).foregroundStyle(fg)
                 .multilineTextAlignment(.center).lineLimit(2)
-            Text("\(L10n.t("sectionsDoneToday")): \(L10n.num(done))")
+            Text("\(L10n.t("sectionsDoneToday")): \(L10n.num(done))/\(L10n.num(entry.adhkarTotal))")
                 .font(.caption2).foregroundStyle(sub)
             Spacer(minLength: 0)
         }
         .padding(6)
         .environment(\.layoutDirection, WidgetStore.layoutDirection)
         .containerBackground(for: .widget) {
-            WTheme.background(style: entry.style, scheme: scheme, face: WidgetStore.face)
+            WTheme.background(style: entry.style, scheme: scheme, face: entry.face)
         }
     }
 }
@@ -935,6 +1038,7 @@ struct SakinaDhikrWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "SakinaDhikrWidget", provider: SimpleProvider()) { entry in
             DhikrWidgetView(entry: entry)
+                .widgetURL(URL(string: "sakina://adhkar"))
         }
         .configurationDisplayName(L10n.t("dhikrOfDayW"))
         .description(L10n.t("dhikrWidgetDesc"))

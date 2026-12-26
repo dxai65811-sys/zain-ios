@@ -1,19 +1,17 @@
 import SwiftUI
 
-/// «هلال الفجر» intro, build 93 — rebuilt to the trial website
-/// shape exactly (the old CrescentSliver geometry was wrong:
-/// inner arc r88 centred 63.5 put its westmost point at -24.5,
-/// outside its 168 box, so a huge clipped sliver showed, and
-/// the 56%/34.7%/15.3% ring/icon/wordmark read oversized).
-/// Website proportions at 390pt width: glowing disc 132
-/// (33.8% of width), moon glyph box 76 inside it, name 40
-/// (10.3%), tagline, «هلال الفجر» pill, skip pill. Motion:
-/// fajrRise 1.6s cubic(.32,.9,.3,1) from y46 scale .82
-/// opacity 0; name fajrFade 1.1s delay .35 y12; tagline
-/// delay .55; close at 1.7s with the .45s exit fade in
-/// RootView. Stars at the website's five positions. The
-/// website intro is dark in both themes, so this is too.
-/// No app icon in the disc — the website shows the crescent.
+/// «هلال الفجر» intro — trial-website shape and proportions:
+/// glowing disc 33.8% of width (132pt at 390pt, scaling with
+/// wider phones instead of capping at the 390pt template),
+/// moon glyph box 76/132 of the disc, name 10.3% of width,
+/// tagline, «هلال الفجر» pill, skip pill. Motion: fajrRise
+/// 1.6s cubic(.32,.9,.3,1) from y46 scale .82 opacity 0; name
+/// fajrFade 1.1s delay .35 y12; tagline delay .55; close at
+/// 1.7s with the .45s exit fade in RootView — or promptly
+/// (0.7s) under Reduce Motion / both intro switches off,
+/// instead of holding a static frame for the full 1.7s.
+/// Stars at the website's five positions. Dark in both
+/// themes, like the website. No app icon in the disc.
 struct IntroView: View {
     let finish: () -> Void
     @State private var discIn = false
@@ -27,10 +25,14 @@ struct IntroView: View {
     }
     /// Switch mapping: disc rise follows the crescent switch,
     /// name/tagline the entrance switch; Reduce Motion (or both
-    /// off) shows the finished frame. Close stays 1.7s like the
-    /// website; tap anywhere or the skip pill closes early.
+    /// off) shows the finished frame and closes promptly.
+    /// Otherwise close stays 1.7s like the website; tap
+    /// anywhere or the skip pill closes early.
     private var discMotion: Bool { MotionPrefs.crescent }
     private var textMotion: Bool { MotionPrefs.entrance }
+    private var closeDelay: UInt64 {
+        (discMotion || textMotion) ? 1_700_000_000 : 700_000_000
+    }
 
     private let stars: [(CGFloat, CGFloat, CGFloat)] = [
         (0.18, 0.16, 2), (0.78, 0.12, 1.6), (0.64, 0.28, 1.8),
@@ -39,7 +41,7 @@ struct IntroView: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
-            let disc = min(w * 0.338, 132)
+            let disc = min(w * 0.338, 168)
             ZStack {
                 // Website ground: gold dawn radial at 50% 108%
                 // over the 175deg emerald-to-brown linear.
@@ -108,7 +110,7 @@ struct IntroView: View {
                     .accessibilityHidden(true)
                     Text(L10n.lang == "ar" || L10n.lang == "ur"
                          ? "سكينة" : "Sakina")
-                        .font(AppFont.ui(size: min(w * 0.103, 40),
+                        .font(AppFont.ui(size: min(w * 0.103, 48),
                                          weight: .heavy))
                         .foregroundStyle(.white)
                         .opacity(nameIn || !textMotion ? 1 : 0)
@@ -142,8 +144,8 @@ struct IntroView: View {
                         .padding(.top, 26)
                     Spacer()
                 }
-                .frame(width: geo.size.width, height: geo.size.height)
                 .padding(.horizontal, 24)
+                .frame(width: geo.size.width, height: geo.size.height)
             }
         }
         .onAppear {
@@ -162,8 +164,8 @@ struct IntroView: View {
                 }
             } else { nameIn = true; tagIn = true }
         }
-        .task {
-            try? await Task.sleep(nanoseconds: 1_700_000_000)
+        .task(id: closeDelay) {
+            try? await Task.sleep(nanoseconds: closeDelay)
             if !Task.isCancelled { finishOnce() }
         }
         .onTapGesture { finishOnce() }

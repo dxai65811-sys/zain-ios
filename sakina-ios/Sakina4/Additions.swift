@@ -17,25 +17,54 @@ enum PrayerStore {
             .split(separator: ";") {
             let kv = part.split(separator: ":", maxSplits: 1)
             guard kv.count == 2 else { continue }
-            out[String(kv[0])] = Set(kv[1].split(separator: ",").map(String.init))
+            let valid = Set(five.map(\.rawValue))
+            out[String(kv[0])] = Set(kv[1].split(separator: ",")
+                .map(String.init).filter { valid.contains($0) })
         }
         return out
     }
     static func save(_ map: [String: Set<String>]) {
-        // Keep the last 400 days only.
-        let keys = map.keys.sorted().suffix(400)
+        // Keep the last 400 days only, and never a future day:
+        // future entries (clock change / poisoned restore) would
+        // inflate the streak and pre-mark prayers not yet prayed.
+        let today = HomeData.todayKey
+        let keys = map.keys.filter { $0 <= today }.sorted().suffix(400)
         let raw = keys.map { "\($0):\(map[$0]!.sorted().joined(separator: ","))" }
             .joined(separator: ";")
         UserDefaults.standard.set(raw, forKey: "prayerTracking")
     }
     static func todayDone() -> Set<String> { load()[HomeData.todayKey] ?? [] }
-    static func toggle(_ prayer: Prayer) {
+    /// Done set for an explicit city-day key (yesterday makeup).
+    static func done(onDayKey key: String) -> Set<String> { load()[key] ?? [] }
+    static var yesterdayKey: String {
+        CityDay.key(CityDay.addingDays(-1, to: Date()))
+    }
+    /// Toggle one prayer on today or yesterday only. Future days
+    /// can never be marked (a restored/poisoned future entry is
+    /// also dropped on save), and yesterday stays editable so a
+    /// prayer prayed late can still be recorded the next morning.
+    /// Returns the previous raw value for undo.
+    @discardableResult
+    static func toggle(_ prayer: Prayer, dayKey: String? = nil) -> String {
+        let key = dayKey ?? HomeData.todayKey
+        let previous = UserDefaults.standard.string(forKey: "prayerTracking") ?? ""
+        guard key == HomeData.todayKey || key == yesterdayKey else {
+            return previous
+        }
         var map = load()
-        var set = map[HomeData.todayKey] ?? []
+        var set = map[key] ?? []
         if set.contains(prayer.rawValue) { set.remove(prayer.rawValue) }
         else { set.insert(prayer.rawValue) }
-        map[HomeData.todayKey] = set
+        map[key] = set
         save(map)
+        return previous
+    }
+    static func restoreRaw(_ raw: String) {
+        if raw.isEmpty {
+            UserDefaults.standard.removeObject(forKey: "prayerTracking")
+        } else {
+            UserDefaults.standard.set(raw, forKey: "prayerTracking")
+        }
     }
     /// Consecutive complete (5/5) days ending today, or
     /// yesterday while today is still in progress.
@@ -66,12 +95,22 @@ enum PrayerStore {
         }
         return out
     }
+    /// Upper bound: ~100 years of one prayer. A runaway stepper /
+    /// poisoned restore must not store absurd counts.
+    static let qadaMax = 36_500
     static func setQada(_ prayer: Prayer, _ value: Int) {
         var map = qada()
-        map[prayer.rawValue] = max(0, value)
+        map[prayer.rawValue] = min(qadaMax, max(0, value))
         let raw = five.map { "\($0.rawValue):\(map[$0.rawValue] ?? 0)" }
             .joined(separator: ",")
         UserDefaults.standard.set(raw, forKey: "qadaCounts")
+    }
+    static func restoreQadaRaw(_ raw: String) {
+        if raw.isEmpty {
+            UserDefaults.standard.removeObject(forKey: "qadaCounts")
+        } else {
+            UserDefaults.standard.set(raw, forKey: "qadaCounts")
+        }
     }
 }
 
@@ -142,18 +181,44 @@ struct EmeraldGlassIcon: View {
 
 struct PrayerTrackingCard: View {
     @Environment(\.colorScheme) private var scheme
+    @EnvironmentObject var toasts: ToastCenter
     @State private var refresh = 0
+    /// false = today, true = yesterday (makeup recording). Future
+    /// days are never offered: a prayer cannot be marked prayed
+    /// before its day, and today's not-yet-due prayers are locked.
+    @State private var showYesterday = false
+    private var dayKey: String {
+        showYesterday ? PrayerStore.yesterdayKey : HomeData.todayKey
+    }
+    /// Prayers whose time has arrived today (all of yesterday's).
+    private var dueToday: Set<String> {
+        let now = Date()
+        return Set(PrayerDayCache.times(on: now).ordered
+            .filter { $0.prayer.isPrayer && $0.time <= now }
+            .map { $0.prayer.rawValue })
+    }
     var body: some View {
-        let done = PrayerStore.todayDone()
+        let done = PrayerStore.done(onDayKey: dayKey)
+        let due = showYesterday ? Set(PrayerStore.five.map(\.rawValue)) : dueToday
         AdditionCard(title: L10n.t("prayerTracking"),
                      subtitle: "\(L10n.t("streakDays")): \(L10n.num(PrayerStore.streak())) \(L10n.t("dayWord")) • \(L10n.num(done.count))/\(L10n.num(5))",
                      symbol: "checkmark.seal.fill") {
             HStack(spacing: 8) {
+                dayPill(yesterday: false)
+                dayPill(yesterday: true)
+                Spacer()
+            }
+            HStack(spacing: 8) {
                 ForEach(PrayerStore.five, id: \.rawValue) { prayer in
                     let on = done.contains(prayer.rawValue)
+                    let locked = !due.contains(prayer.rawValue) && !on
                     Button {
-                        PrayerStore.toggle(prayer)
+                        let before = PrayerStore.toggle(prayer, dayKey: dayKey)
                         refresh += 1
+                        toasts.show(prayer.localizedName, icon: "checkmark.seal.fill") {
+                            PrayerStore.restoreRaw(before)
+                            refresh += 1
+                        }
                     } label: {
                         VStack(spacing: 6) {
                             Image(systemName: on ? "checkmark.circle.fill" : "circle")
@@ -165,18 +230,36 @@ struct PrayerTrackingCard: View {
                                 .lineLimit(1).minimumScaleFactor(0.7)
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 10)
+                        .opacity(locked ? 0.45 : 1)
                         .background(on ? SetPal.emerald.opacity(0.10)
                                        : SetPal.line(scheme).opacity(0.35))
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(PressVariantStyle(scale: 0.94, duration: 0.16))
+                    .disabled(locked)
                     .accessibilityLabel("\(prayer.localizedName) — \(L10n.t("markPrayed"))")
-                    .accessibilityValue(on ? "1" : "0")
+                    .accessibilityValue(on ? L10n.t("doneBadge")
+                                        : locked ? L10n.t("statusComing") : "")
                 }
             }
             .id(refresh)
         }
+    }
+    private func dayPill(yesterday: Bool) -> some View {
+        Button { showYesterday = yesterday } label: {
+            Text(yesterday ? biText("أمس — تعويض", "Yesterday — makeup")
+                           : L10n.t("todayWord"))
+                .font(AppFont.ui(size: 12.5, weight: .bold))
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(showYesterday == yesterday
+                            ? Theme.emerald2 : SetPal.line(scheme).opacity(0.4))
+                .foregroundStyle(showYesterday == yesterday ? .white : .primary)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityValue(showYesterday == yesterday
+                            ? L10n.t("doneBadge") : "")
     }
 }
 
@@ -281,6 +364,10 @@ struct FocusModeCard: View {
     @AppStorage("focusEndAt") private var endAt = 0.0
     @AppStorage("focusCount") private var count = 0
     @State private var refresh = 0
+    /// Set when notification permission is denied: the session
+    /// still runs in-app, but the user is told reminders will not
+    /// arrive instead of the toggle silently pretending.
+    @State private var permissionDenied = false
     private var active: Bool { endAt > Date().timeIntervalSince1970 }
     var body: some View {
         AdditionCard(title: L10n.t("focusTitle"),
@@ -288,11 +375,24 @@ struct FocusModeCard: View {
                      symbol: "moon.stars.fill") {
             if active {
                 ActiveTicker(interval: 1) { now in
-                    let left = max(0, Int(endAt - now.timeIntervalSince1970))
+                    let left = max(0, Int(ceil(endAt - now.timeIntervalSince1970)))
                     Text("\(L10n.num(left / 60)):\(String(format: "%02d", left % 60))")
                         .font(AppFont.ui(size: 34, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .frame(maxWidth: .infinity)
+                        .onChange(of: left) { _, value in
+                            // Session end is a state transition, not
+                            // a stuck 0:00: clear endAt the moment
+                            // the countdown reaches zero.
+                            if value == 0 { finishSession() }
+                        }
+                }
+                if permissionDenied {
+                    Text(biText("الإشعارات مقفولة — الجلسة شغالة داخل التطبيق بس من غير تنبيهات",
+                                "Notifications are off — the session runs in-app without alerts"))
+                        .font(AppFont.ui(size: 12.5))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Text("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ")
                     .font(AppFont.quran(size: 22))
@@ -322,7 +422,7 @@ struct FocusModeCard: View {
                 HStack(spacing: 8) {
                     ForEach([10, 15, 30], id: \.self) { m in
                         Button { minutes = m } label: {
-                            Text("\(L10n.num(m)) \(L10n.t("minuteShort"))")
+                            Text("\(L10n.num(m)) \(L10n.t("minutesWord"))")
                                 .font(AppFont.ui(size: 14, weight: .bold))
                                 .frame(maxWidth: .infinity).padding(.vertical, 10)
                                 .background(minutes == m ? Theme.emerald2
@@ -331,7 +431,7 @@ struct FocusModeCard: View {
                                 .clipShape(Capsule())
                         }
                         .buttonStyle(PressStyle())
-                        .accessibilityValue(minutes == m ? "1" : "0")
+                        .accessibilityValue(minutes == m ? L10n.t("doneBadge") : "")
                     }
                 }
                 Button { start() } label: {
@@ -349,30 +449,71 @@ struct FocusModeCard: View {
         }
         .id(refresh)
         .onAppear {
-            if endAt > 0 && !active { endAt = 0 }
+            if endAt > 0 && !active { finishSession() }
+            // Reflect real permission state for a running session.
+            if active {
+                UNUserNotificationCenter.current().getNotificationSettings { settings in
+                    DispatchQueue.main.async {
+                        permissionDenied = settings.authorizationStatus == .denied
+                    }
+                }
+            }
         }
+    }
+    /// Natural end: clear state + pending reminders, tell the user.
+    /// (Previously endAt stayed in the past and the card sat at
+    /// 0:00 until the next onAppear, with reminders left pending.)
+    private func finishSession() {
+        guard endAt > 0 else { return }
+        endAt = 0
+        refresh += 1
+        UNUserNotificationCenter.current().removePendingNotificationRequests(
+            withIdentifiers: ["sakinaFocus5", "sakinaFocusEnd"])
+        toasts.show(L10n.t("focusDone"), icon: "moon.stars.fill")
     }
     private func start() {
         count = 0
-        endAt = Date().addingTimeInterval(Double(minutes) * 60)
+        permissionDenied = false
+        let sessionMinutes = minutes
+        endAt = Date().addingTimeInterval(Double(sessionMinutes) * 60)
             .timeIntervalSince1970
         refresh += 1
         // Silent reminders (no sound): one after 5 minutes of
-        // adhkar, one at session end. Real local notifications.
+        // adhkar (only when the session is longer than that), one
+        // at session end. They REPLACE any previous focus pair and
+        // are counted in the shared 64-notification budget by the
+        // scheduler reserving 2 slots while a session is active
+        // (NotificationScheduler reads focusEndAt).
         let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(
+            withIdentifiers: ["sakinaFocus5", "sakinaFocusEnd"])
         center.requestAuthorization(options: [.alert, .badge]) { granted, _ in
-            guard granted else { return }
-            for (id, delay, body) in [
-                ("sakinaFocus5", 300.0, L10n.t("focusSilentReminder")),
-                ("sakinaFocusEnd", Double(minutes) * 60, L10n.t("focusDone"))] {
-                let content = UNMutableNotificationContent()
-                content.title = L10n.t("focusTitle")
-                content.body = body
-                content.sound = nil
-                let trigger = UNTimeIntervalNotificationTrigger(
-                    timeInterval: delay, repeats: false)
-                center.add(UNNotificationRequest(
-                    identifier: id, content: content, trigger: trigger))
+            DispatchQueue.main.async {
+                guard granted else {
+                    // Honest state: session runs, alerts will not.
+                    permissionDenied = true
+                    toasts.show(biText("الإشعارات مقفولة من إعدادات iOS — الجلسة بدأت من غير تنبيهات",
+                                       "Notifications are off in iOS Settings — session started without alerts"),
+                                icon: "bell.slash.fill")
+                    return
+                }
+                var plan: [(String, Double, String)] = []
+                if sessionMinutes > 5 {
+                    plan.append(("sakinaFocus5", 300, L10n.t("focusSilentReminder")))
+                }
+                plan.append(("sakinaFocusEnd", Double(sessionMinutes) * 60,
+                             L10n.t("focusDone")))
+                for (id, delay, body) in plan {
+                    let content = UNMutableNotificationContent()
+                    content.title = L10n.t("focusTitle")
+                    content.body = body
+                    content.sound = nil
+                    content.userInfo = ["kind": "focus"]
+                    let trigger = UNTimeIntervalNotificationTrigger(
+                        timeInterval: delay, repeats: false)
+                    center.add(UNNotificationRequest(
+                        identifier: id, content: content, trigger: trigger))
+                }
             }
         }
         toasts.show(L10n.t("focusStart"), icon: "moon.stars.fill")
@@ -389,7 +530,11 @@ struct FocusModeCard: View {
 
 struct QadaCard: View {
     @Environment(\.colorScheme) private var scheme
+    @EnvironmentObject var toasts: ToastCenter
     @State private var refresh = 0
+    /// Prayer awaiting confirmation before its count is cleared
+    /// to zero (a single stray tap must not wipe a large debt).
+    @State private var confirmClear: Prayer? = nil
     var body: some View {
         let counts = PrayerStore.qada()
         let total = PrayerStore.five.reduce(0) { $0 + (counts[$1.rawValue] ?? 0) }
@@ -410,12 +555,39 @@ struct QadaCard: View {
             }
             .id(refresh)
         }
+        .confirmationDialog(
+            biText("تصفير قضاء \(confirmClear?.localizedName ?? "")؟",
+                   "Clear the qada count for \(confirmClear?.localizedName ?? "")?"),
+            isPresented: Binding(get: { confirmClear != nil },
+                                 set: { if !$0 { confirmClear = nil } }),
+            titleVisibility: .visible) {
+            Button(biText("صفّر العدد", "Clear count"), role: .destructive) {
+                if let prayer = confirmClear {
+                    changeQada(prayer, to: 0)
+                }
+                confirmClear = nil
+            }
+            Button(L10n.t("cancel"), role: .cancel) { confirmClear = nil }
+        }
+    }
+    /// Every qada change is undoable from its toast; the raw
+    /// previous value is restored exactly.
+    private func changeQada(_ prayer: Prayer, to value: Int) {
+        let before = UserDefaults.standard.string(forKey: "qadaCounts") ?? ""
+        PrayerStore.setQada(prayer, value)
+        refresh += 1
+        toasts.show("\(prayer.localizedName): \(L10n.num(min(PrayerStore.qadaMax, max(0, value))))",
+                    icon: "arrow.uturn.backward.circle.fill") {
+            PrayerStore.restoreQadaRaw(before)
+            refresh += 1
+        }
     }
     private func stepper(prayer: Prayer, value: Int) -> some View {
         HStack(spacing: 12) {
             Button {
-                PrayerStore.setQada(prayer, value - 1)
-                refresh += 1
+                // Decrementing the last one to zero from a large
+                // count is one tap; clearing is confirmed below.
+                changeQada(prayer, to: value - 1)
             } label: {
                 Image(systemName: "minus.circle.fill")
                     .font(AppFont.ui(size: 26))
@@ -429,8 +601,7 @@ struct QadaCard: View {
                 .font(AppFont.ui(size: 17, weight: .bold))
                 .monospacedDigit().frame(minWidth: 36)
             Button {
-                PrayerStore.setQada(prayer, value + 1)
-                refresh += 1
+                changeQada(prayer, to: value + 1)
             } label: {
                 Image(systemName: "plus.circle.fill")
                     .font(AppFont.ui(size: 26))
@@ -438,6 +609,17 @@ struct QadaCard: View {
             }
             .buttonStyle(PressVariantStyle(scale: 0.9, duration: 0.15))
             .accessibilityLabel("\(prayer.localizedName) +")
+            .disabled(value >= PrayerStore.qadaMax)
+            if value > 0 {
+                Button { confirmClear = prayer } label: {
+                    Image(systemName: "trash")
+                        .font(AppFont.ui(size: 15))
+                        .foregroundStyle(.red.opacity(0.8))
+                        .frame(width: 30, height: 30)
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("\(L10n.t("deleteWord")) — \(prayer.localizedName)")
+            }
         }
     }
 }
@@ -451,14 +633,24 @@ struct SavedDua: Identifiable, Codable {
 }
 
 enum SavedDuasStore {
+    /// Hard limits, enforced on load/save/add/edit and mirrored
+    /// in backup validation: at most 200 duas of 2000 chars.
+    static let maxCount = 200
+    static let maxLength = 2000
     static func load() -> [SavedDua] {
         guard let data = UserDefaults.standard.data(forKey: "savedDuas"),
               let list = try? JSONDecoder().decode([SavedDua].self, from: data)
         else { return [] }
-        return list
+        var seen = Set<String>()
+        return list.filter {
+            !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && $0.text.count <= maxLength
+                && seen.insert($0.id).inserted
+        }.prefix(maxCount).map { $0 }
     }
     static func save(_ list: [SavedDua]) {
-        if let data = try? JSONEncoder().encode(list) {
+        let capped = Array(list.prefix(maxCount))
+        if let data = try? JSONEncoder().encode(capped) {
             UserDefaults.standard.set(data, forKey: "savedDuas")
         }
     }
@@ -468,9 +660,13 @@ struct SavedDuasCard: View {
     @Environment(\.colorScheme) private var scheme
     @EnvironmentObject var toasts: ToastCenter
     @State private var duas: [SavedDua] = SavedDuasStore.load()
-    @State private var draft = ""
+    /// Draft persists across tab switches / app kills (was @State
+    /// only: leaving the tab silently lost a half-written dua).
+    @AppStorage("savedDuaDraft") private var draft = ""
     @State private var shareItems: [Any] = []
     @State private var showShare = false
+    @State private var editing: SavedDua? = nil
+    @State private var editText = 
     var body: some View {
         AdditionCard(title: L10n.t("savedDuas"),
                      subtitle: L10n.t("savedDuasSub"),
@@ -483,14 +679,37 @@ struct SavedDuasCard: View {
                     .background(SetPal.line(scheme).opacity(0.35))
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                 Button { add() } label: {
-                    Text(L10n.t("saveWord"))
+                    Text(editing == nil ? L10n.t("saveWord")
+                         : biText("حفظ التعديل", "Save edit"))
                         .font(AppFont.ui(size: 14, weight: .bold))
                         .padding(.horizontal, 16).padding(.vertical, 11)
                         .background(Theme.emerald2).foregroundStyle(.white)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
                 .buttonStyle(PressStyle())
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                          || draft.count > SavedDuasStore.maxLength
+                          || (editing == nil && duas.count >= SavedDuasStore.maxCount))
+            }
+            if draft.count > SavedDuasStore.maxLength
+                || duas.count >= SavedDuasStore.maxCount {
+                Text(biText("الحد الأقصى \(L10n.num(SavedDuasStore.maxCount)) دعاء، و\(L10n.num(SavedDuasStore.maxLength)) حرف للدعاء الواحد",
+                            "Limit: \(SavedDuasStore.maxCount) duas, \(SavedDuasStore.maxLength) characters each"))
+                    .font(AppFont.ui(size: 12))
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if editing != nil {
+                Button {
+                    editing = nil
+                    draft = ""
+                } label: {
+                    Text(L10n.t("cancel"))
+                        .font(AppFont.ui(size: 13, weight: .bold))
+                        .foregroundStyle(.red)
+                }
+                .buttonStyle(PressStyle())
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             if duas.isEmpty {
                 Text(L10n.t("noSavedDuas"))
@@ -506,6 +725,10 @@ struct SavedDuasCard: View {
                                 .font(AppFont.ui(size: 15))
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                            iconButton("pencil", biText("تعديل", "Edit")) {
+                                editing = dua
+                                draft = dua.text
+                            }
                             iconButton("doc.on.doc", L10n.t("copyWord")) {
                                 UIPasteboard.general.string = dua.text
                                 toasts.show(L10n.t("duaCopied"), icon: "doc.on.doc.fill")
@@ -541,7 +764,23 @@ struct SavedDuasCard: View {
     }
     private func add() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty, text.count <= SavedDuasStore.maxLength else { return }
+        if let editing {
+            // Edit in place: same id/position, undoable.
+            let before = duas
+            if let idx = duas.firstIndex(where: { $0.id == editing.id }) {
+                duas[idx].text = text
+            }
+            SavedDuasStore.save(duas)
+            self.editing = nil
+            draft = ""
+            toasts.show(L10n.t("duaSaved"), icon: "pencil") {
+                duas = before
+                SavedDuasStore.save(duas)
+            }
+            return
+        }
+        guard duas.count < SavedDuasStore.maxCount else { return }
         let dua = SavedDua(id: UUID().uuidString, text: text,
                            createdAt: Date().timeIntervalSince1970)
         duas.insert(dua, at: 0)
@@ -550,6 +789,7 @@ struct SavedDuasCard: View {
         toasts.show(L10n.t("duaSaved"), icon: "hands.sparkles.fill")
     }
     private func delete(_ dua: SavedDua) {
+        if editing?.id == dua.id { editing = nil; draft = "" }
         guard let idx = duas.firstIndex(where: { $0.id == dua.id }) else { return }
         duas.remove(at: idx)
         SavedDuasStore.save(duas)

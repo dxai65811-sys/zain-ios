@@ -351,7 +351,7 @@ struct AdhanPage: View {
     @State private var navSection = "muezzins"
     @State private var navHidden = false
     @State private var lastScrollY: CGFloat = 0
-    @State private var banner: String? = nil
+    @State private var previewInFlight = false
     /// Slider writes coalesced: @AppStorage wrote to defaults on
     /// every slider tick. Draft drives UI/engine live; the stored
     /// value is written once, debounced / on release.
@@ -411,13 +411,15 @@ struct AdhanPage: View {
             .overlay(alignment: .top) { ScrollProgressOverlay() }
             .scrollProgressTracking()
             .overlay(alignment: .bottom) { floatingNav(proxy) }
-            .overlay(alignment: .top) { notificationBanner }
             .navigationTitle(L10n.t("adhanSounds")).navigationBarTitleDisplayMode(.inline)
             .subpageBarReset()
             .onAppear {
                 // Displayed == played: persist the shown defaults
                 // explicitly so scheduler/delegate read the same.
                 perPrayer = AdhanCatalog.persistPerPrayerDefaults()
+                // Toggle state derives from the real Fajr choice,
+                // never the other way round after a restore.
+                fajrSpecial = perPrayer["fajr"] == "fajr"
             }
         }
     }
@@ -442,9 +444,9 @@ struct AdhanPage: View {
     private func select(_ m: AdhanCatalog.Muezzin) {
         choice = m.id
         if vibrate { haptic(true) }
-        // Cache the chosen recording so the notification tap can
-        // play it offline instead of depending on a live stream.
-        downloads.ensureCached(id: track(m), from: m.url)
+        // No silent auto-download: choosing a muezzin must not
+        // spend the user's data/storage. Offline copies are the
+        // explicit download buttons; without one the tap streams.
         toasts.show(setTextFmt("تم اختيار «\(m.shortName)» كصوت رئيسي — صوت كل صلاة من قسم «الصوت لكل صلاة»", "adhanChosenNotifTap", "\(m.shortName)"),
                     icon: "speaker.wave.2.fill")
         NotificationScheduler.rescheduleAll()
@@ -604,7 +606,7 @@ struct AdhanPage: View {
                                     .clipShape(Capsule())
                             }
                         }
-                        Text(m.desc).font(AppFont.ui(size: 12.5))
+                        Text(L10n.t("muezzinDesc_\(m.id)")).font(AppFont.ui(size: 12.5))
                             .foregroundStyle(Theme.muted(scheme)).lineLimit(2)
                         HStack(spacing: 10) {
                             if isCurrent(m), engine.duration > 0 {
@@ -764,8 +766,7 @@ struct AdhanPage: View {
                             Button {
                                 perPrayer[key] = m.id
                                 UserDefaults.standard.set(m.id, forKey: "adhanFor_\(key)")
-                                downloads.ensureCached(id: track(m), from: m.url)
-                                if key == "fajr", m.id != "fajr" { fajrSpecial = false }
+                                if key == "fajr" { fajrSpecial = m.id == "fajr" }
                                 toasts.show(setTextFmt("عند الضغط على إشعار \(Prayer(rawValue: key)?.localizedName ?? key) هيشتغل الأذان داخل التطبيق بصوت «\(m.shortName)»", "adhanOnNotifTap", "\(Prayer(rawValue: key)?.localizedName ?? key)", "\(m.shortName)"), icon: "speaker.wave.2.fill")
                                 NotificationScheduler.rescheduleAll()
                             } label: {
@@ -804,8 +805,7 @@ struct AdhanPage: View {
                 perPrayer[p] = choice
                 UserDefaults.standard.set(choice, forKey: "adhanFor_\(p)")
             }
-            downloads.ensureCached(id: track(chosen), from: chosen.url)
-            if choice != "fajr" { fajrSpecial = false }
+            fajrSpecial = choice == "fajr"
             toasts.show(setTextFmt("تم تطبيق «\(chosen.shortName)» على كل الصلوات", "adhanAppliedAll", "\(chosen.shortName)"),
                         icon: "checkmark.circle.fill")
             NotificationScheduler.rescheduleAll()
@@ -871,7 +871,11 @@ struct AdhanPage: View {
                 }).tint(SetPal.emerald2)
                     .onChange(of: volumeDraftState) { _, v in
                         guard let v else { return }
-                        engine.setVolume(v)
+                        // Adhan volume must not change a recitation
+                        // that happens to be playing.
+                        if engine.trackID?.hasPrefix("adhan-") == true {
+                            engine.setVolume(v)
+                        }
                         volumeWrite?.cancel()
                         let work = DispatchWorkItem { commitVolume() }
                         volumeWrite = work
@@ -919,14 +923,21 @@ struct AdhanPage: View {
                        desc: setText("عند الضغط على إشعار الفجر بيشتغل «أذان الفجر» داخل التطبيق", "fajrNotifTap"),
                        toggle: $fajrSpecial)
                 .onChange(of: fajrSpecial) { _, on in
+                    // The toggle must change the actual recording
+                    // both ways (was: off did nothing, so Fajr kept
+                    // playing the special adhan while showing off).
                     if on {
                         perPrayer["fajr"] = "fajr"
                         UserDefaults.standard.set("fajr", forKey: "adhanFor_fajr")
-                        downloads.ensureCached(
-                            id: AdhanCatalog.trackID("fajr"),
-                            from: AdhanCatalog.byID("fajr").url)
-                        NotificationScheduler.rescheduleAll()
+                    } else if perPrayer["fajr"] == "fajr"
+                                || UserDefaults.standard.string(forKey: "adhanFor_fajr") == "fajr" {
+                        let fallback = choice == "fajr" ? "makkah" : choice
+                        perPrayer["fajr"] = fallback
+                        UserDefaults.standard.set(fallback, forKey: "adhanFor_fajr")
+                        toasts.show(setTextFmt("أذان الفجر بقى بصوت «\(AdhanCatalog.byID(fallback).shortName)»", "adhanChosenNotifTap", "\(AdhanCatalog.byID(fallback).shortName)"),
+                                    icon: "sunrise.fill")
                     }
+                    NotificationScheduler.rescheduleAll()
                 }
             SetDivider()
             settingRow(icon: "waveform", title: setText("الحركات والمؤثرات", "motionSection"),
@@ -1029,12 +1040,15 @@ struct AdhanPage: View {
     }
 
     private func previewNotification() {
+        // One preview at a time; rapid taps used to stack banners
+        // and notifications for the same preview.
+        guard !previewInFlight else { return }
+        previewInFlight = true
         let next = Prefs.calculator.nextAndPrevious(at: Date()).next
         let key = next.0.rawValue
         // Same resolved muezzin the real prayer tap would play.
         let m = AdhanCatalog.byID(AdhanCatalog.resolvedID(forPrayer: key))
         perPrayer[key] = m.id
-        banner = "\(next.0.localizedName)|\(m.id)"
         if vibrate {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
@@ -1042,70 +1056,45 @@ struct AdhanPage: View {
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
             DispatchQueue.main.async {
                 guard granted else {
-                    // Permission denied: the preview is an in-app
-                    // action, not a notification — play the adhan
-                    // here instead of silently doing nothing.
-                    self.banner = nil
-                    self.play(m)
-                    self.toasts.show(setText("الإشعارات مقفولة من إعدادات iOS — شغّلنا الأذان داخل التطبيق للتجربة", "notifDeniedPreviewPlays"),
+                    // Permission denied: play in-app instead of
+                    // silently doing nothing. No fake in-app banner
+                    // duplicating a real notification either.
+                    previewInFlight = false
+                    play(m)
+                    toasts.show(setText("الإشعارات مقفولة من إعدادات iOS — شغّلنا الأذان داخل التطبيق للتجربة", "notifDeniedPreviewPlays"),
                                      icon: "bell.slash.fill")
                     return
                 }
                 let content = UNMutableNotificationContent()
                 content.title = setTextFmt("حان وقت صلاة \(next.0.localizedName)", "prayerTimeForFmt", "\(next.0.localizedName)")
-                content.body = setTextFmt("اضغط لتشغيل الأذان كاملًا داخل التطبيق بصوت \(self.nameOf(m)) — صوت الإشعار نفسه افتراضي النظام", "tapPlayFullAdhanNote", "\(self.nameOf(m))")
+                content.body = setTextFmt("اضغط لتشغيل الأذان كاملًا داخل التطبيق بصوت \(nameOf(m)) — صوت الإشعار نفسه افتراضي النظام", "tapPlayFullAdhanNote", "\(nameOf(m))")
                 content.sound = .default
                 content.userInfo = ["kind": "prayer", "prayer": key, "muezzin": m.id]
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
-                center.add(UNNotificationRequest(identifier: "adhan-preview",
-                                                 content: content, trigger: trigger))
-            }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6.5) {
-            if banner?.hasSuffix(m.id) == true { banner = nil }
-        }
-    }
-
-    @ViewBuilder private var notificationBanner: some View {
-        if let banner {
-            let parts = banner.split(separator: "|").map(String.init)
-            let m = AdhanCatalog.byID(parts.count > 1 ? parts[1] : choice)
-            HStack(spacing: 12) {
-                Image(systemName: "moon.fill").foregroundStyle(Theme.goldLight)
-                    .frame(width: 42, height: 42)
-                    .background(LinearGradient(colors: [SetPal.emerald2, SetPal.emerald],
-                                               startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .clipShape(RoundedRectangle(cornerRadius: 11))
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack {
-                        Text(setText("سكينة", "sakinaName"))
-                            .font(AppFont.ui(size: 11.5)).foregroundStyle(Theme.muted(scheme))
-                        Spacer()
-                        Text(setText("الآن", "nowWord"))
-                            .font(AppFont.ui(size: 11.5)).foregroundStyle(Theme.muted(scheme))
+                // Budget: the preview takes the spare slot; if the
+                // pending list is already at the iOS cap, drop the
+                // farthest scheduled prayer alert (renewed on next
+                // open/reschedule) instead of letting iOS drop the
+                // preview or a nearer alert silently.
+                center.getPendingNotificationRequests { pending in
+                    let others = pending.filter { $0.identifier != "adhan-preview" }
+                    if others.count >= 64 {
+                        let farthest = others
+                            .filter { $0.identifier.hasPrefix("prayer-") }
+                            .sorted { $0.identifier > $1.identifier }
+                            .first
+                        if let farthest {
+                            center.removePendingNotificationRequests(
+                                withIdentifiers: [farthest.identifier])
+                        }
                     }
-                    Text(setTextFmt("حان وقت صلاة \(parts.first ?? "")", "prayerTimeForFmt", "\(parts.first ?? "")"))
-                        .font(AppFont.ui(size: 14.5, weight: .bold))
-                    Text(setTextFmt("اضغط لتشغيل الأذان كاملًا داخل التطبيق بصوت \(nameOf(m))", "tapPlayFullAdhan", "\(nameOf(m))"))
-                        .font(AppFont.ui(size: 13)).foregroundStyle(Theme.muted(scheme))
-                        .lineLimit(2)
-                }
-                Button { self.banner = nil } label: {
-                    Image(systemName: "xmark").font(AppFont.ui(size: 13, weight: .bold))
-                        .foregroundStyle(Theme.muted(scheme))
-                        .frame(width: 36, height: 36)
+                    center.add(UNNotificationRequest(identifier: "adhan-preview",
+                                                     content: content, trigger: trigger))
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                        previewInFlight = false
+                    }
                 }
             }
-            .padding(.horizontal, 16).padding(.vertical, 14)
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 24))
-            .overlay(RoundedRectangle(cornerRadius: 24).stroke(Theme.line(scheme), lineWidth: 1))
-            .shadow(color: .black.opacity(0.2), radius: 14, y: 8)
-            .padding(.horizontal, 12).padding(.top, 10)
-            .contentShape(Rectangle())
-            .onTapGesture { play(m); self.banner = nil }
-            .transition(.move(edge: .top).combined(with: .opacity))
-            .animation(MotionPrefs.anim("motionToasts", .timingCurve(0.2, 0.9, 0.25, 1.15, duration: 0.55)), value: banner)
         }
     }
 
@@ -1216,8 +1205,8 @@ struct RecitationsPage: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    header.scrollReveal(0)
-                    continueCard.scrollReveal(1).padding(.top, 18)
+                    header.scrollReveal(100)
+                    continueCard.scrollReveal(101).padding(.top, 18)
                     if let error = engine.errorMessage,
                        engine.trackID?.hasPrefix("recit-") == true {
                         AudioErrorBanner(message: error) {
@@ -1227,7 +1216,7 @@ struct RecitationsPage: View {
                     AudioSectionHead(title: setText("القرّاء", "readersWord"),
                                      hint: setText("٥ قرّاء", "fiveReaders"))
                         .padding(.top, 24).padding(.bottom, 12)
-                    readersGrid.scrollReveal(2)
+                    readersGrid.scrollReveal(102)
                     AudioSectionHead(
                         title: setText("السور", "searchSurahs"),
                         hint: "\(L10n.num(filtered.count)) \(setText("سورة", "surah")) · \(RecitationCatalog.byID(reader).shortName)")
@@ -1284,15 +1273,20 @@ struct RecitationsPage: View {
                 if !Task.isCancelled { debouncedQuery = query }
             }
             .onReceive(engine.clock.$currentTime) { t in
-                // Save at most once per 5s bucket (was 4 writes/sec
-                // during every 5th second), only for the saved track.
-                guard engine.trackID == track(lastSurah),
+                // Save at most once per 5s bucket, only for the
+                // exact saved track (reader included): after a
+                // rapid surah/reader switch a late tick from the
+                // old track must not write its position onto the
+                // new surah.
+                guard lastSurah > 0, engine.trackID == track(lastSurah),
+                      t > 0, engine.duration <= 0 || t <= engine.duration,
                       Int(t) / 5 != Int(lastPosition) / 5 else { return }
                 lastPosition = t
                 if engine.duration > 0 { lastDuration = engine.duration }
             }
             .onDisappear {
-                if engine.trackID == track(lastSurah) {
+                if lastSurah > 0, engine.trackID == track(lastSurah),
+                   engine.duration <= 0 || engine.currentTime < engine.duration {
                     lastPosition = engine.currentTime
                     if engine.duration > 0 { lastDuration = engine.duration }
                 }
@@ -1302,13 +1296,29 @@ struct RecitationsPage: View {
 
     private func play(_ n: Int, reader newReader: String? = nil,
                       startAt: Double = 0, restart: Bool = false) {
+        guard (1...114).contains(n) else { return }
         let r = newReader ?? reader
         if !restart, r == reader, engine.toggleIfCurrent(track(n, reader: r)) {
             current = n; miniVisible = true; return
         }
+        // Switching surah/reader: persist the outgoing position
+        // first, then reset for the new track unless resuming it.
+        // (Position used to carry onto the wrong surah.)
+        if lastSurah > 0, engine.trackID == track(lastSurah),
+           !(n == lastSurah && r == lastReader) {
+            if engine.duration <= 0 || engine.currentTime < engine.duration {
+                lastPosition = engine.currentTime
+                if engine.duration > 0 { lastDuration = engine.duration }
+            }
+        }
+        let resumingSame = n == lastSurah && r == lastReader && startAt > 0
         current = n
         lastSurah = n
         lastReader = r
+        if !resumingSame {
+            lastPosition = max(0, startAt)
+            if startAt == 0 { lastDuration = 0 }
+        }
         miniVisible = true
         let id = track(n, reader: r)
         let url = downloads.localURL(for: id) ?? RecitationCatalog.url(reader: r, surah: n)
@@ -1392,8 +1402,14 @@ struct RecitationsPage: View {
 
     private var continueCard: some View {
         let s = lastSurah > 0 ? surahs.first { $0.n == lastSurah } : surahs.first { $0.n == 18 }
-        let progress = lastDuration > 0 ? min(1, lastPosition / lastDuration) : 0
-        let ayah = s.map { max(1, Int(progress * Double($0.ayahs.count)) + 1) } ?? 1
+        // A finished surah resumes from the start, not the end.
+        let finished = lastDuration > 0 && lastPosition >= lastDuration - 1
+        let effectivePosition = finished ? 0.0 : lastPosition
+        let progress = lastDuration > 0 && !finished
+            ? min(1, lastPosition / lastDuration) : 0
+        let ayah = s.map {
+            min($0.ayahs.count, max(1, Int(progress * Double($0.ayahs.count)) + 1))
+        } ?? 1
         return VStack(alignment: .leading, spacing: 0) {
             Text(lastSurah > 0 ? setText("◆ أكمل الاستماع", "continueListeningDiamond")
                                : setText("◆ ابدأ الاستماع", "startListeningDiamond"))
@@ -1401,7 +1417,7 @@ struct RecitationsPage: View {
             Text(s.map { "\(L10n.t("surah")) \($0.name)" } ?? L10n.t("continueListening"))
                 .font(AppFont.ui(size: 27, weight: .heavy)).foregroundStyle(.white)
                 .padding(.top, 6)
-            Text(lastPosition > 0
+                    Text(effectivePosition > 0
                          ? "\(RecitationCatalog.byID(lastReader).displayName) · \(setText("تقريبًا عند الآية", "approxAyahShort")) \(L10n.num(ayah))"
                          : RecitationCatalog.byID(lastReader).displayName)
                 .font(AppFont.ui(size: 14)).foregroundStyle(Theme.onAccentSoft)
@@ -1416,8 +1432,8 @@ struct RecitationsPage: View {
             }
             .frame(height: 7).padding(.top, 14)
             HStack {
-                Text(lastDuration > lastPosition && lastPosition > 0
-                     ? setTextFmt("تبقّى \(L10n.num(max(1, Int((lastDuration - lastPosition) / 60)))) دقيقة", "minutesRemainingFmt", "\(L10n.num(max(1, Int((lastDuration - lastPosition) / 60))))")
+                Text(lastDuration > effectivePosition && effectivePosition > 0
+                     ? setTextFmt("تبقّى \(L10n.num(max(1, Int((lastDuration - effectivePosition) / 60)))) دقيقة", "minutesRemainingFmt", "\(L10n.num(max(1, Int((lastDuration - effectivePosition) / 60))))")
                      : setText("ابدأ من الأول", "startFromBeginning"))
                 Spacer()
                 Text(pctLabel(progress))
@@ -1426,7 +1442,7 @@ struct RecitationsPage: View {
             .padding(.top, 7)
             Button {
                 play(lastSurah > 0 ? lastSurah : 18, reader: lastReader,
-                     startAt: lastPosition, restart: true)
+                     startAt: effectivePosition, restart: true)
                 toasts.show(setTextFmt("استئناف سورة \(s?.name ?? "")", "resumeSurah", "\(s?.name ?? "")"),
                             icon: "play.fill")
             } label: {
@@ -1470,9 +1486,16 @@ struct RecitationsPage: View {
             ForEach(RecitationCatalog.all) { r in
                 Button {
                     let wasPlaying = anyPlaying
+                    let resumeAt = engine.currentTime
+                    let sameSurah = current ?? (lastSurah > 0 ? lastSurah : nil)
                     lastReader = r.id
                     toasts.show(setTextFmt("القارئ: \(r.displayName)", "readerColon", "\(r.displayName)"), icon: "person.fill")
-                    if let c = current, wasPlaying { play(c, reader: r.id, restart: true) }
+                    if let c = sameSurah, wasPlaying {
+                        // Same surah, new reader: keep the place
+                        // (approximate across recordings, labelled
+                        // as such in the continue card).
+                        play(c, reader: r.id, startAt: resumeAt, restart: true)
+                    }
                 } label: {
                     VStack(alignment: .leading, spacing: 9) {
                         HStack {
@@ -1585,7 +1608,7 @@ struct RecitationsPage: View {
     }
 
     private func surahRow(_ s: Surah) -> some View {
-        let isCur = current == s.n || (current == nil && lastSurah == s.n && isCurrent(s.n))
+        let isCur = isCurrent(s.n)
         let state = downloads.state(for: track(s.n))
         return HStack(spacing: 13) {
             ZStack {
@@ -1681,9 +1704,10 @@ struct RecitationsPage: View {
 
     private var playerCard: some View {
         let s = currentSurah
-        let n = s?.n ?? lastSurah
+        let n = s?.n ?? (lastSurah > 0 ? lastSurah : 18)
         return VStack(alignment: .leading, spacing: 0) {
-            Text(setText("◆ يُشغَّل الآن", "nowPlayingDiamond"))
+            Text(isCurrent(n) ? setText("◆ يُشغَّل الآن", "nowPlayingDiamond")
+                 : biText("◆ السورة المختارة", "◆ Selected surah"))
                 .font(AppFont.ui(size: 12.5, weight: .heavy)).foregroundStyle(Theme.goldText(scheme))
             Text(s.map { "\(L10n.t("surah")) \($0.name)" } ?? "")
                 .font(AppFont.ui(size: 30, weight: .heavy)).padding(.top, 4)
@@ -1701,6 +1725,8 @@ struct RecitationsPage: View {
                          timeColor: Theme.muted(scheme), timeSize: 12.5) { fraction in
                 if isCurrent(n), engine.duration > 0 {
                     engine.seek(to: fraction * engine.duration)
+                } else if n == lastSurah, lastDuration > 0 {
+                    play(n, startAt: fraction * lastDuration, restart: true)
                 } else {
                     play(n, startAt: 0, restart: true)
                 }
@@ -1736,7 +1762,9 @@ struct RecitationsPage: View {
                     let speeds = [0.75, 1, 1.25, 1.5, 2]
                     let idx = speeds.firstIndex(of: speed) ?? 1
                     speed = speeds[(idx + 1) % speeds.count]
-                    engine.setRate(speed)
+                    if engine.trackID?.hasPrefix("recit-") == true {
+                        engine.setRate(speed)
+                    }
                     toasts.show(speedLabel, icon: "gauge.with.needle")
                 }
                 toolButton(icon: repeatMode == 2 ? "repeat.1" : "repeat",
@@ -1777,9 +1805,16 @@ struct RecitationsPage: View {
             toasts.show(setText("أُلغي مؤقّت النوم", "sleepTimerCancelled"), icon: "moon.zzz.fill")
         } else {
             sleepEnds = Date().addingTimeInterval(Double(next) * 60)
+            // Scoped to the track playing when armed: switching
+            // to an adhan (or another surah) later must not be
+            // stopped by a timer set for earlier audio.
+            let armedTrack = engine.trackID
             let work = DispatchWorkItem {
-                AudioEngine.shared.pause()
                 sleepEnds = nil
+                guard let armedTrack,
+                      AudioEngine.shared.trackID == armedTrack,
+                      AudioEngine.shared.isPlaying else { return }
+                AudioEngine.shared.pause()
                 toasts.show(setText("انتهى مؤقّت النوم — توقّف التشغيل", "sleepTimerEnded"),
                             icon: "moon.zzz.fill")
             }
@@ -1839,7 +1874,8 @@ struct RecitationsPage: View {
     }
 
     @ViewBuilder private func miniPlayer(_ proxy: ScrollViewProxy) -> some View {
-        if miniVisible, let s = currentSurah {
+        if miniVisible, let s = currentSurah,
+           engine.trackID == track(s.n) {
             VStack(spacing: 0) {
                 MiniProgressBar(trackID: track(s.n))
                     .frame(height: 3).padding(.horizontal, 18)
@@ -2068,7 +2104,6 @@ struct GlassQiblaCompass: View {
                                                     startPoint: .top, endPoint: .bottom))
                     .shadow(color: Theme.gold.opacity(aligned ? 0.9 : 0.35), radius: aligned ? 16 : 6)
                     .rotationEffect(.degrees(bearing - heading))
-                    .animation(MotionPrefs.anim("motionCompass", .easeOut(duration: 0.25)), value: heading)
                 VStack(spacing: 2) {
                     Image(systemName: "building.columns.fill").foregroundStyle(Theme.goldText(scheme))
                     Text(L10n.t("kaabaWord")).font(.caption2.bold())
@@ -2080,7 +2115,7 @@ struct GlassQiblaCompass: View {
             }
             .frame(width: 260, height: 260)
             HStack(spacing: 10) {
-                Label("\(Int(bearing.rounded()))°", systemImage: "location.north.fill")
+                Label("\(L10n.num(Int(bearing.rounded())))°", systemImage: "location.north.fill")
                 Label("\(L10n.num(Int(distanceKm.rounded()))) \(L10n.t("km"))",
                       systemImage: "ruler.fill")
                 if aligned {

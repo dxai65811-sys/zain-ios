@@ -43,6 +43,7 @@ struct RamadanView: View {
     @AppStorage("khatmaPlan") private var plan = "full"
     @AppStorage("khatmaDone") private var doneRaw = ""
     @State private var showAllImsakia = false
+    @State private var suppressAlertToast = false
     @AppStorage("ramadanAlerts") private var ramadanAlerts = false
     @EnvironmentObject var toasts: ToastCenter
 
@@ -56,8 +57,7 @@ struct RamadanView: View {
             NavigationStack {
                 content
                     .navigationTitle(L10n.t("ramadanWord"))
-                    .pageMotionTransaction()
-                    .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
+                            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
             }
         }
     }
@@ -114,6 +114,10 @@ struct RamadanView: View {
                 }
             } else {
                 Text(Fmt.hijri(Date())).foregroundStyle(.white.opacity(0.85))
+                let day = RamadanInfo.hijri.component(.day, from: Date())
+                Text(biText("اليوم \(L10n.num(day)) من \(L10n.num(ramadanLength)) — باقي \(L10n.num(max(0, ramadanLength - day))) يوم",
+                            "Day \(day) of \(ramadanLength) — \(max(0, ramadanLength - day)) days left"))
+                    .font(.subheadline.bold()).foregroundStyle(Theme.goldLight)
             }
         }
         .padding(20).frame(maxWidth: .infinity)
@@ -131,9 +135,14 @@ struct RamadanView: View {
     }
     var iftarSuhoor: some View {
         let today = PrayerDayCache.times(on: Date())
+        // Suhoor (last meal, ~20 min before Fajr, matching the
+        // alert) and imsak (stop eating, 10 min before Fajr) are
+        // different moments and are labelled as such.
         return HStack(spacing: 12) {
             timeCard(L10n.t("iftarWord"), "sunset.fill", today.time(for: .maghrib))
-            timeCard(L10n.t("imsakWord"), "moon.fill",
+            timeCard(L10n.t("suhoorWord"), "moon.fill",
+                     today.time(for: .fajr).addingTimeInterval(-1200))
+            timeCard(L10n.t("imsakWord"), "moon.stars.fill",
                      today.time(for: .fajr).addingTimeInterval(-600))
         }
     }
@@ -164,8 +173,24 @@ struct RamadanView: View {
         }
         .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
         .onChange(of: ramadanAlerts) { _, on in
-            RamadanAlerts.setEnabled(on)
-            toasts.show(on ? L10n.t("reminderOn") : L10n.t("alertOff"), icon: "bell.fill")
+            if suppressAlertToast { suppressAlertToast = false; return }
+            guard on else {
+                RamadanAlerts.setEnabled(false)
+                toasts.show(L10n.t("alertOff"), icon: "bell.fill")
+                return
+            }
+            NotifPermission.request { granted in
+                if granted {
+                    RamadanAlerts.setEnabled(true)
+                    toasts.show(L10n.t("reminderOn"), icon: "bell.fill")
+                } else {
+                    suppressAlertToast = true
+                    ramadanAlerts = false
+                    toasts.show(biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
+                                       "Notifications are blocked in iOS Settings — enable them there first"),
+                                icon: "bell.slash.fill")
+                }
+            }
         }
     }
 
@@ -285,6 +310,13 @@ struct RamadanView: View {
             Text("\(L10n.t("dailyWird")): \(juzPerDay == 0.5 ? L10n.t("halfJuz") : juzPerDay == 2 ? L10n.t("twoJuz") : L10n.t("oneJuz"))")
                 .font(.subheadline).foregroundStyle(.secondary)
             let done = khatmaDoneDays
+            let todayRamadanDay = RamadanInfo.inRamadan
+                ? RamadanInfo.hijri.component(.day, from: Date()) : 0
+            if !RamadanInfo.inRamadan {
+                Text(biText("أيام الختمة تتفعّل مع بداية رمضان — مفيش يوم مستقبلي يتعلم كمُنجز",
+                            "Khatma days unlock when Ramadan starts — future days cannot be marked done"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 8) {
                 ForEach(1...ramadanLength, id: \.self) { day in
                     Button {
@@ -298,8 +330,10 @@ struct RamadanView: View {
                             .frame(width: 42, height: 42)
                             .background(done.contains(day) ? Theme.emerald : Theme.gold.opacity(0.15))
                             .foregroundStyle(done.contains(day) ? .white : .primary)
+                            .opacity(day > todayRamadanDay && !done.contains(day) ? 0.4 : 1)
                             .clipShape(Circle())
                     }
+                    .disabled(day > todayRamadanDay && !done.contains(day))
                     .accessibilityLabel(
                         "\(L10n.t("dayWird")) \(L10n.num(day))"
                         + (done.contains(day)
@@ -308,6 +342,9 @@ struct RamadanView: View {
             }
             ProgressView(value: Double(done.count), total: Double(ramadanLength)).tint(Theme.gold)
             Text("\(L10n.t("achievedOf")) \(L10n.num(done.count)) \(L10n.t("of")) \(L10n.num(ramadanLength)) \(L10n.t("daysWord")) • \(L10n.t("remainingWord")) \(L10n.num(max(0, ramadanLength - done.count)))")
+                .font(.caption).foregroundStyle(.secondary)
+            Text(biText("أنجزت تقريبًا \(L10n.num(Int((Double(done.count) * juzPerDay).rounded()))) جزء من \(L10n.num(Int((Double(ramadanLength) * juzPerDay).rounded()))) حسب خطتك",
+                        "About \(Int((Double(done.count) * juzPerDay).rounded())) of \(Int((Double(ramadanLength) * juzPerDay).rounded())) juz done on this plan"))
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(16).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))

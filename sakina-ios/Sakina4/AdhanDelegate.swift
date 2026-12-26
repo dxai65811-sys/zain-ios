@@ -39,6 +39,7 @@ final class AdhanNotificationDelegate: NSObject, UNUserNotificationCenterDelegat
         // ("ramadan-iftar-…", "salawat-hourly", "prayer10-…").
         let kind: String = {
             if let tagged = info["kind"] as? String { return tagged }
+            if request.identifier.hasPrefix("sakinaFocus") { return "focus" }
             if request.identifier.hasPrefix("ramadan-") { return "ramadan" }
             if request.identifier.hasPrefix("salawat-") { return "salawat" }
             if request.identifier.hasPrefix("prayer10-") { return "reminder" }
@@ -48,6 +49,10 @@ final class AdhanNotificationDelegate: NSObject, UNUserNotificationCenterDelegat
         DispatchQueue.main.async {
             let defaults = UserDefaults.standard
             switch kind {
+            case "focus":
+                NotificationCenter.default.post(
+                    name: .goToTab, object: nil, userInfo: ["tab": 1])
+                return
             case "ramadan":
                 // Ramadan section lives as a Settings destination.
                 defaults.set("ramadan", forKey: "settingsDest")
@@ -70,6 +75,12 @@ final class AdhanNotificationDelegate: NSObject, UNUserNotificationCenterDelegat
             // Only the at-time prayer alert (and its preview) plays
             // the adhan; the 10-minute reminder just opens Prayer.
             guard kind == "prayer" else { return }
+            // A stale alert tapped long after its prayer (next
+            // morning) opens Prayer but does not blast the adhan.
+            if let fireAt = info["fireAt"] as? Double,
+               Date().timeIntervalSince1970 - fireAt > 1800 {
+                return
+            }
             let prayer = info["prayer"] as? String ?? ""
             // Single source of truth: the muezzin shown for this
             // prayer in «أصوات الأذان» is the one played here.
@@ -82,7 +93,7 @@ final class AdhanNotificationDelegate: NSObject, UNUserNotificationCenterDelegat
             // «الاهتزاز» option: vibrate on the tap that starts the
             // adhan, as the settings copy promises.
             if defaults.object(forKey: "adhanVibrate") as? Bool ?? true {
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                haptic(true) // honours haptics switch + Reduce Motion
             }
             let track = AdhanCatalog.trackID(muezzin.id)
             let url = AudioDownloads.shared.localURL(for: track) ?? muezzin.url

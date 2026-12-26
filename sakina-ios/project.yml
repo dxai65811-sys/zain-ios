@@ -8,13 +8,29 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "4.0"
-    CURRENT_PROJECT_VERSION: "93"
+    CURRENT_PROJECT_VERSION: "94"
 targets:
   Sakina:
     type: application
     platform: iOS
     sources:
       - path: Sakina4
+      # Single-source files referenced in place (build 94): CI no
+      # longer copies L10n/quran/Shared/lproj into Sakina4, so a
+      # plain XcodeGen build from the repo is self-contained for
+      # these. PrayerModels is referenced whole; its SharedStore
+      # (Zain group) is unused by Sakina and compiles as dead code.
+      - path: Sakina/L10n.swift
+      - path: Sakina/quran.json
+      - path: ../Shared/PrayerCalculator.swift
+      - path: ../Shared/PrayerModels.swift
+      - path: Sakina/ar.lproj
+      - path: Sakina/en.lproj
+      - path: Sakina/tr.lproj
+      - path: Sakina/fr.lproj
+      - path: Sakina/ur.lproj
+      - path: Sakina/id.lproj
+      - path: Sakina/ms.lproj
       - path: Sakina/Assets.xcassets
       - path: Sakina/PrivacyInfo.xcprivacy
     dependencies:
@@ -40,10 +56,13 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         UIRequiresFullScreen: false
-        UIBackgroundModes: [audio, fetch, processing]
+        UIBackgroundModes: [audio, fetch]
         BGTaskSchedulerPermittedIdentifiers:
           - com.dx.sakina.notifRenew
         ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleURLName: com.dx.sakina
+            CFBundleURLSchemes: [sakina]
         NSLocationWhenInUseUsageDescription: "تُستخدم البوصلة لعرض اتجاه القبلة بدقة / Location is used only to show the Qibla direction accurately"
     settings:
       base:
@@ -51,7 +70,8 @@ targets:
         PRODUCT_NAME: Sakina
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: NO
+        ASSETCATALOG_COMPILER_OPTIMIZATION: space
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AltIcon1 AltIcon2 AltIcon3 AltIcon4 AltIcon5 AltIcon6 AltIcon7 AltIcon8 AltIcon9 AltIcon10 AltIcon11 AltIcon12"
         ENABLE_PREVIEWS: YES
         DEVELOPMENT_TEAM: ""
@@ -61,8 +81,13 @@ targets:
     platform: iOS
     sources:
       # Whole folder: SakinaWidgets.swift + PrivacyInfo.xcprivacy
-      # (widget privacy manifest) + entitlements file.
+      # (widget privacy manifest) + entitlements file + the
+      # CI-generated L10n.swift subset (see ci/build.sh; generated
+      # from Sakina/L10n.swift so the appex does not carry the
+      # full ~800-key table for the ~40 keys widgets use).
       - path: SakinaWidgets
+      - path: ../Shared/PrayerCalculator.swift
+      - path: ../Shared/PrayerModels.swift
     entitlements:
       path: SakinaWidgets/SakinaWidgets.entitlements
       properties:

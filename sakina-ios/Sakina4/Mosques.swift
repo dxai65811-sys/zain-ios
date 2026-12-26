@@ -70,7 +70,6 @@ struct MosquesSheet: View {
             }
             .navigationTitle(L10n.t("nearbyMosques"))
             .navigationBarTitleDisplayMode(.inline)
-            .pageMotionTransaction()
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 1) {
@@ -107,7 +106,10 @@ struct MosquesSheet: View {
 
     func openInMaps() {
         let origin = resultCenter ?? center
-        if let url = URL(string: "https://maps.apple.com/?q=mosque&ll=\(origin.latitude),\(origin.longitude)") {
+        let query = (L10n.lang == "ar" || L10n.lang == "ur") ? "مسجد" : "mosque"
+        let encoded = query.addingPercentEncoding(
+            withAllowedCharacters: .urlQueryAllowed) ?? "mosque"
+        if let url = URL(string: "https://maps.apple.com/?q=\(encoded)&ll=\(origin.latitude),\(origin.longitude)") {
             UIApplication.shared.open(url)
         }
     }
@@ -187,8 +189,15 @@ final class MosqueLocator: NSObject, ObservableObject, CLLocationManagerDelegate
     }
     func locationManager(_ manager: CLLocationManager,
                          didUpdateLocations locations: [CLLocation]) {
-        coordinate = locations.last?.coordinate
-        finish()
+        // Fresh, usable fixes only: a cached pre-travel location
+        // must not label results "near your current location".
+        if let location = locations.last,
+           location.horizontalAccuracy >= 0,
+           location.horizontalAccuracy < 5000,
+           abs(location.timestamp.timeIntervalSinceNow) < 120 {
+            coordinate = location.coordinate
+            finish()
+        }
     }
     func locationManager(_ manager: CLLocationManager,
                          didFailWithError error: Error) { finish() }

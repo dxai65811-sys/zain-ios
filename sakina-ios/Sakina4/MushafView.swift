@@ -120,6 +120,7 @@ struct SurahNumberBadge: View {
 
 struct MushafView: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.pageIsActive) private var outerPageActive
     @State private var surahs: [Surah] = []
     @State private var loaded = false
     @State private var query = SessionState.mushafQuery  // per-launch only
@@ -213,7 +214,7 @@ struct MushafView: View {
             .overlay(alignment: .top) { ScrollProgressOverlay(page: 2) }
             .background(SetPal.bg(scheme))
             .navigationBarHidden(true)
-            .environment(\.pageIsActive, pendingReader == nil && !showRecitations)
+            .environment(\.pageIsActive, outerPageActive && pendingReader == nil && !showRecitations)
             .navigationDestination(item: Binding(
                 get: { pendingReader },
                 set: { newValue in
@@ -225,7 +226,6 @@ struct MushafView: View {
                 })) { surah in
                 SurahReader(surah: surah, startAyah: pendingAyah, allSurahs: surahs)
             }
-            .pageMotionTransaction()
             .onChange(of: query) { _, value in SessionState.mushafQuery = value }
             .onAppear { debouncedQuery = query; openPending() }
             .task(id: query) {
@@ -233,6 +233,12 @@ struct MushafView: View {
                 if !Task.isCancelled { debouncedQuery = query }
             }
             .onChange(of: loaded) { _, _ in openPending() }
+            .onReceive(NotificationCenter.default.publisher(
+                for: UserDefaults.didChangeNotification)) { _ in
+                // Quick-search/home link set while this tab was
+                // already alive: onAppear alone missed it.
+                openPending()
+            }
             .task {
                 if !loaded {
                     let result = await Task.detached(priority: .userInitiated) { QuranStore.load() }.value
@@ -269,8 +275,7 @@ struct MushafView: View {
         .padding(.top, 12)
         .sheet(isPresented: $showRecitations) {
             NavigationStack { RecitationsPage().subpageBarReset() }
-                .pageMotionTransaction()
-                .presentedSheetContent()
+                    .presentedSheetContent()
         }
     }
     var header: some View {
@@ -297,7 +302,7 @@ struct MushafView: View {
                         Text(lastSurah > 0 ? L10n.t("continueReading") : L10n.t("startReading"))
                             .font(AppFont.ui(size: 19, weight: .bold)).foregroundStyle(.white)
                         Text(lastSurah > 0
-                             ? "\(L10n.t("surah")) \(surah.displayName) — \(L10n.t("ayah")) \(L10n.num(min(max(1, lastAyah), surah.ayahs.count))) \(L10n.t("of")) \(L10n.num(surah.ayahs.count)) • \(L10n.num(ReadingProgress.percent(surah: lastSurah, ayah: lastAyah)))٪"
+                             ? "\(L10n.t("surah")) \(surah.displayName) — \(L10n.t("ayah")) \(L10n.num(min(max(1, lastAyah), surah.ayahs.count))) \(L10n.t("of")) \(L10n.num(surah.ayahs.count)) • \(L10n.percent(ReadingProgress.percent(surah: lastSurah, ayah: lastAyah)))"
                              : "\(L10n.t("surah")) \(surah.displayName) — \(L10n.num(surah.ayahs.count)) \(L10n.t("ayahs"))")
                             .font(AppFont.ui(size: 13.5)).foregroundStyle(.white.opacity(0.82))
                             .padding(.top, 4)
@@ -527,9 +532,13 @@ extension MushafView {
     /// Quick-search deep link: open the exact surah (and ayah) requested.
     func openPending() {
         let n = UserDefaults.standard.integer(forKey: "pendingSurah")
-        guard n > 0, loaded, let surah = surahs.first(where: { $0.n == n }) else { return }
-        pendingAyah = max(1, UserDefaults.standard.integer(forKey: "pendingAyah"))
+        guard n > 0 else { return }
+        guard loaded else { return } // retried on loaded change
         UserDefaults.standard.set(0, forKey: "pendingSurah")
+        let ayah = UserDefaults.standard.integer(forKey: "pendingAyah")
+        UserDefaults.standard.set(0, forKey: "pendingAyah")
+        guard let surah = surahs.first(where: { $0.n == n }) else { return }
+        pendingAyah = min(max(1, ayah), max(1, surah.ayahs.count))
         pendingReader = surah
     }
 }
@@ -538,6 +547,15 @@ struct SurahReader: View {
     let surah: Surah
     var startAyah: Int = 1
     var allSurahs: [Surah] = []
+    init(surah: Surah, startAyah: Int = 1, allSurahs: [Surah] = []) {
+        self.surah = surah
+        self.startAyah = startAyah
+        self.allSurahs = allSurahs
+        // Start at the stored size: initialising at 24 then
+        // jumping to the stored size on appear reflowed the page.
+        let stored = UserDefaults.standard.object(forKey: "quranFontSize") as? Double
+        _fontSize = State(initialValue: min(40, max(16, stored ?? 24)))
+    }
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @AppStorage("mushafPageMode") private var pageMode = true
@@ -555,6 +573,14 @@ struct SurahReader: View {
     @State private var lastSavedAyah = 1
     @State private var resumeUntil = Date.distantPast
     @State private var hasMoved = false
+    /// Visible id once the resume scroll settled. Only movement
+    /// away from THIS baseline counts as reading: a short surah
+    /// that fits the screen reports ayah 1 at the top, which used
+    /// to overwrite the saved continue position with 1.
+    @State private var baselineID: Int? = nil
+    /// Furthest ayah reached this session, so scrolling back and
+    /// forth cannot double-count wird pages.
+    @State private var sessionMaxAyah = 1
 
     var bookmarked: Bool { Set(bookmarksRaw.split(separator: ",").map(String.init)).contains("\(surah.n)") }
     var prevSurah: Surah? { allSurahs.first(where: { $0.n == surah.n - 1 }) }
@@ -640,7 +666,7 @@ struct SurahReader: View {
                             }
                         }
                     }
-                    toolsRow
+                    toolsRow(proxy)
                     navRow
                     Button { dismiss() } label: {
                         Text(L10n.t("doneWord")).font(AppFont.ui(size: 15, weight: .bold))
@@ -658,9 +684,10 @@ struct SurahReader: View {
             .scrollPosition(id: $visibleID, anchor: .top)
             .background(SetPal.bg(scheme))
             .onAppear {
-                fontSize = storedFontSize
                 lastSavedAyah = min(max(1, startAyah), max(1, surah.ayahs.count))
+                sessionMaxAyah = lastSavedAyah
                 hasMoved = false
+                baselineID = nil
                 if startAyah > 1 {
                     // Resume at the chunk containing the exact saved
                     // ayah (page mode) or the ayah itself (list);
@@ -673,6 +700,13 @@ struct SurahReader: View {
                         }
                     }
                 }
+                // Baseline after any resume scroll settles (short
+                // surahs included: wherever the top sits then is
+                // "not moved yet", not a new saved position).
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    baselineID = visibleID
+                        ?? (pageMode ? chunkStart(for: startAyah) : startAyah)
+                }
             }
             // Deliberate reading only (MED-app14 + MED-motion6): the
             // position saves after a 1.2s dwell at a settled ayah,
@@ -680,9 +714,9 @@ struct SurahReader: View {
             // and casual peeking never overwrite the saved place,
             // and defaults are written once per stop, not per ayah.
             .task(id: visibleID) {
-                guard let visible = visibleID, Date() >= resumeUntil else { return }
-                let initial = pageMode ? chunkStart(for: startAyah) : startAyah
-                if visible != initial { hasMoved = true }
+                guard let visible = visibleID, Date() >= resumeUntil,
+                      let baselineID else { return }
+                if visible != baselineID { hasMoved = true }
                 guard hasMoved else { return }
                 // Page mode: the chunk containing the exact saved
                 // ayah must not drag it back to the chunk start.
@@ -691,6 +725,7 @@ struct SurahReader: View {
                 guard candidate != lastSavedAyah else { return }
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
                 if Task.isCancelled { return }
+                advanceSmartWird(to: candidate)
                 lastSavedAyah = candidate
                 UserDefaults.standard.set(surah.n, forKey: "lastSurah")
                 UserDefaults.standard.set(candidate, forKey: "lastAyah")
@@ -724,10 +759,39 @@ struct SurahReader: View {
         // (see .task(id: visibleID) above).
     }
 
-    var toolsRow: some View {
+    /// Reading advances the smart wird: forward ayahs beyond the
+    /// session maximum convert at ~10 ayahs/page (6236/604) with
+    /// the remainder carried, into the same daily wird + khatma
+    /// counters the home/khatma cards show. Deliberate dwell
+    /// saves only — opening/peeking never advances it.
+    func advanceSmartWird(to candidate: Int) {
+        guard candidate > sessionMaxAyah else { return }
+        let delta = candidate - sessionMaxAyah
+        sessionMaxAyah = candidate
+        let defaults = UserDefaults.standard
+        let carry = defaults.integer(forKey: "wirdAyahCarry")
+        let pages = (carry + delta) / 10
+        defaults.set((carry + delta) % 10, forKey: "wirdAyahCarry")
+        guard pages > 0 else { return }
+        let todayPages = defaults.string(forKey: "khatmaWirdDate") == HomeData.todayKey
+            ? defaults.integer(forKey: "khatmaWirdToday") : 0
+        defaults.set(HomeData.todayKey, forKey: "khatmaWirdDate")
+        defaults.set(todayPages + pages, forKey: "khatmaWirdToday")
+        defaults.set(min(604, defaults.integer(forKey: "khatmaPagesTotal") + pages),
+                     forKey: "khatmaPagesTotal")
+        WidgetSync.sync()
+    }
+
+    func toolsRow(_ proxy: ScrollViewProxy) -> some View {
         HStack(spacing: 10) {
-            toolButton(L10n.t("readerSmaller")) { fontSize = max(16, fontSize - 2) }
-            toolButton(L10n.t("readerBigger")) { fontSize = min(40, fontSize + 2) }
+            toolButton(L10n.t("readerSmaller")) {
+                fontSize = max(16, fontSize - 2)
+                keepPlace(proxy)
+            }
+            toolButton(L10n.t("readerBigger")) {
+                fontSize = min(40, fontSize + 2)
+                keepPlace(proxy)
+            }
             toolButton(bookmarked ? L10n.t("removeBookmark") : L10n.t("addBookmark")) {
                 let wasBookmarked = bookmarked
                 var set = Set(bookmarksRaw.split(separator: ",").compactMap { Int($0) })
@@ -742,6 +806,14 @@ struct SurahReader: View {
             }
         }
         .padding(.top, 6)
+    }
+    /// Font resize reflows the text; re-anchor to the saved ayah
+    /// so the reader does not jump to a different place.
+    func keepPlace(_ proxy: ScrollViewProxy) {
+        let target = pageMode ? chunkStart(for: lastSavedAyah) : lastSavedAyah
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            proxy.scrollTo(target, anchor: .top)
+        }
     }
     func toolButton(_ title: String, primary: Bool = false,
                     action: @escaping () -> Void) -> some View {

@@ -7,15 +7,55 @@ import UIKit
 /// --ink #F2EFE4, --muted #9DB3A7, --line #1E3A2F, --soft #0D2A20;
 /// --emerald #07503C, --emerald2 #0A6B50, --gold #C9972F, --gold2 #E3B34E,
 /// --violet #5B4BC4. The modern («البسيط») ground is #F8F7F3 / #0A100D.
+/// Cached reads of the two defaults consulted on nearly every
+/// render (accent theme per colour, font family per font).
+/// Invalidated by UserDefaults.didChangeNotification, which fires
+/// for AppStorage writes in-process, so a settings change is
+/// reflected on the next render without re-reading defaults
+/// hundreds of times per frame (build 94).
+enum DefaultsCache {
+    private static let lock = NSLock()
+    private static var accentValue: String?
+    private static var fontValue: String?
+    private static var observer: NSObjectProtocol?
+    private static func ensureObserver() {
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil, queue: nil) { _ in
+            lock.lock()
+            accentValue = nil
+            fontValue = nil
+            lock.unlock()
+        }
+    }
+    static var accent: String {
+        lock.lock(); defer { lock.unlock() }
+        ensureObserver()
+        if let accentValue { return accentValue }
+        let value = UserDefaults.standard.string(forKey: "accentTheme")
+            ?? "emerald"
+        accentValue = value
+        return value
+    }
+    static var fontFamily: String {
+        lock.lock(); defer { lock.unlock() }
+        ensureObserver()
+        if let fontValue { return fontValue }
+        let value = UserDefaults.standard.string(forKey: "fontFamily")
+            ?? "default"
+        fontValue = value
+        return value
+    }
+}
+
 enum Theme {
     static func hex(_ r: Double, _ g: Double, _ b: Double) -> Color {
         Color(red: r / 255, green: g / 255, blue: b / 255)
     }
     /// Colour theme chosen in «المظهر» applies app-wide (website
     /// system): emerald+gold default, black+gold, calm navy.
-    static var accent: String {
-        UserDefaults.standard.string(forKey: "accentTheme") ?? "emerald"
-    }
+    static var accent: String { DefaultsCache.accent }
     static var emerald: Color {
         switch accent {
         case "blackgold": return hex(0x2c, 0x21, 0x10)
@@ -156,9 +196,7 @@ enum Theme {
 /// system DESIGN, which iOS renders with its Arabic face consistently;
 /// the Latin name only describes the design direction, honestly.
 enum AppFont {
-    static var family: String {
-        UserDefaults.standard.string(forKey: "fontFamily") ?? "default"
-    }
+    static var family: String { DefaultsCache.fontFamily }
     /// Mirror font table (build 92): each family is a
     /// (design, weight, width) triple so families actually differ
     /// from each other instead of collapsing to three designs.
@@ -434,12 +472,12 @@ struct RollingNumber: View {
     let value: Int
     var size: CGFloat = 24
     var body: some View {
-        Text("\(value)")
+        Text(L10n.num(value))
             .font(AppFont.ui(size: size, weight: .bold, design: .rounded))
             .monospacedDigit()
             .contentTransition(MotionPrefs.rolling ? .numericText() : .identity)
             .animation(MotionPrefs.rolling
-                       ? .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.55) : nil,
+                       ? .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.32) : nil,
                        value: value)
     }
 }
@@ -521,7 +559,7 @@ struct PrayerCountdownText: View {
         }
     }
     private func label(at date: Date) -> some View {
-        let next = Prefs.calculator.nextAndPrevious(at: date).next
+        let next = PrayerDayCache.nextAndPrevious(at: date).next
         return Text(Fmt.countdown(next.1.timeIntervalSince(date)))
             .font(AppFont.ui(size: size, weight: weight, design: .rounded))
             .monospacedDigit()
@@ -579,11 +617,11 @@ struct ToastOverlay: View {
                     Button { toasts.dismiss(toast.id) } label: {
                         Image(systemName: "xmark").font(.caption.bold())
                             .foregroundStyle(.white.opacity(0.7))
-                            .frame(minWidth: 28, minHeight: 28)
+                            .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(PressMotionStyle())
-                    .accessibilityLabel(L10n.lang == "ar" ? "إغلاق" : "Close")
+                    .accessibilityLabel(biText("إغلاق", "Close"))
                 }
                 .padding(.horizontal, 16).padding(.vertical, 12)
                 .background(Color.black.opacity(0.85)).clipShape(RoundedRectangle(cornerRadius: 18))
@@ -605,9 +643,12 @@ enum Fmt {
     // the device's: choosing London on a Cairo phone must read London
     // wall time (build 91 #12). Prefs.city is defined below.
     private static var cache: [String: DateFormatter] = [:]
+    private static let cacheLock = NSLock()
     private static func formatter(_ kind: String, _ build: (DateFormatter) -> Void) -> DateFormatter {
         let tz = Prefs.city.timeZone
         let key = kind + "|" + L10n.lang + "|" + tz.identifier
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
         if let f = cache[key] { return f }
         let f = DateFormatter()
         f.locale = Locale(identifier: L10n.lang)
@@ -671,20 +712,54 @@ extension Prayer {
     }
 }
 
-/// City/country display names follow the app language (Arabic names stay
-/// in Arabic/Urdu; transliterated otherwise). Stored names stay Arabic.
+/// City/country display names follow the app language (Arabic names
+/// stay in Arabic/Urdu; localised otherwise, build 94 — previously
+/// every non-Arabic language got the English transliteration and
+/// preset cities beyond the first few leaked Arabic). Stored names
+/// stay Arabic. Unknown custom names pass through unchanged.
 enum CityNames {
-    static let map: [String: String] = [
-        "القاهرة": "Cairo", "الإسكندرية": "Alexandria", "مكة المكرمة": "Makkah",
-        "المدينة المنورة": "Madinah", "الرياض": "Riyadh", "دبي": "Dubai",
-        "أبوظبي": "Abu Dhabi", "الكويت": "Kuwait City", "الدوحة": "Doha",
-        "عمّان": "Amman", "القدس": "Jerusalem", "موقعي الحالي": "My location", "إسطنبول": "Istanbul",
-        "لندن": "London", "مصر": "Egypt", "السعودية": "Saudi Arabia",
-        "الإمارات": "UAE", "قطر": "Qatar", "الأردن": "Jordan",
-        "فلسطين": "Palestine", "تركيا": "Türkiye", "بريطانيا": "United Kingdom"
+    /// ar -> [en, tr, fr, id, ms]
+    static let table: [String: [String]] = [
+        "القاهرة": ["Cairo", "Kahire", "Le Caire", "Kairo", "Kaherah"],
+        "الجيزة": ["Giza", "Gize", "Gizeh", "Giza", "Giza"],
+        "الإسكندرية": ["Alexandria", "İskenderiye", "Alexandrie", "Iskandariyah", "Iskandariah"],
+        "المنصورة": ["Mansoura", "Mansura", "Mansourah", "Mansoura", "Mansoura"],
+        "طنطا": ["Tanta", "Tanta", "Tanta", "Tanta", "Tanta"],
+        "أسيوط": ["Asyut", "Asyut", "Assiout", "Asyut", "Asyut"],
+        "الأقصر": ["Luxor", "Luksor", "Louxor", "Luxor", "Luxor"],
+        "أسوان": ["Aswan", "Asvan", "Assouan", "Aswan", "Aswan"],
+        "مكة المكرمة": ["Makkah", "Mekke", "La Mecque", "Mekkah", "Makkah"],
+        "المدينة المنورة": ["Madinah", "Medine", "Médine", "Madinah", "Madinah"],
+        "الرياض": ["Riyadh", "Riyad", "Riyad", "Riyadh", "Riyadh"],
+        "جدة": ["Jeddah", "Cidde", "Djeddah", "Jeddah", "Jeddah"],
+        "دبي": ["Dubai", "Dubai", "Dubaï", "Dubai", "Dubai"],
+        "أبوظبي": ["Abu Dhabi", "Abu Dabi", "Abou Dabi", "Abu Dhabi", "Abu Dhabi"],
+        "الكويت": ["Kuwait City", "Kuveyt", "Koweït", "Kota Kuwait", "Bandar Kuwait"],
+        "الدوحة": ["Doha", "Doha", "Doha", "Doha", "Doha"],
+        "عمّان": ["Amman", "Amman", "Amman", "Amman", "Amman"],
+        "القدس": ["Jerusalem", "Kudüs", "Jérusalem", "Yerusalem", "Baitulmaqdis"],
+        "موقعي الحالي": ["My location", "Konumum", "Ma position", "Lokasi saya", "Lokasi saya"],
+        "إسطنبول": ["Istanbul", "İstanbul", "Istanbul", "Istanbul", "Istanbul"],
+        "لندن": ["London", "Londra", "Londres", "London", "London"],
+        "مصر": ["Egypt", "Mısır", "Égypte", "Mesir", "Mesir"],
+        "السعودية": ["Saudi Arabia", "Suudi Arabistan", "Arabie saoudite", "Arab Saudi", "Arab Saudi"],
+        "الإمارات": ["UAE", "BAE", "Émirats arabes unis", "UEA", "UAE"],
+        "قطر": ["Qatar", "Katar", "Qatar", "Qatar", "Qatar"],
+        "الأردن": ["Jordan", "Ürdün", "Jordanie", "Yordania", "Jordan"],
+        "فلسطين": ["Palestine", "Filistin", "Palestine", "Palestina", "Palestin"],
+        "تركيا": ["Türkiye", "Türkiye", "Turquie", "Turki", "Turkiye"],
+        "بريطانيا": ["United Kingdom", "Birleşik Krallık", "Royaume-Uni", "Britania Raya", "United Kingdom"],
     ]
     static func display(_ ar: String) -> String {
-        (L10n.lang == "ar" || L10n.lang == "ur") ? ar : (map[ar] ?? ar)
+        if L10n.lang == "ar" || L10n.lang == "ur" { return ar }
+        guard let names = table[ar] else { return ar }
+        switch L10n.lang {
+        case "tr": return names[1]
+        case "fr": return names[2]
+        case "id": return names[3]
+        case "ms": return names[4]
+        default: return names[0]
+        }
     }
 }
 extension CalculationMethod {

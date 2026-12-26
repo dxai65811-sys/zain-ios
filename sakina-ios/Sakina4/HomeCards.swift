@@ -2,11 +2,213 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-/// Arabic in Arabic, English otherwise (for strings with no L10n key
-/// yet — a missing key would render the key itself in other languages).
+/// Localised text for strings with no L10n key yet (build 94):
+/// Arabic in Arabic, English in English, and real translations for
+/// tr/fr/ur/id/ms — previously every non-Arabic language got the
+/// English string (16 call sites across Adhkar/Home/Mushaf/Prayer).
+/// Keyed by the English source so existing call sites are fixed
+/// without touching them; unknown strings fall back to English.
 func biText(_ ar: String, _ en: String) -> String {
-    L10n.lang == "ar" ? ar : en
+    switch L10n.lang {
+    case "ar": return ar
+    case "en": return en
+    default:
+        if let hit = biTextTable[en]?[L10n.lang] { return hit }
+        return biTextTemplate(en) ?? en
+    }
 }
+
+/// Interpolated biText strings (numbers/names baked into the
+/// English source) cannot key the table; rebuild the known
+/// templates in the chosen language (build 94).
+private func biTextTemplate(_ en: String) -> String? {
+    let lang = L10n.lang
+    func pick(_ tr: String, _ fr: String, _ ur: String,
+              _ id: String, _ ms: String) -> String {
+        switch lang {
+        case "tr": return tr
+        case "fr": return fr
+        case "ur": return ur
+        case "id": return id
+        default: return ms
+        }
+    }
+    let numbers = en.split(whereSeparator: { !$0.isNumber })
+        .compactMap { Int($0) }
+    func num(_ i: Int) -> String {
+        numbers.indices.contains(i) ? L10n.num(numbers[i]) : ""
+    }
+    if en.hasPrefix("Clear the qada count for "), en.hasSuffix("?") {
+        let name = String(en.dropFirst("Clear the qada count for ".count)
+            .dropLast())
+        return pick("\(name) kaza sayacı sıfırlansın mı?",
+                    "Effacer le compteur de rattrapage de \(name) ?",
+                    "\(name) کی قضا گنتی صاف کریں؟",
+                    "Hapus hitungan qada \(name)?",
+                    "Kosongkan kiraan qada \(name)?")
+    }
+    if en.hasPrefix("Limit: "), numbers.count >= 2 {
+        return pick("Sınır: \(num(0)) dua, her biri \(num(1)) karakter",
+                    "Limite : \(num(0)) invocations, \(num(1)) caractères chacune",
+                    "حد: \(num(0)) دعائیں، ہر ایک \(num(1)) حروف",
+                    "Batas: \(num(0)) doa, \(num(1)) karakter tiap doa",
+                    "Had: \(num(0)) doa, \(num(1)) aksara setiap doa")
+    }
+    if en.hasPrefix("Day "), en.contains("days left"), numbers.count >= 3 {
+        return pick("\(num(1)) günün \(num(0)). günü — \(num(2)) gün kaldı",
+                    "Jour \(num(0)) sur \(num(1)) — \(num(2)) jours restants",
+                    "دن \(num(0)) از \(num(1)) — \(num(2)) دن باقی",
+                    "Hari \(num(0)) dari \(num(1)) — \(num(2)) hari lagi",
+                    "Hari \(num(0)) daripada \(num(1)) — \(num(2)) hari lagi")
+    }
+    if en.hasPrefix("About "), en.contains("juz done"), numbers.count >= 2 {
+        return pick("Bu planda yaklaşık \(num(0))/\(num(1)) cüz tamamlandı",
+                    "Environ \(num(0)) juz sur \(num(1)) terminés sur ce plan",
+                    "اس منصوبے میں تقریباً \(num(0))/\(num(1)) جزء مکمل",
+                    "Sekitar \(num(0)) dari \(num(1)) juz selesai pada rencana ini",
+                    "Kira-kira \(num(0)) daripada \(num(1)) juzuk selesai dalam pelan ini")
+    }
+    if en.hasPrefix("Location last updated: ") {
+        let date = String(en.dropFirst("Location last updated: ".count))
+        return pick("Konum son güncelleme: \(date)",
+                    "Position mise à jour : \(date)",
+                    "مقام آخری تازہ کاری: \(date)",
+                    "Lokasi terakhir diperbarui: \(date)",
+                    "Lokasi terakhir dikemas kini: \(date)")
+    }
+    return nil
+}
+
+private let biTextTable: [String: [String: String]] = [
+    "Decrease by one": ["tr": "Bir azalt", "fr": "Diminuer de un",
+                        "ur": "ایک کم کریں", "id": "Kurangi satu",
+                        "ms": "Kurangkan satu"],
+    "Polar latitude: times use the nearest-latitude rule (48.5°) because the sun does not rise/set here today": [
+        "tr": "Kutup enlemi: güneş bugün burada doğup batmadığı için vakitler en yakın enlem kuralıyla (48,5°) hesaplanır",
+        "fr": "Latitude polaire : les horaires utilisent la règle de la latitude la plus proche (48,5°) car le soleil ne se lève/couche pas ici aujourd'hui",
+        "ur": "قطبی عرض بلد: آج یہاں سورج طلوع/غروب نہیں ہوتا، اس لیے اوقات قریب ترین عرض بلد کے اصول (48.5°) سے ہیں",
+        "id": "Lintang kutub: jadwal memakai aturan lintang terdekat (48,5°) karena matahari tidak terbit/terbenam di sini hari ini",
+        "ms": "Latitud kutub: waktu menggunakan peraturan latitud terdekat (48.5°) kerana matahari tidak terbit/terbenam di sini hari ini"],
+    "Ash-Sharh": ["tr": "İnşirah", "fr": "Ash-Sharh", "ur": "الشرح",
+                  "id": "Asy-Syarh", "ms": "Asy-Syarh"],
+    "Today's prayers already passed (time of day)": [
+        "tr": "Bugün vakti geçmiş namazlar", "fr": "Prières du jour déjà passées",
+        "ur": "آج کی گزر چکی نمازیں", "id": "Salat hari ini yang sudah lewat",
+        "ms": "Solat hari ini yang telah berlalu"],
+    "Move up": ["tr": "Yukarı taşı", "fr": "Monter", "ur": "اوپر لے جائیں",
+                "id": "Pindah ke atas", "ms": "Alih ke atas"],
+    "Move down": ["tr": "Aşağı taşı", "fr": "Descendre", "ur": "نیچے لے جائیں",
+                  "id": "Pindah ke bawah", "ms": "Alih ke bawah"],
+    "Clear search": ["tr": "Aramayı temizle", "fr": "Effacer la recherche",
+                     "ur": "تلاش صاف کریں", "id": "Hapus pencarian",
+                     "ms": "Kosongkan carian"],
+    "From your current location": [
+        "tr": "Mevcut konumunuzdan", "fr": "Depuis votre position actuelle",
+        "ur": "آپ کے موجودہ مقام سے", "id": "Dari lokasi Anda saat ini",
+        "ms": "Dari lokasi semasa anda"],
+    "True north": ["tr": "Gerçek kuzey", "fr": "Nord vrai",
+                   "ur": "حقیقی شمال", "id": "Utara sejati",
+                   "ms": "Utara sebenar"],
+    "Magnetic north (declination not applied)": [
+        "tr": "Manyetik kuzey (sapma uygulanmadı)",
+        "fr": "Nord magnétique (déclinaison non appliquée)",
+        "ur": "مقناطیسی شمال (انحراف لاگو نہیں)",
+        "id": "Utara magnetik (deklinasi tidak diterapkan)",
+        "ms": "Utara magnet (deklinasi tidak digunakan)"],
+    "Accuracy": ["tr": "Doğruluk", "fr": "Précision", "ur": "درستگی",
+                 "id": "Akurasi", "ms": "Ketepatan"],
+    "Accuracy unavailable — calibrate the compass": [
+        "tr": "Doğruluk yok — pusulayı kalibre edin",
+        "fr": "Précision indisponible — calibrez la boussole",
+        "ur": "درستگی دستیاب نہیں — قطب نما کیلیبریٹ کریں",
+        "id": "Akurasi tidak tersedia — kalibrasi kompas",
+        "ms": "Ketepatan tidak tersedia — kalibrasi kompas"],
+    "Declination": ["tr": "Sapma", "fr": "Déclinaison", "ur": "انحراف",
+                    "id": "Deklinasi", "ms": "Deklinasi"],
+    "You are facing the qibla": [
+        "tr": "Kıbleye dönüksünüz", "fr": "Vous faites face à la Qibla",
+        "ur": "آپ قبلہ رخ ہیں", "id": "Anda menghadap kiblat",
+        "ms": "Anda menghadap kiblat"],
+    "Previous month": ["tr": "Önceki ay", "fr": "Mois précédent",
+                       "ur": "پچھلا مہینہ", "id": "Bulan sebelumnya",
+                       "ms": "Bulan sebelumnya"],
+    "Next month": ["tr": "Sonraki ay", "fr": "Mois suivant",
+                   "ur": "اگلا مہینہ", "id": "Bulan berikutnya",
+                   "ms": "Bulan seterusnya"],
+    "Close": ["tr": "Kapat", "fr": "Fermer", "ur": "بند کریں",
+              "id": "Tutup", "ms": "Tutup"],    "Yesterday — makeup": ["tr": "Dün — kaza", "fr": "Hier — rattrapage",
+                           "ur": "کل — قضا", "id": "Kemarin — qada",
+                           "ms": "Semalam — qada"],
+    "Notifications are off — the session runs in-app without alerts": [
+        "tr": "Bildirimler kapalı — oturum uyarısız uygulama içinde çalışır",
+        "fr": "Notifications désactivées — la session tourne dans l'app sans alertes",
+        "ur": "اطلاعات بند ہیں — سیشن ایپ میں بغیر الرٹ چلے گا",
+        "id": "Notifikasi mati — sesi berjalan di aplikasi tanpa peringatan",
+        "ms": "Pemberitahuan mati — sesi berjalan dalam aplikasi tanpa amaran"],
+    "Notifications are off in iOS Settings — session started without alerts": [
+        "tr": "Bildirimler iOS Ayarlarında kapalı — oturum uyarısız başladı",
+        "fr": "Notifications désactivées dans Réglages iOS — session démarrée sans alertes",
+        "ur": "iOS ترتیبات میں اطلاعات بند ہیں — سیشن بغیر الرٹ شروع ہوا",
+        "id": "Notifikasi mati di Pengaturan iOS — sesi dimulai tanpa peringatan",
+        "ms": "Pemberitahuan mati dalam Tetapan iOS — sesi bermula tanpa amaran"],
+    "Clear count": ["tr": "Sayacı sıfırla", "fr": "Effacer le compteur",
+                    "ur": "گنتی صاف کریں", "id": "Hapus hitungan",
+                    "ms": "Kosongkan kiraan"],
+    "Save edit": ["tr": "Düzenlemeyi kaydet", "fr": "Enregistrer",
+                  "ur": "ترمیم محفوظ کریں", "id": "Simpan editan",
+                  "ms": "Simpan suntingan"],
+    "Edit": ["tr": "Düzenle", "fr": "Modifier", "ur": "ترمیم",
+             "id": "Edit", "ms": "Sunting"],
+    "Saved — enable Prayer alerts for this to notify you": [
+        "tr": "Kaydedildi — bildirim için Namaz uyarılarını açın",
+        "fr": "Enregistré — activez les alertes de prière pour être notifié",
+        "ur": "محفوظ ہو گیا — اطلاع کے لیے نماز الرٹ فعال کریں",
+        "id": "Tersimpan — aktifkan peringatan Salat agar Anda diberi tahu",
+        "ms": "Disimpan — hidupkan amaran Solat untuk dimaklumkan"],
+    "Notifications are blocked in iOS Settings — enable them there first": [
+        "tr": "Bildirimler iOS Ayarlarında engelli — önce oradan açın",
+        "fr": "Notifications bloquées dans Réglages iOS — activez-les d'abord là-bas",
+        "ur": "iOS ترتیبات میں اطلاعات بند ہیں — پہلے وہاں سے فعال کریں",
+        "id": "Notifikasi diblokir di Pengaturan iOS — aktifkan dulu di sana",
+        "ms": "Pemberitahuan disekat dalam Tetapan iOS — hidupkan dahulu di sana"],
+    "This device has no compass sensor — showing the bearing from your city only": [
+        "tr": "Bu cihazda pusula yok — yalnızca şehrinizden yön gösteriliyor",
+        "fr": "Cet appareil n'a pas de boussole — direction depuis votre ville seulement",
+        "ur": "اس ڈیوائس میں قطب نما نہیں — صرف آپ کے شہر سے سمت دکھائی جا رہی ہے",
+        "id": "Perangkat ini tidak punya kompas — hanya arah dari kota Anda",
+        "ms": "Peranti ini tiada kompas — hanya arah dari bandar anda"],
+    "Waiting for the live compass…": [
+        "tr": "Canlı pusula bekleniyor…", "fr": "En attente de la boussole…",
+        "ur": "لائیو قطب نما کا انتظار…", "id": "Menunggu kompas langsung…",
+        "ms": "Menunggu kompas langsung…"],
+    "Khatma days unlock when Ramadan starts — future days cannot be marked done": [
+        "tr": "Hatim günleri Ramazan başlayınca açılır — gelecek günler işaretlenemez",
+        "fr": "Les jours de khatma se débloquent au Ramadan — les jours futurs ne peuvent pas être marqués",
+        "ur": "ختم کے دن رمضان شروع ہونے پر کھلیں گے — مستقبل کے دن مکمل نہیں ہو سکتے",
+        "id": "Hari khatam terbuka saat Ramadan mulai — hari mendatang tidak bisa ditandai selesai",
+        "ms": "Hari khatam dibuka apabila Ramadan bermula — hari akan datang tidak boleh ditanda selesai"],
+    "◆ Selected surah": ["tr": "◆ Seçili sure", "fr": "◆ Sourate choisie",
+                         "ur": "◆ منتخب سورہ", "id": "◆ Surah terpilih",
+                         "ms": "◆ Surah dipilih"],
+    "Your current location needs refreshing — tap Use my location": [
+        "tr": "Konumunuzun yenilenmesi gerekiyor — Konumumu kullan'a dokunun",
+        "fr": "Votre position doit être actualisée — touchez Utiliser ma position",
+        "ur": "آپ کے مقام کو تازہ کرنا ضروری ہے — میرا مقام استعمال کریں دبائیں",
+        "id": "Lokasi Anda perlu diperbarui — ketuk Gunakan lokasi saya",
+        "ms": "Lokasi anda perlu dikemas kini — ketik Guna lokasi saya"],
+    " — refreshing now in case you travelled": [
+        "tr": " — seyahat ettiyseniz diye şimdi yenileniyor",
+        "fr": " — actualisation en cours au cas où vous auriez voyagé",
+        "ur": " — سفر کی صورت میں ابھی تازہ کیا جا رہا ہے",
+        "id": " — diperbarui sekarang jika Anda bepergian",
+        "ms": " — dikemas kini sekarang jika anda melancong"],
+    "Note: this backup contains your precise current-location coordinates — only share it with people you trust": [
+        "tr": "Not: bu yedek tam konum koordinatlarınızı içerir — yalnızca güvendiğiniz kişilerle paylaşın",
+        "fr": "Note : cette sauvegarde contient vos coordonnées précises — ne la partagez qu'avec des personnes de confiance",
+        "ur": "نوٹ: اس بیک اپ میں آپ کے درست مقام کے کوآرڈینیٹس ہیں — صرف قابل اعتماد لوگوں سے شیئر کریں",
+        "id": "Catatan: cadangan ini berisi koordinat lokasi tepat Anda — bagikan hanya ke orang tepercaya",
+        "ms": "Nota: sandaran ini mengandungi koordinat lokasi tepat anda — kongsi hanya dengan orang dipercayai"],
+]
 
 /// «Today» in the SELECTED CITY's time zone (build 92, BIG13): adhkar,
 /// wird, Ramadan and day counters must roll over at the city's
@@ -73,8 +275,7 @@ enum PrayerDayCache {
         var raw = calc
         raw.minuteAdjustment = 0
         var result = raw.times(on: date)
-        var polar = abs(calc.latitude) > 66.5
-            || Prayer.allCases.contains { result.times[$0] == nil }
+        var polar = Prayer.allCases.contains { result.times[$0] == nil }
         if polar {
             // Aqrab al-Ayyam / nearest latitude: keep longitude and
             // zone, clamp latitude to where day/night still divide.
@@ -208,11 +409,15 @@ struct DynText: View {
     var size: CGFloat = 17
     var weight: Font.Weight = .regular
     var quran = false
-    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     var body: some View {
+        // AppFont already scales with Dynamic Type via
+        // UIFontMetrics (capped per tier); multiplying by a
+        // @ScaledMetric here scaled twice and clipped cards at
+        // accessibility sizes (build 94).
         Text(text)
-            .font(quran ? AppFont.quran(size: min(size * scale, size * 1.6))
-                        : AppFont.ui(size: min(size * scale, size * 1.6), weight: weight))
+            .font(quran ? AppFont.quran(size: size)
+                        : AppFont.ui(size: size, weight: weight))
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -432,14 +637,12 @@ struct FeaturesSheet: View {
                     feature("square.grid.2x2.fill", L10n.t("widgetSection"), L10n.t("widgetSubtitle")) { settings("widget") }
                     feature("wand.and.stars", L10n.t("motionSection"), L10n.t("motionSubtitle")) { settings("motions") }
                     feature("rectangle.3.group.fill", L10n.t("interface"), "") { settings("interface") }
-                    feature("person.crop.circle.fill", L10n.t("perksTitle"), L10n.t("optionalSignIn")) { settings("perks") }
                     feature("gearshape.fill", L10n.t("settings"), L10n.t("interface")) { go(4) }
                 }
                 .padding(16)
             }
             .background(Theme.bg(scheme, distinctive: false))
             .navigationTitle(L10n.t("allFeatures"))
-            .pageMotionTransaction()
             .toolbar { Button(L10n.t("doneWord")) { dismiss() } }
             .sheet(isPresented: $showRamadan) { RamadanView().presentedSheetContent() }
             .sheet(isPresented: $showCalendar) { CalendarSheet().presentedSheetContent() }
@@ -467,10 +670,15 @@ struct FeaturesSheet: View {
                 GradientIcon(symbol: icon, colors: [Theme.emerald, Theme.gold], size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline).foregroundStyle(.primary)
-                    if !sub.isEmpty { Text(sub).font(.subheadline).foregroundStyle(.secondary) }
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !sub.isEmpty {
+                        Text(sub).font(.subheadline).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer()
-                Image(systemName: "chevron.left").foregroundStyle(.secondary)
+                Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
+                    .foregroundStyle(.secondary)
             }
             .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
         }
@@ -490,7 +698,7 @@ struct LearnPrayerSheet: View {
                         HStack(spacing: 12) {
                             GradientIcon(symbol: entry.prayer.systemImage,
                                          colors: [Theme.emerald, .teal], size: 40)
-                            Text(entry.prayer.name).font(.headline)
+                            Text(entry.prayer.localizedName).font(.headline)
                             Spacer()
                             Text(Fmt.time(entry.time)).font(.headline.monospacedDigit())
                                 .foregroundStyle(Theme.emeraldText(scheme))
@@ -510,7 +718,6 @@ struct LearnPrayerSheet: View {
             }
             .background(Theme.bg(scheme, distinctive: false))
             .navigationTitle(L10n.t("learnPrayer"))
-            .pageMotionTransaction()
             .toolbar { Button(L10n.t("doneWord")) { dismiss() } }
         }
     }

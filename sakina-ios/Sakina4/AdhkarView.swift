@@ -159,7 +159,13 @@ enum AdhkarCats {
                                   sheetSubtitle: L10n.t("travelDua"), symbol: "airplane",
                                   colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)])
         default:
-            return list[0]
+            // Unknown key: generic label, never morning's title
+            // over another category's texts.
+            return AdhkarCategory(key: key, title: L10n.t("adhkar"),
+                                  subtitle: "", sheetSubtitle: "",
+                                  symbol: "sparkles",
+                                  colors: [SetPal.hex(0x0a, 0x8a, 0x68),
+                                           SetPal.hex(0x05, 0x44, 0x33)])
         }
     }
 }
@@ -177,6 +183,10 @@ enum DhikrCounts {
     private static var pending: [String: Int] = [:]
     private static var pendingTaps = 0
     private static var flushWork: DispatchWorkItem?
+    /// City-day the pending taps belong to. Taps made before
+    /// midnight and flushed after it used to be stamped with the
+    /// new day (misdated) or merged into it.
+    private static var pendingDayKey: String? = nil
 
     static var today: [String: Int] {
         var result: [String: Int] = [:]
@@ -189,14 +199,20 @@ enum DhikrCounts {
                 }
             }
         }
-        for (id, value) in pending { result[id] = value }
+        if pendingDayKey == HomeData.todayKey {
+            for (id, value) in pending { result[id] = value }
+        }
         return result
     }
 
     private static var lastKnownTotal: Int? = nil
 
     static func set(_ id: String, _ value: Int) {
+        if !pending.isEmpty, pendingDayKey != HomeData.todayKey {
+            flush() // yesterday's taps land on yesterday first
+        }
         if lastKnownTotal == nil { lastKnownTotal = allSectionsCompletedCount }
+        pendingDayKey = HomeData.todayKey
         pending[id] = value
         pendingTaps += 1
         // A tap that completes (or un-completes) any of the TEN
@@ -229,12 +245,24 @@ enum DhikrCounts {
         flushWork?.cancel()
         flushWork = nil
         guard !pending.isEmpty else { return }
+        let dayKey = pendingDayKey ?? HomeData.todayKey
         let previous = UserDefaults.standard.string(forKey: "adhkarDoneDate") == HomeData.todayKey
             ? UserDefaults.standard.integer(forKey: "adhkarDoneCount") : 0
-        let dict = today
+        var dict: [String: Int] = [:]
+        if UserDefaults.standard.string(forKey: "dhikrCountsDate") == dayKey {
+            for part in (UserDefaults.standard.string(forKey: "dhikrCounts") ?? "")
+                .split(separator: ",") {
+                let pieces = part.split(separator: ":")
+                if pieces.count == 2, let v = Int(pieces[1]) {
+                    dict[String(pieces[0])] = v
+                }
+            }
+        }
+        for (id, value) in pending { dict[id] = value }
         pending = [:]
         pendingTaps = 0
-        UserDefaults.standard.set(HomeData.todayKey, forKey: "dhikrCountsDate")
+        pendingDayKey = nil
+        UserDefaults.standard.set(dayKey, forKey: "dhikrCountsDate")
         UserDefaults.standard.set(
             dict.filter { $0.value > 0 }
                 .map { "\($0.key):\($0.value)" }.sorted().joined(separator: ","),
@@ -248,11 +276,14 @@ enum DhikrCounts {
     /// a queued flush must not resurrect counts after the wipe.
     static func clearPending() {
         flushWork?.cancel(); flushWork = nil
-        pending = [:]; pendingTaps = 0; lastKnownTotal = nil
+        pending = [:]; pendingTaps = 0; pendingDayKey = nil
+        lastKnownTotal = nil
     }
 
     /// Reset one section's counters (MED-app22), persisted at once.
     static func resetSection(_ category: String) {
+        if !pending.isEmpty, pendingDayKey != HomeData.todayKey { flush() }
+        pendingDayKey = HomeData.todayKey
         for item in AdhkarData.items(for: category) { pending[item.id] = 0 }
         flush()
     }
@@ -320,6 +351,7 @@ enum AdhkarSheet: Identifiable {
 
 struct AdhkarView: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.pageIsActive) private var outerPageActive
     @State private var sheet: AdhkarSheet? = nil
     @State private var refresh = 0
 
@@ -354,8 +386,7 @@ struct AdhkarView: View {
             .overlay(alignment: .top) { ScrollProgressOverlay(page: 3) }
             .background(SetPal.bg(scheme))
             .toolbar(.hidden, for: .navigationBar)
-            .environment(\.pageIsActive, sheet == nil)
-            .pageMotionTransaction()
+            .environment(\.pageIsActive, outerPageActive && sheet == nil)
             .sheet(item: $sheet, onDismiss: { refresh += 1 }) { item in
                 Group {
                     switch item {
@@ -425,7 +456,7 @@ struct AdhkarView: View {
                             .padding(.horizontal, 10).padding(.vertical, 4)
                             .background(SetPal.emerald.opacity(0.10)).clipShape(Capsule())
                         }
-                        Image(systemName: "chevron.left").font(AppFont.ui(size: 13, weight: .semibold))
+                        Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right").font(AppFont.ui(size: 13, weight: .semibold))
                             .foregroundStyle(SetPal.muted(scheme))
                     }
                     .padding(.horizontal, 16).padding(.vertical, 14)
@@ -536,7 +567,13 @@ struct AdhkarView: View {
         case "calendar": sheet = .calendar
         case "mosques": sheet = .mosques
         case "khatma": sheet = .khatma
-        default: sheet = .category(pending)
+        case "morning", "evening", "sleep", "prayer", "duas",
+             "ramadan", "waking", "home", "mosque", "travel":
+            sheet = .category(pending)
+        default:
+            // Unknown destination: ignore instead of opening the
+            // morning sheet under a wrong label.
+            break
         }
     }
 }
@@ -601,6 +638,7 @@ struct AdhkarDoneButton: View {
 
 struct AdhkarCategorySheet: View {
     let categoryKey: String
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var scheme
     @AppStorage("haptics") private var hapticsOn = true
     /// Set by quick search (Extras) to land on one dhikr: scroll to
@@ -609,6 +647,7 @@ struct AdhkarCategorySheet: View {
     @EnvironmentObject var toasts: ToastCenter
     @State private var counts: [String: Int] = [:]
     @State private var highlightedID: String? = nil
+    @State private var loadedDayKey = ""
 
     var meta: AdhkarCategory { AdhkarCats.meta(categoryKey) }
     var items: [DhikrItem] { AdhkarData.items(for: categoryKey) }
@@ -649,17 +688,25 @@ struct AdhkarCategorySheet: View {
             }
             .onAppear {
                 counts = DhikrCounts.today
+                loadedDayKey = HomeData.todayKey
                 consumePending(proxy: proxy)
             }
             .onChange(of: pendingDhikrID) { _, _ in consumePending(proxy: proxy) }
             .onDisappear { DhikrCounts.flush() }
+            .onChange(of: scenePhase) { _, phase in
+                // Kill/background must not lose coalesced taps.
+                if phase != .active { DhikrCounts.flush() }
+            }
         }
     }
 
     func consumePending(proxy: ScrollViewProxy) {
         let target = pendingDhikrID
-        guard !target.isEmpty, items.contains(where: { $0.id == target }) else { return }
+        guard !target.isEmpty else { return }
+        // Clear even when it belongs to another category, so a
+        // stale id cannot highlight a later unrelated sheet.
         pendingDhikrID = ""
+        guard items.contains(where: { $0.id == target }) else { return }
         highlightedID = target
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             MotionPrefs.perform("motionScroll", .easeInOut(duration: 0.45)) {
@@ -724,6 +771,12 @@ struct AdhkarCategorySheet: View {
     }
 
     func tap(_ item: DhikrItem) {
+        if loadedDayKey != HomeData.todayKey {
+            // Sheet stayed open across city midnight: yesterday's
+            // local counts must not carry into today.
+            counts = DhikrCounts.today
+            loadedDayKey = HomeData.todayKey
+        }
         let done = counts[item.id] ?? 0
         guard done < item.target else { return }
         let next = done + 1
@@ -922,6 +975,7 @@ struct FlowChips: View {
 struct TasbeehSheet: View {
     // Local state while counting; AppStorage writes + widget sync
     // coalesced (MED-motion6/10) instead of per tap.
+    @Environment(\.scenePhase) private var scenePhase
     @State private var count = 0
     @State private var total = 0
     @State private var target = 33
@@ -949,6 +1003,11 @@ struct TasbeehSheet: View {
                 if !Task.isCancelled { persist(sync: true) }
             }
             .onDisappear { if loaded { persist(sync: true) } }
+            .onChange(of: scenePhase) { _, phase in
+                // App kill goes through background first: persist
+                // then, so the last taps are never lost.
+                if phase != .active, loaded { persist(sync: true) }
+            }
     }
     func persist(sync: Bool) {
         let d = UserDefaults.standard
@@ -961,6 +1020,9 @@ struct TasbeehSheet: View {
 }
 
 struct SalawatSheet: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var dayKey = ""
+    @State private var suppressToggleToast = false
     @State private var target = 100
     @AppStorage("salawatOn") private var salawatOn = false
     @State private var phrase = "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ"
@@ -973,12 +1035,21 @@ struct SalawatSheet: View {
                      phrase: $phrase, count: $count, target: $target,
                      note: L10n.t("salawatNote2"),
                      extra: AnyView(reminderRow),
-                     onCount: {},
+                     onCount: {
+                         if dayKey != HomeData.todayKey {
+                             // First tap of the new city-day: the
+                             // increment that just happened is
+                             // today's first, not yesterday's total.
+                             dayKey = HomeData.todayKey
+                             count = 1
+                         }
+                     },
                      onReset: {})
             .onAppear {
                 guard !loaded else { return }
                 loaded = true
                 target = max(1, UserDefaults.standard.object(forKey: "salawatTarget") as? Int ?? 100)
+                dayKey = HomeData.todayKey
                 count = UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
                     ? UserDefaults.standard.integer(forKey: "salawatCount") : 0
             }
@@ -988,6 +1059,9 @@ struct SalawatSheet: View {
                 if !Task.isCancelled { save(sync: true) }
             }
             .onDisappear { if loaded { save(sync: true) } }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active, loaded { save(sync: true) }
+            }
     }
 
     var reminderRow: some View {
@@ -1004,7 +1078,18 @@ struct SalawatSheet: View {
                 .labelsHidden()
                 .tint(SetPal.emerald)
                 .accessibilityLabel(L10n.t("salawatReminderTitle"))
-                .onChange(of: salawatOn) { _, on in SalawatReminder.setEnabled(on) }
+                .onChange(of: salawatOn) { _, on in
+                    if suppressToggleToast { suppressToggleToast = false; return }
+                    guard on else { SalawatReminder.setEnabled(false); return }
+                    NotifPermission.request { granted in
+                        if granted {
+                            SalawatReminder.setEnabled(true)
+                        } else {
+                            suppressToggleToast = true
+                            salawatOn = false
+                        }
+                    }
+                }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
         .background(SetPal.card(scheme))
@@ -1013,6 +1098,13 @@ struct SalawatSheet: View {
     }
 
     func save(sync: Bool) {
+        // Never stamp yesterday's count with today's date.
+        if dayKey != HomeData.todayKey {
+            dayKey = HomeData.todayKey
+            if UserDefaults.standard.string(forKey: "salawatDate") != HomeData.todayKey {
+                count = 0
+            }
+        }
         UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
         UserDefaults.standard.set(count, forKey: "salawatCount")
         UserDefaults.standard.set(target, forKey: "salawatTarget")
@@ -1032,7 +1124,8 @@ struct AdhkarQiblaSheet: View {
                           subtitle: "\(origin.label) — \(arNum(Int(origin.bearing.rounded())))° \(L10n.t("fromNorth"))") {
             VStack(spacing: 14) {
                 StaticQiblaCompass(bearing: origin.bearing, heading: compass.heading,
-                                   distanceKm: origin.distanceKm)
+                                   distanceKm: origin.distanceKm,
+                                   live: compass.hasHeading)
                     .frame(maxWidth: .infinity)
                 Text("\(setText("المسافة إلى الكعبة", "qiblaDistanceWord")): \(L10n.num(Int(origin.distanceKm.rounded()))) \(L10n.t("km"))")
                     .font(AppFont.ui(size: 15, weight: .bold)).foregroundStyle(Theme.emeraldText(scheme))
@@ -1079,11 +1172,11 @@ struct KhatmaSheet: View {
             VStack(spacing: 14) {
                 VStack(spacing: 12) {
                     progressRow(setText("تقدّم الختمة", "khatmaProgressWord"),
-                                "\(L10n.num(percent))٪",
+                                L10n.percent(percent),
                                 Double(min(604, max(0, pages))) / 604)
                     progressRow(setText("ورد اليوم", "wirdTodayWord"),
                                 "\(L10n.num(wirdToday)) / \(L10n.num(HomeData.wirdGoal))",
-                                Double(min(wirdToday, planPages)) / Double(max(1, planPages)))
+                                Double(min(wirdToday, HomeData.wirdGoal)) / Double(max(1, HomeData.wirdGoal)))
                 }
                 .padding(16)
                 .background(SetPal.card(scheme))
@@ -1119,7 +1212,7 @@ struct KhatmaSheet: View {
                                         .background(SetPal.emerald.opacity(0.10))
                                         .clipShape(Capsule())
                                 } else {
-                                    Image(systemName: "chevron.left")
+                                    Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
                                         .font(AppFont.ui(size: 13, weight: .semibold))
                                         .foregroundStyle(SetPal.muted(scheme))
                                 }
@@ -1144,11 +1237,16 @@ struct KhatmaSheet: View {
                 if pages > 0 {
                     Button(setText("ابدأ ختمة جديدة", "newKhatma")) {
                         let before = pages
+                        let beforeWird = wirdToday
                         pages = 0
                         wirdToday = 0
                         saveWird()
+                        WidgetSync.sync()
                         toasts.show(setText("بدأت ختمة جديدة", "khatmaStarted"), icon: "arrow.counterclockwise") {
                             pages = before
+                            wirdToday = beforeWird
+                            saveWird()
+                            WidgetSync.sync()
                         }
                     }
                     .font(AppFont.ui(size: 14, weight: .semibold))
@@ -1190,6 +1288,9 @@ struct KhatmaSheet: View {
     }
 
     func markPage() {
+        if UserDefaults.standard.string(forKey: "khatmaWirdDate") != HomeData.todayKey {
+            wirdToday = 0 // sheet open across city midnight
+        }
         guard pages < 604 else {
             toasts.show(setText("أتممت الختمة — تقبل الله", "khatmaDoneWord"),
                         icon: "checkmark.seal.fill")

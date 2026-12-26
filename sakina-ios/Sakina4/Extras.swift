@@ -10,10 +10,10 @@ struct CalendarSheet: View {
     @Environment(\.colorScheme) private var scheme
     @State private var hijriMode = true
     @State private var monthOffset = 0
-    @State private var selected: Date = Calendar.current.startOfDay(for: Date())
+    @State private var selected: Date = CityDay.startOfDay()
 
-    var cal: Calendar { hijriMode ? Calendar(identifier: .islamicUmmAlQura) : .current }
-    var otherCal: Calendar { hijriMode ? .current : Calendar(identifier: .islamicUmmAlQura) }
+    var cal: Calendar { hijriMode ? CityDay.hijri : CityDay.gregorian }
+    var otherCal: Calendar { hijriMode ? CityDay.gregorian : CityDay.hijri }
     var baseDate: Date { cal.date(byAdding: .month, value: monthOffset, to: Date()) ?? Date() }
 
     var body: some View {
@@ -33,7 +33,6 @@ struct CalendarSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
         }
-        .pageMotionTransaction()
         .presentedSheetContent()
     }
 
@@ -46,22 +45,30 @@ struct CalendarSheet: View {
             }
             Spacer()
             HStack(spacing: 6) {
-                navButton("chevron.right") { monthOffset -= 1 }
-                navButton("chevron.left") { monthOffset += 1 }
+                navButton("chevron.right",
+                          label: biText("الشهر السابق", "Previous month")) {
+                    monthOffset -= 1
+                }
+                navButton("chevron.left",
+                          label: biText("الشهر التالي", "Next month")) {
+                    monthOffset += 1
+                }
             }
         }
         .padding(.bottom, 6)
     }
 
-    func navButton(_ symbol: String, _ action: @escaping () -> Void) -> some View {
+    func navButton(_ symbol: String, label: String,
+                   _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(AppFont.ui(size: 15, weight: .bold))
                 .foregroundStyle(scheme == .dark ? Theme.hex(0x7f, 0xd6, 0xb4) : Theme.emerald2)
-                .frame(width: 38, height: 38)
+                .frame(width: 44, height: 44)
                 .background(Theme.soft(scheme)).clipShape(Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(PressStyle())
+        .accessibilityLabel(label)
     }
 
     var modeToggle: some View {
@@ -83,19 +90,24 @@ struct CalendarSheet: View {
         Button(action: action) {
             Text(title).font(AppFont.ui(size: 13.5, weight: .bold))
                 .foregroundStyle(on ? Theme.ink(scheme) : Theme.muted(scheme))
-                .frame(maxWidth: .infinity).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(on ? Theme.card(scheme) : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 9))
                 .shadow(color: on ? .black.opacity(0.1) : .clear, radius: 4, y: 2)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
+        .accessibilityAddTraits(on ? [.isSelected] : [])
     }
 
     /// Localised weekday initials/names, Sunday first like the grid.
+    private static var weekdayCache: [String: [String]] = [:]
     var weekdayNames: [String] {
+        if let cached = Self.weekdayCache[L10n.lang] { return cached }
         let f = DateFormatter(); f.locale = Locale(identifier: L10n.lang)
-        return f.shortWeekdaySymbols ?? []
+        let names = f.shortWeekdaySymbols ?? []
+        Self.weekdayCache[L10n.lang] = names
+        return names
     }
     var weekdayRow: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
@@ -113,7 +125,7 @@ struct CalendarSheet: View {
         var comps = cal.dateComponents([.year, .month], from: baseDate)
         comps.day = 1
         guard let first = cal.date(from: comps) else { return [] }
-        let blanks = Calendar.current.component(.weekday, from: first) - 1
+        let blanks = CityDay.gregorian.component(.weekday, from: first) - 1
         let days = cal.range(of: .day, in: .month, for: baseDate)?.count ?? 30
         let dates = (0..<days).map { cal.date(byAdding: .day, value: $0, to: first) }
         return Array(repeating: nil, count: blanks) + dates
@@ -128,10 +140,10 @@ struct CalendarSheet: View {
     }
 
     func dayCell(_ date: Date) -> some View {
-        let isToday = Calendar.current.isDateInToday(date)
-        let isSel = Calendar.current.isDate(date, inSameDayAs: selected)
+        let isToday = CityDay.gregorian.isDateInToday(date)
+        let isSel = CityDay.gregorian.isDate(date, inSameDayAs: selected)
         let white = isWhiteDay(date)
-        return Button { selected = Calendar.current.startOfDay(for: date) } label: {
+        return Button { selected = CityDay.startOfDay(date) } label: {
             ZStack(alignment: .bottom) {
                 VStack(spacing: 1) {
                     Text(L10n.num(cal.component(.day, from: date)))
@@ -145,7 +157,7 @@ struct CalendarSheet: View {
                 }
             }
             .foregroundStyle(isSel ? .white : Theme.ink(scheme))
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .aspectRatio(0.84, contentMode: .fit)
             .background(isSel ? (scheme == .dark ? Theme.emerald2 : Theme.emerald) : Color.clear)
             .clipShape(RoundedRectangle(cornerRadius: 13))
@@ -154,6 +166,8 @@ struct CalendarSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
+        .accessibilityLabel("\(Fmt.hijri(date)), \(Fmt.gregorian(date))")
+        .accessibilityAddTraits(isSel ? [.isSelected] : [])
     }
 
     var detail: some View {
@@ -162,7 +176,7 @@ struct CalendarSheet: View {
                 .font(AppFont.ui(size: 14.5, weight: .bold))
                 .foregroundStyle(scheme == .dark ? Theme.hex(0x7f, 0xd6, 0xb4) : Theme.emerald2)
             Text(Fmt.gregorian(selected)).font(AppFont.ui(size: 14.5))
-            if Calendar.current.isDateInToday(selected) {
+            if CityDay.gregorian.isDateInToday(selected) {
                 Text(L10n.t("todayWord")).font(AppFont.ui(size: 13, weight: .bold))
                     .foregroundStyle(Theme.goldText(scheme))
             }
@@ -180,15 +194,25 @@ struct CalendarSheet: View {
         .padding(.top, 14)
     }
 
+    private static var monthFormatterCache: [String: DateFormatter] = [:]
     var monthTitle: String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: L10n.lang)
-        f.calendar = cal
-        f.dateFormat = "MMMM yyyy"
+        let key = L10n.lang + "|" + (hijriMode ? "hijri" : "greg")
+            + "|" + CityDay.timeZone.identifier
+        let f: DateFormatter
+        if let cached = Self.monthFormatterCache[key] {
+            f = cached
+        } else {
+            f = DateFormatter()
+            f.locale = Locale(identifier: L10n.lang)
+            f.calendar = cal
+            f.timeZone = CityDay.timeZone
+            f.dateFormat = "MMMM yyyy"
+            Self.monthFormatterCache[key] = f
+        }
         return f.string(from: baseDate)
     }
     func isWhiteDay(_ date: Date) -> Bool {
-        [13, 14, 15].contains(Calendar(identifier: .islamicUmmAlQura).component(.day, from: date))
+        [13, 14, 15].contains(CityDay.hijri.component(.day, from: date))
     }
 }
 
@@ -199,14 +223,18 @@ struct CalendarSheet: View {
 struct QuickSearchIndex {
     struct AyahHit: Identifiable {
         let surah: Int; let ayah: Int
-        let surahName: String; let text: String
+        let surahName: String; let surahEn: String; let text: String
         var id: String { "\(surah):\(ayah)" }
+        var displaySurahName: String {
+            (L10n.lang == "ar" || L10n.lang == "ur") ? surahName : surahEn
+        }
     }
     struct DhikrHit: Identifiable {
         let category: String; let itemID: String; let text: String
         var id: String { "\(category):\(itemID)" }
     }
-    var ayahNorm: [(surah: Int, ayah: Int, name: String, text: String, norm: String)] = []
+    var ayahNorm: [(surah: Int, ayah: Int, name: String, en: String,
+                    text: String, norm: String)] = []
     var dhikrNorm: [(category: String, itemID: String, text: String, norm: String)] = []
     var surahNorm: [Int: String] = [:]
 
@@ -228,7 +256,9 @@ struct QuickSearchIndex {
                 + norm(surah.en) + " \(surah.n) " + L10n.num(surah.n)
             for (offset, text) in surah.ayahs.enumerated() {
                 index.ayahNorm.append((surah.n, offset + 1, surah.name,
-                                       text, norm(text)))
+                                       surah.en,
+                                       surah.displayAyah(at: offset),
+                                       norm(text)))
             }
         }
         let categories: [(String, [DhikrItem])] = [
@@ -246,18 +276,19 @@ struct QuickSearchIndex {
         return index
     }
 
-    func searchAyahs(_ query: String, cap: Int = 30) -> [AyahHit] {
+    func searchAyahs(_ query: String, cap: Int = 100) -> [AyahHit] {
         let q = Self.norm(query.trimmingCharacters(in: .whitespaces))
         guard q.count >= 2 else { return [] }
         var hits: [AyahHit] = []
         for entry in ayahNorm where entry.norm.contains(q) {
             hits.append(AyahHit(surah: entry.surah, ayah: entry.ayah,
-                                surahName: entry.name, text: entry.text))
+                                surahName: entry.name,
+                                surahEn: entry.en, text: entry.text))
             if hits.count >= cap { break }
         }
         return hits
     }
-    func searchAdhkar(_ query: String, cap: Int = 20) -> [DhikrHit] {
+    func searchAdhkar(_ query: String, cap: Int = 50) -> [DhikrHit] {
         let q = Self.norm(query.trimmingCharacters(in: .whitespaces))
         guard q.count >= 2 else { return [] }
         var hits: [DhikrHit] = []
@@ -296,7 +327,7 @@ struct QuickSearchSheet: View {
          (L10n.t("about"), "info.circle.fill", 4), (L10n.t("motionSection"), "wand.and.stars", 4),
          (L10n.t("fonts"), "textformat", 4), (L10n.t("language"), "globe", 4),
          (L10n.t("appearance"), "circle.lefthalf.filled", 4), (L10n.t("storage"), "internaldrive.fill", 4),
-         (L10n.t("accountCard"), "person.crop.circle.fill", 4), (L10n.t("locationCity"), "location.fill", 4),
+         (L10n.t("locationCity"), "location.fill", 4),
          (L10n.t("adhanSounds"), "speaker.wave.2.fill", 4),
          (L10n.t("recitations"), "headphones", 4),
          (L10n.t("iconsSection"), "app.badge.fill", 4),
@@ -350,8 +381,9 @@ struct QuickSearchSheet: View {
                                 HStack(spacing: 12) {
                                     GradientIcon(symbol: "book.fill", colors: [.indigo, .purple], size: 34)
                                     VStack(alignment: .leading, spacing: 1) {
-                                        Text(surah.name).foregroundStyle(.primary)
-                                        Text("\(surah.en) • \(surah.ayahs.count) \(L10n.t("ayahs"))")
+                                        Text(surah.displayName)
+                                            .foregroundStyle(.primary)
+                                        Text("\((L10n.lang == "ar" || L10n.lang == "ur") ? surah.en : surah.name) • \(L10n.num(surah.ayahs.count)) \(L10n.t("ayahs"))")
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
                                 }
@@ -369,7 +401,7 @@ struct QuickSearchSheet: View {
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(hit.text).foregroundStyle(.primary)
                                             .lineLimit(2)
-                                        Text("\(L10n.t("surah")) \(hit.surahName) • \(L10n.num(hit.ayah))")
+                                        Text("\(L10n.t("surah")) \(hit.displaySurahName) • \(L10n.num(hit.ayah))")
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
                                 }
@@ -456,7 +488,6 @@ struct QuickSearchSheet: View {
                 }
             }
         }
-        .pageMotionTransaction()
         .presentedSheetContent()
     }
     private func openSurah(_ surah: Int, ayah: Int) {
@@ -494,7 +525,7 @@ struct QuickSearchSheet: View {
             L10n.t("about"): "about", L10n.t("motionSection"): "motions",
             L10n.t("fonts"): "fonts", L10n.t("language"): "language",
             L10n.t("appearance"): "appearance", L10n.t("storage"): "storage",
-            L10n.t("accountCard"): "perks", L10n.t("locationCity"): "location",
+            L10n.t("locationCity"): "location",
             L10n.t("adhanSounds"): "adhan", L10n.t("recitations"): "recitations",
             L10n.t("iconsSection"): "icons"]
         if let key = settingsDests[title] {

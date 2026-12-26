@@ -4,6 +4,8 @@ import BackgroundTasks
 @main
 struct SakinaApp: App {
     init() {
+        // Before any view reads motion defaults.
+        MotionMigration.runOnce()
         AdhanNotificationDelegate.install()
         NotificationRenewal.register()
     }
@@ -55,53 +57,57 @@ struct RootView: View {
     @AppStorage("accentTheme") private var accentTheme = "emerald"
     @StateObject private var toasts = ToastCenter()
     @State private var tab = 0
-    @State private var previousTab = 0
-    /// Build 93 page transition: outgoing page stays mounted,
-    /// frozen (pageIsActive false, hit-testing off, inner
-    /// animations disabled) for the .52s website transition,
-    /// then unmounts. Taps during the transition queue as
-    /// pendingTab and run right after; a 1.1s safety clears a
-    /// stuck transition. Card entrance is armed only for the
-    /// first open / after an interface switch.
+    /// Page transition (build 94 engine): outgoing page stays
+    /// mounted, frozen (pageIsActive false, hit-testing off for
+    /// BOTH pages so a tap mid-slide cannot open a sheet over
+    /// the transition), for the .52s website transition, then
+    /// unmounts. Bar taps during it queue as pendingTab
+    /// (latest wins; tapping the incoming tab cancels the
+    /// queue). Style/direction are captured at start so changing
+    /// the style mid-transition cannot jump the pose. All
+    /// timing is one cancellable task: pose next runloop,
+    /// finish .52s after the animation actually starts, tooltip
+    /// follow action at 580ms. Card entrance is armed only for
+    /// Home's first open / after an interface switch.
     @State private var outgoingTab: Int? = nil
     @State private var outgoingPose = false
     @State private var pendingTab: Int? = nil
-    @State private var transitionToken = 0
+    @State private var transitionStyle = "slide"
+    @State private var transitionForward = true
+    @State private var transitionTask: Task<Void, Never>? = nil
+    @State private var tooltipTask: Task<Void, Never>? = nil
     @State private var entranceArmed = true
     @State private var entranceForCurrent = true
     @AppStorage("interface") private var interface = "simple"
+    @AppStorage("motionPage") private var pageMotion = true
     @State private var activations = [0, 0, 0, 0, 0]
     @State private var activationSeq = 0
     @State private var showIntro = true
     @State private var barHidden = false
     @State private var barTip = false
-    @State private var barTipToken = 0
-    /// Tabs whose tooltip already showed this session (build 92,
-    /// MED-motion2: tooltip once per tab, not on every tap).
+    /// Tabs whose tooltip already showed this session: tooltip
+    /// once per tab, not on every tap.
     @State private var barTipShown: Set<Int> = []
     @ObservedObject private var sheets = SheetMonitor.shared
     @State private var sheetsRetained = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @AppStorage("motionScroll") private var scrollMotion = true
     @AppStorage("motionBarHide") private var barHideMotion = true
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @Environment(\.colorScheme) private var scheme
     @AppStorage("motionReduceAll") private var reduceAll = false
     @StateObject private var barScroll = BarScrollTracker()
 
-    /// Website navigation (build 93): direction-aware .52s page
-    /// transition, pending tap queued during it, follow actions
-    /// (tooltip) after 580ms, safety clear at 1100ms, same-tab
-    /// tap scrolls to top.
     private var tabBinding: Binding<Int> {
         Binding(get: { tab }, set: { newTab in
+            if outgoingTab != nil {
+                // Queue latest; tapping the incoming tab settles
+                // here instead of scrolling it to top mid-slide.
+                pendingTab = newTab == tab ? nil : newTab
+                return
+            }
             guard newTab != tab else {
                 NotificationCenter.default.post(name: .scrollToTop, object: nil,
                                                 userInfo: ["tab": newTab])
-                return
-            }
-            if outgoingTab != nil {
-                pendingTab = newTab
                 return
             }
             startTransition(to: newTab)
@@ -109,16 +115,19 @@ struct RootView: View {
     }
 
     private func startTransition(to newTab: Int) {
-        previousTab = tab
+        transitionForward = newTab > tab
+        transitionStyle = MotionPrefs.pageStyle
         barHidden = false
-        barScroll.lastY = 0; barScroll.anchorY = 0
+        barScroll.lastY = 0
         activationSeq += 1; activations[newTab] = activationSeq
-        entranceForCurrent = entranceArmed
-        entranceArmed = false
-        barTipToken += 1
-        let tipToken = barTipToken
+        // Entrance belongs to Home only; visiting another tab
+        // first must not consume it or replay cards there.
+        entranceForCurrent = entranceArmed && newTab == 0
+        if newTab == 0 { entranceArmed = false }
+        tooltipTask?.cancel()
         barTip = false
         guard MotionPrefs.page else {
+            transitionTask?.cancel()
             outgoingTab = nil
             outgoingPose = false
             tab = newTab
@@ -126,39 +135,34 @@ struct RootView: View {
         }
         outgoingTab = tab
         outgoingPose = false
-        transitionToken += 1
-        let token = transitionToken
-        // Next runloop: the outgoing page first renders frozen
-        // at identity in its slot, then both poses animate.
-        DispatchQueue.main.async {
-            guard transitionToken == token else { return }
+        let showTip = !barTipShown.contains(newTab)
+        if showTip { barTipShown.insert(newTab) }
+        transitionTask?.cancel()
+        transitionTask = Task {
+            // Next runloop: the outgoing page first renders
+            // frozen at identity, then both poses animate.
+            try? await Task.sleep(nanoseconds: 16_000_000)
+            guard !Task.isCancelled else { return }
             withAnimation(MotionPrefs.pageCurve) {
                 tab = newTab
                 outgoingPose = true
             }
+            // Finish .52s after the animation STARTED (the old
+            // timer ran from the tap and cut the last frames).
+            try? await Task.sleep(nanoseconds: 520_000_000)
+            guard !Task.isCancelled else { return }
+            finishTransition()
         }
-        // Tooltip once per tab per session, after the 580ms
-        // follow-action delay so it never stacks on the slide.
-        if !barTipShown.contains(newTab) {
-            barTipShown.insert(newTab)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.58) {
-                guard barTipToken == tipToken else { return }
+        if showTip {
+            tooltipTask = Task {
+                try? await Task.sleep(nanoseconds: 580_000_000)
+                guard !Task.isCancelled, MotionPrefs.page,
+                      !barHidden else { return }
                 withAnimation(.easeOut(duration: 0.18)) { barTip = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                    if barTipToken == tipToken {
-                        withAnimation(.easeOut(duration: 0.18)) { barTip = false }
-                    }
-                }
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.18)) { barTip = false }
             }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.52) {
-            guard transitionToken == token else { return }
-            finishTransition()
-        }
-        // Safety: never leave a frozen page mounted past 1.1s.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
-            guard transitionToken == token, outgoingTab != nil else { return }
-            finishTransition()
         }
     }
 
@@ -175,21 +179,29 @@ struct RootView: View {
         }
     }
 
-    /// Page transition, build 93 (website View Transitions,
-    /// lightweight): both pages .52s pageCurve. Incoming slide
-    /// -64px scale .985 opacity 0 (stack -96, fade scale .99);
-    /// outgoing +42 scale .99 opacity 0 (stack scale .94
-    /// opacity .55 brightness .9) via pose modifiers on the
-    /// frozen outgoing page, removed after .52s, interruptible
-    /// through the pending queue. Direction mirrors in RTL/LTR
-    /// and forward/back like --vt-in/--vt-out.
-    private var forward: Bool { tab >= previousTab }
+    /// Page transition (website View Transitions, lightweight):
+    /// both pages .52s pageCurve. Incoming slide 64pt from the
+    /// forward side scale .985 opacity 0 (stack 96pt, fade
+    /// scale .99, cube 28° around the shared edge); outgoing
+    /// 42pt scale .99 opacity 0 (stack scale .94 opacity .55
+    /// brightness .9, cube rotates out around the opposite
+    /// edge — it used to fade to invisible, a ghost). Direction
+    /// mirrors in RTL/LTR and forward/back.
     private var dirSign: CGFloat { L10n.isRTL ? 1 : -1 }
-    private var inX: CGFloat { (forward ? -64 : 64) * dirSign }
-    private var outX: CGFloat { (forward ? 42 : -42) * dirSign }
+    private var inX: CGFloat { (transitionForward ? -64 : 64) * dirSign }
+    private var outX: CGFloat { (transitionForward ? 42 : -42) * dirSign }
+    private var cubeInAnchor: UnitPoint {
+        (transitionForward != L10n.isRTL) ? .leading : .trailing
+    }
+    private var cubeOutAnchor: UnitPoint {
+        cubeInAnchor == .leading ? .trailing : .leading
+    }
+    private var cubeInAngle: Double {
+        (transitionForward ? 28 : -28) * Double(dirSign)
+    }
     private var pageTransition: AnyTransition {
         guard MotionPrefs.page else { return .identity }
-        switch MotionPrefs.pageStyle {
+        switch transitionStyle {
         case "fade":
             return .modifier(
                 active: PageSlideModifier(x: 0, scale: 0.99, opacity: 0),
@@ -200,10 +212,10 @@ struct RootView: View {
                 identity: PageSlideModifier(x: 0, scale: 1, opacity: 1))
         case "cube":
             return .modifier(
-                active: PageCubeModifier(angle: forward ? 28 : -28,
-                                         anchor: forward ? .leading : .trailing),
+                active: PageCubeModifier(angle: cubeInAngle,
+                                         anchor: cubeInAnchor),
                 identity: PageCubeModifier(angle: 0,
-                                           anchor: forward ? .leading : .trailing))
+                                           anchor: cubeInAnchor))
         default:
             return .modifier(
                 active: PageSlideModifier(x: inX, scale: 0.985, opacity: 0),
@@ -211,15 +223,24 @@ struct RootView: View {
         }
     }
     /// Outgoing pose values at transition end (identity at rest).
+    /// Cube is posed by PageCubeModifier in the body, not here.
     private var outPose: (x: CGFloat, scale: CGFloat, opacity: Double,
                           brightness: Double) {
         guard outgoingPose else { return (0, 1, 1, 0) }
-        switch MotionPrefs.pageStyle {
+        switch transitionStyle {
         case "fade": return (0, 1, 0, 0)
         case "stack": return (0, 0.94, 0.55, -0.1)
-        case "cube": return (0, 1, 0, 0)
+        case "cube": return (0, 1, 1, 0)
         default: return (outX, 0.99, 0, 0)
         }
+    }
+
+    private func settleForReduceMotion() {
+        transitionTask?.cancel()
+        tooltipTask?.cancel()
+        barHidden = false
+        barTip = false
+        finishTransition()
     }
 
     @ViewBuilder
@@ -234,15 +255,11 @@ struct RootView: View {
     }
 
     var body: some View {
-        // Only the selected page exists (build 85), and build 90
-        // scopes .id(tab)/transition to the PAGE ONLY. They used
-        // to sit on the whole root ZStack with the bar/toast/intro
-        // overlays attached after them, so every tap recreated
-        // the entire subtree — tab bar, indicator namespace and
-        // icon loops included — mid-transition. Now the bar is
-        // stable, its indicator truly slides, and the opaque
-        // ground means the incoming page never composites over
-        // the outgoing one or the window.
+        // Only the selected page (plus the frozen outgoing page
+        // during the .52s transition) exists; the transition is
+        // scoped to the page slots only, so the bar, its
+        // indicator namespace and the toast/intro overlays are
+        // never recreated mid-transition.
         ZStack {
             Theme.bg(scheme).ignoresSafeArea()
             // Constant ForEach slots: the outgoing page keeps its
@@ -253,29 +270,38 @@ struct RootView: View {
                     let isOutgoing = t == outgoingTab && t != tab
                     pageView(t)
                         .pageActivation(activations[t])
+                        .environment(\.motionEpochKey,
+                                     "tab\(t)-\(activations[t])")
                         .environment(\.pageIsActive, !showIntro && !isOutgoing)
                         .environment(\.entranceEnabled,
                                      t == tab && entranceForCurrent)
                         .transaction { tr in
                             if isOutgoing { tr.disablesAnimations = true }
                         }
-                        .allowsHitTesting(!isOutgoing)
+                        // No page touches during the slide: a tap
+                        // could open a sheet over the transition.
+                        // Bar taps still queue via tabBinding.
+                        .allowsHitTesting(outgoingTab == nil && !showIntro)
                         .offset(x: isOutgoing ? outPose.x : 0)
                         .scaleEffect(isOutgoing ? outPose.scale : 1)
                         .opacity(isOutgoing ? outPose.opacity : 1)
                         .brightness(isOutgoing ? outPose.brightness : 0)
+                        .modifier(PageCubeModifier(
+                            angle: isOutgoing && transitionStyle == "cube"
+                                && outgoingPose ? -cubeInAngle : 0,
+                            anchor: cubeOutAnchor))
                         .zIndex(t == tab ? 1 : 0)
                         .transition(pageTransition)
                 }
             }
         }
-        // One animation only (in tabBinding): the extra
-        // .animation(value: tab) stacked a second curve (audit #4).
+        // One page animation only (in startTransition).
         .fontWeight(fontFamily == "heavy" ? .heavy : nil)
         .fontDesign(AppFont.design)
         .tint(Theme.emerald)
         .environmentObject(toasts)
-        // Website bar: floating glass capsule, centre الرئيسية raised.
+        .environment(\.toastCenter, toasts)
+        // Website bar: floating glass capsule, five equal tabs.
         .overlay(alignment: .bottom) {
             // Tooltip is an overlay on the bar, not a VStack row:
             // as a row it grew the stack and shoved the bar up
@@ -286,7 +312,7 @@ struct RootView: View {
                     if barTip && !barHidden {
                         // Five equal slots matching the bar buttons;
                         // no GeometryReader measure per tap
-                        // (SMALL-motion3).
+                        // (no per-tap measurement).
                         HStack(spacing: 0) {
                             ForEach(0..<5, id: \.self) { slot in
                                 let order = tab // HStack already mirrors in RTL; reversing again put the tip over the mirrored tab
@@ -316,11 +342,13 @@ struct RootView: View {
                 .padding(.horizontal, 14)
                 .padding(.bottom, 12)
                 .opacity(barHidden ? 0 : 1)
-                .animation(MotionPrefs.barHide ? MotionPrefs.barOpacityCurve : nil,
-                           value: barHidden)
                 .offset(y: barHidden ? 120 : 0)
                 .allowsHitTesting(!barHidden)
-                .animation(MotionPrefs.barHide ? MotionPrefs.barCurve : nil, value: barHidden)
+                // ONE bar animation (website bar .45): two stacked
+                // .animation(value:) modifiers fought over the
+                // same state change.
+                .animation(MotionPrefs.barHide ? MotionPrefs.barCurve : nil,
+                           value: barHidden)
         }
         // ToastOverlay receives the center explicitly: overlay content is not a
         // descendant of the environmentObject modifier above, and reading a
@@ -330,12 +358,16 @@ struct RootView: View {
             if showIntro {
                 IntroView {
                     guard showIntro else { return }
-                    // Quick lift over the already-settled, opaque
-                    // home page. No activation bump: pageIsActive
-                    // flipping already restarts what must restart,
-                    // and the bump re-fired entrance replays so
-                    // home ghosted in a second time after the intro.
-                    if MotionPrefs.reduceAll || !MotionPrefs.page {
+                    // Home entrance + icon phase start NOW, as the
+                    // intro lifts (they used to run unseen beneath
+                    // it): pageIsActive flipping arms the entrance
+                    // gate, and the activation bump gives home a
+                    // fresh motion epoch. Entrance is consumed so
+                    // the next tab does not replay cards.
+                    entranceArmed = false
+                    activationSeq += 1
+                    activations[tab] = activationSeq
+                    if MotionPrefs.reduceAll || !MotionPrefs.entrance {
                         showIntro = false
                     } else {
                         withAnimation(.easeInOut(duration: 0.45)) { showIntro = false }
@@ -344,9 +376,21 @@ struct RootView: View {
                 .transition(.opacity)
             }
         }
+        .onOpenURL { url in
+            guard url.scheme == "sakina" else { return }
+            let host = url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let target: Int
+            switch host {
+            case "prayer", "calendar": target = 1
+            case "mushaf", "khatma": target = 2
+            case "adhkar", "tasbeeh", "salawat": target = 3
+            case "settings": target = 4
+            default: target = 0
+            }
+            if target != tab { tabBinding.wrappedValue = target }
+        }
         .onAppear {
             if !sheetsRetained { sheetsRetained = true; sheets.retain() }
-            MotionMigration.runOnce()
             // Migration: a forced Arabic default from older builds must not
             // override the device language unless the user explicitly chose.
             if !UserDefaults.standard.bool(forKey: "languageExplicit") {
@@ -367,36 +411,57 @@ struct RootView: View {
         }
         .onChange(of: sheets.depth) { _, depth in
             // Sheet dismissed: bar comes back instead of staying
-            // hidden from pre-sheet scrolling (MED-motion1).
+            // hidden from pre-sheet scrolling.
             if depth == 0 { barHidden = false }
         }
         .onReceive(NotificationCenter.default.publisher(for: .subpagePushed)) { _ in
             // Pushed subpage: show the bar (it used to stay hidden
             // because subpages never reported scroll offsets).
             barHidden = false
-            barScroll.lastY = 0; barScroll.anchorY = 0
+            barScroll.lastY = 0
         }
         .onReceive(NotificationCenter.default.publisher(for: .goToTab)) { note in
             if let target = note.userInfo?["tab"] as? Int { tabBinding.wrappedValue = target }
         }
-        .onChange(of: scrollMotion) { _, on in
-            if !on { barTip = false }
-        }
         .onChange(of: barHideMotion) { _, on in
-            if !on { barHidden = false }
+            if !on {
+                barHidden = false
+                barTip = false
+                tooltipTask?.cancel()
+            }
+        }
+        .onChange(of: pageMotion) { _, on in
+            // Page motion off mid-transition: settle immediately
+            // instead of leaving a frozen ghost page mounted.
+            if !on {
+                transitionTask?.cancel()
+                tooltipTask?.cancel()
+                barTip = false
+                finishTransition()
+            }
         }
         .onChange(of: reduceAll) { _, on in
-            if on { barHidden = false; barTip = false }
+            if on { settleForReduceMotion() }
         }
         .onChange(of: systemReduce) { _, on in
-            if on { barHidden = false; barTip = false }
+            if on { settleForReduceMotion() }
+        }
+        .onDisappear {
+            transitionTask?.cancel()
+            tooltipTask?.cancel()
+            if sheetsRetained {
+                sheetsRetained = false
+                sheets.release()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .barScrollOffset)) { note in
             // Website system: hide scrolling down past 150, show scrolling
             // up or near the top. Fed by onScrollGeometryChange on each
             // page's ScrollView — the old preference reporter sat inside
             // LazyVStacks, got recycled off-screen, and the bar reappeared.
-            guard MotionPrefs.barHide, let info = note.userInfo,
+            guard MotionPrefs.barHide, !showIntro, outgoingTab == nil,
+                  sheets.depth == 0,
+                  let info = note.userInfo,
                   let pageTab = info["tab"] as? Int, pageTab == tab,
                   let y = info["y"] as? CGFloat else { return }
             // Website: hide scrolling down past 150, show on any
@@ -412,11 +477,10 @@ struct RootView: View {
         }
         // Reduce Motion (system or app) disables every animation
         // transaction, including navigation push and sheet
-        // presentation, which no per-view switch could reach (#1).
-        // Page-motion OFF is scoped instead via
+        // presentation. Page-motion OFF is scoped via
         // pageMotionTransaction() on each NavigationStack, so it
         // stops push/sheet animation without killing press/icon
-        // motion app-wide (build 92, BIG5).
+        // motion app-wide.
         .transaction { t in
             if systemReduce || reduceAll {
                 t.animation = nil
@@ -426,20 +490,23 @@ struct RootView: View {
         .environment(\.layoutDirection, L10n.isRTL ? .rightToLeft : .leftToRight)
         .environment(\.locale, Locale(identifier: L10n.lang))
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
-        // Build 92 (BIG6): NO .id() on the root for language/font/
-        // theme. The old identity swap rebuilt the whole app,
-        // losing tab + navigation place and replaying every
-        // entrance/icon motion. @AppStorage language/fontFamily/
-        // accentTheme above already re-renders this view, and
-        // Theme/L10n/AppFont read the new values in place, so the
-        // change applies app-wide with state preserved.
+        // NO .id() on the root for language/font/theme: the old
+        // identity swap rebuilt the whole app, losing tab +
+        // navigation place and replaying every entrance/icon
+        // motion. @AppStorage re-renders in place instead.
         // Reading dynamicTypeSize (via this no-op animation value)
         // re-renders the root when text size changes so AppFont's
         // scaled fonts refresh live.
         .animation(nil, value: dynamicTypeSize)
-        .onChange(of: language) { _, _ in barTip = false }
+        .onChange(of: language) { _, _ in
+            barTip = false
+            tooltipTask?.cancel()
+        }
         .onChange(of: interface) { _, _ in entranceArmed = true }
-        .onChange(of: accentTheme) { _, _ in barTip = false }
+        .onChange(of: accentTheme) { _, _ in
+            barTip = false
+            tooltipTask?.cancel()
+        }
     }
 }
 
@@ -447,27 +514,27 @@ struct RootView: View {
 /// updates never re-evaluate the root view; only the hide/show toggle does.
 final class BarScrollTracker: ObservableObject {
     var lastY: CGFloat = 0
-    var anchorY: CGFloat = 0
 }
 
-/// Zero-height reporter placed at the top of a page's scroll content.
+/// Zero-height anchor at the top of a page's scroll content
+/// (scroll-to-top target only; offset reporting is
+/// BarScrollTracking on iOS 18 / ScrollReporter17 on iOS 17).
 struct BarScrollReporter: View {
     let tab: Int
     var body: some View {
-        // Anchor only (scroll-to-top target). Offset reporting is
-        // ScrollReporter17 on the content container — this row's
-        // old preference reporter fought it on iOS 17 (#3).
         Color.clear.frame(height: 0)
     }
 }
 
-/// Per-icon motion for the selected bar tab (build 93, website
+/// Per-icon motion for the selected bar tab (website
 /// tabHome/tabClock/tabBook/tabMoon/icGear): cycle 3.6s
 /// ease-in-out, rest after 56%, full amplitudes — home y-3
 /// scale 1.14, clock +24/-18, mushaf rotateY 38 scale 1.12,
 /// crescent -17 scale 1.12, gear 7s linear continuous while
-/// visible (website; rests only when hidden/off/reduce/sheet).
-/// Driven by the shared IconMotionClock, no per-icon loop.
+/// visible. Build 94 engine: own channel on the shared clock,
+/// phase from when this tab became selected/visible, and no
+/// registration at all while the bar is hidden, under the
+/// intro, under a sheet, or motion is off.
 struct BarIconMotion: View {
     let tag: Int
     let symbol: String
@@ -477,21 +544,25 @@ struct BarIconMotion: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.sheetDepth) private var sheetDepth
+    @StateObject private var channel = IconMotionChannel()
     @ObservedObject private var sheets = SheetMonitor.shared
-    @ObservedObject private var clock = IconMotionClock.shared
-    @State private var retained = false
-    private var active: Bool {
+    @State private var sheetsRetained = false
+    private var baseEnabled: Bool {
         visible && iconsOn && !reduceAll && !systemReduce
-            && scenePhase == .active && sheets.depth <= sheetDepth
+            && scenePhase == .active
+    }
+    private var active: Bool {
+        baseEnabled && sheets.depth <= sheetDepth
     }
     /// (rotation, scale, offsetY, rotationY)
     private var pose: (Double, Double, Double, Double) {
         guard active else { return (0, 1, 0, 0) }
         if tag == 4 {
-            let angle = clock.elapsed.truncatingRemainder(dividingBy: 7) / 7 * 360
+            let angle = channel.localElapsed
+                .truncatingRemainder(dividingBy: 7) / 7 * 360
             return (angle, 1, 0, 0)
         }
-        guard let f = IconMotionClock.cycle(elapsed: clock.elapsed,
+        guard let f = IconMotionClock.cycle(elapsed: channel.localElapsed,
                                             delay: 0, period: 3.6)
         else { return (0, 1, 0, 0) }
         let k = IconMotionClock.key
@@ -528,42 +599,52 @@ struct BarIconMotion: View {
             .rotation3DEffect(.degrees(pose.3),
                               axis: (x: 0, y: 1, z: 0), perspective: 0.6)
             .offset(y: pose.2)
-            .onAppear {
-                if !retained {
-                    retained = true
-                    sheets.retain()
-                    clock.retain(depth: sheetDepth)
+            .onDisappear {
+                IconMotionClock.shared.unregister(channel)
+                if sheetsRetained {
+                    sheetsRetained = false
+                    sheets.release()
                 }
             }
-            .onDisappear {
-                if retained {
-                    retained = false
+            .task(id: "\(active)-\(baseEnabled)-\(tag)") {
+                if baseEnabled && !sheetsRetained {
+                    sheetsRetained = true
+                    sheets.retain()
+                } else if !baseEnabled && sheetsRetained {
+                    sheetsRetained = false
                     sheets.release()
-                    clock.release(depth: sheetDepth)
+                }
+                if active {
+                    IconMotionClock.shared.register(
+                        channel, key: "bar-\(tag)",
+                        delay: 0, period: tag == 4 ? 7 : 3.6,
+                        windows: [(0, 0.56)],
+                        continuous: tag == 4)
+                } else {
+                    IconMotionClock.shared.unregister(channel)
                 }
             }
             .accessibilityHidden(true)
     }
 }
 
-/// The website's tab bar with its complete system, recreated natively:
-/// floating glass, radius 24, inset 14, bottom 12, padding 6, card 88%
-/// over blur, 1pt line border, shadow 0 14 34 rgba(4,30,20,.22).
-/// Order الرئيسية / المواقيت / المصحف / الأذكار / الإعدادات — no raised
-/// centre disc. Buttons flex equally, icon 21, label 11.5 semibold,
-/// padding 8/6, muted; the emerald indicator (radius 17; dark
-/// emerald2) slides elastically to the selected button, whose
-/// icon+label turn white. The settings gear spins one revolution
-/// in 3.6s then rests 2.4s while selected. Hiding on scroll is
-/// wired in RootView. Build 92 (MED-motion5): one material layer
-/// (was material + 88% card fill stacked) and cheaper shadows,
-/// since the bar floats over scrolling content.
+/// The website's tab bar, recreated natively: floating glass,
+/// radius 24, inset 14, bottom 12, padding 6, one material
+/// layer, 1pt line border. Order الرئيسية / المواقيت / المصحف /
+/// الأذكار / الإعدادات — no raised centre disc. Buttons flex
+/// equally, icon 21, label 11.5 semibold, padding 8/6, muted;
+/// the emerald indicator (radius 17; dark emerald2) slides
+/// with the website indicator curve to the selected button,
+/// whose icon+label turn white and whose icon runs its own
+/// idle motion (gear: 7s continuous). Hiding on scroll is
+/// wired in RootView.
 struct WebsiteTabBar: View {
     @Binding var tab: Int
     var visible: Bool = true
     var motionActive: Bool = true
     @AppStorage("motionIcons") private var iconsOn = true
     @AppStorage("motionReduceAll") private var reduceAll = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduce
     @Environment(\.colorScheme) private var scheme
     @Namespace private var indicatorNS
 
@@ -598,9 +679,8 @@ struct WebsiteTabBar: View {
 
     @ViewBuilder
     func icon(_ item: Item, selected: Bool) -> some View {
-        if selected && iconsOn && MotionPrefs.icons {
-            // Approved preview skyn-hrk-yqwnt-lbr-lhly: every selected
-            // bar icon moves with its own motion, like the gear.
+        if selected && iconsOn && !reduceAll && !systemReduce {
+            // Every selected bar icon moves with its own motion.
             BarIconMotion(tag: item.tag, symbol: item.symbol, visible: visible && motionActive)
         } else {
             Image(systemName: item.symbol)
@@ -647,11 +727,11 @@ extension Notification.Name {
 }
 
 extension View {
-    /// Reports this ScrollView's real content offset for the website bar
-    /// hide/show system. Attach to the ScrollView itself. Quantized
-    /// to 4pt so scrolling does not post a notification per frame
-    /// into the root view (hide/show thresholds are 40/60pt), and
-    /// silent while the bar-hide switch is off.
+    /// Reports this ScrollView's real content offset for the
+    /// website bar hide/show system (iOS 18; iOS 17 uses
+    /// ScrollReporter17). Attach to the ScrollView itself.
+    /// Quantized to 2pt, silent while the bar-hide switch or
+    /// Reduce Motion is off/on respectively.
     func barScrollTracking(tab: Int) -> some View {
         modifier(BarScrollTracking(tab: tab))
     }
@@ -660,19 +740,20 @@ struct BarScrollTracking: ViewModifier {
     let tab: Int
     @AppStorage("motionBarHide") private var barHideOn = true
     @AppStorage("motionReduceAll") private var reduceAll = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduce
     @State private var lastY: CGFloat = -100
-    private var tracking: Bool { barHideOn && !reduceAll }
+    private var tracking: Bool { barHideOn && !reduceAll && !systemReduce }
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content.onScrollGeometryChange(for: CGFloat.self) { geo in
                 // Constant while off: no action, no notification,
-                // no root updates (build 92, MED-motion1).
+                // no root updates.
                 guard tracking else { return 0 }
                 return geo.contentOffset.y + geo.contentInsets.top
             } action: { _, y in
                 guard tracking else { return }
                 ScrollActivity.shared.note(y: y)
-                guard abs(y - lastY) >= 4 else { return }
+                guard abs(y - lastY) >= 2 else { return }
                 lastY = y
                 NotificationCenter.default.post(
                     name: .barScrollOffset, object: nil,
@@ -686,10 +767,9 @@ struct BarScrollTracking: ViewModifier {
 
 
 
-/// Cube page transition face: rotates in around the shared
-/// vertical edge over the opaque ground. Build 90: 28° and at
-/// most 25% fade (was 52° fading to 35% opacity with the old
-/// page showing through — the worst ghost of the four styles).
+/// Cube page transition face: rotates around the shared
+/// vertical edge over the opaque ground, 28° and at most 25%
+/// fade, for both the incoming and outgoing pages.
 struct PageCubeModifier: ViewModifier {
     let angle: Double
     let anchor: UnitPoint

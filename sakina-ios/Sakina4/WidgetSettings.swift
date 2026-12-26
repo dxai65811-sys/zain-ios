@@ -5,6 +5,15 @@ import WidgetKit
 /// الويدجت يحسب بنفسه على الافتراضي بدل عرض بيانات وهمية.
 enum WidgetSync {
     static let appGroup = "group.com.dx.sakina"
+    /// True only when this build's signing actually grants the App
+    /// Group container. UserDefaults(suiteName:) is non-nil even
+    /// without the entitlement, so it cannot detect the cut;
+    /// containerURL can. Unsigned/free-signed builds usually lose
+    /// the group — the page says so instead of promising sync.
+    static var isShared: Bool {
+        FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: appGroup) != nil
+    }
     private static var lastSync = Date.distantPast
     private static var pending = false
     private static let lock = NSLock()
@@ -48,8 +57,8 @@ enum WidgetSync {
         group.set(standard.integer(forKey: "minuteAdjust"), forKey: "sakina.minuteAdjust")
         group.set(standard.string(forKey: "widgetFace") ?? "strong", forKey: "sakina.widgetFace")
         group.set(standard.string(forKey: "widgetStyle") ?? "emerald", forKey: "sakina.widgetStyle")
-        group.set(standard.integer(forKey: "tasbeehCount"), forKey: "sakina.tasbeehCount")
-        group.set(standard.integer(forKey: "tasbeehTotal"), forKey: "sakina.tasbeehTotal")
+        group.set(max(0, standard.integer(forKey: "tasbeehCount")), forKey: "sakina.tasbeehCount")
+        group.set(max(0, standard.integer(forKey: "tasbeehTotal")), forKey: "sakina.tasbeehTotal")
         // User's own tasbeeh goal for the widget ring (was fixed 33).
         let goal = standard.object(forKey: "tasbeehTarget") as? Int ?? 33
         group.set(max(1, goal), forKey: "sakina.tasbeehGoal")
@@ -65,7 +74,7 @@ enum WidgetSync {
         let today = HomeData.todayKey
         group.set(standard.string(forKey: "salawatDate") == today ? standard.integer(forKey: "salawatCount") : 0, forKey: "sakina.salawatCount")
         group.set(today, forKey: "sakina.salawatDate")
-        group.set(standard.integer(forKey: "khatmaPagesTotal"), forKey: "sakina.khatmaPages")
+        group.set(max(0, standard.integer(forKey: "khatmaPagesTotal")), forKey: "sakina.khatmaPages")
         group.set(adhkarDone, forKey: "sakina.adhkarDone")
         group.set(today, forKey: "sakina.adhkarDoneDate")
         // ALL adhkar sections (build 92): the 6 main categories plus
@@ -75,6 +84,8 @@ enum WidgetSync {
             DhikrCounts.isComplete($0)
         }.count
         group.set(adhkarDone + extra, forKey: "sakina.adhkarDoneTotal")
+        group.set(DhikrCounts.allCategories.count,
+                  forKey: "sakina.adhkarSectionsTotal")
         group.set(today, forKey: "sakina.adhkarDoneTotalDate")
         WidgetCenter.shared.reloadAllTimelines()
     }
@@ -95,6 +106,45 @@ struct WidgetPage: View {
     @State private var highlight: String? = nil
     @State private var selectedWidget = "prayer"
     @State private var appeared = false
+    /// Preview data loaded ONCE per appearance (build 94): body
+    /// previously re-read UserDefaults, recomputed prayer maths and
+    /// recounted adhkar sections on every render pass (the adhkar
+    /// count alone ran 3x per pass). Counters cannot change while
+    /// this page is open, so a snapshot is exact, not stale.
+    struct PreviewSnapshot {
+        let nextPrayer: Prayer
+        let nextTime: Date
+        let today: DayPrayerTimes
+        let cityName: String
+        let tasbeehCount: Int
+        let tasbeehTotal: Int
+        let adhkarDone: Int
+        let adhkarTotal: Int
+        let salawat: Int
+        let khatmaPages: Int
+        static func load() -> PreviewSnapshot {
+            let standard = UserDefaults.standard
+            let next = PrayerDayCache.nextAndPrevious(at: Date()).next
+            let done = DhikrCounts.completedCategoryCount
+                + ["waking", "home", "mosque", "travel"].filter {
+                    DhikrCounts.isComplete($0)
+                }.count
+            return PreviewSnapshot(
+                nextPrayer: next.0, nextTime: next.1,
+                today: PrayerDayCache.times(on: Date()),
+                cityName: Prefs.city.name,
+                tasbeehCount: max(0, standard.integer(forKey: "tasbeehCount")),
+                tasbeehTotal: max(0, standard.integer(forKey: "tasbeehTotal")),
+                adhkarDone: done,
+                adhkarTotal: DhikrCounts.allCategories.count,
+                salawat: standard.string(forKey: "salawatDate")
+                    == HomeData.todayKey
+                    ? max(0, standard.integer(forKey: "salawatCount")) : 0,
+                khatmaPages: max(0, standard.integer(
+                    forKey: "khatmaPagesTotal")))
+        }
+    }
+    @State private var snapshot = PreviewSnapshot.load()
 
     private var previewScheme: ColorScheme {
         appearanceTab == "light" ? .light : appearanceTab == "dark" ? .dark : scheme
@@ -105,6 +155,7 @@ struct WidgetPage: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     header.revealOnAppear(0)
+                    if !WidgetSync.isShared { appGroupBanner }
                     faceChooser.revealOnAppear(1)
                     // Build 86 (Dx verdict 85: page opened, no widgets
                     // visible): the widget list is FIRST and always
@@ -125,6 +176,7 @@ struct WidgetPage: View {
         .navigationTitle(setText("الويدجت", "widgetSection"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            snapshot = PreviewSnapshot.load()
             previewTab = face
             guard !appeared else { return }
             if MotionPrefs.entrance {
@@ -146,10 +198,29 @@ struct WidgetPage: View {
                 Text(setText("ويدجت سكينة", "sakinaWidgetsWord"))
                     .font(AppFont.ui(size: 28, weight: .bold))
             }
-            Text(setTextFmt("معاينة تفاعلية لوجهتي الويدجت. الواجهة المختارة دلوقتي «\(face == "calm" ? "الهدوء" : "الأقوى")» هي اللي بتظهر على الويدجت الفعلي على شاشتك — بمواقيت مدينتك \(CityNames.display(Prefs.city.name)) وعدّاد حي للصلاة القادمة. إضافة الويدجت من الشاشة الرئيسية بالضغط المطوّل.", "widgetPreviewLong", "\(face == "calm" ? setText("الهدوء", "widgetCalm") : setText("الأقوى", "widgetStrong"))", "\(CityNames.display(Prefs.city.name))"))
+            Text(setTextFmt("معاينة تفاعلية لوجهتي الويدجت. الواجهة المختارة دلوقتي «\(face == "calm" ? "الهدوء" : "الأقوى")» هي اللي بتظهر على الويدجت الفعلي على شاشتك — بمواقيت مدينتك \(CityNames.display(snapshot.cityName)) وعدّاد للصلاة القادمة. إضافة الويدجت من الشاشة الرئيسية بالضغط المطوّل.", "widgetPreviewLong", "\(face == "calm" ? setText("الهدوء", "widgetCalm") : setText("الأقوى", "widgetStrong"))", "\(CityNames.display(snapshot.cityName))"))
                 .font(.subheadline).foregroundStyle(SetPal.muted(scheme))
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// Honest fallback notice: without the App Group the installed
+    /// widgets cannot receive city/counters/face/style.
+    private var appGroupBanner: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(Theme.goldText(scheme))
+            Text(L10n.t("appGroupUnavailable"))
+                .font(AppFont.ui(size: 13))
+                .foregroundStyle(SetPal.muted(scheme))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(SetPal.card(scheme))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18)
+            .stroke(SetPal.gold.opacity(0.55), lineWidth: 1))
     }
 
     private var faceChooser: some View {
@@ -158,10 +229,10 @@ struct WidgetPage: View {
                 .font(AppFont.ui(size: 14, weight: .bold)).foregroundStyle(SetPal.muted(scheme))
                 .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .top, spacing: 12) {
-                faceCard(id: "calm", number: "١", title: setText("الهدوء", "widgetCalm"),
+                faceCard(id: "calm", number: L10n.num(1), title: setText("الهدوء", "widgetCalm"),
                          desc: setText("بطاقات بيضاء بسيطة وواضحة، إحساس طبيعي زي ويدجت آيفون",
                                        "calmWidgetDesc2"), dark: false)
-                faceCard(id: "strong", number: "٢", title: setText("الأقوى", "widgetStrong"),
+                faceCard(id: "strong", number: L10n.num(2), title: setText("الأقوى", "widgetStrong"),
                          desc: setText("قوس شمس حي وبطاقات زمردية وذهبية، حضور أقوى على الشاشة",
                                        "strongWidgetDesc2"), dark: true)
             }
@@ -260,8 +331,8 @@ struct WidgetPage: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(setText("شوفها على الشاشة", "seeItOnScreen"))
                 .font(AppFont.ui(size: 18, weight: .bold))
-            segmented(options: [("calm", setText("الهدوء كاملة", "calmFull"), "١"),
-                                ("strong", setText("الأقوى كاملة", "strongFull"), "٢"),
+            segmented(options: [("calm", setText("الهدوء كاملة", "calmFull"), L10n.num(1)),
+                                ("strong", setText("الأقوى كاملة", "strongFull"), L10n.num(2)),
 ],
                       selection: $previewTab) { value in
                 if value == "calm" || value == "strong" { face = value }
@@ -314,8 +385,8 @@ struct WidgetPage: View {
                                     value: Fmt.hijri(Date()), detail: Fmt.gregorian(Date()))
                     lightWidgetCard(title: setText("السبحة", "tasbeeh"),
                                     symbol: "circle.grid.cross.fill",
-                                    value: L10n.num(tasbeehCount),
-                                    detail: setTextFmt("المجموع \(L10n.num(tasbeehTotal))", "totalFmt", "\(L10n.num(tasbeehTotal))"))
+                                    value: L10n.num(snapshot.tasbeehCount),
+                                    detail: setTextFmt("المجموع \(L10n.num(snapshot.tasbeehTotal))", "totalFmt", "\(L10n.num(snapshot.tasbeehTotal))"))
                 }
             }
         }
@@ -326,32 +397,41 @@ struct WidgetPage: View {
     }
 
     private var nextPrayerLine: String {
-        let next = Prefs.calculator.nextAndPrevious(at: Date()).next
-        return "\(next.0.localizedName) · \(Fmt.time(next.1))"
+        "\(snapshot.nextPrayer.localizedName) · \(Fmt.time(snapshot.nextTime))"
     }
     private var countdownLine: String {
-        let next = Prefs.calculator.nextAndPrevious(at: Date()).next
-        return "\(setText("متبقي", "remaining")) \(Fmt.countdown(next.1.timeIntervalSince(Date()))) — \(CityNames.display(Prefs.city.name))"
+        "\(setText("متبقي", "remaining")) \(Fmt.countdown(snapshot.nextTime.timeIntervalSince(Date()))) — \(CityNames.display(snapshot.cityName))"
     }
-    private var tasbeehCount: Int { UserDefaults.standard.integer(forKey: "tasbeehCount") }
-    private var tasbeehTotal: Int { UserDefaults.standard.integer(forKey: "tasbeehTotal") }
     private var dhikrLabel: String {
-        let hour = Calendar.current.component(.hour, from: Date())
+        // City-zone hour, not device hour (build 94).
+        let hour = CityDay.gregorian.component(.hour, from: Date())
         return hour < 12 ? setText("أذكار الصباح", "morningAdhkar")
                          : setText("أذكار المساء", "eveningAdhkar")
     }
     private var adhkarLabel: String {
-        // Live from today's tap counters (0 on a new day), not the
-        // published copy, so the preview is right even before a sync.
-        let done = DhikrCounts.completedCategoryCount
-            + ["waking", "home", "mosque", "travel"].filter {
-                DhikrCounts.isComplete($0)
-            }.count
-        return setTextFmt("أنجزت \(L10n.num(done)) أقسام اليوم", "completedSectionsToday", "\(L10n.num(done))")
+        setTextFmt("أنجزت \(L10n.num(snapshot.adhkarDone))/\(L10n.num(snapshot.adhkarTotal)) أقسام اليوم",
+                   "completedSectionsToday",
+                   "\(L10n.num(snapshot.adhkarDone))/\(L10n.num(snapshot.adhkarTotal))")
     }
-    private var salawatCount: Int {
-        UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
-            ? UserDefaults.standard.integer(forKey: "salawatCount") : 0
+    /// The installed verse/dhikr widgets rotate five fixed texts by
+    /// city-zone day-of-year (WFmt in SakinaWidgets); the preview
+    /// must show that same rotation, not HomeData's mushaf verse /
+    /// full dhikr pool, or preview != widget (build 94).
+    private var widgetDayIndex: Int {
+        (CityDay.gregorian.ordinality(of: .day, in: .year, for: Date()) ?? 1) % 5
+    }
+    private var widgetVerse: (String, String) {
+        let verses = ["﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾",
+                      "﴿أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ﴾",
+                      "﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾",
+                      "﴿إِنَّ اللَّهَ مَعَ الصَّابِرِينَ﴾",
+                      "﴿فَاذْكُرُونِي أَذْكُرْكُمْ﴾"]
+        return (verses[widgetDayIndex],
+                L10n.t("verseRef\(widgetDayIndex + 1)"))
+    }
+    private var widgetDhikr: String {
+        ["سبحان الله", "الحمد لله", "الله أكبر", "أستغفر الله",
+         "لا إله إلا الله"][widgetDayIndex]
     }
 
     /// The widget tapped in «كل الويدجت», shown with its real data.
@@ -373,9 +453,9 @@ struct WidgetPage: View {
                     .background(SetPal.gold.opacity(0.16)).clipShape(Capsule())
             }
             if selectedWidget == "prayer" && previewTab == "strong" {
-                SunArcPreview(today: Prefs.calculator.times(on: Date()),
+                SunArcPreview(today: snapshot.today,
                               now: Date(),
-                              next: Prefs.calculator.nextAndPrevious(at: Date()).next.0,
+                              next: snapshot.nextPrayer,
                               dark: dark)
                     .frame(height: 84)
             }
@@ -435,33 +515,32 @@ struct WidgetPage: View {
     }
     private func widgetValue(_ id: String) -> String {
         switch id {
-        case "ayah": return HomeData.verseOfDay.0
-        case "dhikr": return dhikrLabel
+        case "ayah": return widgetVerse.0
+        case "dhikr": return widgetDhikr
         case "adhkar": return adhkarLabel
-        case "tasbeeh": return L10n.num(tasbeehCount)
+        case "tasbeeh": return L10n.num(snapshot.tasbeehCount)
         case "hijri": return Fmt.hijri(Date())
         case "whiteDays":
+            // Same count the installed widget shows, including
+            // across the month boundary (was "next month" vague).
             let day = HomeData.hijriDay()
             return (13...15).contains(day) ? L10n.t("whiteDaysToday")
-                : day < 13 ? "\(L10n.t("whiteDaysAfter")) \(L10n.num(13 - day))"
-                : L10n.t("whiteDaysNextMonth")
+                : "\(L10n.t("whiteDaysAfter")) \(L10n.num(HomeData.daysToWhiteDays())) \(L10n.t("daysWord"))"
         case "khatma":
-            let pages = UserDefaults.standard.integer(forKey: "khatmaPagesTotal")
-            return "\(L10n.num(pages)) / \(L10n.num(604))"
-        case "salawat": return L10n.num(salawatCount)
+            return "\(L10n.num(min(604, snapshot.khatmaPages))) / \(L10n.num(604))"
+        case "salawat": return L10n.num(snapshot.salawat)
         default: return nextPrayerLine
         }
     }
     private func widgetDetail(_ id: String) -> String {
         switch id {
-        case "ayah": return HomeData.verseOfDay.1
+        case "ayah": return widgetVerse.1
         case "dhikr", "adhkar": return adhkarLabel
-        case "tasbeeh": return setTextFmt("المجموع \(L10n.num(tasbeehTotal))", "totalFmt", "\(L10n.num(tasbeehTotal))")
+        case "tasbeeh": return setTextFmt("المجموع \(L10n.num(snapshot.tasbeehTotal))", "totalFmt", "\(L10n.num(snapshot.tasbeehTotal))")
         case "hijri": return Fmt.gregorian(Date())
         case "whiteDays": return setText("١٣ و١٤ و١٥ من الشهر الهجري", "whiteDaysDatesShort")
         case "khatma":
-            let pages = UserDefaults.standard.integer(forKey: "khatmaPagesTotal")
-            return L10n.percent(min(100, pages * 100 / 604))
+            return L10n.percent(min(604, snapshot.khatmaPages) * 100 / 604)
         case "salawat": return setText("صلواتك اليوم", "yourSalawatToday")
         default: return countdownLine
         }
@@ -475,12 +554,15 @@ struct WidgetPage: View {
         // in both faces; strong keeps the gold ring, calm emerald.
         let dark = previewDark
         return HStack(spacing: 14) {
-            lockCircle(symbol: "moon.fill", value: nextPrayerLine,
-                       label: setText("القادمة", "nextBadge"), dark: dark)
-            lockCircle(symbol: "calendar", value: L10n.num(HomeData.hijriDay()),
-                       label: setText("هجري", "hijri"), dark: dark)
-            lockCircle(symbol: "circle.grid.cross.fill", value: L10n.num(tasbeehCount),
+            lockCircle(symbol: "moon.fill",
+                       value: Fmt.countdown(snapshot.nextTime.timeIntervalSince(Date())),
+                       label: snapshot.nextPrayer.localizedName, dark: dark)
+            lockCircle(symbol: "circle.grid.cross.fill",
+                       value: L10n.num(snapshot.tasbeehCount),
                        label: setText("السبحة", "tasbeeh"), dark: dark)
+            lockCircle(symbol: "hands.sparkles.fill",
+                       value: "\(L10n.num(snapshot.adhkarDone))/\(L10n.num(snapshot.adhkarTotal))",
+                       label: setText("الأذكار", "adhkar"), dark: dark)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
@@ -564,12 +646,13 @@ struct WidgetPage: View {
                             .lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .foregroundStyle(active ? .white : SetPal.muted(scheme))
-                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .background(active ? SetPal.emerald : Color.clear)
                     .clipShape(RoundedRectangle(cornerRadius: 11))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? [.isSelected] : [])
             }
         }
         .padding(4)
@@ -609,20 +692,21 @@ struct WidgetPage: View {
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(active ? .white : SetPal.muted(scheme))
-            .frame(maxWidth: .infinity).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .background(active ? SetPal.emerald : SetPal.card(scheme))
             .clipShape(Capsule())
             .overlay(Capsule().stroke(active ? SetPal.emerald : SetPal.line(scheme), lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
+        .accessibilityAddTraits(active ? [.isSelected] : [])
     }
 
     // MARK: All widgets + steps
 
     private var allWidgetsHeader: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(setText("كل الويدجت (٩)", "allWidgets9")).font(AppFont.ui(size: 19, weight: .bold))
+            Text(setText("كل الويدجت (\(L10n.num(9)))", "allWidgets9")).font(AppFont.ui(size: 19, weight: .bold))
             Text(setText("اضغط أي ويدجت لتشوفه على الشاشة", "tapWidgetSeeScreen"))
                 .font(AppFont.ui(size: 13)).foregroundStyle(SetPal.muted(scheme))
         }
@@ -634,32 +718,32 @@ struct WidgetPage: View {
     @ViewBuilder private func widgetRows(_ proxy: ScrollViewProxy) -> some View {
                 widgetRow("prayer", "sun.max.fill",
                           setText("الصلاة القادمة ومواقيت اليوم", "nextPrayerTodayTimes"),
-                          setText("قوس الشمس والعدّاد والمواقيت الستة والهجري — وشاشة القفل", "strongWidgetList"),
-                          setText("صغير / متوسط / كبير", "sizesSmallMedLarge"), proxy)
+                          setText("قوس الشمس والعدّاد والصلوات الخمس والهجري — وشاشة القفل", "strongWidgetList"),
+                          setText("صغير / متوسط / كبير / قفل", "sizesAllLock"), proxy)
                 widgetRow("ayah", "book.fill", setText("آية اليوم", "verseOfDay"),
-                          setText("آية تتجدد كل يوم من المصحف", "verseRenewedDaily"),
+                          setText("آية مختارة تتجدد كل يوم", "verseRenewedDaily"),
                           setText("صغير / متوسط", "sizesSmallMed"), proxy)
                 widgetRow("dhikr", "hands.sparkles.fill", setText("ذكر اليوم", "dhikrOfDayW"),
                           setText("ذكر اليوم وأقسام أذكارك المنجزة", "dhikrAndSectionsDone"),
                           setText("صغير", "smallWord"), proxy)
                 widgetRow("adhkar", "sparkles", setText("أذكار اليوم", "todaysAdhkar"),
                           setText("أقسام أذكارك المنجزة اليوم — وشاشة القفل", "adhkarSectionsDoneLock"),
-                          setText("صغير / متوسط", "sizesSmallMed"), proxy)
+                          setText("صغير / متوسط / قفل", "sizesSmallMedLock"), proxy)
                 widgetRow("tasbeeh", "circle.grid.cross.fill", setText("السبحة", "tasbeeh"),
                           setText("عدّاد سبحتك الحالي والمجموع — وشاشة القفل", "tasbeehCounterLock"),
-                          setText("صغير", "smallWord"), proxy)
+                          setText("صغير / قفل", "sizesSmallLock"), proxy)
                 widgetRow("hijri", "calendar", setText("التاريخ الهجري", "hijriDateWord"),
                           setText("اليوم والشهر والسنة الهجرية — وشاشة القفل", "hijriDayMonthYear"),
-                          setText("صغير / متوسط", "sizesSmallMed"), proxy)
+                          setText("صغير / متوسط / قفل", "sizesSmallMedLock"), proxy)
                 widgetRow("whiteDays", "moon.stars.fill", setText("الأيام البيض", "whiteDaysW"),
                           setText("أيام ١٣ و١٤ و١٥ من الشهر الهجري", "whiteDaysDatesLong"),
                           setText("صغير / متوسط", "sizesSmallMed"), proxy)
                 widgetRow("khatma", "book.pages.fill", setText("تقدم الختمة", "khatmaProgressShort"),
                           setText("صفحاتك من ٦٠٤ ونسبة تقدمك — وشاشة القفل", "pagesOf604Lock"),
-                          setText("صغير / متوسط", "sizesSmallMed"), proxy)
+                          setText("صغير / متوسط / قفل", "sizesSmallMedLock"), proxy)
                 widgetRow("salawat", "heart.fill", setText("الصلاة على النبي ﷺ", "salawat"),
                           setText("عدّاد صلواتك اليوم — وشاشة القفل", "salawatCounterLock"),
-                          setText("صغير", "smallWord"), proxy)
+                          setText("صغير / قفل", "sizesSmallLock"), proxy)
     }
 
     private func widgetRow(_ id: String, _ icon: String, _ name: String,
@@ -688,7 +772,7 @@ struct WidgetPage: View {
                     .clipShape(RoundedRectangle(cornerRadius: 13))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(AppFont.ui(size: 15.5, weight: .bold)).foregroundStyle(.primary)
-                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(desc).font(AppFont.ui(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -709,6 +793,8 @@ struct WidgetPage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
+        .accessibilityLabel("\(name). \(desc). \(size)")
+        .accessibilityAddTraits(selectedWidget == id ? [.isSelected] : [])
         .revealOnAppear(0)
     }
 
@@ -775,7 +861,7 @@ struct SunArcPreview: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
-            let items = today.ordered
+            let items = today.ordered.filter { $0.prayer.isPrayer }
             let start = items.first?.time ?? now
             let end = items.last?.time ?? now
             let span = max(1, end.timeIntervalSince(start))

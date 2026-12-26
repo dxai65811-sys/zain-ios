@@ -27,7 +27,6 @@ struct HomeView: View {
     @AppStorage("motionCarousel") private var carouselMotion = true
     @AppStorage("motionReduceAll") private var reduceAll = false
     @AppStorage("salawatOn") private var salawatOn = false
-    @AppStorage("haptics") private var hapticsOn = true
     @EnvironmentObject var toasts: ToastCenter
     @State private var showCalendar = false
     @State private var showSearch = false
@@ -94,10 +93,10 @@ struct HomeView: View {
             .overlay(alignment: .top) { ScrollProgressOverlay(page: 0) }
             .overlay(alignment: .bottomTrailing) {
                 FloatingQuickMenu(actions: [
-                    ("calendar", L10n.t("calendar"), { showCalendar = true }),
-                    ("magnifyingglass", L10n.t("quickSearch"), { showSearch = true }),
-                    ("location.north.fill", L10n.t("qiblaWord"), { showQibla = true }),
-                    ("square.grid.2x2.fill", L10n.t("allSections"), { showFeatures = true })
+                    ("calendar", L10n.t("calendar"), { present { showCalendar = true } }),
+                    ("magnifyingglass", L10n.t("quickSearch"), { present { showSearch = true } }),
+                    ("location.north.fill", L10n.t("qiblaWord"), { present { showQibla = true } }),
+                    ("square.grid.2x2.fill", L10n.t("allSections"), { present { showFeatures = true } })
                 ])
                 .padding(.trailing, 16).padding(.bottom, 96)
             }
@@ -110,7 +109,7 @@ struct HomeView: View {
             .sheet(isPresented: $showRamadan) { RamadanView().presentedSheetContent() }
             .sheet(isPresented: $showQibla) { QiblaSheet().presentedSheetContent() }
             .sheet(isPresented: $showFeatures) { FeaturesSheet(tab: $tab).presentedSheetContent() }
-            .sheet(isPresented: $showArrange) { arrangeSheet(simple: arrangeSimple).presentedSheetContent() }
+            .sheet(isPresented: $showArrange, onDismiss: { arranging = false }) { arrangeSheet(simple: arrangeSimple).presentedSheetContent() }
             .sheet(isPresented: $showLearn) { LearnPrayerSheet().presentedSheetContent() }
             .sheet(isPresented: $showMosques) { MosquesSheet().presentedSheetContent() }
             .sheet(isPresented: $showShare) { ShareSheet(items: shareItems) }
@@ -127,7 +126,9 @@ struct HomeView: View {
                 UserDefaults.standard.set(value, forKey: "salawatCount")
                 WidgetSync.sync()
             }
-            .pageMotionTransaction()
+            // No pageMotionTransaction here: it would kill
+            // press/icon/carousel motion when only the page
+            // switch is off (see SettingsView note).
             .onDisappear {
                 if let value = salawatLocal {
                     UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
@@ -164,7 +165,7 @@ struct HomeView: View {
 
     /// .search-pill — ابحث في المصحف أو الأذكار…
     var searchPill: some View {
-        Button { showSearch = true } label: {
+        Button { present { showSearch = true } } label: {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(dark ? Theme.emeraldText(.dark) : Theme.emerald2)
@@ -227,7 +228,12 @@ struct HomeView: View {
         // .task(id: salawatLocal) below instead of a defaults write,
         // a whole-carousel rebuild (.id(refresh)) and a sync per tap.
         salawatLocal = salawatToday + 1
-        haptic(hapticsOn)
+    }
+
+    /// Present a sheet with the website .32 curve (instant
+    /// when page motion / Reduce Motion is off).
+    func present(_ action: @escaping () -> Void) {
+        MotionPrefs.presentSheet(action)
     }
 
     func openAdhkar(_ category: String) {
@@ -263,7 +269,7 @@ struct HomeView: View {
                     .font(AppFont.ui(size: 13)).foregroundStyle(muted)
             }
             Spacer()
-            iconButton("calendar", L10n.t("calendar")) { showCalendar = true }
+            iconButton("calendar", L10n.t("calendar")) { present { showCalendar = true } }
             Button {
                 UserDefaults.standard.set("location", forKey: "settingsDest")
                 tab = 4
@@ -316,7 +322,7 @@ struct HomeView: View {
     var heroCard: some View {
         // Static card from cached times; only the remain pill and the
         // progress bar tick, in isolated leaves that pause offscreen,
-        // under sheets and during the intro (BIG3).
+        // under sheets and during the intro.
         let pair = PrayerDayCache.nextAndPrevious(at: Date())
         let next = pair.next
         let prevTime = pair.previous?.1 ?? next.1.addingTimeInterval(-4 * 3600)
@@ -412,8 +418,8 @@ struct HomeView: View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
             gridCard("sunrise", L10n.t("morningAdhkar"), L10n.t("startYourDay"), green: true) { openAdhkar("morning") }
             gridCard("moon", L10n.t("sleepAdhkar"), L10n.t("itsTime"), green: false) { openAdhkar("sleep") }
-            gridCard("location.north", L10n.t("qiblaWord"), L10n.t("kaabaDirection"), green: true) { showQibla = true }
-            gridCard("building.columns", L10n.t("nearbyMosques"), L10n.t("searchAround"), green: false) { showMosques = true }
+            gridCard("location.north", L10n.t("qiblaWord"), L10n.t("kaabaDirection"), green: true) { present { showQibla = true } }
+            gridCard("building.columns", L10n.t("nearbyMosques"), L10n.t("searchAround"), green: false) { present { showMosques = true } }
         }
     }
 
@@ -446,7 +452,7 @@ struct HomeView: View {
         let line: String = (13...15).contains(day) ? L10n.t("whiteDaysToday")
             : day < 13 ? "\(L10n.t("whiteDaysAfter")) \(L10n.num(13 - day)) \(13 - day == 1 ? L10n.t("dayWord") : L10n.t("daysWord")) — \(L10n.t("whiteDaysFast"))"
             : L10n.t("whiteDaysNextMonth")
-        return Button { showCalendar = true } label: {
+        return Button { present { showCalendar = true } } label: {
             HStack(spacing: 14) {
                 Circle()
                     .fill(RadialGradient(colors: [Theme.hex(0xf6, 0xe3, 0xae), Theme.hex(0xd9, 0xb4, 0x5c)],
@@ -470,7 +476,7 @@ struct HomeView: View {
     /// .ram-home — prominent near/in Ramadan, calm outside it.
     var ramadanCard: some View {
         let prominent = RamadanInfo.inRamadan || RamadanInfo.daysLeft <= 60
-        return Button { showRamadan = true } label: {
+        return Button { present { showRamadan = true } } label: {
             HStack(spacing: 14) {
                 Circle()
                     .fill(prominent
@@ -523,11 +529,11 @@ struct HomeView: View {
                 Text(L10n.t("quickAccessSub")).font(AppFont.ui(size: 12.5)).foregroundStyle(muted)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 10) {
-                ForEach(quickItems, id: \.0) { item in
+                ForEach(Array(quickItems.enumerated()), id: \.element.0) { idx, item in
                     Button { trackQuick(item.0); item.3() } label: {
                         VStack(spacing: 8) {
                             EmeraldGlassIcon(symbol: item.1, size: 52,
-                                             motionIndex: quickItems.firstIndex(where: { $0.0 == item.0 }) ?? 0)
+                                             motionIndex: idx)
                             Text(item.2).font(AppFont.ui(size: 13, weight: .semibold))
                                 .foregroundStyle(ink).lineLimit(1)
                         }
@@ -547,8 +553,8 @@ struct HomeView: View {
         let all: [(String, String, String, () -> Void)] = [
             ("duas", "hands.sparkles", L10n.t("duas"), { openAdhkar("duas") }),
             ("khatma", "book.closed", L10n.t("khatma"), { openAdhkar("khatma") }),
-            ("learn", "clock", L10n.t("learnPrayer"), { showLearn = true }),
-            ("sections", "square.grid.2x2", L10n.t("allSections"), { showFeatures = true })
+            ("learn", "clock", L10n.t("learnPrayer"), { present { showLearn = true } }),
+            ("sections", "square.grid.2x2", L10n.t("allSections"), { present { showFeatures = true } })
         ]
         return all.sorted {
             UserDefaults.standard.integer(forKey: "quickUse-\($0.0)")
@@ -583,7 +589,7 @@ struct HomeView: View {
                         .foregroundStyle(.white).clipShape(Capsule())
                 }
                 .buttonStyle(PressStyle())
-                Button { showFeatures = true } label: {
+                Button { present { showFeatures = true } } label: {
                     Text(L10n.t("allFeatures")).font(AppFont.ui(size: 15, weight: .bold))
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                         .background(Theme.soft(scheme)).foregroundStyle(ink).clipShape(Capsule())
@@ -845,6 +851,11 @@ struct HomeView: View {
                                 Text(slide.cap).font(AppFont.ui(size: 12.5, weight: .semibold))
                                     .foregroundStyle(.white.opacity(0.82))
                                 Text(slide.big).font(AppFont.quran(size: 24))
+                                    .contentTransition(MotionPrefs.rolling
+                                                       ? .numericText() : .identity)
+                                    .animation(MotionPrefs.rolling
+                                               ? .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.32)
+                                               : nil, value: slide.big)
                                     .foregroundStyle(.white).lineLimit(2)
                                     .minimumScaleFactor(0.75)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -913,15 +924,15 @@ struct HomeView: View {
         .onDisappear { carouselVisible = false }
         // Auto-advance pauses offscreen, while dragging, under a
         // sheet/intro, and the timer restarts after any manual
-        // interaction (arrows, dots, swipe) — BIG8. No .id(refresh):
+        // interaction (arrows, dots, swipe). No .id(refresh):
         // salawat taps used to rebuild the whole carousel.
-        .task(id: "\(pageActivation)-\(pageIsActive)-\(carouselVisible)-\(carouselDragging)-\(carouselReset)-\(MotionPrefs.on("motionCarousel"))") {
+        .task(id: "\(pageActivation)-\(pageIsActive)-\(carouselVisible)-\(carouselDragging)-\(carouselReset)-\(carouselMotion)-\(reduceAll)") {
             guard pageIsActive, carouselVisible, !carouselDragging,
                   MotionPrefs.on("motionCarousel") else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 6_500_000_000)
                 if Task.isCancelled { break }
-                await MotionPrefs.waitWhileSheetPresented()
+                await MotionPrefs.waitWhileSheetPresented(ownDepth: 0)
                 if Task.isCancelled { break }
                 withAnimation(.easeInOut(duration: 0.45)) {
                     carouselIndex = ((carouselIndex ?? 0) + 1) % slides.count
@@ -953,8 +964,8 @@ struct HomeView: View {
                     .foregroundStyle(dark ? Theme.goldLight : Theme.hex(0xa8, 0x7c, 0x1e))
             }
             Spacer()
-            iconButton("calendar", L10n.t("calendar")) { showCalendar = true }
-            iconButton("magnifyingglass", L10n.t("quickSearch")) { showSearch = true }
+            iconButton("calendar", L10n.t("calendar")) { present { showCalendar = true } }
+            iconButton("magnifyingglass", L10n.t("quickSearch")) { present { showSearch = true } }
         }
         .padding(.top, 8).staggeredEntry(0)
         searchPill.staggeredEntry(1)
@@ -974,7 +985,7 @@ struct HomeView: View {
     /// .home-tabs — اليوم stays, المواقيت/الأذكار navigate (website JS).
     var homeTabs: some View {
         HStack(spacing: 4) {
-            tabButton(L10n.t("todayWord"), on: true) { haptic(hapticsOn) }
+            tabButton(L10n.t("todayWord"), on: true) { }
             tabButton(L10n.t("prayerTimes"), on: false) { tab = 1 }
             tabButton(L10n.t("adhkar"), on: false) { tab = 3 }
         }
@@ -1121,26 +1132,28 @@ struct HomeView: View {
     /// .m-circles — soft tinted rounded squares, line icons.
     var circlesRow: some View {
         HStack(spacing: 10) {
-            circleItem("moon", L10n.t("adhkar"),
+            circleItem("moon", L10n.t("adhkar"), index: 0,
                        bg: Theme.hex(0xe9, 0xe6, 0xfb), fg: Theme.violet) { openAdhkar("evening") }
-            circleItem("location.north", L10n.t("qiblaWord"),
-                       bg: Theme.hex(0xfb, 0xf0, 0xd7), fg: Theme.hex(0xa8, 0x7c, 0x1e)) { showQibla = true }
-            circleItem("book", L10n.t("mushaf"),
+            circleItem("location.north", L10n.t("qiblaWord"), index: 1,
+                       bg: Theme.hex(0xfb, 0xf0, 0xd7), fg: Theme.hex(0xa8, 0x7c, 0x1e)) { present { showQibla = true } }
+            circleItem("book", L10n.t("mushaf"), index: 2,
                        bg: Theme.hex(0xdf, 0xf2, 0xe8), fg: Theme.emerald2) { tab = 2 }
-            circleItem("star", L10n.t("tasbeeh"),
+            circleItem("star", L10n.t("tasbeeh"), index: 3,
                        bg: Theme.hex(0xfb, 0xe7, 0xe4), fg: Theme.hex(0xc0, 0x45, 0x3a)) { openAdhkar("tasbeeh") }
         }
         .padding(.horizontal, 2).padding(.top, 12)
     }
 
-    func circleItem(_ icon: String, _ title: String, bg: Color, fg: Color,
+    func circleItem(_ icon: String, _ title: String, index: Int,
+                    bg: Color, fg: Color,
                     action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 9) {
-                // Emerald-glass quick icon, design1 (build 93),
-                // same in both interfaces, shine + idle motion.
+                // Emerald-glass quick icon with shine + idle
+                // motion; deterministic stagger by position
+                // (was abs(hashValue) % 4 — random every launch).
                 EmeraldGlassIcon(symbol: icon, size: 64,
-                                 motionIndex: abs(icon.hashValue) % 4)
+                                 motionIndex: index)
                 Text(title).font(AppFont.ui(size: 14, weight: .semibold)).foregroundStyle(ink)
             }
             .frame(maxWidth: .infinity)
@@ -1258,7 +1271,7 @@ struct HomeView: View {
         let done = UserDefaults.standard.bool(forKey: key)
         return Button {
             UserDefaults.standard.set(!done, forKey: key)
-            refresh += 1; haptic(hapticsOn); WidgetSync.sync()
+            refresh += 1; WidgetSync.sync()
             if !done { toasts.show(L10n.t("stepDone"), icon: "checkmark.circle.fill") }
         } label: {
             HStack(spacing: 14) {
@@ -1311,7 +1324,7 @@ struct HomeView: View {
     }
 
     var reorderRow: some View {
-        Button { arrangeSimple = true; arranging = true; showArrange = true } label: {
+        Button { arrangeSimple = true; arranging = true; present { showArrange = true } } label: {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L10n.t("reorderHome")).font(AppFont.ui(size: 17.5, weight: .semibold)).foregroundStyle(ink)
@@ -1330,7 +1343,7 @@ struct HomeView: View {
 
     @ViewBuilder func customizeCard(simple: Bool) -> some View {
         VStack(spacing: 8) {
-            Button { arrangeSimple = simple; arranging = true; showArrange = true } label: {
+            Button { arrangeSimple = simple; arranging = true; present { showArrange = true } } label: {
                 HStack(spacing: 14) {
                     softIcon("gearshape")
                     VStack(alignment: .leading, spacing: 3) {

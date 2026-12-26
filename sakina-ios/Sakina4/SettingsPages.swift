@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import CoreLocation
+import UserNotifications
 
 // MARK: - الموقع والمواقيت (sheet)
 
@@ -11,7 +12,7 @@ final class SetLocationFinder: NSObject, ObservableObject, CLLocationManagerDele
     override init() {
         super.init()
         manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyKilometer
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     }
     func start() {
         switch manager.authorizationStatus {
@@ -29,7 +30,16 @@ final class SetLocationFinder: NSObject, ObservableObject, CLLocationManagerDele
         }
     }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        if let coord = locations.first?.coordinate { onFound?(coord) }
+        // Fresh fix only: requestLocation first delivers the
+        // cached (possibly pre-travel) coordinate. Wait for a
+        // current one instead of stamping the old place as
+        // "my current location".
+        guard let location = locations.last,
+              location.horizontalAccuracy >= 0,
+              location.horizontalAccuracy < 5000,
+              abs(location.timestamp.timeIntervalSinceNow) < 120
+        else { return }
+        onFound?(location.coordinate)
     }
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         onFail?()
@@ -41,9 +51,13 @@ struct LocationPage: View {
     @AppStorage("method") private var method = CalculationMethod.egyptian.rawValue
     @AppStorage("madhab") private var madhab = AsrMadhab.standard.rawValue
     @AppStorage("minuteAdjust") private var minuteAdjust = 0
+    /// True once the user picks a method themselves: choosing a
+    /// city afterwards must not silently overwrite their method.
+    @AppStorage("methodManual") private var methodManual = false
     @Environment(\.colorScheme) private var scheme
     @EnvironmentObject var toasts: ToastCenter
     @StateObject private var finder = SetLocationFinder()
+    @State private var refreshedStaleLocation = false
 
     /// Website city list (name, country, lat, lng, method, IANA zone)
     /// — the app's presets plus Istanbul and London from the website.
@@ -53,7 +67,7 @@ struct LocationPage: View {
         ("القاهرة", "مصر", 30.0444, 31.2357, "egyptian", "Africa/Cairo"),
         ("الإسكندرية", "مصر", 31.2001, 29.9187, "egyptian", "Africa/Cairo"),
         ("مكة المكرمة", "السعودية", 21.4225, 39.8262, "ummAlQura", "Asia/Riyadh"),
-        ("المدينة المنورة", "السعودية", 24.5247, 39.5692, "ummAlQura", "Asia/Riyadh"),
+        ("المدينة المنورة", "السعودية", 24.4672, 39.6111, "ummAlQura", "Asia/Riyadh"),
         ("الرياض", "السعودية", 24.7136, 46.6753, "ummAlQura", "Asia/Riyadh"),
         ("دبي", "الإمارات", 25.2048, 55.2708, "dubai", "Asia/Dubai"),
         ("أبوظبي", "الإمارات", 24.4539, 54.3773, "dubai", "Asia/Dubai"),
@@ -120,6 +134,7 @@ struct LocationPage: View {
                             if index > 0 { SetDivider() }
                             Button {
                                 method = m.rawValue
+                                methodManual = true
                                 syncAll()
                                 toasts.show("\(L10n.t("method")): \(m.localizedName)", icon: "mappin.and.ellipse")
                             } label: {
@@ -149,7 +164,7 @@ struct LocationPage: View {
                     .background(Theme.line(scheme).opacity(0.45))
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                     HStack {
-                        Text("\(L10n.t("manualAdjust")): \(minuteAdjust)")
+                        Text("\(L10n.t("manualAdjust")): \(L10n.num(minuteAdjust)) \(L10n.t("minutesWord"))")
                         Spacer()
                         Stepper("", value: $minuteAdjust, in: -30...30).labelsHidden()
                         .accessibilityLabel(L10n.t("manualAdjust"))
@@ -162,6 +177,13 @@ struct LocationPage: View {
                         .stroke(Theme.line(scheme), lineWidth: 1))
                     Text("\(CityNames.display(Prefs.city.name)) — \(L10n.t("qiblaFrom")) \(L10n.num(qiblaBearing))° \(L10n.t("fromNorth")).")
                         .font(.caption).foregroundStyle(Theme.muted(scheme))
+                    if Prefs.city.name == "موقعي الحالي" {
+                        Text(currentLocationAgeText)
+                            .font(.caption)
+                            .foregroundStyle(currentLocationStale ? .orange
+                                             : Theme.muted(scheme))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .padding(.horizontal, 20).padding(.bottom, 16)
             }
@@ -170,6 +192,39 @@ struct LocationPage: View {
         .navigationTitle(L10n.t("locationCity"))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: minuteAdjust) { _, _ in syncAll() }
+        .onAppear {
+            // Travelled since "my location" was stored? Refresh
+            // it once instead of computing times for the old
+            // place under a "current location" label.
+            if currentLocationStale, !refreshedStaleLocation {
+                refreshedStaleLocation = true
+                useMyLocation()
+            }
+        }
+    }
+
+    private var currentLocationStale: Bool {
+        guard Prefs.city.name == "موقعي الحالي" else { return false }
+        let updated = UserDefaults.standard.double(forKey: "customCityUpdatedAt")
+        let tzChanged = UserDefaults.standard.string(forKey: "customCityTimeZoneID")
+            != TimeZone.current.identifier
+        return updated == 0
+            || Date().timeIntervalSince1970 - updated > 86_400
+            || tzChanged
+    }
+    private var currentLocationAgeText: String {
+        let updated = UserDefaults.standard.double(forKey: "customCityUpdatedAt")
+        guard updated > 0 else {
+            return biText("موقعك الحالي محتاج تحديث — اضغط «استخدم موقعي الحالي»",
+                          "Your current location needs refreshing — tap Use my location")
+        }
+        let date = Date(timeIntervalSince1970: updated)
+        return biText("آخر تحديث لموقعك: \(Fmt.gregorian(date))",
+                      "Location last updated: \(Fmt.gregorian(date))")
+            + (currentLocationStale
+               ? biText(" — بيتم تحديثه دلوقتي لو سافرت",
+                        " — refreshing now in case you travelled")
+               : "")
     }
 
     private var qiblaBearing: Int {
@@ -201,7 +256,10 @@ struct LocationPage: View {
 
     private func select(_ city: (String, String, Double, Double, String, String)) {
         cityName = city.0
-        method = city.4
+        // City default method applies only until the user picks
+        // a method themselves; never overwrite it silently.
+        if !methodManual { method = city.4 }
+        UserDefaults.standard.removeObject(forKey: "customCityUpdatedAt")
         UserDefaults.standard.set(city.0, forKey: "customCityName")
         UserDefaults.standard.set(city.2, forKey: "customCityLat")
         UserDefaults.standard.set(city.3, forKey: "customCityLng")
@@ -209,7 +267,9 @@ struct LocationPage: View {
         UserDefaults(suiteName: "group.com.dx.sakina")?
             .set(city.5, forKey: "sakina.timeZoneID")
         syncAll()
-        toasts.show("\(L10n.t("cityChanged")) \(CityNames.display(city.0))", icon: "mappin.and.ellipse")
+        let methodName = (CalculationMethod(rawValue: method) ?? .egyptian).localizedName
+        toasts.show("\(L10n.t("cityChanged")) \(CityNames.display(city.0)) — \(L10n.t("method")): \(methodName)",
+                    icon: "mappin.and.ellipse")
     }
 
     private func useMyLocation() {
@@ -217,6 +277,8 @@ struct LocationPage: View {
             UserDefaults.standard.set("موقعي الحالي", forKey: "customCityName")
             UserDefaults.standard.set(coord.latitude, forKey: "customCityLat")
             UserDefaults.standard.set(coord.longitude, forKey: "customCityLng")
+            UserDefaults.standard.set(Date().timeIntervalSince1970,
+                                      forKey: "customCityUpdatedAt")
             // My location means the device zone, stored explicitly so
             // the widget does not fall back to a preset city's zone.
             UserDefaults.standard.set(TimeZone.current.identifier,
@@ -255,6 +317,7 @@ struct StoragePage: View {
     @State private var confirmClearCache = false
     @State private var confirmDeleteAudio = false
     @State private var sizeTick = 0
+    @State private var sizes: (quran: Int64, audio: Int64, cache: Int64, app: Int64) = (0, 0, 0, 0)
     var body: some View {
         VStack(spacing: 0) {
             SetSheetHeader(title: setText("التخزين والنسخ الاحتياطي", "storageAndBackup"),
@@ -266,19 +329,19 @@ struct StoragePage: View {
                         // Real measured sizes (build 92), not labels.
                         storageRow(title: setText("المصحف كاملًا", "fullQuran"),
                                    desc: setText("١١٤ سورة — ٦٢٣٦ آية، داخل التطبيق نفسه", "surahsInsideApp"),
-                                   chip: sizeLabel(quranDataBytes))
+                                   chip: sizeLabel(sizes.quran))
                         SetDivider()
                         storageRow(title: L10n.t("audioDownloadsWord"),
                                    desc: setText("أذان وتلاوات محمّلة للاستماع دون إنترنت", "offlineAudioDesc"),
-                                   chip: sizeLabel(audioDownloadBytes))
+                                   chip: sizeLabel(sizes.audio))
                         SetDivider()
                         storageRow(title: L10n.t("cache"),
                                    desc: setText("ملفات مؤقتة وذاكرة صوت مؤقتة", "tempAndAudioCache"),
-                                   chip: sizeLabel(cacheBytes))
+                                   chip: sizeLabel(sizes.cache))
                         SetDivider()
                         storageRow(title: setText("إعداداتك وتقدّمك", "yourSettingsProgress"),
                                    desc: setText("الواجهة والحركات والعلامات والعدادات", "interfaceMotionBookmarks"),
-                                   chip: sizeLabel(appDataBytes))
+                                   chip: sizeLabel(sizes.app))
                     }
                     .id(sizeTick)
                     HStack(spacing: 12) {
@@ -305,9 +368,9 @@ struct StoragePage: View {
                     Text(L10n.t("clearTempNote"))
                         .font(.caption).foregroundStyle(Theme.muted(scheme))
                         .fixedSize(horizontal: false, vertical: true)
-                    if audioDownloadBytes > 0 {
+                    if sizes.audio > 0 {
                         Button(role: .destructive) { confirmDeleteAudio = true } label: {
-                            Text("\(L10n.t("deleteAudioDownloads")) — \(sizeLabel(audioDownloadBytes))")
+                            Text("\(L10n.t("deleteAudioDownloads")) — \(sizeLabel(sizes.audio))")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity).padding(.vertical, 13)
                                 .background(Theme.card(scheme))
@@ -320,6 +383,12 @@ struct StoragePage: View {
                     Text(setText("النسخة الاحتياطية ملف صغير فيه إعداداتك وتقدّمك الحالي — احفظه عندك.",
                                  "backupFileNote"))
                         .font(.caption).foregroundStyle(Theme.muted(scheme))
+                    if UserDefaults.standard.string(forKey: "customCityName") == "موقعي الحالي" {
+                        Text(biText("تنبيه: النسخة فيها إحداثيات موقعك الحالي الدقيقة — شاركها بس مع اللي تثق فيه",
+                                    "Note: this backup contains your precise current-location coordinates — only share it with people you trust"))
+                            .font(.caption).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Text(L10n.t("backupPlainNote"))
                         .font(.caption).foregroundStyle(Theme.muted(scheme))
                         .fixedSize(horizontal: false, vertical: true)
@@ -351,6 +420,14 @@ struct StoragePage: View {
             }
         }
         .background(Theme.bg(scheme))
+        .onAppear { Self.pruneDailyKeys() }
+        .task(id: sizeTick) {
+            let computed = await Task.detached(priority: .utility) {
+                (Self.quranDataBytes, Self.audioDownloadBytes,
+                 Self.cacheBytes, Self.appDataBytes)
+            }.value
+            if !Task.isCancelled { sizes = computed }
+        }
         .navigationTitle(setText("التخزين والنسخ الاحتياطي", "storageAndBackup"))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showShare) { ShareSheet(items: [backupText]) }
@@ -397,12 +474,12 @@ struct StoragePage: View {
 
     // MARK: Real storage sizes + clearing (build 92)
 
-    private var audioFolder: URL? {
+    private static var audioFolder: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory,
                                  in: .userDomainMask).first?
             .appendingPathComponent("SakinaAudio", isDirectory: true)
     }
-    private func directoryBytes(_ url: URL?) -> Int64 {
+    private static func directoryBytes(_ url: URL?) -> Int64 {
         guard let url,
               let items = FileManager.default.enumerator(
                 at: url, includingPropertiesForKeys: [.fileSizeKey],
@@ -414,22 +491,22 @@ struct StoragePage: View {
         }
         return total
     }
-    private var audioDownloadBytes: Int64 { directoryBytes(audioFolder) }
-    private var cacheBytes: Int64 {
+    private static var audioDownloadBytes: Int64 { directoryBytes(audioFolder) }
+    private static var cacheBytes: Int64 {
         let caches = FileManager.default.urls(for: .cachesDirectory,
                                               in: .userDomainMask).first
         let tmp = URL(fileURLWithPath: NSTemporaryDirectory())
         return directoryBytes(caches) + directoryBytes(tmp)
             + Int64(URLCache.shared.currentDiskUsage)
     }
-    private var quranDataBytes: Int64 {
+    private static var quranDataBytes: Int64 {
         guard let url = Bundle.main.url(forResource: "quran",
                                         withExtension: "json"),
               let size = (try? url.resourceValues(
                 forKeys: [.fileSizeKey]))?.fileSize else { return 0 }
         return Int64(size)
     }
-    private var appDataBytes: Int64 {
+    private static var appDataBytes: Int64 {
         // Preferences plist(s): standard + App Group containers.
         var total: Int64 = 0
         let fm = FileManager.default
@@ -469,8 +546,8 @@ struct StoragePage: View {
     }
     private func deleteAudioDownloads() {
         AudioDownloads.shared.resetState()
-        if let audioFolder {
-            try? FileManager.default.removeItem(at: audioFolder)
+        if let folder = Self.audioFolder {
+            try? FileManager.default.removeItem(at: folder)
         }
         sizeTick += 1
         toasts.show(L10n.t("doneWord"), icon: "trash.fill")
@@ -481,7 +558,13 @@ struct StoragePage: View {
         DhikrCounts.clearPending()
         AudioDownloads.shared.resetState()
         AudioEngine.shared.stop()
-        NotificationScheduler.cancelAll()
+        // ALL pending alerts, including focus reminders and the
+        // adhan preview (prefix cancel left those behind to fire
+        // after a full reset).
+        UNUserNotificationCenter.current()
+            .removeAllPendingNotificationRequests()
+        UNUserNotificationCenter.current()
+            .removeAllDeliveredNotifications()
         if let domain = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: domain)
         }
@@ -501,7 +584,19 @@ struct StoragePage: View {
         toasts.show(L10n.t("doneWord"), icon: "arrow.counterclockwise")
     }
 
+    /// Daily step keys (step-<date>-<id>, written by Home) would
+    /// otherwise accumulate forever; keep only today's.
+    static func pruneDailyKeys() {
+        let defaults = UserDefaults.standard
+        let todayPrefix = "step-\(HomeData.todayKey)-"
+        for key in defaults.dictionaryRepresentation().keys
+        where key.hasPrefix("step-") && !key.hasPrefix(todayPrefix) {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
     private func exportBackup() {
+        Self.pruneDailyKeys()
         // Complete backup: settings AND progress (khatma, counters,
         // bookmarks, last reading/listening, adhan choices, Ramadan).
         let keys = ["interface", "language", "languageExplicit", "appearance", "accentTheme",
@@ -524,7 +619,10 @@ struct StoragePage: View {
                     "recitFavourites", "recitLastSurah", "recitLastReader",
                     "recitLastPosition", "recitLastDuration", "recitRepeatMode", "recitSpeed",
                     "adhanChoice", "adhanVolume", "adhanFade", "adhanFadeOn",
-                    "adhanVibrate", "adhanFajrSpecial", "prayerTblTab", "settingsPath"]
+                    "adhanVibrate", "adhanFajrSpecial", "prayerTblTab", "settingsPath",
+                    "prayerTracking", "qadaCounts", "savedDuaDraft",
+                    "focusMinutes", "focusCount", "motionCompass",
+                    "motionAyahFollow", "methodManual", "wirdAyahCarry"]
         var dict: [String: Any] = [:]
         for k in keys {
             if let v = UserDefaults.standard.object(forKey: k) { dict[k] = v }
@@ -537,7 +635,17 @@ struct StoragePage: View {
                 dict["adhanFor_\(prayer.rawValue)"] = v
             }
         }
-        dict["_sakinaBackup"] = 2
+        // Saved duas are Data in defaults: carry them base64 so
+        // the backup is complete (tracking/qada/duas/focus were
+        // silently missing before build 94).
+        for key in UserDefaults.standard.dictionaryRepresentation().keys
+        where key.hasPrefix("quickUse-") {
+            dict[key] = UserDefaults.standard.integer(forKey: key)
+        }
+        if let duas = UserDefaults.standard.data(forKey: "savedDuas") {
+            dict["savedDuasB64"] = duas.base64EncodedString()
+        }
+        dict["_sakinaBackup"] = 3
         if let data = try? JSONSerialization.data(withJSONObject: dict),
            let text = String(data: data, encoding: .utf8) {
             backupText = text
@@ -569,6 +677,7 @@ struct StoragePage: View {
             "khatmaPlan", "khatmaDone", "khatmaWirdDate", "tasbeehPhrase", "salawatDate",
             "dhikrCounts", "dhikrCountsDate", "adhkarDoneDate", "recitFavourites",
             "recitLastReader", "adhanChoice", "settingsPath",
+            "prayerTracking", "qadaCounts", "savedDuasB64", "savedDuaDraft",
             "adhanFor_fajr", "adhanFor_dhuhr", "adhanFor_asr",
             "adhanFor_maghrib", "adhanFor_isha"]
         let intRanges: [String: ClosedRange<Int>] = [
@@ -578,7 +687,9 @@ struct StoragePage: View {
             "khatmaPagesTotal": 0...1_000_000, "khatmaPlanPages": 0...604,
             "khatmaWirdToday": 0...604, "adhkarDoneCount": 0...100_000,
             "lastSurah": 1...114, "lastAyah": 1...286, "mushafSegment": 0...10,
-            "recitLastSurah": 0...114, "recitRepeatMode": 0...2, "prayerTblTab": 0...1]
+            "recitLastSurah": 0...114, "recitRepeatMode": 0...2, "prayerTblTab": 0...1,
+            "focusMinutes": 1...240, "focusCount": 0...100_000,
+            "wirdAyahCarry": 0...9]
         let doubleRanges: [String: ClosedRange<Double>] = [
             "quranFontSize": 12...60, "customCityLat": -90...90,
             "customCityLng": -180...180, "recitLastPosition": 0...100_000,
@@ -590,7 +701,8 @@ struct StoragePage: View {
             "motionReduceAll", "motionPage", "motionScroll", "motionEntrance", "motionIcons",
             "motionCrescent", "motionRolling", "motionCarousel", "motionDrag",
             "motionFloating", "motionToasts", "motionPress", "motionAudio",
-            "motionReveal", "motionBarHide",
+            "motionReveal", "motionBarHide", "motionCompass",
+            "motionAyahFollow", "methodManual",
             "bell-fajr", "bell-dhuhr", "bell-asr", "bell-maghrib", "bell-isha"]
         let enumValues: [String: Set<String>] = [
             "interface": ["simple", "distinctive"],
@@ -706,6 +818,40 @@ struct StoragePage: View {
                         "الْحَمْدُ لِلَّهِ", "اللَّهُ أَكْبَرُ",
                         "لَا إِلَهَ إِلَّا اللَّهُ", "أَسْتَغْفِرُ اللَّهَ"]
                     .contains(str)
+            case "prayerTracking":
+                let days = str.isEmpty ? [] : str.split(separator: ";")
+                let validPrayers: Set<String> = ["fajr", "dhuhr", "asr",
+                                                 "maghrib", "isha"]
+                return days.count <= 400 && days.allSatisfy { day in
+                    let kv = day.split(separator: ":", maxSplits: 1)
+                    guard kv.count == 2, dateOK(String(kv[0])) else { return false }
+                    let names = kv[1].split(separator: ",").map(String.init)
+                    return Set(names).count == names.count
+                        && names.allSatisfy(validPrayers.contains)
+                }
+            case "qadaCounts":
+                let parts = tokens(str)
+                let validPrayers: Set<String> = ["fajr", "dhuhr", "asr",
+                                                 "maghrib", "isha"]
+                return parts.count <= 5 && parts.allSatisfy { part in
+                    let bits = part.split(separator: ":")
+                    guard bits.count == 2,
+                          validPrayers.contains(String(bits[0])),
+                          let v = Int(bits[1]) else { return false }
+                    return (0...36_500).contains(v)
+                }
+            case "savedDuasB64":
+                guard str.count <= 600_000,
+                      let data = Data(base64Encoded: str),
+                      let list = try? JSONDecoder().decode(
+                        [SavedDua].self, from: data) else { return false }
+                return list.count <= SavedDuasStore.maxCount
+                    && list.allSatisfy {
+                        $0.text.count <= SavedDuasStore.maxLength
+                            && !$0.id.isEmpty && $0.id.count <= 64
+                    }
+            case "savedDuaDraft":
+                return str.count <= SavedDuasStore.maxLength
             case "accountName", "khatmaPlanName":
                 return str.count <= 60
                     && str.unicodeScalars.allSatisfy {
@@ -720,7 +866,7 @@ struct StoragePage: View {
               let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let marker = dict["_sakinaBackup"] as? NSNumber,
               !isJSONBool(marker), marker.doubleValue == marker.doubleValue.rounded(),
-              (1...2).contains(marker.intValue) else { return nil }
+              (1...3).contains(marker.intValue) else { return nil }
         var validated: [String: Any] = [:]
         for (k, v) in dict where k != "_sakinaBackup" {
             if stringKeys.contains(k) {
@@ -743,8 +889,42 @@ struct StoragePage: View {
             } else if boolKeys.contains(k) {
                 guard isJSONBool(v), let b = v as? Bool else { return nil }
                 validated[k] = b
+            } else if k.hasPrefix("quickUse-"), k.count <= 40,
+                      let n = v as? NSNumber, !isJSONBool(v),
+                      n.doubleValue == n.doubleValue.rounded(),
+                      (0...100_000).contains(n.intValue) {
+                validated[k] = n.intValue
             } else {
                 return nil // unknown key: not a Sakina backup we trust
+            }
+        }
+        // City/coordinate consistency: a backup naming a preset
+        // city must carry that city's coordinates (only "my
+        // location" may carry arbitrary precise coordinates).
+        if let name = validated["customCityName"] as? String,
+           name != "موقعي الحالي", !name.isEmpty,
+           let lat = validated["customCityLat"] as? Double,
+           let lng = validated["customCityLng"] as? Double {
+            let known: [String: [(Double, Double)]] = [
+                "القاهرة": [(30.0444, 31.2357)],
+                "الإسكندرية": [(31.2001, 29.9187)],
+                "مكة المكرمة": [(21.4225, 39.8262)],
+                "المدينة المنورة": [(24.4672, 39.6111), (24.5247, 39.5692)],
+                "الرياض": [(24.7136, 46.6753)],
+                "دبي": [(25.2048, 55.2708)],
+                "أبوظبي": [(24.4539, 54.3773)],
+                "الكويت": [(29.3759, 47.9774)],
+                "الدوحة": [(25.2854, 51.5310)],
+                "عمّان": [(31.9454, 35.9284)],
+                "القدس": [(31.7683, 35.2137)],
+                "إسطنبول": [(41.0082, 28.9784)],
+                "لندن": [(51.5074, -0.1278)],
+            ]
+            if let options = known[name],
+               !options.contains(where: {
+                   abs($0.0 - lat) < 0.05 && abs($0.1 - lng) < 0.05
+               }) {
+                return nil
             }
         }
         return validated.isEmpty ? nil : validated
@@ -775,19 +955,45 @@ struct StoragePage: View {
         "recitLastPosition", "recitLastDuration", "recitRepeatMode",
         "recitSpeed", "adhanChoice", "adhanVolume", "adhanFade",
         "adhanFadeOn", "adhanVibrate", "adhanFajrSpecial", "prayerTblTab",
-        "settingsPath",
+        "settingsPath", "prayerTracking", "qadaCounts", "savedDuasB64",
+        "savedDuaDraft", "focusMinutes", "focusCount", "motionCompass",
+        "motionAyahFollow", "methodManual", "wirdAyahCarry",
         "bell-fajr", "bell-dhuhr", "bell-asr", "bell-maghrib", "bell-isha",
         "adhanFor_fajr", "adhanFor_dhuhr", "adhanFor_asr",
         "adhanFor_maghrib", "adhanFor_isha"]
 
     private func applyRestore(_ validated: [String: Any]) {
         guard !validated.isEmpty else { return }
+        // Nothing in flight may resurrect pre-restore state:
+        // pending adhkar taps, a running focus session, its
+        // reminders, the adhan preview, deep-link leftovers and
+        // currently playing audio all stop first.
+        DhikrCounts.clearPending()
+        AudioEngine.shared.stop()
+        UNUserNotificationCenter.current().removePendingNotificationRequests(
+            withIdentifiers: ["sakinaFocus5", "sakinaFocusEnd", "adhan-preview"])
+        for key in ["focusEndAt", "pendingSurah", "pendingAyah",
+                    "pendingQibla", "pendingDhikrID", "adhkarCategory",
+                    "settingsDest", "customCityUpdatedAt"] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        Self.pruneDailyKeys()
         // Replace, don't merge: clear absent known keys first.
         for key in Self.backupKeys where validated[key] == nil {
             UserDefaults.standard.removeObject(forKey: key)
         }
-        for (k, v) in validated {
+        for key in UserDefaults.standard.dictionaryRepresentation().keys
+        where key.hasPrefix("quickUse-") && validated[key] == nil {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        for (k, v) in validated where k != "savedDuasB64" {
             UserDefaults.standard.set(v, forKey: k)
+        }
+        if let b64 = validated["savedDuasB64"] as? String,
+           let data = Data(base64Encoded: b64) {
+            UserDefaults.standard.set(data, forKey: "savedDuas")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "savedDuas")
         }
         // Restored language must actually apply: L10n reads the App
         // Group first, so write there too and mark it explicit, or
@@ -977,12 +1183,12 @@ struct MotionsInline: View {
                     motionRow(symbol: "location.north.line.fill",
                               colors: [Theme.emerald, Theme.emeraldDeep],
                               title: L10n.t("motionCompass"), desc: L10n.t("motionCompassDesc"),
-                              binding: $compassOn) { demo = "crescent"; demoTick += 1 }
+                              binding: $compassOn) { demo = "compass"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "text.book.closed.fill",
                               colors: [SetPal.hex(0x8b, 0x5c, 0xf6), SetPal.hex(0x63, 0x38, 0xc9)],
                               title: L10n.t("motionAyahFollow"), desc: L10n.t("motionAyahFollowDesc"),
-                              binding: $ayahFollowOn) { demo = "entrance"; demoTick += 1 }
+                              binding: $ayahFollowOn) { demo = "ayah"; demoTick += 1 }
                 }
                 .background(Theme.card(scheme))
             }
@@ -1088,7 +1294,7 @@ struct MotionsInline: View {
                 ScrollDemoBar(tick: demoTick)
                 ForEach(0..<3, id: \.self) { i in
                     RoundedRectangle(cornerRadius: 14).fill(SetPal.emerald2.opacity(0.15))
-                        .frame(height: 44).revealOnAppear(i)
+                        .frame(height: 44).revealOnAppear(i, replay: demoTick)
                 }
             }.id(demoTick)
         case "entrance":
@@ -1106,7 +1312,7 @@ struct MotionsInline: View {
                     ("magnifyingglass", L10n.t("quickSearch"), { showDemoSearch = true })
                 ], autoOpen: true)
             }.id(demoTick)
-            .sheet(isPresented: $showDemoCalendar) { CalendarSheet() }
+            .sheet(isPresented: $showDemoCalendar) { CalendarSheet().presentedSheetContent() }
             .sheet(isPresented: $showDemoSearch) {
                 QuickSearchSheet(tab: Binding(
                     get: { 4 },
@@ -1117,7 +1323,7 @@ struct MotionsInline: View {
             VStack(spacing: 10) {
                 ForEach(0..<3, id: \.self) { i in
                     RoundedRectangle(cornerRadius: 14).fill(SetPal.emerald2.opacity(0.15))
-                        .frame(height: 44).revealOnAppear(i)
+                        .frame(height: 44).revealOnAppear(i, replay: demoTick)
                 }
             }.id(demoTick)
         case "barhide":
@@ -1126,6 +1332,19 @@ struct MotionsInline: View {
             WaveformBars(active: true, progress: 0.45).id(demoTick)
         case "press":
             PressDemo(tick: demoTick)
+        case "compass":
+            HStack { Spacer(); StaticQiblaCompass(bearing: 136, heading: Double(demoTick % 2) * 40, distanceKm: 1280).scaleEffect(0.72).frame(height: 210); Spacer() }.id(demoTick)
+        case "ayah":
+            VStack(spacing: 8) {
+                ForEach(0..<3, id: \.self) { i in
+                    Text(biText("آية \(i + 1) — تتبع التلاوة", "Ayah \(i + 1) — recitation follow"))
+                        .font(AppFont.ui(size: 15, weight: i == demoTick % 3 ? .bold : .regular))
+                        .foregroundStyle(i == demoTick % 3 ? SetPal.emerald2 : Theme.muted(scheme))
+                        .frame(maxWidth: .infinity).padding(10)
+                        .background((i == demoTick % 3 ? SetPal.emerald2 : Theme.muted(scheme)).opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+            }.id(demoTick)
         case "crescent":
             HStack { Spacer(); TripleCrescent(); Spacer() }.id(demoTick)
         default:
@@ -1274,7 +1493,7 @@ struct PerksPage: View {
                                            startPoint: .topLeading, endPoint: .bottomTrailing))
                 .clipShape(RoundedRectangle(cornerRadius: 24))
 
-                Text(setText("لما تسجّل في التطبيق، تكسب إيه؟", "whatYouGainSignIn")).font(.headline)
+                Text(biText("مزايا شغالة على جهازك", "Features working on your device")).font(.headline)
                 SetCard {
                     perkRow(symbol: "bookmark.fill",
                             colors: [SetPal.hex(0x14, 0xb8, 0xa6), SetPal.hex(0x0d, 0x7a, 0x6e)],
@@ -1302,19 +1521,19 @@ struct PerksPage: View {
                 SetSectionHead(title: setText("إحصائياتك على جهازك", "statsOnDevice"), side: "")
                 SetCard {
                     statRow(L10n.t("statsAdhkar"),
-                            "\(HomeData.adhkarProgress().done) / \(HomeData.adhkarProgress().total)")
+                            "\(L10n.num(HomeData.adhkarProgress().done)) / \(L10n.num(HomeData.adhkarProgress().total))")
                     SetDivider()
                     statRow(L10n.t("statsTasbeeh"),
-                            "\(UserDefaults.standard.integer(forKey: "tasbeehTotal"))")
+                            L10n.num(UserDefaults.standard.integer(forKey: "tasbeehTotal")))
                     SetDivider()
                     statRow(L10n.t("dailyWird"), "\(L10n.num(HomeData.wirdPages)) / \(L10n.num(HomeData.wirdGoal))")
                     SetDivider()
                     statRow(L10n.t("prayersPassedToday"), "\(L10n.num(HomeData.prayersPassed())) / \(L10n.num(5))")
                     SetDivider()
-                    statRow(L10n.t("statsBookmarks"), "\(bookmarkCount)")
+                    statRow(L10n.t("statsBookmarks"), L10n.num(bookmarkCount))
                     if lastSurah > 0 {
                         SetDivider()
-                        statRow(L10n.t("continueReading"), "\(L10n.t("surah")) \(lastSurah)")
+                        statRow(L10n.t("continueReading"), "\(L10n.t("surah")) \(L10n.num(lastSurah))")
                     }
                 }
 

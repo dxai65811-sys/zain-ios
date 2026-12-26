@@ -13,6 +13,7 @@ import UserNotifications
 
 struct PrayerView: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.pageIsActive) private var outerPageActive
     @AppStorage("cityName") private var cityName = CityPreset.cairo.name
     @AppStorage("customCityName") private var customCityName = ""
     @AppStorage("method") private var methodRaw = CalculationMethod.egyptian.rawValue
@@ -23,6 +24,7 @@ struct PrayerView: View {
     @State private var bellTick = 0
     @State private var tblTab = SessionState.prayerTblTab  // per-launch only (MED-app24)
     @State private var refreshTick = 0
+    @State private var suppressNotifToast = false
     @State private var tblQuery = ""
     @State private var tblDebounced = ""
     @State private var sortKey = "time"
@@ -66,8 +68,7 @@ struct PrayerView: View {
             .sheet(isPresented: $showLocation) { LocationPage().presentedSheetContent() }
             .sheet(isPresented: $showCalendar) { CalendarSheet().presentedSheetContent() }
             .sheet(isPresented: $showQibla) { QiblaSheet().presentedSheetContent() }
-            .environment(\.pageIsActive, !(showLocation || showCalendar || showQibla))
-            .pageMotionTransaction()
+            .environment(\.pageIsActive, outerPageActive && !(showLocation || showCalendar || showQibla))
             .onChange(of: tblTab) { _, value in SessionState.prayerTblTab = value }
             .onAppear {
                 if UserDefaults.standard.bool(forKey: "pendingQibla") {
@@ -175,9 +176,9 @@ struct PrayerView: View {
     func remainText(_ diff: TimeInterval) -> String {
         let h = Int(diff) / 3600, m = (Int(diff) % 3600) / 60
         if h > 0 {
-            return "\(L10n.t("remaining")) \(L10n.num(h)) \(L10n.t("hourShort")) \(L10n.num(m)) \(L10n.t("minuteShort"))"
+            return "\(L10n.t("remaining")) \(L10n.num(h)) \(L10n.t("hourWord")) \(L10n.num(m)) \(L10n.t("minutesWord"))"
         }
-        return "\(L10n.t("remaining")) \(L10n.num(m)) \(L10n.t("minuteShort"))"
+        return "\(L10n.t("remaining")) \(L10n.num(m)) \(L10n.t("minutesWord"))"
     }
 
     // MARK: Today's times (website #timesList)
@@ -191,7 +192,17 @@ struct PrayerView: View {
         UserDefaults.standard.set(nowOn, forKey: "bell-\(prayer.rawValue)")
         bellTick += 1
         NotificationScheduler.rescheduleAll()
-        toasts.show(nowOn ? L10n.t("alertOn") : L10n.t("alertOff"), icon: "bell.fill")
+        if nowOn && !notifOn {
+            // Per-prayer bell alone schedules nothing while the
+            // main prayer alerts are off — say so instead of
+            // claiming the alert is on. It does NOT silently
+            // enable the main toggle either.
+            toasts.show(biText("اتحفظ اختيار الصلاة — فعّل «تنبيهات الصلاة» عشان التنبيه يوصلك",
+                               "Saved — enable Prayer alerts for this to notify you"),
+                        icon: "bell.slash.fill")
+        } else {
+            toasts.show(nowOn ? L10n.t("alertOn") : L10n.t("alertOff"), icon: "bell.fill")
+        }
     }
 
     var timesSection: some View {
@@ -211,7 +222,15 @@ struct PrayerView: View {
                     timeRow(entry.prayer, entry.time, isNext: entry.prayer == nextPrayer)
                 }
             }
-            if PrayerDayCache.polarFallbackToday {
+            if PrayerDayCache.polarFallbackToday
+                && Prayer.allCases.contains(where: {
+                    Prefs.calculator.times(on: Date()).times[$0] == nil
+                }) {
+                // Note only when the sun really does not rise/set
+                // today; high latitude alone (spring/autumn) still
+                // has real sunrise/sunset and must not claim the
+                // polar fallback. (Times themselves come from
+                // PrayerDayCache in HomeCards.swift.)
                 Text(PrayerDayCache.polarNote)
                     .font(AppFont.ui(size: 12.5)).foregroundStyle(Theme.muted(scheme))
                     .padding(.top, 8)
@@ -520,7 +539,7 @@ struct PrayerView: View {
                                     }
                                 }
                                 .frame(height: 6)
-                                Text("\(L10n.num(row.pct))٪")
+                                Text(L10n.percent(row.pct))
                                     .font(AppFont.ui(size: 13, weight: .bold)).monospacedDigit()
                             }
                             .frame(width: 110)
@@ -587,8 +606,26 @@ struct PrayerView: View {
         }
         .padding(.top, 16)
         .onChange(of: notifOn) { _, on in
-            NotificationScheduler.rescheduleAll()
-            toasts.show(on ? L10n.t("notifOn") : L10n.t("notifOff"), icon: "bell.fill")
+            if suppressNotifToast { suppressNotifToast = false; return }
+            guard on else {
+                NotificationScheduler.rescheduleAll()
+                toasts.show(L10n.t("notifOff"), icon: "bell.fill")
+                return
+            }
+            // Never claim "on" before iOS grants permission: a
+            // denied toggle flips back with an honest message.
+            NotifPermission.request { granted in
+                if granted {
+                    NotificationScheduler.rescheduleAll()
+                    toasts.show(L10n.t("notifOn"), icon: "bell.fill")
+                } else {
+                    suppressNotifToast = true
+                    notifOn = false
+                    toasts.show(biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
+                                       "Notifications are blocked in iOS Settings — enable them there first"),
+                                icon: "bell.slash.fill")
+                }
+            }
         }
     }
 }
@@ -612,14 +649,20 @@ enum NotificationScheduler {
         let defaults = UserDefaults.standard
         let anyOn = ["notifOn", "salawatOn", "ramadanAlerts"]
             .contains { defaults.bool(forKey: $0) }
-        if !requestIfNeeded && !anyOn { return }
+        if !anyOn {
+            // Nothing enabled: clear stale requests, and NEVER pop
+            // a permission prompt for a bell/city/muezzin change
+            // (permission was being requested from wrong places).
+            cancelAll()
+            return
+        }
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
             switch settings.authorizationStatus {
             case .notDetermined:
                 guard requestIfNeeded else { return }
                 center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-                    if granted { schedule() } else { turnAllOff() }
+                    if granted { schedule() } else { turnAllOff(); cancelAll() }
                 }
             case .denied:
                 turnAllOff()
@@ -631,7 +674,11 @@ enum NotificationScheduler {
     }
     static func turnAllOff() {
         DispatchQueue.main.async {
-            for key in ["notifOn", "reminder10", "ramadanAlerts", "salawatOn"] {
+            // reminder10 is a subordinate preference, not an
+            // enabled alert: keep it, so re-granting permission
+            // later does not silently lose the user's choice
+            // (and turning it on never enables notifOn by itself).
+            for key in ["notifOn", "ramadanAlerts", "salawatOn"] {
                 UserDefaults.standard.set(false, forKey: key)
             }
         }
@@ -661,14 +708,32 @@ enum NotificationScheduler {
                 && (defaults.object(forKey: "reminder10") as? Bool ?? true)
             let ramadanOn = defaults.bool(forKey: "ramadanAlerts")
                 && (RamadanInfo.inRamadan || RamadanInfo.daysLeft <= 14)
+            // Exact Ramadan reserve: only days actually inside
+            // Ramadan in the next 3 city-days get iftar+suhoor;
+            // reserving 6 before Ramadan starved prayer days.
+            var ramadanReserve = 0
+            if ramadanOn {
+                for offset in 0..<3 {
+                    if let day = cityCal.date(byAdding: .day, value: offset, to: Date()),
+                       RamadanInfo.hijri.component(.month, from: day) == 9 {
+                        ramadanReserve += 2
+                    }
+                }
+            }
+            // A running focus session owns up to 2 pending
+            // requests outside our prefixes; reserve them so the
+            // total never exceeds the iOS 64 cap (63 budget + 1
+            // spare for the adhan preview).
+            let focusActive = (defaults.object(forKey: "focusEndAt") as? Double ?? 0)
+                > Date().timeIntervalSince1970
             let reserve = (salawatOn ? 1 : 0) + (reminderOn ? 15 : 0)
-                + (ramadanOn ? 6 : 0)
+                + ramadanReserve + (focusActive ? 2 : 0)
             let prayerDays = prayersOn ? min(12, max(0, 63 - reserve) / 5) : 0
             let prayerCap = prayerDays * 5
             var budget = 63
             @discardableResult
             func add(_ id: String, _ body: String, _ fire: Date, repeats: Bool = false,
-                     userInfo: [String: String] = [:]) -> Bool {
+                     userInfo: [String: Any] = [:]) -> Bool {
                 guard budget > 0 else { return false }
                 let content = UNMutableNotificationContent()
                 content.title = L10n.lang == "ar" ? "سكينة" : "Sakina"
@@ -717,12 +782,13 @@ enum NotificationScheduler {
                         let muezzin = AdhanCatalog.byID(muezzinID)
                         let body = L10n.lang == "ar"
                             ? "حان وقت صلاة \(entry.prayer.localizedName) — اضغط لتشغيل الأذان داخل التطبيق بصوت «\(muezzin.short)»"
-                            : "\(L10n.t("prayerNow")) \(entry.prayer.localizedName)"
+                            : "\(L10n.t("prayerNow")) \(entry.prayer.localizedName) — \(muezzin.shortName)"
                         if add("prayer-\(offset)-\(entry.prayer.rawValue)",
                                body, entry.time,
                                userInfo: ["kind": "prayer",
                                           "prayer": entry.prayer.rawValue,
-                                          "muezzin": muezzin.id]) {
+                                          "muezzin": muezzin.id,
+                                          "fireAt": entry.time.timeIntervalSince1970]) {
                             count += 1
                         }
                     }
@@ -749,7 +815,7 @@ enum NotificationScheduler {
             }
             if ramadanOn {
                 var count = 0
-                for offset in 0..<5 where count < 6 {
+                for offset in 0..<3 where count < 6 {
                     guard let day = cityCal.date(byAdding: .day, value: offset, to: Date()),
                           RamadanInfo.hijri.component(.month, from: day) == 9 else { continue }
                     let times = PrayerDayCache.times(calc: calc, on: day)
@@ -767,6 +833,27 @@ enum NotificationHelper {
     static func setReminder10(_ on: Bool) { NotificationScheduler.rescheduleAll() }
 }
 
+/// Permission check for alert toggles: completion(true) only when
+/// iOS actually allows alerts (requesting first when undecided),
+/// so no toggle ever shows enabled while permission is denied.
+enum NotifPermission {
+    static func request(_ completion: @escaping (Bool) -> Void) {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .authorized, .provisional, .ephemeral:
+                DispatchQueue.main.async { completion(true) }
+            case .notDetermined:
+                center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                    DispatchQueue.main.async { completion(granted) }
+                }
+            default:
+                DispatchQueue.main.async { completion(false) }
+            }
+        }
+    }
+}
+
 /// Compass heading, filtered (build 92, BIG7): raw CLHeading updates
 /// arrived unfiltered at display rate and redrew the whole dial;
 /// now a circular low-pass with a minimum delta and a ~20/s publish
@@ -776,7 +863,12 @@ enum NotificationHelper {
 /// state instead of presenting magnetic heading as exact.
 final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var heading: Double = 0
+    /// True only after a real heading sample this session: the
+    /// dial must not present heading 0 as a live compass before
+    /// permission/sensor data arrives.
+    @Published var hasHeading = false
     @Published var denied = false
+    var headingAvailable: Bool { CLLocationManager.headingAvailable() }
     @Published var coordinate: CLLocationCoordinate2D? = nil
     /// ± degrees, nil when the system reports no accuracy.
     @Published var accuracy: Double? = nil
@@ -786,7 +878,6 @@ final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegat
     /// Magnetic declination in degrees when both headings exist.
     @Published var declination: Double? = nil
     private let manager = CLLocationManager()
-    private var hasHeading = false
     private var lastPublish = Date.distantPast
 
     override init() {
@@ -797,7 +888,11 @@ final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegat
         manager.headingFilter = 0.5
     }
     func start() {
-        manager.requestWhenInUseAuthorization()
+        denied = manager.authorizationStatus == .denied
+            || manager.authorizationStatus == .restricted
+        if manager.authorizationStatus == .notDetermined {
+            manager.requestWhenInUseAuthorization()
+        }
         if CLLocationManager.headingAvailable() { manager.startUpdatingHeading() }
         if manager.authorizationStatus == .authorizedWhenInUse
             || manager.authorizationStatus == .authorizedAlways {
@@ -807,6 +902,11 @@ final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegat
     func stop() {
         manager.stopUpdatingHeading()
         manager.stopUpdatingLocation()
+        // Next open starts honest: no stale heading/coordinate
+        // presented as live (travel between opens included).
+        hasHeading = false
+        coordinate = nil
+        accuracy = nil
     }
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
         let useTrue = newHeading.trueHeading >= 0
@@ -829,8 +929,8 @@ final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegat
             declination = nil
         }
         if !hasHeading {
-            hasHeading = true
             heading = raw
+            hasHeading = true
             lastPublish = now
             return
         }
@@ -848,16 +948,23 @@ final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegat
                          didUpdateLocations locations: [CLLocation]) {
         if let location = locations.last,
            location.horizontalAccuracy >= 0,
-           location.horizontalAccuracy < 5000 {
+           location.horizontalAccuracy < 5000,
+           abs(location.timestamp.timeIntervalSinceNow) < 120 {
+            // Fresh fixes only: a cached pre-travel coordinate
+            // must not become the qibla origin.
             coordinate = location.coordinate
         }
     }
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         denied = manager.authorizationStatus == .denied
             || manager.authorizationStatus == .restricted
+        if denied { coordinate = nil }
         if manager.authorizationStatus == .authorizedWhenInUse
             || manager.authorizationStatus == .authorizedAlways {
             manager.startUpdatingLocation()
+            if CLLocationManager.headingAvailable() {
+                manager.startUpdatingHeading()
+            }
         }
     }
 }
@@ -903,7 +1010,15 @@ struct QiblaOrigin {
 
 /// Honest compass note: accuracy, true vs magnetic north, declination.
 func compassAccuracyNote(_ compass: HeadingManager) -> String {
-    if compass.denied { return L10n.t("locationDenied") }
+    if !compass.headingAvailable {
+        return biText("الجهاز ده مفيهوش حساس بوصلة — الاتجاه المعروض من مدينتك بس",
+                      "This device has no compass sensor — showing the bearing from your city only")
+    }
+    if compass.denied { return L10n.t("compassNeedLocation") }
+    if !compass.hasHeading {
+        return biText("في انتظار البوصلة الحية…",
+                      "Waiting for the live compass…")
+    }
     var parts: [String] = []
     parts.append(compass.isTrueNorth
         ? biText("الشمال الحقيقي", "True north")
@@ -928,8 +1043,12 @@ struct StaticQiblaCompass: View {
     let bearing: Double
     let heading: Double
     let distanceKm: Double
+    /// False until a real heading sample arrives: no aligned
+    /// claim, needle dimmed, dial unrotated.
+    var live: Bool = true
     @Environment(\.colorScheme) private var scheme
     var aligned: Bool {
+        guard live else { return false }
         var d = abs((bearing - heading).truncatingRemainder(dividingBy: 360))
         if d > 180 { d = 360 - d }
         return d < 5
@@ -942,9 +1061,10 @@ struct StaticQiblaCompass: View {
                                                startPoint: .topLeading, endPoint: .bottomTrailing),
                                 lineWidth: 2.5).frame(width: 250, height: 250)
                 dialLayer
-                    .rotationEffect(.degrees(-heading))
+                    .rotationEffect(.degrees(live ? -heading : 0))
                 needleLayer
-                    .rotationEffect(.degrees(bearing - heading))
+                    .opacity(live ? 1 : 0.45)
+                    .rotationEffect(.degrees(live ? bearing - heading : bearing))
                 Circle().fill(Theme.emerald).frame(width: 14, height: 14)
                     .overlay(Circle().stroke(.white, lineWidth: 2))
             }
@@ -1018,7 +1138,8 @@ struct QiblaSheet: View {
             VStack(spacing: 18) {
                 Text(origin.label).font(.headline)
                 StaticQiblaCompass(bearing: origin.bearing, heading: compass.heading,
-                                   distanceKm: origin.distanceKm)
+                                   distanceKm: origin.distanceKm,
+                                   live: compass.hasHeading)
                 Text("\(L10n.num(Int(origin.bearing.rounded())))° \(L10n.t("fromNorth"))")
                     .font(.title3.bold())
                 Text("\(L10n.t("kaabaDistance")): \(L10n.num(Int(origin.distanceKm.rounded()))) \(L10n.t("km"))")
@@ -1032,7 +1153,6 @@ struct QiblaSheet: View {
             }
             .padding()
             .navigationTitle(L10n.t("qiblaWord"))
-            .pageMotionTransaction()
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
             .onAppear { compass.start() }
             .onDisappear { compass.stop() }
