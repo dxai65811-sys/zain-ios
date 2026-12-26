@@ -383,7 +383,6 @@ struct SettingsView: View {
                    title: L10n.t("ramadanWord"),
                    subtitle: "\(RamadanInfo.daysLabel) — \(setText("إمساكية وختمة", "khatma"))",
                    dest: "ramadan", index: 13)
-        }
     }
 
     private var salawatRow: some View {
