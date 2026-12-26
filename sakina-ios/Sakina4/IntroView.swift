@@ -12,6 +12,18 @@ import SwiftUI
 /// instead of holding a static frame for the full 1.7s.
 /// Stars at the website's five positions. Dark in both
 /// themes, like the website. No app icon in the disc.
+/// Build 95 (Dx: «الانترو مش كامل» — screenshot showed the
+/// intro frozen mid-animation, name/tagline faded, crescent
+/// small and off-centre in its glow): the glow gradient is
+/// centred on the disc (was 0.38/0.30, making the centred
+/// crescent look low-right), the crescent is larger, badge/
+/// skip fade in with the tagline instead of sitting at full
+/// opacity over a half-faded name, and ONE timeline task
+/// guarantees the final frame — all states forced to their
+/// finished values at 1.65s and held before closing at
+/// 2.05s — so a main-thread hitch can no longer leave the
+/// intro half-drawn. Heavy launch work (notification
+/// reschedule) is deferred until after the intro in RootView.
 struct IntroView: View {
     let finish: () -> Void
     @State private var discIn = false
@@ -30,9 +42,7 @@ struct IntroView: View {
     /// anywhere or the skip pill closes early.
     private var discMotion: Bool { MotionPrefs.crescent }
     private var textMotion: Bool { MotionPrefs.entrance }
-    private var closeDelay: UInt64 {
-        (discMotion || textMotion) ? 1_700_000_000 : 700_000_000
-    }
+    private var anyMotion: Bool { discMotion || textMotion }
 
     private let stars: [(CGFloat, CGFloat, CGFloat)] = [
         (0.18, 0.16, 2), (0.78, 0.12, 1.6), (0.64, 0.28, 1.8),
@@ -67,7 +77,7 @@ struct IntroView: View {
                         .frame(width: s.2 * 2, height: s.2 * 2)
                         .position(x: geo.size.width * s.0,
                                   y: geo.size.height * s.1)
-                        .opacity(0.8)
+                        .opacity(discIn || !discMotion ? 0.8 : 0)
                         .accessibilityHidden(true)
                 }
                 VStack(spacing: 10) {
@@ -87,8 +97,8 @@ struct IntroView: View {
                                                        green: 177 / 255,
                                                        blue: 94 / 255)
                                         .opacity(0), location: 0.72)],
-                                center: UnitPoint(x: 0.38, y: 0.30),
-                                startRadius: 4, endRadius: disc * 0.62))
+                                center: UnitPoint(x: 0.5, y: 0.5),
+                                startRadius: 4, endRadius: disc * 0.55))
                             .frame(width: disc, height: disc)
                             .shadow(color: Color(red: 232 / 255,
                                                  green: 165 / 255,
@@ -99,8 +109,8 @@ struct IntroView: View {
                             .fill(Color(red: 246 / 255, green: 227 / 255,
                                         blue: 174 / 255),
                                   style: FillStyle(eoFill: true))
-                            .frame(width: disc * 76 / 132,
-                                   height: disc * 76 / 132)
+                            .frame(width: disc * 88 / 132,
+                                   height: disc * 88 / 132)
                             .shadow(color: .black.opacity(0.4),
                                     radius: 9, y: 6)
                     }
@@ -132,6 +142,8 @@ struct IntroView: View {
                             Color(red: 1, green: 233 / 255, blue: 176 / 255)
                                 .opacity(0.45), lineWidth: 1))
                         .padding(.top, 4)
+                        .opacity(tagIn || !textMotion ? 1 : 0)
+                        .offset(y: tagIn || !textMotion ? 0 : 12)
                     Button(L10n.t("skip")) { finishOnce() }
                         .buttonStyle(PressMotionStyle())
                         .accessibilityLabel(L10n.t("skip"))
@@ -142,6 +154,7 @@ struct IntroView: View {
                         .overlay(Capsule().stroke(
                             Color.white.opacity(0.4), lineWidth: 1))
                         .padding(.top, 26)
+                        .opacity(tagIn || !textMotion ? 1 : 0)
                     Spacer()
                 }
                 .padding(.horizontal, 24)
@@ -164,8 +177,24 @@ struct IntroView: View {
                 }
             } else { nameIn = true; tagIn = true }
         }
-        .task(id: closeDelay) {
-            try? await Task.sleep(nanoseconds: closeDelay)
+        .task {
+            if anyMotion {
+                // Disc ends 1.6s, tagline 0.55+1.1=1.65s. Force
+                // the finished frame then (no animation), hold
+                // it briefly so it is actually seen complete,
+                // then close into RootView's .45s exit fade.
+                try? await Task.sleep(nanoseconds: 1_650_000_000)
+                guard !Task.isCancelled else { return }
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) {
+                    discIn = true; nameIn = true; tagIn = true
+                }
+                try? await Task.sleep(nanoseconds: 400_000_000)
+            } else {
+                discIn = true; nameIn = true; tagIn = true
+                try? await Task.sleep(nanoseconds: 700_000_000)
+            }
             if !Task.isCancelled { finishOnce() }
         }
         .onTapGesture { finishOnce() }

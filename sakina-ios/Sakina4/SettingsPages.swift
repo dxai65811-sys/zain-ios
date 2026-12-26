@@ -55,7 +55,7 @@ struct LocationPage: View {
     /// city afterwards must not silently overwrite their method.
     @AppStorage("methodManual") private var methodManual = false
     @Environment(\.colorScheme) private var scheme
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     @StateObject private var finder = SetLocationFinder()
     @State private var refreshedStaleLocation = false
 
@@ -94,7 +94,7 @@ struct LocationPage: View {
                                                        startPoint: .top, endPoint: .bottom))
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                     }
-                    .buttonStyle(PressStyle())
+                    .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                     SetCard {
                         ForEach(Array(cities.enumerated()), id: \.offset) { index, city in
                             if index > 0 { SetDivider() }
@@ -125,7 +125,7 @@ struct LocationPage: View {
                                 .padding(.horizontal, 16).padding(.vertical, 13)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(PressStyle())
+                            .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                         }
                     }
                     Text(L10n.t("method")).font(.headline)
@@ -136,7 +136,7 @@ struct LocationPage: View {
                                 method = m.rawValue
                                 methodManual = true
                                 syncAll()
-                                toasts.show("\(L10n.t("method")): \(m.localizedName)", icon: "mappin.and.ellipse")
+                                toastCenterOpt?.show("\(L10n.t("method")): \(m.localizedName)", icon: "mappin.and.ellipse")
                             } label: {
                                 HStack {
                                     Text(m.localizedName).foregroundStyle(.primary)
@@ -152,7 +152,7 @@ struct LocationPage: View {
                                 .padding(.horizontal, 16).padding(.vertical, 13)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(PressStyle())
+                            .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                         }
                     }
                     Text(setText("حساب العصر", "asrCalculation")).font(.headline)
@@ -242,7 +242,7 @@ struct LocationPage: View {
         Button {
             madhab = key
             syncAll()
-            toasts.show(setTextFmt("حساب العصر: \(label)", "asrCalculationColon", "\(label)"), icon: "sun.min.fill")
+            toastCenterOpt?.show(setTextFmt("حساب العصر: \(label)", "asrCalculationColon", "\(label)"), icon: "sun.min.fill")
         } label: {
             Text(label).font(.subheadline.weight(madhab == key ? .bold : .regular))
                 .foregroundStyle(madhab == key ? .primary : Theme.muted(scheme))
@@ -251,7 +251,7 @@ struct LocationPage: View {
                 .clipShape(RoundedRectangle(cornerRadius: 11))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.12))
     }
 
     private func select(_ city: (String, String, Double, Double, String, String)) {
@@ -268,7 +268,7 @@ struct LocationPage: View {
             .set(city.5, forKey: "sakina.timeZoneID")
         syncAll()
         let methodName = (CalculationMethod(rawValue: method) ?? .egyptian).localizedName
-        toasts.show("\(L10n.t("cityChanged")) \(CityNames.display(city.0)) — \(L10n.t("method")): \(methodName)",
+        toastCenterOpt?.show("\(L10n.t("cityChanged")) \(CityNames.display(city.0)) — \(L10n.t("method")): \(methodName)",
                     icon: "mappin.and.ellipse")
     }
 
@@ -287,11 +287,11 @@ struct LocationPage: View {
                 .set(TimeZone.current.identifier, forKey: "sakina.timeZoneID")
             cityName = "موقعي الحالي"
             syncAll()
-            toasts.show(setText("تم تحديد موقعك — المواقيت والقبلة حسب مكانك", "locationSetNote"),
+            toastCenterOpt?.show(setText("تم تحديد موقعك — المواقيت والقبلة حسب مكانك", "locationSetNote"),
                         icon: "location.fill")
         }
         finder.onFail = {
-            toasts.show(setText("لم يتم السماح بالموقع — اختر مدينتك من القائمة", "locationDeniedChoose"),
+            toastCenterOpt?.show(setText("لم يتم السماح بالموقع — اختر مدينتك من القائمة", "locationDeniedChoose"),
                         icon: "location.slash.fill")
         }
         finder.start()
@@ -307,7 +307,7 @@ struct LocationPage: View {
 
 struct StoragePage: View {
     @Environment(\.colorScheme) private var scheme
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     @State private var confirmReset = false
     @State private var backupText = ""
     @State private var showShare = false
@@ -317,7 +317,9 @@ struct StoragePage: View {
     @State private var confirmClearCache = false
     @State private var confirmDeleteAudio = false
     @State private var sizeTick = 0
-    @State private var sizes: (quran: Int64, audio: Int64, cache: Int64, app: Int64) = (0, 0, 0, 0)
+    /// nil until measured: chips show "…" instead of flashing a
+    /// false zero size first (build 95 audit, small #9).
+    @State private var sizes: (quran: Int64, audio: Int64, cache: Int64, app: Int64)? = nil
     var body: some View {
         VStack(spacing: 0) {
             SetSheetHeader(title: setText("التخزين والنسخ الاحتياطي", "storageAndBackup"),
@@ -329,19 +331,19 @@ struct StoragePage: View {
                         // Real measured sizes (build 92), not labels.
                         storageRow(title: setText("المصحف كاملًا", "fullQuran"),
                                    desc: setText("١١٤ سورة — ٦٢٣٦ آية، داخل التطبيق نفسه", "surahsInsideApp"),
-                                   chip: sizeLabel(sizes.quran))
+                                   chip: sizes.map { sizeLabel($0.quran) } ?? "…")
                         SetDivider()
                         storageRow(title: L10n.t("audioDownloadsWord"),
                                    desc: setText("أذان وتلاوات محمّلة للاستماع دون إنترنت", "offlineAudioDesc"),
-                                   chip: sizeLabel(sizes.audio))
+                                   chip: sizes.map { sizeLabel($0.audio) } ?? "…")
                         SetDivider()
                         storageRow(title: L10n.t("cache"),
                                    desc: setText("ملفات مؤقتة وذاكرة صوت مؤقتة", "tempAndAudioCache"),
-                                   chip: sizeLabel(sizes.cache))
+                                   chip: sizes.map { sizeLabel($0.cache) } ?? "…")
                         SetDivider()
                         storageRow(title: setText("إعداداتك وتقدّمك", "yourSettingsProgress"),
                                    desc: setText("الواجهة والحركات والعلامات والعدادات", "interfaceMotionBookmarks"),
-                                   chip: sizeLabel(sizes.app))
+                                   chip: sizes.map { sizeLabel($0.app) } ?? "…")
                     }
                     .id(sizeTick)
                     HStack(spacing: 12) {
@@ -354,7 +356,7 @@ struct StoragePage: View {
                                 .overlay(RoundedRectangle(cornerRadius: 16)
                                     .stroke(Theme.line(scheme), lineWidth: 1))
                         }
-                        .buttonStyle(PressStyle())
+                        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                         Button { exportBackup() } label: {
                             Text(setText("تصدير نسخة احتياطية", "exportBackup")).font(.headline)
                                 .foregroundStyle(.white)
@@ -363,12 +365,12 @@ struct StoragePage: View {
                                                            startPoint: .top, endPoint: .bottom))
                                 .clipShape(RoundedRectangle(cornerRadius: 16))
                         }
-                        .buttonStyle(PressStyle())
+                        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                     }
                     Text(L10n.t("clearTempNote"))
                         .font(.caption).foregroundStyle(Theme.muted(scheme))
                         .fixedSize(horizontal: false, vertical: true)
-                    if sizes.audio > 0 {
+                    if let sizes, sizes.audio > 0 {
                         Button(role: .destructive) { confirmDeleteAudio = true } label: {
                             Text("\(L10n.t("deleteAudioDownloads")) — \(sizeLabel(sizes.audio))")
                                 .font(.headline)
@@ -378,7 +380,7 @@ struct StoragePage: View {
                                 .overlay(RoundedRectangle(cornerRadius: 16)
                                     .stroke(Theme.line(scheme), lineWidth: 1))
                         }
-                        .buttonStyle(PressStyle())
+                        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                     }
                     Text(setText("النسخة الاحتياطية ملف صغير فيه إعداداتك وتقدّمك الحالي — احفظه عندك.",
                                  "backupFileNote"))
@@ -406,7 +408,7 @@ struct StoragePage: View {
                             .background(SetPal.emerald2.opacity(0.12))
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                     }
-                    .buttonStyle(PressStyle())
+                    .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                     if let restoreError {
                         Text(restoreError).font(.caption).foregroundStyle(.red)
                             .fixedSize(horizontal: false, vertical: true)
@@ -496,8 +498,9 @@ struct StoragePage: View {
         let caches = FileManager.default.urls(for: .cachesDirectory,
                                               in: .userDomainMask).first
         let tmp = URL(fileURLWithPath: NSTemporaryDirectory())
+        // URLCache disk storage lives INSIDE the caches directory:
+        // adding currentDiskUsage counted it twice (audit #9).
         return directoryBytes(caches) + directoryBytes(tmp)
-            + Int64(URLCache.shared.currentDiskUsage)
     }
     private static var quranDataBytes: Int64 {
         guard let url = Bundle.main.url(forResource: "quran",
@@ -542,7 +545,7 @@ struct StoragePage: View {
             for item in items { try? fm.removeItem(at: item) }
         }
         sizeTick += 1
-        toasts.show(L10n.t("cacheCleared"), icon: "trash.fill")
+        toastCenterOpt?.show(L10n.t("cacheCleared"), icon: "trash.fill")
     }
     private func deleteAudioDownloads() {
         AudioDownloads.shared.resetState()
@@ -550,11 +553,15 @@ struct StoragePage: View {
             try? FileManager.default.removeItem(at: folder)
         }
         sizeTick += 1
-        toasts.show(L10n.t("doneWord"), icon: "trash.fill")
+        toastCenterOpt?.show(L10n.t("doneWord"), icon: "trash.fill")
     }
     /// Full reset (build 92): notifications, standard + App Group
     /// defaults, downloaded audio, caches, alternate icon.
     private func resetAllAppData() {
+        // Epoch first: any notification work already in flight
+        // (scheduler/focus/preview) is dropped, never re-added
+        // after the reset removes everything (audit #5).
+        NotificationScheduler.invalidatePendingWork()
         DhikrCounts.clearPending()
         AudioDownloads.shared.resetState()
         AudioEngine.shared.stop()
@@ -581,7 +588,7 @@ struct StoragePage: View {
         }
         WidgetSync.sync()
         sizeTick += 1
-        toasts.show(L10n.t("doneWord"), icon: "arrow.counterclockwise")
+        toastCenterOpt?.show(L10n.t("doneWord"), icon: "arrow.counterclockwise")
     }
 
     /// Daily step keys (step-<date>-<id>, written by Home) would
@@ -645,12 +652,22 @@ struct StoragePage: View {
         if let duas = UserDefaults.standard.data(forKey: "savedDuas") {
             dict["savedDuasB64"] = duas.base64EncodedString()
         }
+        // Today's home steps + chosen alternate icon were missing
+        // from the backup (build 95 audit, small #9).
+        for id in ["pray", "wird", "adhkar"] {
+            let key = "step-\(HomeData.todayKey)-\(id)"
+            if let v = UserDefaults.standard.object(forKey: key) {
+                dict[key] = v
+            }
+        }
+        dict["alternateIconName"] =
+            UIApplication.shared.alternateIconName ?? ""
         dict["_sakinaBackup"] = 3
         if let data = try? JSONSerialization.data(withJSONObject: dict),
            let text = String(data: data, encoding: .utf8) {
             backupText = text
             showShare = true
-            toasts.show(setText("تم تصدير النسخة الاحتياطية", "backupExported"), icon: "doc.on.doc.fill")
+            toastCenterOpt?.show(setText("تم تصدير النسخة الاحتياطية", "backupExported"), icon: "doc.on.doc.fill")
         }
     }
 
@@ -662,7 +679,7 @@ struct StoragePage: View {
         restoreError = nil
         guard let validated = validatedBackup() else {
             restoreError = L10n.t("invalidBackup")
-            toasts.show(L10n.t("invalidBackup"), icon: "xmark.circle.fill")
+            toastCenterOpt?.show(L10n.t("invalidBackup"), icon: "xmark.circle.fill")
             return
         }
         pendingRestore = validated
@@ -677,6 +694,7 @@ struct StoragePage: View {
             "khatmaPlan", "khatmaDone", "khatmaWirdDate", "tasbeehPhrase", "salawatDate",
             "dhikrCounts", "dhikrCountsDate", "adhkarDoneDate", "recitFavourites",
             "recitLastReader", "adhanChoice", "settingsPath",
+            "alternateIconName",
             "prayerTracking", "qadaCounts", "savedDuasB64", "savedDuaDraft",
             "adhanFor_fajr", "adhanFor_dhuhr", "adhanFor_asr",
             "adhanFor_maghrib", "adhanFor_isha"]
@@ -722,7 +740,8 @@ struct StoragePage: View {
             "adhanFor_asr": Set(AdhanCatalog.all.map(\.id)),
             "adhanFor_maghrib": Set(AdhanCatalog.all.map(\.id)),
             "adhanFor_isha": Set(AdhanCatalog.all.map(\.id)),
-            "recitLastReader": Set(RecitationCatalog.all.map(\.id))]
+            "recitLastReader": Set(RecitationCatalog.all.map(\.id)),
+            "alternateIconName": Set([""] + (1...12).map { "AltIcon\($0)" })]
         func isJSONBool(_ v: Any) -> Bool {
             CFGetTypeID(v as CFTypeRef) == CFBooleanGetTypeID()
         }
@@ -889,6 +908,19 @@ struct StoragePage: View {
             } else if boolKeys.contains(k) {
                 guard isJSONBool(v), let b = v as? Bool else { return nil }
                 validated[k] = b
+            } else if k.hasPrefix("step-") {
+                // step-<yyyy-MM-dd>-<pray|wird|adhkar> = Bool
+                let parts = k.split(separator: "-")
+                guard parts.count == 5,
+                      ["pray", "wird", "adhkar"].contains(String(parts[4])),
+                      isJSONBool(v), let b = v as? Bool else { return nil }
+                let date = "\(parts[1])-\(parts[2])-\(parts[3])"
+                let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+                f.locale = Locale(identifier: "en_US_POSIX")
+                f.isLenient = false
+                guard date.count == 10, f.date(from: date) != nil
+                else { return nil }
+                validated[k] = b
             } else if k.hasPrefix("quickUse-"), k.count <= 40,
                       let n = v as? NSNumber, !isJSONBool(v),
                       n.doubleValue == n.doubleValue.rounded(),
@@ -968,6 +1000,7 @@ struct StoragePage: View {
         // pending adhkar taps, a running focus session, its
         // reminders, the adhan preview, deep-link leftovers and
         // currently playing audio all stop first.
+        NotificationScheduler.invalidatePendingWork()
         DhikrCounts.clearPending()
         AudioEngine.shared.stop()
         UNUserNotificationCenter.current().removePendingNotificationRequests(
@@ -983,11 +1016,21 @@ struct StoragePage: View {
             UserDefaults.standard.removeObject(forKey: key)
         }
         for key in UserDefaults.standard.dictionaryRepresentation().keys
-        where key.hasPrefix("quickUse-") && validated[key] == nil {
+        where (key.hasPrefix("quickUse-") || key.hasPrefix("step-"))
+            && validated[key] == nil {
             UserDefaults.standard.removeObject(forKey: key)
         }
-        for (k, v) in validated where k != "savedDuasB64" {
+        for (k, v) in validated
+        where k != "savedDuasB64" && k != "alternateIconName" {
             UserDefaults.standard.set(v, forKey: k)
+        }
+        // Chosen alternate icon (absent in old backups = keep the
+        // current one; present = apply, "" = primary icon).
+        if let icon = validated["alternateIconName"] as? String,
+           UIApplication.shared.supportsAlternateIcons,
+           UIApplication.shared.alternateIconName != (icon.isEmpty ? nil : icon) {
+            UIApplication.shared.setAlternateIconName(
+                icon.isEmpty ? nil : icon) { _ in }
         }
         if let b64 = validated["savedDuasB64"] as? String,
            let data = Data(base64Encoded: b64) {
@@ -1026,7 +1069,7 @@ struct StoragePage: View {
         }
         NotificationScheduler.rescheduleAll()
         WidgetSync.sync()
-        toasts.show(L10n.t("restored"), icon: "checkmark.seal.fill")
+        toastCenterOpt?.show(L10n.t("restored"), icon: "checkmark.seal.fill")
     }
 }
 
@@ -1054,7 +1097,7 @@ struct MotionsInline: View {
     @AppStorage("motionAyahFollow") private var ayahFollowOn = true
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @Environment(\.colorScheme) private var scheme
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     @State private var demo = ""
     @State private var demoTick = 0
     @State private var showDemoCalendar = false
@@ -1162,7 +1205,7 @@ struct MotionsInline: View {
                               colors: [Theme.goldLight, SetPal.hex(0xa8, 0x7c, 0x1e)],
                               title: L10n.t("motionToasts"), desc: L10n.t("motionToastsDesc"),
                               binding: $toastsOn) {
-                        toasts.show(L10n.t("toastTry"), icon: "sparkles")
+                        toastCenterOpt?.show(L10n.t("toastTry"), icon: "sparkles")
                     }
                     SetDivider()
                     motionRow(symbol: "waveform",
@@ -1234,7 +1277,7 @@ struct MotionsInline: View {
                 .clipShape(RoundedRectangle(cornerRadius: 11))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.12))
     }
 
     private func motionRow(symbol: String, colors: [Color], title: String, desc: String,
@@ -1247,7 +1290,7 @@ struct MotionsInline: View {
                 Text(desc).font(.caption).foregroundStyle(Theme.muted(scheme))
                 Button(L10n.t("tryIt")) {
                     if binding.wrappedValue && (alwaysEnabled || (!reduceAll && !systemReduce)) { tryAction() }
-                    else { toasts.show(L10n.t("motionTryOff"), icon: "sparkles") }
+                    else { toastCenterOpt?.show(L10n.t("motionTryOff"), icon: "sparkles") }
                 }
                 .font(.caption.bold())
                 .foregroundStyle(binding.wrappedValue && (alwaysEnabled || (!reduceAll && !systemReduce)) ? SetPal.emerald2 : Theme.muted(scheme))
@@ -1308,8 +1351,8 @@ struct MotionsInline: View {
             HStack {
                 Spacer()
                 FloatingQuickMenu(actions: [
-                    ("calendar", L10n.t("calendar"), { showDemoCalendar = true }),
-                    ("magnifyingglass", L10n.t("quickSearch"), { showDemoSearch = true })
+                    ("calendar", L10n.t("calendar"), { MotionPrefs.presentSheet { showDemoCalendar = true } }),
+                    ("magnifyingglass", L10n.t("quickSearch"), { MotionPrefs.presentSheet { showDemoSearch = true } })
                 ], autoOpen: true)
             }.id(demoTick)
             .sheet(isPresented: $showDemoCalendar) { CalendarSheet().presentedSheetContent() }
@@ -1583,7 +1626,7 @@ struct PerksPage: View {
 
 struct AboutPage: View {
     @Environment(\.colorScheme) private var scheme
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     @State private var showShare = false
     private let shareText = "سكينة — طمأنينة في كل لحظة\nمصحف كامل ١١٤ سورة، مواقيت صلاة، أذكار وسبحة، قبلة، رمضان وويدجت.\nالحقوق محفوظة للمبرمج علاء عبد السلام"
     var body: some View {
@@ -1666,7 +1709,7 @@ struct AboutPage: View {
                 }
 
                 HStack(spacing: 12) {
-                    Button { showShare = true } label: {
+                    Button { MotionPrefs.presentSheet { showShare = true } } label: {
                         Label(setText("شارك التطبيق", "shareApp"), systemImage: "square.and.arrow.up")
                             .font(.headline).foregroundStyle(.white)
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
@@ -1674,10 +1717,10 @@ struct AboutPage: View {
                                                        startPoint: .top, endPoint: .bottom))
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                     }
-                    .buttonStyle(PressStyle())
+                    .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                     Button {
                         UIPasteboard.general.string = shareText
-                        toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
+                        toastCenterOpt?.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
                     } label: {
                         Label(setText("نسخ المعلومات", "copyInfo"), systemImage: "doc.on.doc")
                             .font(.headline).foregroundStyle(Theme.emeraldText(scheme))
@@ -1687,7 +1730,7 @@ struct AboutPage: View {
                             .overlay(RoundedRectangle(cornerRadius: 16)
                                 .stroke(Theme.line(scheme), lineWidth: 1))
                     }
-                    .buttonStyle(PressStyle())
+                    .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 }
 
                 VStack(spacing: 4) {

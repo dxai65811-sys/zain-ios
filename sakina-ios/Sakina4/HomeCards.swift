@@ -68,6 +68,14 @@ private func biTextTemplate(_ en: String) -> String? {
                     "Sekitar \(num(0)) dari \(num(1)) juz selesai pada rencana ini",
                     "Kira-kira \(num(0)) daripada \(num(1)) juzuk selesai dalam pelan ini")
     }
+    if en.hasPrefix("Ayah "), en.hasSuffix(" — recitation follow"),
+       numbers.count >= 1 {
+        return pick("Ayet \(num(0)) — tilavet takibi",
+                    "Verset \(num(0)) — suivi de récitation",
+                    "آیت \(num(0)) — تلاوت کی پیروی",
+                    "Ayat \(num(0)) — ikuti tilawah",
+                    "Ayat \(num(0)) — ikutan tilawah")
+    }
     if en.hasPrefix("Location last updated: ") {
         let date = String(en.dropFirst("Location last updated: ".count))
         return pick("Konum son güncelleme: \(date)",
@@ -202,6 +210,12 @@ private let biTextTable: [String: [String: String]] = [
         "ur": " — سفر کی صورت میں ابھی تازہ کیا جا رہا ہے",
         "id": " — diperbarui sekarang jika Anda bepergian",
         "ms": " — dikemas kini sekarang jika anda melancong"],
+    "Features working on your device": [
+        "tr": "Cihazınızda çalışan özellikler",
+        "fr": "Fonctionnalités actives sur votre appareil",
+        "ur": "آپ کی ڈیوائس پر کام کرنے والی خصوصیات",
+        "id": "Fitur yang bekerja di perangkat Anda",
+        "ms": "Ciri yang berfungsi pada peranti anda"],
     "Note: this backup contains your precise current-location coordinates — only share it with people you trust": [
         "tr": "Not: bu yedek tam konum koordinatlarınızı içerir — yalnızca güvendiğiniz kişilerle paylaşın",
         "fr": "Note : cette sauvegarde contient vos coordonnées précises — ne la partagez qu'avec des personnes de confiance",

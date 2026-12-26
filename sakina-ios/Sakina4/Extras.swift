@@ -447,7 +447,7 @@ struct QuickSearchSheet: View {
             // (their «تم») closes search too, instead of leaving the
             // user on a search sheet they must dismiss a second time.
             .sheet(isPresented: $showRamadan, onDismiss: { dismiss() }) { RamadanView().presentedSheetContent() }
-            .sheet(isPresented: $showCalendar, onDismiss: { dismiss() }) { CalendarSheet() }
+            .sheet(isPresented: $showCalendar, onDismiss: { dismiss() }) { CalendarSheet().presentedSheetContent() }
             .sheet(isPresented: $showMosques, onDismiss: { dismiss() }) { MosquesSheet().presentedSheetContent() }
             // onNavigate dismisses this search sheet as well, so a
             // destination chosen inside «كل المميزات» is not left

@@ -29,7 +29,7 @@ struct PrayerView: View {
     @State private var tblDebounced = ""
     @State private var sortKey = "time"
     @State private var sortDir = 1
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
 
     var body: some View {
         NavigationStack {
@@ -41,13 +41,13 @@ struct PrayerView: View {
                     hero.prayerScrub().staggeredEntry(1)
                     SunArcCard().padding(.top, 14).staggeredEntry(2)
                     timesSection.staggeredEntry(3)
-                    PrayerTrackingCard().padding(.top, 14)
-                    FocusModeCard().padding(.top, 14)
-                    QadaCard().padding(.top, 14)
-                    nightMarks
-                    infoCard
-                    tableSection
-                    alertsCard
+                    PrayerTrackingCard().padding(.top, 14).staggeredEntry(4)
+                    FocusModeCard().padding(.top, 14).staggeredEntry(5)
+                    QadaCard().padding(.top, 14).staggeredEntry(6)
+                    nightMarks.staggeredEntry(7)
+                    infoCard.staggeredEntry(8)
+                    tableSection.staggeredEntry(9)
+                    alertsCard.staggeredEntry(10)
                 }
                 .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
                 .scrollReporter17(tab: 1, page: 1)
@@ -73,7 +73,7 @@ struct PrayerView: View {
             .onAppear {
                 if UserDefaults.standard.bool(forKey: "pendingQibla") {
                     UserDefaults.standard.set(false, forKey: "pendingQibla")
-                    showQibla = true
+                    MotionPrefs.presentSheet { showQibla = true }
                 }
             }
         }
@@ -94,7 +94,7 @@ struct PrayerView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Button { showLocation = true } label: {
+            Button { MotionPrefs.presentSheet { showLocation = true } } label: {
                 HStack(spacing: 6) {
                     Circle().fill(SetPal.emerald2).frame(width: 7, height: 7)
                     Text(CityNames.display(Prefs.city.name))
@@ -104,7 +104,7 @@ struct PrayerView: View {
                 .background(Theme.card(scheme)).clipShape(Capsule())
                 .overlay(Capsule().stroke(Theme.line(scheme), lineWidth: 1))
             }
-            .buttonStyle(PressStyle())
+            .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         }
         .padding(.bottom, 16)
     }
@@ -197,11 +197,25 @@ struct PrayerView: View {
             // main prayer alerts are off — say so instead of
             // claiming the alert is on. It does NOT silently
             // enable the main toggle either.
-            toasts.show(biText("اتحفظ اختيار الصلاة — فعّل «تنبيهات الصلاة» عشان التنبيه يوصلك",
+            toastCenterOpt?.show(biText("اتحفظ اختيار الصلاة — فعّل «تنبيهات الصلاة» عشان التنبيه يوصلك",
                                "Saved — enable Prayer alerts for this to notify you"),
                         icon: "bell.slash.fill")
+        } else if nowOn {
+            // "Alert on" only once iOS permission is real (a
+            // restored notifOn=true with permission undecided or
+            // denied used to claim on before any grant).
+            NotifPermission.request { granted in
+                if granted {
+                    NotificationScheduler.rescheduleAll()
+                    toastCenterOpt?.show(L10n.t("alertOn"), icon: "bell.fill")
+                } else {
+                    toastCenterOpt?.show(biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
+                                       "Notifications are blocked in iOS Settings — enable them there first"),
+                                icon: "bell.slash.fill")
+                }
+            }
         } else {
-            toasts.show(nowOn ? L10n.t("alertOn") : L10n.t("alertOff"), icon: "bell.fill")
+            toastCenterOpt?.show(L10n.t("alertOff"), icon: "bell.fill")
         }
     }
 
@@ -262,9 +276,10 @@ struct PrayerView: View {
                     Image(systemName: bellOn(prayer) ? "bell.fill" : "bell.slash")
                         .font(AppFont.ui(size: 15))
                         .foregroundStyle(bellOn(prayer) ? SetPal.gold : Theme.muted(scheme))
-                        .frame(width: 34, height: 34)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(PressStyle())
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 .accessibilityLabel("\(prayer.localizedName) — \(bellOn(prayer) ? L10n.t("alertOn") : L10n.t("alertOff"))")
             }
         }
@@ -315,34 +330,35 @@ struct PrayerView: View {
                         .font(AppFont.ui(size: 12.5)).foregroundStyle(Theme.muted(scheme))
                 }
                 Spacer()
-                Button { showLocation = true } label: {
+                Button { MotionPrefs.presentSheet { showLocation = true } } label: {
                     Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
                         .font(AppFont.ui(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.muted(scheme))
-                        .frame(width: 30, height: 34)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(PressStyle())
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 .accessibilityLabel(L10n.t("locationCity"))
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             SetDivider()
             HStack(spacing: 10) {
-                Button { showCalendar = true } label: {
+                Button { MotionPrefs.presentSheet { showCalendar = true } } label: {
                     Label(L10n.t("calendar"), systemImage: "calendar")
                         .font(AppFont.ui(size: 14, weight: .semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 11)
                         .background(SetPal.emerald).foregroundStyle(.white)
                         .clipShape(RoundedRectangle(cornerRadius: 13))
                 }
-                .buttonStyle(PressStyle())
-                Button { showQibla = true } label: {
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+                Button { MotionPrefs.presentSheet { showQibla = true } } label: {
                     Label(L10n.t("qiblaWord"), systemImage: "location.north.fill")
                         .font(AppFont.ui(size: 14, weight: .semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 11)
                         .background(SetPal.gold).foregroundStyle(.white)
                         .clipShape(RoundedRectangle(cornerRadius: 13))
                 }
-                .buttonStyle(PressStyle())
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
@@ -432,7 +448,7 @@ struct PrayerView: View {
             }
             .foregroundStyle(Theme.muted(scheme))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.12))
     }
 
     var tableSection: some View {
@@ -496,9 +512,10 @@ struct PrayerView: View {
                                         Image(systemName: bellOn(row.prayer) ? "bell.fill" : "bell.slash")
                                             .font(AppFont.ui(size: 14))
                                             .foregroundStyle(bellOn(row.prayer) ? SetPal.gold : Theme.muted(scheme))
-                                            .frame(width: 34, height: 30)
+                                            .frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
                                     }
-                                    .buttonStyle(PressStyle())
+                                    .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                                     .accessibilityLabel(
                                         "\(row.prayer.localizedName) — \(bellOn(row.prayer) ? L10n.t("alertOn") : L10n.t("alertOff"))")
                                 } else {
@@ -571,7 +588,7 @@ struct PrayerView: View {
                 .background(tblTab == tag ? SetPal.emerald : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 11))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.12))
     }
 
     func statusPill(_ status: String) -> some View {
@@ -609,7 +626,7 @@ struct PrayerView: View {
             if suppressNotifToast { suppressNotifToast = false; return }
             guard on else {
                 NotificationScheduler.rescheduleAll()
-                toasts.show(L10n.t("notifOff"), icon: "bell.fill")
+                toastCenterOpt?.show(L10n.t("notifOff"), icon: "bell.fill")
                 return
             }
             // Never claim "on" before iOS grants permission: a
@@ -617,11 +634,11 @@ struct PrayerView: View {
             NotifPermission.request { granted in
                 if granted {
                     NotificationScheduler.rescheduleAll()
-                    toasts.show(L10n.t("notifOn"), icon: "bell.fill")
+                    toastCenterOpt?.show(L10n.t("notifOn"), icon: "bell.fill")
                 } else {
                     suppressNotifToast = true
                     notifOn = false
-                    toasts.show(biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
+                    toastCenterOpt?.show(biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
                                        "Notifications are blocked in iOS Settings — enable them there first"),
                                 icon: "bell.slash.fill")
                 }
@@ -642,10 +659,32 @@ struct PrayerView: View {
 /// prompts and no-ops when nothing is enabled.
 enum NotificationScheduler {
     static let prefixes = ["prayer-", "prayer10-", "ramadan-", "salawat-"]
-    /// `requestIfNeeded` false on launch/foreground renewals: renewing
-    /// must never pop a permission prompt over the intro, and users who
-    /// never enabled anything are left alone entirely.
-    static func rescheduleAll(requestIfNeeded: Bool = true) {
+    /// Generation guard (build 95 audit #5): reset/restore bump
+    /// the epoch, so a schedule already in flight (settings ->
+    /// pending -> add) can never re-add alerts after the reset
+    /// removed them, and a stale turnAllOff cannot flip restored
+    /// toggles back off. Focus/preview starts capture it too.
+    private static var epochValue = 0
+    private static let epochLock = NSLock()
+    static var epoch: Int {
+        epochLock.lock(); defer { epochLock.unlock() }
+        return epochValue
+    }
+    @discardableResult
+    static func invalidatePendingWork() -> Int {
+        epochLock.lock(); epochValue += 1; let value = epochValue
+        epochLock.unlock()
+        cancelAll()
+        return value
+    }
+    /// `requestIfNeeded` defaults FALSE (build 95 audit #4):
+    /// rescheduling is called from muezzin/city/backup-restore
+    /// changes, where a permission prompt is in the wrong place
+    /// (restored toggles + undecided permission prompted there).
+    /// Only explicit enable actions request permission, through
+    /// NotifPermission, before calling this.
+    static func rescheduleAll(requestIfNeeded: Bool = false) {
+        let capturedEpoch = epoch
         let defaults = UserDefaults.standard
         let anyOn = ["notifOn", "salawatOn", "ramadanAlerts"]
             .contains { defaults.bool(forKey: $0) }
@@ -658,22 +697,26 @@ enum NotificationScheduler {
         }
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
+            guard capturedEpoch == Self.epoch else { return }
             switch settings.authorizationStatus {
             case .notDetermined:
                 guard requestIfNeeded else { return }
                 center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-                    if granted { schedule() } else { turnAllOff(); cancelAll() }
+                    guard capturedEpoch == Self.epoch else { return }
+                    if granted { schedule(epoch: capturedEpoch) }
+                    else { turnAllOff(epoch: capturedEpoch); cancelAll() }
                 }
             case .denied:
-                turnAllOff()
+                turnAllOff(epoch: capturedEpoch)
                 cancelAll()
             default:
-                schedule()
+                schedule(epoch: capturedEpoch)
             }
         }
     }
-    static func turnAllOff() {
+    static func turnAllOff(epoch: Int) {
         DispatchQueue.main.async {
+            guard epoch == Self.epoch else { return }
             // reminder10 is a subordinate preference, not an
             // enabled alert: keep it, so re-granting permission
             // later does not silently lose the user's choice
@@ -684,16 +727,21 @@ enum NotificationScheduler {
         }
     }
     static func cancelAll() {
+        let capturedEpoch = epoch
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { pending in
+            // A cancel queued before a reset/restore must not
+            // remove the NEW schedule added after it.
+            guard capturedEpoch == Self.epoch else { return }
             center.removePendingNotificationRequests(withIdentifiers:
                 pending.map(\.identifier).filter { id in prefixes.contains { id.hasPrefix($0) } })
         }
     }
-    private static func schedule() {
+    private static func schedule(epoch: Int) {
         let center = UNUserNotificationCenter.current()
         let defaults = UserDefaults.standard
         center.getPendingNotificationRequests { pending in
+            guard epoch == Self.epoch else { return }
             center.removePendingNotificationRequests(withIdentifiers:
                 pending.map(\.identifier).filter { id in prefixes.contains { id.hasPrefix($0) } })
             let calc = Prefs.calculator
@@ -720,14 +768,15 @@ enum NotificationScheduler {
                     }
                 }
             }
-            // A running focus session owns up to 2 pending
-            // requests outside our prefixes; reserve them so the
-            // total never exceeds the iOS 64 cap (63 budget + 1
-            // spare for the adhan preview).
-            let focusActive = (defaults.object(forKey: "focusEndAt") as? Double ?? 0)
-                > Date().timeIntervalSince1970
+            // Focus (2 requests) and the adhan preview (1) live
+            // outside our prefixes and can start AFTER a full
+            // schedule exists: starting focus then reached 65
+            // pending and iOS silently dropped the farthest
+            // alert (build 95 audit #10). Always reserve those 3,
+            // so scheduler (<=60) + focus (2) + preview (1) <= 63,
+            // inside the iOS 64 cap with a slot to spare.
             let reserve = (salawatOn ? 1 : 0) + (reminderOn ? 15 : 0)
-                + ramadanReserve + (focusActive ? 2 : 0)
+                + ramadanReserve + 3
             let prayerDays = prayersOn ? min(12, max(0, 63 - reserve) / 5) : 0
             let prayerCap = prayerDays * 5
             var budget = 63
@@ -1153,7 +1202,7 @@ struct QiblaSheet: View {
             }
             .padding()
             .navigationTitle(L10n.t("qiblaWord"))
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } } } }
             .onAppear { compass.start() }
             .onDisappear { compass.stop() }
         }

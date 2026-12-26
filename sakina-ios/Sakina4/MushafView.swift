@@ -176,15 +176,15 @@ struct MushafView: View {
                         Text(L10n.t("loadFailed")).foregroundStyle(SetPal.muted(scheme))
                             .frame(maxWidth: .infinity).padding(.top, 60)
                     } else {
-                        continueCard
+                        continueCard.staggeredEntry(2)
                         SmartWirdCard {
                             if let surah = continueSurah {
                                 pendingAyah = lastSurah > 0 ? max(1, lastAyah) : 1
                                 pendingReader = surah
                             }
                         }
-                        .padding(.top, 12)
-                        segmentPills
+                        .padding(.top, 12).staggeredEntry(3)
+                        segmentPills.staggeredEntry(4)
                         if segment == 1 {
                             ajzaList
                         } else if segment == 2 {
@@ -251,7 +251,7 @@ struct MushafView: View {
 
     @State private var showRecitations = false
     var recitationsEntry: some View {
-        Button { showRecitations = true } label: {
+        Button { MotionPrefs.presentSheet { showRecitations = true } } label: {
             HStack(spacing: 12) {
                 Image(systemName: "headphones").foregroundStyle(.white)
                     .frame(width: 44, height: 44)
@@ -271,7 +271,7 @@ struct MushafView: View {
             .clipShape(RoundedRectangle(cornerRadius: 20))
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         .padding(.top, 12)
         .sheet(isPresented: $showRecitations) {
             NavigationStack { RecitationsPage().subpageBarReset() }
@@ -325,7 +325,7 @@ struct MushafView: View {
                                                startPoint: .topLeading, endPoint: .bottomTrailing))
                     .clipShape(RoundedRectangle(cornerRadius: 22))
                 }
-                .buttonStyle(PressStyle())
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             }
         }
     }
@@ -349,7 +349,7 @@ struct MushafView: View {
                 .background(segment == tag ? SetPal.emerald : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 11))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.12))
     }
 
     // Group, not VStack/SetCard: rows stay direct LazyVStack children
@@ -424,7 +424,7 @@ struct MushafView: View {
             .padding(.horizontal, 16).padding(.vertical, 14)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     var ajzaList: some View {
@@ -453,7 +453,7 @@ struct MushafView: View {
                         .padding(.horizontal, 16).padding(.vertical, 14)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(PressStyle())
+                    .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                     .background(SetPal.card(scheme))
                     .clipShape(RoundedRectangle(cornerRadius: 18))
                     .overlay(RoundedRectangle(cornerRadius: 18)
@@ -505,7 +505,7 @@ struct MushafView: View {
                                 .padding(.horizontal, 16).padding(.vertical, 14)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(PressStyle())
+                            .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                             .background(SetPal.card(scheme))
                             .clipShape(RoundedRectangle(cornerRadius: 18))
                             .overlay(RoundedRectangle(cornerRadius: 18)
@@ -543,6 +543,16 @@ extension MushafView {
     }
 }
 
+/// Chunk frames in the reader's scroll space, for estimating the
+/// exact ayah at the top of a 10-ayah page-mode chunk.
+private struct ChunkFrameKey: PreferenceKey {
+    static var defaultValue: [Int: CGRect] = [:]
+    static func reduce(value: inout [Int: CGRect],
+                       nextValue: () -> [Int: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
 struct SurahReader: View {
     let surah: Surah
     var startAyah: Int = 1
@@ -563,7 +573,7 @@ struct SurahReader: View {
     @AppStorage("quranFontSize") private var storedFontSize = 24.0
     @State private var fontSize = 24.0
     @AppStorage("bookmarks") private var bookmarksRaw = ""
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     /// Topmost visible ayah (list mode) / chunk-start ayah (page
     /// mode), tracked for continue-reading. lastSavedAyah guards
     /// the initial/resume position from being re-saved as a scroll.
@@ -581,6 +591,16 @@ struct SurahReader: View {
     /// Furthest ayah reached this session, so scrolling back and
     /// forth cannot double-count wird pages.
     @State private var sessionMaxAyah = 1
+    /// Exact ayah estimated inside the top page-mode chunk from
+    /// how far the chunk has scrolled past the top (build 95
+    /// audit #8: continue-reading saved the chunk's first ayah —
+    /// 21, 31… — wherever inside the chunk the user stopped).
+    @State private var estimatedAyah: Int? = nil
+    @State private var bottomVisible = false
+    @State private var lastWirdCreditAt = Date()
+    private var currentCandidate: Int? {
+        pageMode ? estimatedAyah : visibleID
+    }
 
     var bookmarked: Bool { Set(bookmarksRaw.split(separator: ",").map(String.init)).contains("\(surah.n)") }
     var prevSurah: Surah? { allSurahs.first(where: { $0.n == surah.n - 1 }) }
@@ -599,14 +619,14 @@ struct SurahReader: View {
                     .padding(.bottom, 16)
                     if surah.n != 1 && surah.n != 9 {
                         Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ")
-                            .font(AppFont.quran(size: fontSize))
+                            .font(AppFont.quranExact(size: fontSize))
                             .frame(maxWidth: .infinity).multilineTextAlignment(.center)
                             .padding(.bottom, 14)
                     }
                     if pageMode {
                         ForEach(pageChunks, id: \.0) { chunk in
                             Text(chunk.1)
-                                .font(AppFont.quran(size: fontSize)).lineSpacing(10)
+                                .font(AppFont.quranExact(size: fontSize)).lineSpacing(10)
                                 .multilineTextAlignment(.trailing)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                                 .padding(18)
@@ -621,12 +641,18 @@ struct SurahReader: View {
                                     .stroke(SetPal.gold, lineWidth: 2))
                                 .padding(.bottom, 12)
                                 .id(chunk.0)
+                                .background(GeometryReader { geo in
+                                    Color.clear.preference(
+                                        key: ChunkFrameKey.self,
+                                        value: [chunk.0: geo.frame(
+                                            in: .named("surahReaderScroll"))])
+                                })
                         }
                     } else {
                         ForEach(Array(surah.ayahs.enumerated()), id: \.offset) { idx, _ in
                             let ayah = surah.displayAyah(at: idx)
                             VStack(alignment: .trailing, spacing: 6) {
-                                Text(ayah).font(AppFont.quran(size: fontSize))
+                                Text(ayah).font(AppFont.quranExact(size: fontSize))
                                     .multilineTextAlignment(.trailing).lineSpacing(8)
                                     .frame(maxWidth: .infinity, alignment: .trailing)
                                 HStack {
@@ -636,11 +662,17 @@ struct SurahReader: View {
                                     Button {
                                         UIPasteboard.general.string =
                                             "\(ayah) — \(surah.displayName) \(L10n.num(idx + 1))"
-                                        toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
-                                    } label: { Image(systemName: "doc.on.doc") }
+                                        toastCenterOpt?.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
+                                    } label: {
+                                        Image(systemName: "doc.on.doc")
+                                            .frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
+                                    }
                                     .accessibilityLabel(L10n.t("copyWord"))
                                     ShareLink(item: "\(ayah) — \(surah.displayName) \(L10n.num(idx + 1))") {
                                         Image(systemName: "square.and.arrow.up")
+                                            .frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
                                     }
                                     .accessibilityLabel(L10n.t("shareWord"))
                                 }
@@ -668,7 +700,9 @@ struct SurahReader: View {
                     }
                     toolsRow(proxy)
                     navRow
-                    Button { dismiss() } label: {
+                        .onAppear { bottomVisible = true }
+                        .onDisappear { bottomVisible = false }
+                    Button { MotionPrefs.presentSheet { dismiss() } } label: {
                         Text(L10n.t("doneWord")).font(AppFont.ui(size: 15, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
@@ -676,16 +710,36 @@ struct SurahReader: View {
                                                        startPoint: .top, endPoint: .bottom))
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                     }
-                    .buttonStyle(PressStyle()).padding(.top, 10)
+                    .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18)).padding(.top, 10)
                 }
                 .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
                 .scrollTargetLayout()
             }
             .scrollPosition(id: $visibleID, anchor: .top)
+            .coordinateSpace(name: "surahReaderScroll")
+            .onPreferenceChange(ChunkFrameKey.self) { frames in
+                guard pageMode else { return }
+                // The chunk crossing the top edge, and how far
+                // through it the top sits, gives the exact ayah
+                // (proportionally inside the chunk).
+                let top = frames
+                    .filter { $0.value.minY <= 0 && $0.value.maxY > 0 }
+                    .max { $0.value.minY < $1.value.minY }
+                    ?? frames.min { abs($0.value.minY) < abs($1.value.minY) }
+                guard let top, top.value.height > 0 else { return }
+                let inChunk = min(10, surah.ayahs.count - top.key + 1)
+                guard inChunk > 0 else { return }
+                let fraction = min(1, max(0, -top.value.minY / top.value.height))
+                let ayah = top.key
+                    + Int((fraction * Double(inChunk - 1)).rounded())
+                if estimatedAyah != ayah { estimatedAyah = ayah }
+            }
             .background(SetPal.bg(scheme))
             .onAppear {
                 lastSavedAyah = min(max(1, startAyah), max(1, surah.ayahs.count))
                 sessionMaxAyah = lastSavedAyah
+                estimatedAyah = lastSavedAyah
+                lastWirdCreditAt = Date()
                 hasMoved = false
                 baselineID = nil
                 if startAyah > 1 {
@@ -704,8 +758,7 @@ struct SurahReader: View {
                 // surahs included: wherever the top sits then is
                 // "not moved yet", not a new saved position).
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                    baselineID = visibleID
-                        ?? (pageMode ? chunkStart(for: startAyah) : startAyah)
+                    baselineID = currentCandidate ?? startAyah
                 }
             }
             // Deliberate reading only (MED-app14 + MED-motion6): the
@@ -713,14 +766,11 @@ struct SurahReader: View {
             // debounced by task cancellation — fast scroll-through
             // and casual peeking never overwrite the saved place,
             // and defaults are written once per stop, not per ayah.
-            .task(id: visibleID) {
-                guard let visible = visibleID, Date() >= resumeUntil,
+            .task(id: currentCandidate) {
+                guard let visible = currentCandidate, Date() >= resumeUntil,
                       let baselineID else { return }
                 if visible != baselineID { hasMoved = true }
                 guard hasMoved else { return }
-                // Page mode: the chunk containing the exact saved
-                // ayah must not drag it back to the chunk start.
-                if pageMode, visible == chunkStart(for: lastSavedAyah) { return }
                 let candidate = min(max(1, visible), surah.ayahs.count)
                 guard candidate != lastSavedAyah else { return }
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
@@ -729,6 +779,25 @@ struct SurahReader: View {
                 lastSavedAyah = candidate
                 UserDefaults.standard.set(surah.n, forKey: "lastSurah")
                 UserDefaults.standard.set(candidate, forKey: "lastAyah")
+            }
+            // Reaching the end counts too (build 95 audit #8): a
+            // short surah that fits the screen never "moves", so
+            // reading it whole never updated the saved place. The
+            // dwell is proportional for short surahs so a casual
+            // peek does not overwrite the continue position.
+            .task(id: bottomVisible) {
+                guard bottomVisible else { return }
+                let count = surah.ayahs.count
+                let dwell = count <= 10
+                    ? max(4.0, Double(count) * 1.2) : 1.2
+                try? await Task.sleep(
+                    nanoseconds: UInt64(dwell * 1_000_000_000))
+                if Task.isCancelled || !bottomVisible { return }
+                guard count > 0, lastSavedAyah != count else { return }
+                advanceSmartWird(to: count)
+                lastSavedAyah = count
+                UserDefaults.standard.set(surah.n, forKey: "lastSurah")
+                UserDefaults.standard.set(count, forKey: "lastAyah")
             }
             .task(id: fontSize) {
                 // Coalesce font-size writes (MED-motion6).
@@ -767,7 +836,17 @@ struct SurahReader: View {
     func advanceSmartWird(to candidate: Int) {
         guard candidate > sessionMaxAyah else { return }
         let delta = candidate - sessionMaxAyah
+        // Real progress only (build 95 audit #9): jumping to ayah
+        // 200 and pausing 1s used to count ~19 pages read. A leap
+        // far beyond what the elapsed time could have read is
+        // repositioning, not reading — it moves the baseline
+        // without credit. Allowance: 30 ayahs per stop plus
+        // ~10 ayahs/minute of elapsed reading time.
+        let elapsed = Date().timeIntervalSince(lastWirdCreditAt)
+        let allowed = 30 + Int(max(0, elapsed) / 6)
         sessionMaxAyah = candidate
+        lastWirdCreditAt = Date()
+        guard delta <= allowed else { return }
         let defaults = UserDefaults.standard
         let carry = defaults.integer(forKey: "wirdAyahCarry")
         let pages = (carry + delta) / 10
@@ -797,12 +876,12 @@ struct SurahReader: View {
                 var set = Set(bookmarksRaw.split(separator: ",").compactMap { Int($0) })
                 if wasBookmarked { set.remove(surah.n) } else { set.insert(surah.n) }
                 bookmarksRaw = set.sorted().map(String.init).joined(separator: ",")
-                toasts.show(wasBookmarked ? L10n.t("bookmarkRemoved") : L10n.t("bookmarkAdded"),
+                toastCenterOpt?.show(wasBookmarked ? L10n.t("bookmarkRemoved") : L10n.t("bookmarkAdded"),
                             icon: "bookmark.fill")
             }
             toolButton(L10n.t("copyWord"), primary: true) {
                 UIPasteboard.general.string = surahCopyText
-                toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
+                toastCenterOpt?.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
             }
         }
         .padding(.top, 6)
@@ -827,7 +906,7 @@ struct SurahReader: View {
                 .overlay(RoundedRectangle(cornerRadius: 14)
                     .stroke(SetPal.line(scheme), lineWidth: primary ? 0 : 1))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     var navRow: some View {
@@ -836,13 +915,13 @@ struct SurahReader: View {
                 NavigationLink {
                     SurahReader(surah: prev, allSurahs: allSurahs)
                 } label: { navLabel(L10n.t("prevSurah")) }
-                .buttonStyle(PressStyle())
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             }
             if let next = nextSurah {
                 NavigationLink {
                     SurahReader(surah: next, allSurahs: allSurahs)
                 } label: { navLabel(L10n.t("nextSurah")) }
-                .buttonStyle(PressStyle())
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             }
         }
         .padding(.top, 10)
@@ -903,7 +982,7 @@ struct SurahReader: View {
             .sorted { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }
             .map { "\($0.0):\($0.1)" }
             .joined(separator: ",")
-        toasts.show(wasBookmarked ? L10n.t("bookmarkRemoved") : L10n.t("bookmarkAdded"),
+        toastCenterOpt?.show(wasBookmarked ? L10n.t("bookmarkRemoved") : L10n.t("bookmarkAdded"),
                     icon: "bookmark.fill")
     }
     var ayahBookmarkPairsLocal: [String] {

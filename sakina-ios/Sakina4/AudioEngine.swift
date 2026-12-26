@@ -32,6 +32,12 @@ final class AudioEngine: NSObject, ObservableObject {
     @Published private(set) var title: String = ""
     @Published private(set) var subtitle: String = ""
     @Published private(set) var isPlaying = false
+    /// User intent, separate from isPlaying: during load / the
+    /// initial resume seek isPlaying is still false, so a pause
+    /// tap then used to be forgotten and the pending begin()
+    /// started sound by itself (build 95 audit #3). Every async
+    /// start checks this; pause()/stop() clear it.
+    @Published private(set) var wantsPlayback = false
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String? = nil
     @Published private(set) var rate: Double = 1
@@ -74,6 +80,10 @@ final class AudioEngine: NSObject, ObservableObject {
     /// play tap on a finished track restarts it from zero instead
     /// of "resuming" at the end and instantly finishing again.
     private var finishedCurrent = false
+    /// Initial resume-seek still in flight: resume() then only
+    /// flips intent and lets begin() start at the target, instead
+    /// of playing from zero until the seek lands.
+    private var beginPending = false
     /// A stream that has not become ready (or has buffered empty)
     /// for this long is an error with retry, never an endless spinner.
     private static let loadTimeoutSeconds: TimeInterval = 25
@@ -112,9 +122,11 @@ final class AudioEngine: NSObject, ObservableObject {
     func play(id: String, url: URL, title: String, subtitle: String,
               startAt: Double = 0, rate: Double = 1,
               volume: Double = 0.8, fadeSeconds: Double = 0,
+              autoplay: Bool = true,
               onFinish: (() -> Void)? = nil) {
         generation += 1
         let gen = generation
+        wantsPlayback = autoplay
         finishedCurrent = false
         activateSession()
         setupRemoteCommands()
@@ -230,6 +242,15 @@ final class AudioEngine: NSObject, ObservableObject {
             // completion arriving after stop()/a newer play() is
             // dropped instead of restarting the old track.
             guard self.generation == gen, self.item === newItem else { return }
+            self.beginPending = false
+            // Paused during load/seek (or loaded paused for a
+            // reciter switch): stay silent until resume().
+            guard self.wantsPlayback else {
+                self.isPlaying = false
+                self.isLoading = false
+                self.updateNowPlaying()
+                return
+            }
             self.player.play()
             self.player.rate = Float(rate)
             self.isPlaying = true
@@ -237,10 +258,11 @@ final class AudioEngine: NSObject, ObservableObject {
             if fadeSeconds > 0 { self.startFade(seconds: fadeSeconds, generation: gen) }
         }
         if startAt > 1 {
+            beginPending = true
             player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600),
                         toleranceBefore: CMTime(seconds: 1, preferredTimescale: 600),
-                        toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600)) { finished in
-                DispatchQueue.main.async { if finished { begin() } }
+                        toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600)) { _ in
+                DispatchQueue.main.async { begin() }
             }
         } else {
             begin()
@@ -262,6 +284,7 @@ final class AudioEngine: NSObject, ObservableObject {
     /// Timeout is a visible error state with retry, not a hang: the
     /// track stays current so the section banner can offer retry().
     private func failWithTimeout() {
+        wantsPlayback = false
         loadTimeout?.cancel(); loadTimeout = nil
         stallTimeout?.cancel(); stallTimeout = nil
         player.pause()
@@ -282,7 +305,9 @@ final class AudioEngine: NSObject, ObservableObject {
     }
 
     func pause() {
-        // A deliberate pause cancels any pending auto-resume.
+        // A deliberate pause cancels any pending auto-resume and
+        // any not-yet-landed begin() from load/seek.
+        wantsPlayback = false
         resumeAfterInterruption = false
         stallTimeout?.cancel(); stallTimeout = nil
         fadeTimer?.invalidate(); fadeTimer = nil
@@ -301,8 +326,10 @@ final class AudioEngine: NSObject, ObservableObject {
             retryFromStart()
             return
         }
+        wantsPlayback = true
         activateSession()
         player.volume = targetVolume
+        if beginPending { updateNowPlaying(); return }
         player.play()
         player.rate = Float(rate)
         isPlaying = true
@@ -323,12 +350,16 @@ final class AudioEngine: NSObject, ObservableObject {
     @discardableResult
     func toggleIfCurrent(_ id: String) -> Bool {
         guard trackID == id else { return false }
-        if isPlaying { pause() } else { resume() }
+        // Loading/seeking toward playback counts as playing for
+        // the toggle: tapping then must pause, not resume.
+        if isPlaying || wantsPlayback { pause() } else { resume() }
         return true
     }
 
     func stop() {
         generation += 1
+        wantsPlayback = false
+        beginPending = false
         finishedCurrent = false
         errorMessage = nil
         loadTimeout?.cancel(); loadTimeout = nil
@@ -361,7 +392,15 @@ final class AudioEngine: NSObject, ObservableObject {
         currentTime = target
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
                     toleranceBefore: CMTime(seconds: 0.5, preferredTimescale: 600),
-                    toleranceAfter: CMTime(seconds: 0.5, preferredTimescale: 600))
+                    toleranceAfter: CMTime(seconds: 0.5, preferredTimescale: 600)) { [weak self] _ in
+            // A pause pressed while the seek was in flight wins:
+            // the seek landing must never restart sound.
+            DispatchQueue.main.async {
+                guard let self, !self.wantsPlayback else { return }
+                self.player.pause()
+                self.isPlaying = false
+            }
+        }
         updateNowPlaying()
     }
 
@@ -397,6 +436,7 @@ final class AudioEngine: NSObject, ObservableObject {
             self.loadTimeout?.cancel(); self.loadTimeout = nil
             self.stallTimeout?.cancel(); self.stallTimeout = nil
             self.finishedCurrent = true
+            self.wantsPlayback = false
             self.isPlaying = false
             self.isLoading = false
             self.currentTime = self.duration
@@ -428,7 +468,7 @@ final class AudioEngine: NSObject, ObservableObject {
             guard let self else { return }
             switch type {
             case .began:
-                let wasPlaying = self.isPlaying
+                let wasPlaying = self.isPlaying || self.wantsPlayback
                 if wasPlaying { self.pause() }
                 self.resumeAfterInterruption = wasPlaying
             case .ended:
@@ -725,6 +765,82 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
         DispatchQueue.main.async {
             if case .downloaded = self.states[id] ?? .none { return }
             self.states[id] = .failed(L10n.t("audioLoadFailed"))
+        }
+    }
+}
+
+/// Real waveform peaks decoded from a downloaded file (build 95
+/// audit #11): the seek bars used to be a seeded pattern for every
+/// track. Downloaded recordings up to 30 MB now decode once
+/// (cached) into per-bar peaks; streams and very long surahs keep
+/// the decorative shape, with real progress/seek either way.
+enum WaveformPeaks {
+    private static var cache: [String: [Double]] = [:]
+    private static let lock = NSLock()
+
+    static func load(id: String, url: URL, bars: Int) async -> [Double]? {
+        let key = "\(id)|\(bars)"
+        lock.lock(); let hit = cache[key]; lock.unlock()
+        if let hit { return hit }
+        let peaks = await Task.detached(priority: .utility) {
+            decode(url: url, bars: bars)
+        }.value
+        if let peaks {
+            lock.lock(); cache[key] = peaks; lock.unlock()
+        }
+        return peaks
+    }
+
+    private static func decode(url: URL, bars: Int) -> [Double]? {
+        guard bars > 0,
+              let size = (try? FileManager.default.attributesOfItem(
+                atPath: url.path))?[.size] as? Int64,
+              size <= 30_000_000 else { return nil }
+        let asset = AVURLAsset(url: url)
+        guard let track = asset.tracks(withMediaType: .audio).first,
+              let reader = try? AVAssetReader(asset: asset) else { return nil }
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVNumberOfChannelsKey: 1,
+        ])
+        guard reader.canAdd(output) else { return nil }
+        reader.add(output)
+        guard reader.startReading() else { return nil }
+        // Peak per ~4096 samples, then bucket down to `bars`.
+        var chunks: [Double] = []
+        var chunkPeak = 0.0
+        var inChunk = 0
+        while let sample = output.copyNextSampleBuffer() {
+            guard let block = CMSampleBufferGetDataBuffer(sample) else { continue }
+            var length = 0
+            var pointer: UnsafeMutablePointer<Int8>?
+            guard CMBlockBufferGetDataPointer(block, atOffset: 0,
+                    lengthAtOffsetOut: nil, totalLengthOut: &length,
+                    dataPointerOut: &pointer) == noErr,
+                  let pointer, length >= 2 else { continue }
+            let count = length / 2
+            pointer.withMemoryRebound(to: Int16.self, capacity: count) { samples in
+                for i in 0..<count {
+                    let v = abs(Double(samples[i])) / 32768
+                    if v > chunkPeak { chunkPeak = v }
+                    inChunk += 1
+                    if inChunk >= 4096 {
+                        chunks.append(chunkPeak)
+                        chunkPeak = 0; inChunk = 0
+                    }
+                }
+            }
+        }
+        if inChunk > 0 { chunks.append(chunkPeak) }
+        guard reader.status == .completed, !chunks.isEmpty else { return nil }
+        let peak = max(0.01, chunks.max() ?? 1)
+        return (0..<bars).map { bar in
+            let lo = bar * chunks.count / bars
+            let hi = max(lo + 1, (bar + 1) * chunks.count / bars)
+            return min(1, (chunks[lo..<min(hi, chunks.count)].max() ?? 0) / peak)
         }
     }
 }

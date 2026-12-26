@@ -120,10 +120,14 @@ struct RootView: View {
         barHidden = false
         barScroll.lastY = 0
         activationSeq += 1; activations[newTab] = activationSeq
-        // Entrance belongs to Home only; visiting another tab
-        // first must not consume it or replay cards there.
-        entranceForCurrent = entranceArmed && newTab == 0
-        if newTab == 0 { entranceArmed = false }
+        // Card entrance replays on EVERY page open, like the
+        // website (build 94 armed it for Home's first open
+        // only, so Prayer/Mushaf/Adhkar cards never entered
+        // and Home entered once per launch — a main reason
+        // the app read as motionless on the phone).
+        entranceForCurrent = true
+        entranceArmed = false
+        ScrollActivity.shared.reset()
         tooltipTask?.cancel()
         barTip = false
         guard MotionPrefs.page else {
@@ -208,7 +212,7 @@ struct RootView: View {
                 identity: PageSlideModifier(x: 0, scale: 1, opacity: 1))
         case "stack":
             return .modifier(
-                active: PageSlideModifier(x: inX * 1.5, scale: 1, opacity: 0),
+                active: PageSlideModifier(x: inX * 1.5, scale: 1, opacity: 1),
                 identity: PageSlideModifier(x: 0, scale: 1, opacity: 1))
         case "cube":
             return .modifier(
@@ -217,8 +221,12 @@ struct RootView: View {
                 identity: PageCubeModifier(angle: 0,
                                            anchor: cubeInAnchor))
         default:
+            // Incoming page is OPAQUE (transform only): fading
+            // it in over a fading-out page made both pages
+            // translucent at once — the ghosting in Dx's
+            // build-94 video — and hid the slide itself.
             return .modifier(
-                active: PageSlideModifier(x: inX, scale: 0.985, opacity: 0),
+                active: PageSlideModifier(x: inX, scale: 0.985, opacity: 1),
                 identity: PageSlideModifier(x: 0, scale: 1, opacity: 1))
         }
     }
@@ -228,8 +236,11 @@ struct RootView: View {
                           brightness: Double) {
         guard outgoingPose else { return (0, 1, 1, 0) }
         switch transitionStyle {
-        case "fade": return (0, 1, 0, 0)
-        case "stack": return (0, 0.94, 0.55, -0.1)
+        // Fade: outgoing stays opaque under the fading-in page
+        // (one fade, not two translucent pages); stack fades
+        // fully out so its unmount at finish is not a pop.
+        case "fade": return (0, 1, 1, 0)
+        case "stack": return (0, 0.94, 0, -0.1)
         case "cube": return (0, 1, 1, 0)
         default: return (outX, 0.99, 0, 0)
         }
@@ -255,6 +266,7 @@ struct RootView: View {
     }
 
     var body: some View {
+        let _ = dynamicTypeSize
         // Only the selected page (plus the frozen outgoing page
         // during the .52s transition) exists; the transition is
         // scoped to the page slots only, so the bar, its
@@ -289,7 +301,8 @@ struct RootView: View {
                         .modifier(PageCubeModifier(
                             angle: isOutgoing && transitionStyle == "cube"
                                 && outgoingPose ? -cubeInAngle : 0,
-                            anchor: cubeOutAnchor))
+                            anchor: cubeOutAnchor,
+                            fade: isOutgoing ? 0.9 : 0.12))
                         .zIndex(t == tab ? 1 : 0)
                         .transition(pageTransition)
                 }
@@ -342,11 +355,13 @@ struct RootView: View {
                 .padding(.horizontal, 14)
                 .padding(.bottom, 12)
                 .opacity(barHidden ? 0 : 1)
+                // Website bar: opacity .35, transform .45 — each
+                // animation scoped to its own modifier.
+                .animation(MotionPrefs.barHide
+                           ? .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.35)
+                           : nil, value: barHidden)
                 .offset(y: barHidden ? 120 : 0)
                 .allowsHitTesting(!barHidden)
-                // ONE bar animation (website bar .45): two stacked
-                // .animation(value:) modifiers fought over the
-                // same state change.
                 .animation(MotionPrefs.barHide ? MotionPrefs.barCurve : nil,
                            value: barHidden)
         }
@@ -365,6 +380,8 @@ struct RootView: View {
                     // fresh motion epoch. Entrance is consumed so
                     // the next tab does not replay cards.
                     entranceArmed = false
+                    entranceForCurrent = true
+                    ScrollActivity.shared.reset()
                     activationSeq += 1
                     activations[tab] = activationSeq
                     if MotionPrefs.reduceAll || !MotionPrefs.entrance {
@@ -398,6 +415,13 @@ struct RootView: View {
                 UserDefaults(suiteName: "group.com.dx.sakina")?.removeObject(forKey: "sakina.language")
                 language = ""
             }
+            // Notification-window renewal is deferred until the
+            // intro finishes (see task below): rescheduling on
+            // appear blocked the main thread and froze the
+            // intro mid-animation (Dx: «الانترو مش كامل»).
+        }
+        .task(id: showIntro) {
+            guard !showIntro else { return }
             // Renew the 7-day notification window on every launch
             // (no permission prompt, no-op if nothing is enabled).
             NotificationScheduler.rescheduleAll(requestIfNeeded: false)
@@ -494,15 +518,25 @@ struct RootView: View {
         // identity swap rebuilt the whole app, losing tab +
         // navigation place and replaying every entrance/icon
         // motion. @AppStorage re-renders in place instead.
-        // Reading dynamicTypeSize (via this no-op animation value)
-        // re-renders the root when text size changes so AppFont's
-        // scaled fonts refresh live.
-        .animation(nil, value: dynamicTypeSize)
+        // Reading dynamicTypeSize above re-renders the root when
+        // text size changes so AppFont's scaled fonts refresh
+        // live. (No .animation(nil, value:) here: it needlessly
+        // sat in every root transaction.)
         .onChange(of: language) { _, _ in
             barTip = false
             tooltipTask?.cancel()
         }
-        .onChange(of: interface) { _, _ in entranceArmed = true }
+        .onChange(of: interface) { _, _ in
+            entranceArmed = true
+            // Switching interface while already on Home replays
+            // the card entrance (epoch bump + armed), instead
+            // of waiting for a tab round-trip that never comes.
+            if tab == 0 {
+                entranceForCurrent = true
+                activationSeq += 1
+                activations[0] = activationSeq
+            }
+        }
         .onChange(of: accentTheme) { _, _ in
             barTip = false
             tooltipTask?.cancel()
@@ -773,10 +807,14 @@ struct BarScrollTracking: ViewModifier {
 struct PageCubeModifier: ViewModifier {
     let angle: Double
     let anchor: UnitPoint
+    /// Outgoing face fades almost fully (0.9) so unmounting it
+    /// at transition end is not a sudden disappear; incoming
+    /// stays near-opaque (0.12).
+    var fade: Double = 0.25
     func body(content: Content) -> some View {
         content
             .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0),
                               anchor: anchor, perspective: 0.55)
-            .opacity(1 - min(1, abs(angle) / 28) * 0.25)
+            .opacity(1 - min(1, abs(angle) / 28) * fade)
     }
 }

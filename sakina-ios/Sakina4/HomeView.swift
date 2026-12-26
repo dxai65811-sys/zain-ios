@@ -26,8 +26,9 @@ struct HomeView: View {
     @AppStorage("homeOrderSimple") private var simpleOrderRaw = "m-prayer,m-circles,m-rows,m-steps,m-salawat"
     @AppStorage("motionCarousel") private var carouselMotion = true
     @AppStorage("motionReduceAll") private var reduceAll = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduce
     @AppStorage("salawatOn") private var salawatOn = false
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     @State private var showCalendar = false
     @State private var showSearch = false
     @State private var showRamadan = false
@@ -159,7 +160,7 @@ struct HomeView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line(scheme), lineWidth: 1))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         .accessibilityLabel(label)
     }
 
@@ -177,7 +178,7 @@ struct HomeView: View {
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line(scheme), lineWidth: 1))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     /// .ic-wrap — line symbol in a soft circle.
@@ -211,10 +212,52 @@ struct HomeView: View {
         UserDefaults.standard.set(nowOn, forKey: "bell-\(prayer.rawValue)")
         bellTick += 1
         NotificationScheduler.rescheduleAll()
-        toasts.show(nowOn ? L10n.t("alertOn") : L10n.t("alertOff"), icon: "bell.fill") {
+        let undo = {
             UserDefaults.standard.set(!nowOn, forKey: "bell-\(prayer.rawValue)")
             bellTick += 1
             NotificationScheduler.rescheduleAll()
+        }
+        // Never claim "on" before the main toggle + iOS
+        // permission are both real (build 95 audit #4).
+        if nowOn && !UserDefaults.standard.bool(forKey: "notifOn") {
+            toastCenterOpt?.show(biText("اتحفظ اختيار الصلاة — فعّل «تنبيهات الصلاة» عشان التنبيه يوصلك",
+                               "Saved — enable Prayer alerts for this to notify you"),
+                        icon: "bell.slash.fill", undo: undo)
+        } else if nowOn {
+            NotifPermission.request { granted in
+                if granted {
+                    NotificationScheduler.rescheduleAll()
+                    toastCenterOpt?.show(L10n.t("alertOn"), icon: "bell.fill", undo: undo)
+                } else {
+                    toastCenterOpt?.show(biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
+                                       "Notifications are blocked in iOS Settings — enable them there first"),
+                                icon: "bell.slash.fill", undo: undo)
+                }
+            }
+        } else {
+            toastCenterOpt?.show(L10n.t("alertOff"), icon: "bell.fill", undo: undo)
+        }
+    }
+    /// Salawat reminder toggle (both home interfaces): the
+    /// enabled state/message only land after permission grants;
+    /// denied flips back with the honest blocked message.
+    func toggleSalawat() {
+        if salawatOn {
+            salawatOn = false
+            SalawatReminder.setEnabled(false)
+            toastCenterOpt?.show(L10n.t("alertOff"), icon: "heart.fill")
+            return
+        }
+        NotifPermission.request { granted in
+            if granted {
+                salawatOn = true
+                SalawatReminder.setEnabled(true)
+                toastCenterOpt?.show(L10n.t("reminderOn"), icon: "heart.fill")
+            } else {
+                toastCenterOpt?.show(biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
+                                   "Notifications are blocked in iOS Settings — enable them there first"),
+                            icon: "bell.slash.fill")
+            }
         }
     }
 
@@ -255,7 +298,7 @@ struct HomeView: View {
                     liveReorder(from: from, to: to, simple: false)
                 }
         }
-        customizeCard(simple: false)
+        customizeCard(simple: false).staggeredEntry(12)
         Text(setText("سكينة — طمأنينة في كل لحظة", "sakinaTaglineFull"))
             .font(AppFont.ui(size: 13)).foregroundStyle(muted)
             .frame(maxWidth: .infinity).padding(.top, 4)
@@ -284,7 +327,7 @@ struct HomeView: View {
                 .background(Theme.card(scheme)).clipShape(Capsule())
                 .overlay(Capsule().stroke(Theme.line(scheme), lineWidth: 1))
             }
-            .buttonStyle(PressStyle())
+            .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         }
         .padding(.top, 8)
     }
@@ -443,7 +486,7 @@ struct HomeView: View {
             .overlay(RoundedRectangle(cornerRadius: 22)
                 .stroke(green ? Color.clear : Theme.line(scheme), lineWidth: 1))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     /// .hijri — navy card, gold moon disc, Hijri date, white-days line.
@@ -470,7 +513,7 @@ struct HomeView: View {
                                        startPoint: .topLeading, endPoint: .bottomTrailing))
             .clipShape(RoundedRectangle(cornerRadius: 22))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     /// .ram-home — prominent near/in Ramadan, calm outside it.
@@ -518,7 +561,7 @@ struct HomeView: View {
             .overlay(RoundedRectangle(cornerRadius: 24)
                 .stroke(prominent ? Theme.gold : Theme.line(scheme), lineWidth: prominent ? 1.5 : 1))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     var quickAccess: some View {
@@ -542,7 +585,7 @@ struct HomeView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 20))
                         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line(scheme), lineWidth: 1))
                     }
-                    .buttonStyle(PressStyle())
+                    .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 }
             }
         }
@@ -578,9 +621,7 @@ struct HomeView: View {
                 .padding(.top, 3)
             HStack(spacing: 10) {
                 Button {
-                    salawatOn.toggle()
-                    SalawatReminder.setEnabled(salawatOn)
-                    toasts.show(salawatOn ? L10n.t("reminderOn") : L10n.t("alertOff"), icon: "heart.fill")
+                    toggleSalawat()
                 } label: {
                     Text(salawatOn ? L10n.t("enabledWord") : L10n.t("enableReminder"))
                         .font(AppFont.ui(size: 15, weight: .bold))
@@ -588,13 +629,13 @@ struct HomeView: View {
                         .background(salawatOn ? Theme.emerald2 : Theme.emerald)
                         .foregroundStyle(.white).clipShape(Capsule())
                 }
-                .buttonStyle(PressStyle())
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 Button { present { showFeatures = true } } label: {
                     Text(L10n.t("allFeatures")).font(AppFont.ui(size: 15, weight: .bold))
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                         .background(Theme.soft(scheme)).foregroundStyle(ink).clipShape(Capsule())
                 }
-                .buttonStyle(PressStyle())
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             }
             .padding(.top, 14)
         }
@@ -643,11 +684,11 @@ struct HomeView: View {
                 ayahAction("book", L10n.t("mushaf")) { tab = 2 }
                 ayahAction("doc.on.doc", L10n.t("copyWord")) {
                     UIPasteboard.general.string = "\(HomeData.verseOfDay.0) — \(HomeData.verseOfDay.1)"
-                    toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
+                    toastCenterOpt?.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
                 }
                 ayahAction("square.and.arrow.up", L10n.t("shareWord")) {
                     shareItems = ["\(HomeData.verseOfDay.0) — \(HomeData.verseOfDay.1)"]
-                    showShare = true
+                    present { showShare = true }
                 }
                 ayahAction("photo", L10n.t("imageWord")) { shareVerseImage() }
             }
@@ -672,7 +713,7 @@ struct HomeView: View {
             .foregroundStyle(dark ? Theme.hex(0xf2, 0xe6, 0xc4) : Theme.hex(0x3a, 0x2f, 0x12))
             .clipShape(RoundedRectangle(cornerRadius: 14))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     func shareVerseImage() {
@@ -680,7 +721,7 @@ struct HomeView: View {
         let key = verse.0 + "|" + verse.1
         if let cached = verseImageCache[key] {
             shareItems = [cached]
-            showShare = true
+            present { showShare = true }
             return
         }
         // Render off the main thread (was ImageRenderer scale 3 on
@@ -691,7 +732,7 @@ struct HomeView: View {
                 if let image {
                     verseImageCache[key] = image
                     shareItems = [image]
-                    showShare = true
+                    present { showShare = true }
                 }
             }
         }
@@ -745,13 +786,13 @@ struct HomeView: View {
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                         .background(Theme.emerald).foregroundStyle(.white).clipShape(Capsule())
                 }
-                .buttonStyle(PressStyle())
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 Button { dhikrIndex += 1 } label: {
                     Text(L10n.t("anotherDhikr")).font(AppFont.ui(size: 15, weight: .bold))
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                         .background(Theme.soft(scheme)).foregroundStyle(ink).clipShape(Capsule())
                 }
-                .buttonStyle(PressStyle())
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             }
             .padding(.top, 14)
         }
@@ -810,7 +851,7 @@ struct HomeView: View {
              L10n.t("ayahSlideSub"), L10n.t("copyAyah"),
              [Theme.emerald2, Theme.emeraldDeep],
              { UIPasteboard.general.string = "\(HomeData.verseOfDay.0) — \(HomeData.verseOfDay.1)"
-               toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill") }),
+               toastCenterOpt?.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill") }),
             (L10n.t("momentDhikr"), HomeData.dhikrOfDay,
              L10n.t("dhikrSlideSub"), L10n.t("startCounting"),
              [Theme.hex(0x6a, 0x5a, 0xe0), Theme.hex(0x46, 0x36, 0xa8)],
@@ -871,7 +912,7 @@ struct HomeView: View {
                                         .foregroundStyle(Theme.emeraldDeep)
                                         .clipShape(Capsule())
                                 }
-                                .buttonStyle(PressStyle())
+                                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                             }
                             .padding(18)
                             .frame(width: geo.size.width * 0.86, height: 178, alignment: .leading)
@@ -920,20 +961,27 @@ struct HomeView: View {
             .padding(.top, 4)
             .animation(MotionPrefs.on("motionCarousel") ? .easeInOut(duration: 0.25) : nil, value: carouselIndex)
         }
-        .onAppear { carouselVisible = true }
-        .onDisappear { carouselVisible = false }
+        .scrollVisibilityGate($carouselVisible)
         // Auto-advance pauses offscreen, while dragging, under a
         // sheet/intro, and the timer restarts after any manual
         // interaction (arrows, dots, swipe). No .id(refresh):
         // salawat taps used to rebuild the whole carousel.
-        .task(id: "\(pageActivation)-\(pageIsActive)-\(carouselVisible)-\(carouselDragging)-\(carouselReset)-\(carouselMotion)-\(reduceAll)") {
+        .task(id: "\(pageActivation)-\(pageIsActive)-\(carouselVisible)-\(carouselDragging)-\(carouselReset)-\(carouselMotion)-\(reduceAll)-\(systemReduce)") {
             guard pageIsActive, carouselVisible, !carouselDragging,
                   MotionPrefs.on("motionCarousel") else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 6_500_000_000)
                 if Task.isCancelled { break }
-                await MotionPrefs.waitWhileSheetPresented(ownDepth: 0)
-                if Task.isCancelled { break }
+                // Re-check every cycle: Reduce Motion / switch
+                // may have turned on mid-session.
+                guard MotionPrefs.on("motionCarousel") else { return }
+                if MotionPrefs.presentedDepth > 0 {
+                    // Covered: wait for the sheet, then restart
+                    // the full interval instead of advancing the
+                    // instant it closes.
+                    await MotionPrefs.waitWhileSheetPresented(ownDepth: 0)
+                    continue
+                }
                 withAnimation(.easeInOut(duration: 0.45)) {
                     carouselIndex = ((carouselIndex ?? 0) + 1) % slides.count
                 }
@@ -945,11 +993,12 @@ struct HomeView: View {
         Button(action: action) {
             Image(systemName: icon).font(AppFont.ui(size: 14, weight: .semibold))
                 .foregroundStyle(dark ? Theme.emeraldText(.dark) : Theme.emerald2)
-                .frame(width: 34, height: 34)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
                 .background(Theme.card(scheme)).clipShape(Circle())
                 .overlay(Circle().stroke(Theme.line(scheme), lineWidth: 1))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         .accessibilityLabel(label)
     }
 
@@ -979,7 +1028,7 @@ struct HomeView: View {
                     liveReorder(from: from, to: to, simple: true)
                 }
         }
-        reorderRow
+        reorderRow.staggeredEntry(8)
     }
 
     /// .home-tabs — اليوم stays, المواقيت/الأذكار navigate (website JS).
@@ -1001,7 +1050,7 @@ struct HomeView: View {
                 .foregroundStyle(on ? (dark ? .white : ink) : muted)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     @ViewBuilder func simpleBlock(_ block: String) -> some View {
@@ -1118,13 +1167,13 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 13)
                     .background(Theme.emerald).foregroundStyle(.white).clipShape(Capsule())
             }
-            .buttonStyle(PressStyle())
+            .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             Button { tab = 1 } label: {
                 Text(L10n.t("allTimes")).font(AppFont.ui(size: 15, weight: .bold))
                     .frame(maxWidth: .infinity).padding(.vertical, 13)
                     .background(Theme.soft(scheme)).foregroundStyle(ink).clipShape(Capsule())
             }
-            .buttonStyle(PressStyle())
+            .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         }
         .id(bellTick)
     }
@@ -1158,7 +1207,7 @@ struct HomeView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     /// .m-row with mini progress + badge.
@@ -1190,7 +1239,7 @@ struct HomeView: View {
             .padding(18).background(Theme.card(scheme))
             .clipShape(RoundedRectangle(cornerRadius: 24))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     var continueRow: some View {
@@ -1225,7 +1274,7 @@ struct HomeView: View {
     var ayahRow: some View {
         Button {
             UIPasteboard.general.string = "\(HomeData.verseOfDay.0) — \(HomeData.verseOfDay.1)"
-            toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
+            toastCenterOpt?.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
         } label: {
             HStack(spacing: 14) {
                 Circle().fill(Theme.soft(scheme)).frame(width: 50, height: 50)
@@ -1243,7 +1292,7 @@ struct HomeView: View {
             .padding(18).background(Theme.card(scheme))
             .clipShape(RoundedRectangle(cornerRadius: 24))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     /// يومك ببساطة — three tappable steps with check circles.
@@ -1272,7 +1321,7 @@ struct HomeView: View {
         return Button {
             UserDefaults.standard.set(!done, forKey: key)
             refresh += 1; WidgetSync.sync()
-            if !done { toasts.show(L10n.t("stepDone"), icon: "checkmark.circle.fill") }
+            if !done { toastCenterOpt?.show(L10n.t("stepDone"), icon: "checkmark.circle.fill") }
         } label: {
             HStack(spacing: 14) {
                 Circle()
@@ -1291,7 +1340,7 @@ struct HomeView: View {
             .padding(18).background(Theme.card(scheme))
             .clipShape(RoundedRectangle(cornerRadius: 24))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     /// .m-salawat — emerald row, gold pill.
@@ -1304,9 +1353,7 @@ struct HomeView: View {
             }
             Spacer()
             Button {
-                salawatOn.toggle()
-                SalawatReminder.setEnabled(salawatOn)
-                toasts.show(salawatOn ? L10n.t("reminderOn") : L10n.t("alertOff"), icon: "heart.fill")
+                toggleSalawat()
             } label: {
                 Text(salawatOn ? L10n.t("enabledWord") : L10n.t("enableIt"))
                     .font(AppFont.ui(size: 15, weight: .bold))
@@ -1315,7 +1362,7 @@ struct HomeView: View {
                                                startPoint: .leading, endPoint: .trailing))
                     .foregroundStyle(Theme.hex(0x2c, 0x1e, 0x04)).clipShape(Capsule())
             }
-            .buttonStyle(PressStyle())
+            .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         }
         .padding(22)
         .background(LinearGradient(colors: [Theme.emerald2, Theme.emeraldDeep],
@@ -1336,7 +1383,7 @@ struct HomeView: View {
             .padding(18).background(Theme.card(scheme))
             .clipShape(RoundedRectangle(cornerRadius: 24))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     // MARK: - Customize / reorder (both interfaces, real layout)
@@ -1356,7 +1403,7 @@ struct HomeView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 22))
                 .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.line(scheme), lineWidth: 1))
             }
-            .buttonStyle(PressStyle())
+            .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         }
     }
 
@@ -1375,29 +1422,29 @@ struct HomeView: View {
                         .font(AppFont.ui(size: 13.5)).foregroundStyle(muted)
                 }
                 Spacer()
-                Button { showArrange = false } label: {
+                Button { present { showArrange = false } } label: {
                     Image(systemName: "xmark").font(AppFont.ui(size: 13, weight: .bold))
                         .accessibilityLabel(L10n.t("doneWord"))
                         .foregroundStyle(muted)
-                        .frame(width: 34, height: 34)
+                        .frame(width: 44, height: 44)
                         .background(Theme.card(scheme)).clipShape(Circle())
                         .overlay(Circle().stroke(Theme.line(scheme), lineWidth: 1))
                         .contentShape(Circle())
                 }
-                .buttonStyle(PressStyle())
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             }
             ScrollView {
                 VStack(spacing: 10) { arrangeList(simple: simple) }
                     .padding(.vertical, 16)
             }
-            Button { showArrange = false } label: {
+            Button { present { showArrange = false } } label: {
                 Text(L10n.t("doneWord")).font(AppFont.ui(size: 16, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity).padding(.vertical, 15)
                     .background(Theme.emerald).clipShape(RoundedRectangle(cornerRadius: 16))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(PressStyle())
+            .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             .padding(.bottom, 8)
         }
         .padding(.horizontal, 18)
@@ -1442,7 +1489,7 @@ struct HomeView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 11))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     func cardName(_ card: String) -> String {
@@ -1484,8 +1531,8 @@ struct HomeView: View {
             if simple { simpleOrderRaw = list.joined(separator: ",") }
             else { orderRaw = list.joined(separator: ",") }
         }
-        toasts.show(L10n.t("homeReordered"), icon: "arrow.up.arrow.down") {
+        toastCenterOpt?.show(L10n.t("homeReordered"), icon: "arrow.up.arrow.down", undo: {
             if simple { simpleOrderRaw = before } else { orderRaw = before }
-        }
+        })
     }
 }

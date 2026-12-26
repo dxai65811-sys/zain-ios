@@ -76,9 +76,13 @@ struct SetIcon: View {
     @Environment(\.pageIsActive) private var envActive
     @Environment(\.sheetDepth) private var sheetDepth
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.motionEpochKey) private var epochKey
     @AppStorage("motionIcons") private var iconsOn = true
     @AppStorage("motionReduceAll") private var reduceAll = false
     @ObservedObject private var sheets = SheetMonitor.shared
+    private var iconGateKey: String {
+        "settingsIcons-\(popReplay.map { String($0) } ?? epochKey)"
+    }
     /// Whole-tile pop (website icPop): scale .4 rotate -14
     /// opacity 0 -> 1.22/+4 at 55% -> .94/-2 at 78% -> rest,
     /// .55s total, delay .07/row from the appearance session.
@@ -157,14 +161,17 @@ struct SetIcon: View {
             .opacity(popOn && popStage == 0 ? 0 : 1)
             .onAppear {
                 if motionIndex != nil {
-                    EntranceGate.shared.mount("settingsIcons")
+                    EntranceGate.shared.mount(iconGateKey)
                 }
                 syncSheets()
             }
             .onDisappear {
                 if motionIndex != nil {
-                    EntranceGate.shared.unmount("settingsIcons")
+                    EntranceGate.shared.unmount(iconGateKey)
                 }
+                // Re-arm pop for the scroll back.
+                poppedFor = nil
+                popStage = popOn ? 0 : 3
                 burstStage = 0
                 if sheetsRetained {
                     sheetsRetained = false
@@ -198,10 +205,10 @@ struct SetIcon: View {
         // scaled or invisible tile behind the sheet.
         guard live else { popStage = 3; return }
         guard poppedFor != replayKey else { return }
-        if popReplay == nil,
-           !EntranceGate.shared.shouldPlay("settingsIcons")
-            || ScrollActivity.shared.isFastScrolling {
-            // Lazy row beyond the first screen: settled tile.
+        let firstScreen = popReplay != nil
+            || EntranceGate.shared.shouldPlay(iconGateKey)
+        if !firstScreen && ScrollActivity.shared.isFastScrolling {
+            // Fast scroll: settled tile, no pop under finger.
             poppedFor = replayKey
             popStage = 3
             return
@@ -210,7 +217,11 @@ struct SetIcon: View {
         var t = Transaction()
         t.disablesAnimations = true
         withTransaction(t) { popStage = 0 }
-        let delay = Double(motionIndex ?? 0) * 0.07
+        // Below-fold rows pop as they scroll in (short delay),
+        // first-screen rows keep the website stagger.
+        let delay = firstScreen
+            ? Double(motionIndex ?? 0) * 0.07
+            : Double(min(motionIndex ?? 0, 2)) * 0.05
         if delay > 0 {
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled else { popStage = 3; return }
@@ -397,7 +408,7 @@ struct SetSectionHead: View {
             Text(side).font(.caption).foregroundStyle(SetPal.muted(scheme))
         }
         .padding(.top, 22).padding(.bottom, 10)
-        .revealOnAppear(0)
+        .revealOnAppear(0, key: "head-\(title)")
     }
 }
 
@@ -413,10 +424,10 @@ struct SetSheetHeader: View {
                 Text(subtitle).font(.caption).foregroundStyle(SetPal.muted(scheme))
             }
             Spacer()
-            Button { dismiss() } label: {
+            Button { MotionPrefs.presentSheet { dismiss() } } label: {
                 Image(systemName: "xmark")
                     .font(AppFont.ui(size: 12, weight: .bold)).foregroundStyle(SetPal.muted(scheme))
-                    .frame(width: 30, height: 30)
+                    .frame(width: 44, height: 44)
                     .background(SetPal.line(scheme).opacity(0.5)).clipShape(Circle())
             }
         }
@@ -427,14 +438,14 @@ struct SetSheetHeader: View {
 struct SetDoneButton: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        Button { dismiss() } label: {
+        Button { MotionPrefs.presentSheet { dismiss() } } label: {
             Text(setText("تم", "doneWord")).font(.headline).foregroundStyle(.white)
                 .frame(maxWidth: .infinity).padding(.vertical, 14)
                 .background(LinearGradient(colors: [SetPal.emerald2, SetPal.emerald],
                                            startPoint: .top, endPoint: .bottom))
                 .clipShape(RoundedRectangle(cornerRadius: 16))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         .padding(.horizontal, 20).padding(.vertical, 14)
     }
 }
@@ -448,6 +459,8 @@ struct SettingsView: View {
     @AppStorage("cityName") private var cityName = CityPreset.cairo.name
     @AppStorage("method") private var method = CalculationMethod.egyptian.rawValue
     @AppStorage("salawatOn") private var salawatOn = false
+    /// Flip-back guard when permission is denied (no toast loop).
+    @State private var suppressSalawatToast = false
     @AppStorage("reminder10") private var reminder10 = true
     @AppStorage("notifOn") private var notifOn = false
     @AppStorage("quranFontSize") private var fontSize = 24.0
@@ -456,7 +469,7 @@ struct SettingsView: View {
     @AppStorage("accountVerified") private var accountVerified = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.pageIsActive) private var outerActive
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     // Always start at the settings root: restoring the
     // saved deep page on every launch trapped users in a subpage.
     // settingsPath is still written for backup compatibility.
@@ -484,8 +497,8 @@ struct SettingsView: View {
                         header.settingsRowEntry(0)
                         perksCard.settingsRowEntry(1)
                         settingsRows(proxy)
-                        readingSection
-                        footer
+                        readingSection.settingsRowEntry(17)
+                        footer.settingsRowEntry(18)
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 140)
@@ -548,7 +561,6 @@ struct SettingsView: View {
                 }
                 }
                 .environment(\.entranceEnabled, false)
-                .environmentObject(toasts)
                 .modifier(DestinationEntry(dest: dest))
             }
             .sheet(item: $sheet) { which in
@@ -624,7 +636,7 @@ struct SettingsView: View {
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         .padding(.top, 14).padding(.bottom, 16)
     }
 
@@ -724,8 +736,25 @@ struct SettingsView: View {
         .padding(.bottom, 8)
         .settingsRowEntry(11)
         .onChange(of: salawatOn) { _, on in
-            SalawatReminder.setEnabled(on)
-            toasts.show(on ? L10n.t("reminderOn") : L10n.t("alertOff"), icon: "heart.fill")
+            if suppressSalawatToast { suppressSalawatToast = false; return }
+            guard on else {
+                SalawatReminder.setEnabled(false)
+                toastCenterOpt?.show(L10n.t("alertOff"), icon: "heart.fill")
+                return
+            }
+            // Enabled message only after a real grant.
+            NotifPermission.request { granted in
+                if granted {
+                    SalawatReminder.setEnabled(true)
+                    toastCenterOpt?.show(L10n.t("reminderOn"), icon: "heart.fill")
+                } else {
+                    suppressSalawatToast = true
+                    salawatOn = false
+                    toastCenterOpt?.show(biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
+                                       "Notifications are blocked in iOS Settings — enable them there first"),
+                                icon: "bell.slash.fill")
+                }
+            }
         }
     }
 
@@ -758,12 +787,20 @@ struct SettingsView: View {
                 Button {
                     reminder10.toggle()
                     NotificationHelper.setReminder10(reminder10)
-                    toasts.show(!reminder10
-                                ? setText("تم إيقاف التذكير المبكر", "earlyReminderOff")
-                                : notifOn
+                    if reminder10 && notifOn {
+                        NotifPermission.request { granted in
+                            toastCenterOpt?.show(granted
                                 ? setText("تم تفعيل التذكير قبل الصلاة بعشر دقائق", "earlyReminderOn")
+                                : biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
+                                         "Notifications are blocked in iOS Settings — enable them there first"),
+                                icon: granted ? "bell.fill" : "bell.slash.fill")
+                        }
+                    } else {
+                        toastCenterOpt?.show(!reminder10
+                                ? setText("تم إيقاف التذكير المبكر", "earlyReminderOff")
                                 : setText("التذكير المبكر جاهز — فعّل التنبيهات الرئيسية ليعمل", "earlyReminderNeedsMain"),
                                 icon: "bell.fill")
+                    }
                 } label: {
                     HStack(spacing: 13) {
                         Image(systemName: reminder10 ? "checkmark.square.fill" : "square")
@@ -780,13 +817,29 @@ struct SettingsView: View {
                     .padding(.horizontal, 16).padding(.vertical, 13)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(PressStyle())
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 SetDivider()
                 Button {
-                    notifOn.toggle()
-                    NotificationScheduler.rescheduleAll()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { refreshNotifStatus() }
-                    toasts.show(notifOn ? L10n.t("notifOn") : L10n.t("notifOff"), icon: "bell.fill")
+                    if notifOn {
+                        notifOn = false
+                        NotificationScheduler.rescheduleAll()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { refreshNotifStatus() }
+                        toastCenterOpt?.show(L10n.t("notifOff"), icon: "bell.fill")
+                    } else {
+                        // "On" only after permission grants.
+                        NotifPermission.request { granted in
+                            if granted {
+                                notifOn = true
+                                NotificationScheduler.rescheduleAll()
+                                toastCenterOpt?.show(L10n.t("notifOn"), icon: "bell.fill")
+                            } else {
+                                toastCenterOpt?.show(biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
+                                                   "Notifications are blocked in iOS Settings — enable them there first"),
+                                            icon: "bell.slash.fill")
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { refreshNotifStatus() }
+                        }
+                    }
                 } label: {
                     HStack(spacing: 13) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -805,7 +858,7 @@ struct SettingsView: View {
                     .padding(.horizontal, 16).padding(.vertical, 13)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(PressStyle())
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             }
         }
     }
@@ -856,7 +909,7 @@ struct SettingsView: View {
             SetRow(symbol: symbol, colors: colors, motionIndex: index,
                    title: title, subtitle: subtitle)
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         .background(SetPal.card(scheme))
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
@@ -877,7 +930,7 @@ struct SettingsView: View {
             SetRow(symbol: symbol, colors: colors, iconText: iconText,
                    motionIndex: index, title: title, subtitle: subtitle)
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         .background(SetPal.card(scheme))
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
@@ -960,7 +1013,7 @@ struct SettingsView: View {
 /// icon badge, apply / restore-original with toast feedback.
 struct IconsPage: View {
     @Environment(\.colorScheme) private var scheme
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     @State private var carousel = true
     @State private var selected = 0
     @State private var current: String? = UIApplication.shared.alternateIconName
@@ -1019,7 +1072,7 @@ struct IconsPage: View {
                                         }
                                     Text(names[i]).font(.caption).lineLimit(1)
                                 }
-                            }.buttonStyle(.plain)
+                            }.buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.12))
                         }
                     }
                 }
@@ -1027,8 +1080,8 @@ struct IconsPage: View {
                     let name = "AltIcon\(selected + 1)"
                     UIApplication.shared.setAlternateIconName(name) { err in
                         DispatchQueue.main.async {
-                            if err == nil { current = name; toasts.show(setText("تم تغيير أيقونة التطبيق", "iconChanged"), icon: "checkmark.circle.fill") }
-                            else { toasts.show(setText("تعذّر تغيير الأيقونة", "iconChangeFailed"), icon: "exclamationmark.circle.fill") }
+                            if err == nil { current = name; toastCenterOpt?.show(setText("تم تغيير أيقونة التطبيق", "iconChanged"), icon: "checkmark.circle.fill") }
+                            else { toastCenterOpt?.show(setText("تعذّر تغيير الأيقونة", "iconChangeFailed"), icon: "exclamationmark.circle.fill") }
                         }
                     }
                 } label: {
@@ -1050,10 +1103,10 @@ struct IconsPage: View {
                         DispatchQueue.main.async {
                             if err == nil {
                                 current = nil
-                                toasts.show(setText("تم الرجوع للأيقونة الأصلية", "originalIconRestored"),
+                                toastCenterOpt?.show(setText("تم الرجوع للأيقونة الأصلية", "originalIconRestored"),
                                             icon: "checkmark.circle.fill")
                             } else {
-                                toasts.show(setText("تعذّر تغيير الأيقونة", "iconChangeFailed"),
+                                toastCenterOpt?.show(setText("تعذّر تغيير الأيقونة", "iconChangeFailed"),
                                             icon: "exclamationmark.circle.fill")
                             }
                         }
@@ -1152,7 +1205,7 @@ struct InterfacePage: View {
     @AppStorage("appearance") private var appearance = "system"
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     @State private var appeared = false
 
     var body: some View {
@@ -1237,7 +1290,7 @@ struct InterfacePage: View {
     }
 
     private var backRow: some View {
-        Button { dismiss() } label: {
+        Button { MotionPrefs.presentSheet { dismiss() } } label: {
             HStack(spacing: 7) {
                 Image(systemName: L10n.isRTL ? "chevron.right" : "chevron.left")
                     .font(AppFont.ui(size: 13, weight: .bold))
@@ -1245,10 +1298,11 @@ struct InterfacePage: View {
                     .background(SetPal.emerald2.opacity(0.12)).clipShape(Circle())
                 Text(L10n.t("settings")).font(AppFont.ui(size: 15, weight: .semibold))
             }
+            .frame(minHeight: 44)
             .foregroundStyle(Theme.emeraldText(scheme))
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     private var header: some View {
@@ -1271,7 +1325,7 @@ struct InterfacePage: View {
         Button {
             let title = interface == "distinctive"
                 ? L10n.t("interfaceDistinctive") : L10n.t("interfaceSimple")
-            toasts.show(setTextFmt("دي واجهة \(title)", "thisIsInterface", "\(title)"),
+            toastCenterOpt?.show(setTextFmt("دي واجهة \(title)", "thisIsInterface", "\(title)"),
                         icon: "house.fill")
             NotificationCenter.default.post(name: .goToTab, object: nil,
                                             userInfo: ["tab": 0])
@@ -1288,7 +1342,7 @@ struct InterfacePage: View {
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     private var appearanceSegment: some View {
@@ -1316,7 +1370,7 @@ struct InterfacePage: View {
                         .background(appearance == item.0 ? SetPal.emerald : Color.clear)
                         .clipShape(RoundedRectangle(cornerRadius: 11))
                         .contentShape(Rectangle())
-                }.buttonStyle(.plain)
+                }.buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.12))
             }
         }
         .padding(4).background(SetPal.line(scheme).opacity(0.45))
@@ -1340,7 +1394,7 @@ struct InterfacePage: View {
 
     private func select(_ id: String, title: String) {
         guard interface != id else {
-            toasts.show(setTextFmt("واجهة \(title) هي المستخدمة الآن", "interfaceInUseFmt", "\(title)"),
+            toastCenterOpt?.show(setTextFmt("واجهة \(title) هي المستخدمة الآن", "interfaceInUseFmt", "\(title)"),
                         icon: "checkmark.circle.fill")
             return
         }
@@ -1352,14 +1406,14 @@ struct InterfacePage: View {
                 interface = id
             }
         } else { interface = id }
-        toasts.show("\(L10n.t("switchedTo")) \(title)",
+        toastCenterOpt?.show("\(L10n.t("switchedTo")) \(title)",
                     icon: "square.grid.2x2.fill") {
             if MotionPrefs.page {
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.78)) {
                     interface = previous
                 }
             } else { interface = previous }
-            toasts.show("\(L10n.t("switchedTo")) \(previousTitle)",
+            toastCenterOpt?.show("\(L10n.t("switchedTo")) \(previousTitle)",
                         icon: "arrow.uturn.backward")
         }
     }
@@ -1513,7 +1567,7 @@ struct AppearancePage: View {
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("accentTheme") private var accentTheme = "emerald"
     @Environment(\.colorScheme) private var scheme
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     @State private var appeared = false
     var body: some View {
         VStack(spacing: 0) {
@@ -1571,7 +1625,7 @@ struct AppearancePage: View {
                     appearance = key
                 }
             } else { appearance = key }
-            toasts.show(key == "system" ? setText("المظهر يتبع نظام جهازك", "appearanceFollowsSystem")
+            toastCenterOpt?.show(key == "system" ? setText("المظهر يتبع نظام جهازك", "appearanceFollowsSystem")
                         : key == "dark" ? setText("المظهر الداكن", "darkAppearance")
                         : setText("المظهر الفاتح", "lightAppearance"), icon: "moon.fill")
         } label: {
@@ -1582,7 +1636,7 @@ struct AppearancePage: View {
                 .clipShape(RoundedRectangle(cornerRadius: 11))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.12))
     }
     private func accentCard(_ key: String, _ label: String, _ dots: [Color]) -> some View {
         Button {
@@ -1591,7 +1645,7 @@ struct AppearancePage: View {
                     accentTheme = key
                 }
             } else { accentTheme = key }
-            toasts.show(setText("تم تطبيق الثيم على التطبيق كله", "themeAppliedAll"),
+            toastCenterOpt?.show(setText("تم تطبيق الثيم على التطبيق كله", "themeAppliedAll"),
                         icon: "paintpalette.fill")
         } label: {
             VStack(spacing: 8) {
@@ -1617,7 +1671,7 @@ struct AppearancePage: View {
                     radius: 8, y: 4)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         .animation(MotionPrefs.anim("motionPress", .easeInOut(duration: 0.2)), value: accentTheme == key)
     }
 }
@@ -1628,7 +1682,7 @@ struct LanguagePage: View {
     @AppStorage("language") private var language = ""
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     private var langs: [(String, String, String)] {
         // Device option first (build 92): choosing a language used
         // to be one-way. "" = follow the iPhone language live.
@@ -1659,8 +1713,8 @@ struct LanguagePage: View {
                                     .set(lang.0, forKey: "sakina.language")
                             }
                             WidgetSync.sync()
-                            toasts.show("\(L10n.t("languageChanged")): \(lang.1)", icon: "globe")
-                            dismiss()
+                            toastCenterOpt?.show("\(L10n.t("languageChanged")): \(lang.1)", icon: "globe")
+                            MotionPrefs.presentSheet { dismiss() }
                         } label: {
                             HStack(spacing: 13) {
                                 SetIcon(symbol: "globe",
@@ -1689,7 +1743,7 @@ struct LanguagePage: View {
                             .padding(.horizontal, 16).padding(.vertical, 13)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(PressStyle())
+                        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                         .accessibilityLabel(lang.1)
                         .accessibilityAddTraits(
                             language == lang.0 ? [.isSelected] : [])
@@ -1715,7 +1769,7 @@ struct FontsPage: View {
     @AppStorage("quranFontSize") private var fontSize = 24.0
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     // Ten genuinely distinct options (build 92): each is a unique
     // system design + weight (+ width) combination that renders
     // Arabic on-device. Latin family names are gone — those fonts
@@ -1754,9 +1808,9 @@ struct FontsPage: View {
                     ForEach(fonts, id: \.0) { font in
                         Button {
                             fontFamily = font.0
-                            toasts.show(setText("تم تطبيق الخط على التطبيق كله", "fontAppliedWord"),
+                            toastCenterOpt?.show(setText("تم تطبيق الخط على التطبيق كله", "fontAppliedWord"),
                                         icon: "textformat")
-                            dismiss()
+                            MotionPrefs.presentSheet { dismiss() }
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
@@ -1785,7 +1839,7 @@ struct FontsPage: View {
                                         lineWidth: fontFamily == font.0 ? 2 : 1))
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(PressStyle())
+                        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                         .accessibilityLabel("\(font.1). \(font.2)")
                         .accessibilityAddTraits(
                             fontFamily == font.0 ? [.isSelected] : [])
@@ -1836,8 +1890,9 @@ struct FontsPage: View {
 struct AlarmPage: View {
     @AppStorage("notifOn") private var notifOn = false
     @Environment(\.colorScheme) private var scheme
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     @State private var refresh = 0
+    @State private var suppressNotifToast = false
     var body: some View {
         VStack(spacing: 0) {
             SetSheetHeader(title: setText("منبه الصلاة", "alarm"),
@@ -1864,8 +1919,24 @@ struct AlarmPage: View {
                         }
                         .padding(.horizontal, 16).padding(.vertical, 13)
                         .onChange(of: notifOn) { _, on in
-                            NotificationScheduler.rescheduleAll()
-                            toasts.show(on ? L10n.t("notifOn") : L10n.t("notifOff"), icon: "bell.fill")
+                            if suppressNotifToast { suppressNotifToast = false; return }
+                            guard on else {
+                                NotificationScheduler.rescheduleAll()
+                                toastCenterOpt?.show(L10n.t("notifOff"), icon: "bell.fill")
+                                return
+                            }
+                            NotifPermission.request { granted in
+                                if granted {
+                                    NotificationScheduler.rescheduleAll()
+                                    toastCenterOpt?.show(L10n.t("notifOn"), icon: "bell.fill")
+                                } else {
+                                    suppressNotifToast = true
+                                    notifOn = false
+                                    toastCenterOpt?.show(biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
+                                                       "Notifications are blocked in iOS Settings — enable them there first"),
+                                                icon: "bell.slash.fill")
+                                }
+                            }
                         }
                     }
                     SetCard {
@@ -1909,10 +1980,22 @@ struct AlarmPage: View {
                         UserDefaults.standard.set(newValue, forKey: key)
                         refresh += 1
                         NotificationScheduler.rescheduleAll()
-                        toasts.show(newValue
-                                    ? setTextFmt("تنبيه \(prayer.localizedName) مفعّل عند الأذان", "alertEnabledAtAdhan", "\(prayer.localizedName)")
-                                    : setTextFmt("تم إيقاف تنبيه \(prayer.localizedName)", "alertTurnedOffFmt", "\(prayer.localizedName)"),
-                                icon: "bell.fill")
+                        if newValue {
+                            NotifPermission.request { granted in
+                                if granted {
+                                    NotificationScheduler.rescheduleAll()
+                                    toastCenterOpt?.show(setTextFmt("تنبيه \(prayer.localizedName) مفعّل عند الأذان", "alertEnabledAtAdhan", "\(prayer.localizedName)"),
+                                                icon: "bell.fill")
+                                } else {
+                                    toastCenterOpt?.show(biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
+                                                       "Notifications are blocked in iOS Settings — enable them there first"),
+                                                icon: "bell.slash.fill")
+                                }
+                            }
+                        } else {
+                            toastCenterOpt?.show(setTextFmt("تم إيقاف تنبيه \(prayer.localizedName)", "alertTurnedOffFmt", "\(prayer.localizedName)"),
+                                        icon: "bell.fill")
+                        }
                     }))
                 .labelsHidden().tint(SetPal.emerald2)
                 .disabled(!notifOn)

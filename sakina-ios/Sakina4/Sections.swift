@@ -132,14 +132,17 @@ enum RecitationCatalog {
     }
 }
 
-/// Decorative seek bar in the website's waveform shape. The bar
-/// heights are a seeded pattern, NOT the recording's real waveform;
-/// only the gold played portion and tap/drag seek are real. One
-/// container pulse while playing (was 40 repeatForever animations).
+/// Seek bar in the website's waveform shape. For downloaded
+/// recordings the bar heights are the file's REAL decoded peaks
+/// (WaveformPeaks); streams keep a seeded decorative shape, with
+/// the gold played portion and tap/drag seek real either way —
+/// the accessibility label says "seek bar", never "waveform".
+/// One container pulse while playing (was 40 repeatForever).
 struct WaveformBars: View {
     var active: Bool
     var progress: Double = 0
     var bars: Int = 40
+    var peaks: [Double]? = nil
     var seed: Int = 7
     var height: CGFloat = 30
     var onDark: Bool = false
@@ -202,6 +205,9 @@ struct WaveformBars: View {
         }
     }
     private func barHeight(_ i: Int) -> CGFloat {
+        if let peaks, peaks.count == bars, peaks.indices.contains(i) {
+            return max(4, height * CGFloat(min(1, max(0.04, peaks[i]))))
+        }
         var x = UInt64(seed &* 2654435761 &+ i &* 40503 &+ 1)
         x ^= x << 13; x ^= x >> 7; x ^= x << 17
         let r = Double(x % 1000) / 1000
@@ -223,25 +229,37 @@ struct AudioSeekRow: View {
     var timeSize: CGFloat = 12
     let onTap: (Double) -> Void
     @ObservedObject private var engine = AudioEngine.shared
+    @State private var peaks: [Double]? = nil
     var body: some View {
         // Only the current track's row observes the 4x/sec clock;
         // every other row is static and does not redraw on ticks.
-        if engine.trackID == trackID {
-            LiveAudioSeekRow(active: active, bars: bars, seed: seed,
-                             height: height, onDark: onDark,
-                             timeColor: timeColor, timeSize: timeSize,
-                             onTap: onTap)
-        } else {
-            seekRow(progress: 0, current: "0:00", total: "--:--",
-                    loading: false)
+        Group {
+            if engine.trackID == trackID {
+                LiveAudioSeekRow(active: active, bars: bars, seed: seed,
+                                 height: height, onDark: onDark,
+                                 timeColor: timeColor, timeSize: timeSize,
+                                 peaks: peaks, onTap: onTap)
+            } else {
+                seekRow(progress: 0, current: "0:00", total: "--:--",
+                        loading: false)
+            }
+        }
+        .task(id: trackID) {
+            // Real peaks only from a downloaded file on disk.
+            peaks = nil
+            guard let url = AudioDownloads.shared.localURL(for: trackID)
+            else { return }
+            let loaded = await WaveformPeaks.load(id: trackID, url: url,
+                                                  bars: bars)
+            if !Task.isCancelled { peaks = loaded }
         }
     }
     fileprivate func seekRow(progress: Double, current: String,
                              total: String, loading: Bool) -> some View {
         VStack(spacing: 2) {
             WaveformBars(active: active, progress: progress,
-                         bars: bars, seed: seed, height: height,
-                         onDark: onDark, onSeek: onTap)
+                         bars: bars, peaks: peaks, seed: seed,
+                         height: height, onDark: onDark, onSeek: onTap)
             HStack {
                 Text(current)
                 Spacer()
@@ -264,14 +282,15 @@ private struct LiveAudioSeekRow: View {
     var onDark: Bool
     var timeColor: Color
     var timeSize: CGFloat
+    var peaks: [Double]? = nil
     let onTap: (Double) -> Void
     @ObservedObject private var engine = AudioEngine.shared
     @ObservedObject private var clock = AudioEngine.shared.clock
     var body: some View {
         VStack(spacing: 2) {
             WaveformBars(active: active, progress: engine.progress,
-                         bars: bars, seed: seed, height: height,
-                         onDark: onDark, onSeek: onTap)
+                         bars: bars, peaks: peaks, seed: seed,
+                         height: height, onDark: onDark, onSeek: onTap)
             HStack {
                 Text(audioTimeLabel(clock.currentTime))
                 Spacer()
@@ -336,7 +355,7 @@ struct AudioErrorBanner: View {
 // MARK: - أصوات الأذان (separate section, website shape, real recordings)
 struct AdhanPage: View {
     @Environment(\.colorScheme) private var scheme
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     @ObservedObject private var engine = AudioEngine.shared
     @ObservedObject private var downloads = AudioDownloads.shared
     @AppStorage("adhanChoice") private var choice = "makkah"
@@ -438,7 +457,7 @@ struct AdhanPage: View {
         engine.play(id: track(m), url: url, title: nameOf(m),
                     subtitle: L10n.t("adhanSounds"),
                     volume: volume, fadeSeconds: fadeOn ? fade : 0) {
-            toasts.show(setText("انتهى الأذان", "adhanEnded"), icon: "moon.fill")
+            toastCenterOpt?.show(setText("انتهى الأذان", "adhanEnded"), icon: "moon.fill")
         }
     }
     private func select(_ m: AdhanCatalog.Muezzin) {
@@ -447,7 +466,7 @@ struct AdhanPage: View {
         // No silent auto-download: choosing a muezzin must not
         // spend the user's data/storage. Offline copies are the
         // explicit download buttons; without one the tap streams.
-        toasts.show(setTextFmt("تم اختيار «\(m.shortName)» كصوت رئيسي — صوت كل صلاة من قسم «الصوت لكل صلاة»", "adhanChosenNotifTap", "\(m.shortName)"),
+        toastCenterOpt?.show(setTextFmt("تم اختيار «\(m.shortName)» كصوت رئيسي — صوت كل صلاة من قسم «الصوت لكل صلاة»", "adhanChosenNotifTap", "\(m.shortName)"),
                     icon: "speaker.wave.2.fill")
         NotificationScheduler.rescheduleAll()
     }
@@ -474,7 +493,7 @@ struct AdhanPage: View {
                     .frame(width: 42, height: 42)
                     .background(Theme.card(scheme)).clipShape(Circle())
                     .overlay(Circle().stroke(Theme.line(scheme), lineWidth: 1))
-            }.buttonStyle(PressStyle())
+            }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         }
         .padding(.top, 6)
     }
@@ -539,7 +558,7 @@ struct AdhanPage: View {
                                                startPoint: .topLeading, endPoint: .bottomTrailing))
                     .clipShape(Circle())
                     .shadow(color: Theme.gold.opacity(0.45), radius: 10, y: 5)
-                }.buttonStyle(PressStyle())
+                }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 Text(setText("اضغط تشغيل لسماع الأذان الحقيقي، واضغط على أي مؤذن بالأسفل لاختياره.",
                              "adhanPlayNote"))
                     .font(AppFont.ui(size: 12.5)).foregroundStyle(Theme.onAccentSoft)
@@ -570,7 +589,7 @@ struct AdhanPage: View {
         SetCard {
             ForEach(Array(AdhanCatalog.all.enumerated()), id: \.element.id) { idx, m in
                 if idx > 0 { SetDivider() }
-                muezzinRow(m).scrollReveal(idx, side: true)
+                muezzinRow(m).scrollReveal(idx + 10, side: true, key: "muezzin-\(m.id)")
             }
         }
     }
@@ -628,7 +647,7 @@ struct AdhanPage: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
-                }.buttonStyle(.plain)
+                }.buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.12))
                 Button { select(m) } label: {
                     ZStack {
                         Circle().fill(selected
@@ -646,7 +665,7 @@ struct AdhanPage: View {
                     .frame(width: 26, height: 26)
                     .scaleEffect(selected ? 1 : 0.9)
                     .animation(MotionPrefs.anim("motionPress", .timingCurve(0.34, 2, 0.64, 1, duration: 0.4)), value: selected)
-                }.buttonStyle(PressStyle())
+                }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             }
             HStack(spacing: 10) {
                 Button { play(m) } label: {
@@ -661,7 +680,7 @@ struct AdhanPage: View {
                     .frame(width: 44, height: 44)
                     .background(SetPal.emerald2).clipShape(Circle())
                     .shadow(color: SetPal.emerald2.opacity(0.35), radius: 6, y: 3)
-                }.buttonStyle(PressStyle())
+                }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 AudioSeekRow(trackID: track(m), active: isPlaying(m),
                              bars: 40, seed: m.seed, height: 30,
                              timeColor: Theme.muted(scheme), timeSize: 11) { fraction in
@@ -706,15 +725,15 @@ struct AdhanPage: View {
             switch state {
             case .downloaded:
                 downloads.delete(id: track(m))
-                toasts.show(setTextFmt("تم حذف تحميل «\(m.shortName)»", "downloadDeletedNamed", "\(m.shortName)"),
+                toastCenterOpt?.show(setTextFmt("تم حذف تحميل «\(m.shortName)»", "downloadDeletedNamed", "\(m.shortName)"),
                             icon: "trash.fill")
             case .downloading:
                 downloads.cancel(id: track(m))
-                toasts.show(setTextFmt("أُلغي تحميل «\(m.shortName)»", "downloadCancelledNamed", "\(m.shortName)"),
+                toastCenterOpt?.show(setTextFmt("أُلغي تحميل «\(m.shortName)»", "downloadCancelledNamed", "\(m.shortName)"),
                             icon: "xmark.circle.fill")
             case .none, .failed:
                 downloads.download(id: track(m), from: m.url)
-                toasts.show(setTextFmt("جارٍ تحميل «\(m.shortName)»", "downloadingNamed", "\(m.shortName)"),
+                toastCenterOpt?.show(setTextFmt("جارٍ تحميل «\(m.shortName)»", "downloadingNamed", "\(m.shortName)"),
                             icon: "arrow.down.circle.fill")
             }
         } label: {
@@ -737,7 +756,7 @@ struct AdhanPage: View {
             .background(Theme.card(scheme)).clipShape(Circle())
             .overlay(Circle().stroke(Theme.line(scheme), lineWidth: 1))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         .accessibilityLabel(L10n.t("downloadWord"))
     }
 
@@ -767,7 +786,7 @@ struct AdhanPage: View {
                                 perPrayer[key] = m.id
                                 UserDefaults.standard.set(m.id, forKey: "adhanFor_\(key)")
                                 if key == "fajr" { fajrSpecial = m.id == "fajr" }
-                                toasts.show(setTextFmt("عند الضغط على إشعار \(Prayer(rawValue: key)?.localizedName ?? key) هيشتغل الأذان داخل التطبيق بصوت «\(m.shortName)»", "adhanOnNotifTap", "\(Prayer(rawValue: key)?.localizedName ?? key)", "\(m.shortName)"), icon: "speaker.wave.2.fill")
+                                toastCenterOpt?.show(setTextFmt("عند الضغط على إشعار \(Prayer(rawValue: key)?.localizedName ?? key) هيشتغل الأذان داخل التطبيق بصوت «\(m.shortName)»", "adhanOnNotifTap", "\(Prayer(rawValue: key)?.localizedName ?? key)", "\(m.shortName)"), icon: "speaker.wave.2.fill")
                                 NotificationScheduler.rescheduleAll()
                             } label: {
                                 if (perPrayer[key]
@@ -794,7 +813,7 @@ struct AdhanPage: View {
                     }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12)
-                .scrollReveal(idx, side: true)
+                .scrollReveal(idx + 30, side: true, key: "perPrayer-\(idx)")
             }
         }
     }
@@ -806,7 +825,7 @@ struct AdhanPage: View {
                 UserDefaults.standard.set(choice, forKey: "adhanFor_\(p)")
             }
             fajrSpecial = choice == "fajr"
-            toasts.show(setTextFmt("تم تطبيق «\(chosen.shortName)» على كل الصلوات", "adhanAppliedAll", "\(chosen.shortName)"),
+            toastCenterOpt?.show(setTextFmt("تم تطبيق «\(chosen.shortName)» على كل الصلوات", "adhanAppliedAll", "\(chosen.shortName)"),
                         icon: "checkmark.circle.fill")
             NotificationScheduler.rescheduleAll()
         } label: {
@@ -817,7 +836,7 @@ struct AdhanPage: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .overlay(RoundedRectangle(cornerRadius: 16)
                     .stroke(Theme.line(scheme), lineWidth: 1))
-        }.buttonStyle(PressStyle())
+        }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     private func commitVolume() {
@@ -934,7 +953,7 @@ struct AdhanPage: View {
                         let fallback = choice == "fajr" ? "makkah" : choice
                         perPrayer["fajr"] = fallback
                         UserDefaults.standard.set(fallback, forKey: "adhanFor_fajr")
-                        toasts.show(setTextFmt("أذان الفجر بقى بصوت «\(AdhanCatalog.byID(fallback).shortName)»", "adhanChosenNotifTap", "\(AdhanCatalog.byID(fallback).shortName)"),
+                        toastCenterOpt?.show(setTextFmt("أذان الفجر بقى بصوت «\(AdhanCatalog.byID(fallback).shortName)»", "adhanChosenNotifTap", "\(AdhanCatalog.byID(fallback).shortName)"),
                                     icon: "sunrise.fill")
                     }
                     NotificationScheduler.rescheduleAll()
@@ -988,7 +1007,7 @@ struct AdhanPage: View {
                 where downloads.localURL(for: track(m)) == nil {
                     downloads.download(id: track(m), from: m.url)
                 }
-                toasts.show(setText("جارٍ تحميل الأصوات الستة", "downloadingSix"),
+                toastCenterOpt?.show(setText("جارٍ تحميل الأصوات الستة", "downloadingSix"),
                             icon: "arrow.down.circle.fill")
             } label: {
                 HStack(spacing: 9) {
@@ -1004,7 +1023,7 @@ struct AdhanPage: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .opacity(downloadedCount == 6 ? 0.75 : 1)
             }
-            .buttonStyle(PressStyle())
+            .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             .disabled(downloadedCount == 6)
         }
         .padding(16)
@@ -1027,7 +1046,7 @@ struct AdhanPage: View {
                                            startPoint: .leading, endPoint: .trailing))
                 .clipShape(RoundedRectangle(cornerRadius: 18))
                 .shadow(color: Theme.gold.opacity(0.4), radius: 10, y: 6)
-            }.buttonStyle(PressStyle())
+            }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             Text(setText("هيظهر إشعار تجريبي بصوت نظام iOS الافتراضي، واضغط عليه لتشغيل أذان الصلاة القادمة كاملًا داخل التطبيق بصوت المؤذن المختار، مع اهتزاز لو مفعّل.",
                          "adhanNotifPreviewDesc2"))
                 .font(AppFont.ui(size: 12)).foregroundStyle(Theme.muted(scheme))
@@ -1053,15 +1072,22 @@ struct AdhanPage: View {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
         let center = UNUserNotificationCenter.current()
+        // Reset/restore during the permission prompt must not let
+        // this preview land afterwards (epoch guard, audit #5).
+        let epoch = NotificationScheduler.epoch
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
             DispatchQueue.main.async {
+                guard epoch == NotificationScheduler.epoch else {
+                    previewInFlight = false
+                    return
+                }
                 guard granted else {
                     // Permission denied: play in-app instead of
                     // silently doing nothing. No fake in-app banner
                     // duplicating a real notification either.
                     previewInFlight = false
                     play(m)
-                    toasts.show(setText("الإشعارات مقفولة من إعدادات iOS — شغّلنا الأذان داخل التطبيق للتجربة", "notifDeniedPreviewPlays"),
+                    toastCenterOpt?.show(setText("الإشعارات مقفولة من إعدادات iOS — شغّلنا الأذان داخل التطبيق للتجربة", "notifDeniedPreviewPlays"),
                                      icon: "bell.slash.fill")
                     return
                 }
@@ -1077,15 +1103,26 @@ struct AdhanPage: View {
                 // open/reschedule) instead of letting iOS drop the
                 // preview or a nearer alert silently.
                 center.getPendingNotificationRequests { pending in
+                    guard epoch == NotificationScheduler.epoch else {
+                        DispatchQueue.main.async { previewInFlight = false }
+                        return
+                    }
                     let others = pending.filter { $0.identifier != "adhan-preview" }
                     if others.count >= 64 {
+                        // Drop enough farthest prayer alerts to fit
+                        // under the cap. Farthest by numeric day
+                        // offset — string sort ranked prayer-9
+                        // after prayer-11 and dropped the wrong one.
+                        func dayOffset(_ id: String) -> Int {
+                            Int(id.split(separator: "-").dropFirst().first ?? "") ?? 0
+                        }
                         let farthest = others
                             .filter { $0.identifier.hasPrefix("prayer-") }
-                            .sorted { $0.identifier > $1.identifier }
-                            .first
-                        if let farthest {
+                            .sorted { dayOffset($0.identifier) > dayOffset($1.identifier) }
+                            .prefix(others.count - 63)
+                        if !farthest.isEmpty {
                             center.removePendingNotificationRequests(
-                                withIdentifiers: [farthest.identifier])
+                                withIdentifiers: farthest.map(\.identifier))
                         }
                     }
                     center.add(UNNotificationRequest(identifier: "adhan-preview",
@@ -1119,7 +1156,7 @@ struct AdhanPage: View {
                                         startPoint: .leading, endPoint: .trailing))
                                     : AnyShapeStyle(Color.clear))
                         .clipShape(Capsule())
-                }.buttonStyle(PressStyle())
+                }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             }
         }
         .padding(5)
@@ -1134,7 +1171,7 @@ struct AdhanPage: View {
 // MARK: - التلاوات (separate section, website shape, real streams)
 struct RecitationsPage: View {
     @Environment(\.colorScheme) private var scheme
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     @ObservedObject private var engine = AudioEngine.shared
     @ObservedObject private var downloads = AudioDownloads.shared
     @State private var surahs: [Surah] = []
@@ -1294,12 +1331,25 @@ struct RecitationsPage: View {
         }
     }
 
+    /// Surah the ENGINE is actually on, parsed from its track id
+    /// (recit-<reader>-NNN) — never the view's stale `current`.
+    private var engineSurah: Int? {
+        guard let id = engine.trackID, id.hasPrefix("recit-"),
+              let tail = id.split(separator: "-").last else { return nil }
+        return Int(tail)
+    }
     private func play(_ n: Int, reader newReader: String? = nil,
-                      startAt: Double = 0, restart: Bool = false) {
+                      startAt: Double = 0, restart: Bool = false,
+                      autoplay: Bool = true) {
         guard (1...114).contains(n) else { return }
         let r = newReader ?? reader
         if !restart, r == reader, engine.toggleIfCurrent(track(n, reader: r)) {
-            current = n; miniVisible = true; return
+            // Toggling the loaded track IS choosing it: without
+            // this, lastSurah stayed on the previously saved surah
+            // (18) while surah 5 played, and repeat-all advanced
+            // from 18 to 19 instead of 5 to 6 (build 95 audit #2).
+            current = n; lastSurah = n; lastReader = r
+            miniVisible = true; return
         }
         // Switching surah/reader: persist the outgoing position
         // first, then reset for the new track unless resuming it.
@@ -1312,6 +1362,9 @@ struct RecitationsPage: View {
             }
         }
         let resumingSame = n == lastSurah && r == lastReader && startAt > 0
+        // A different reciter has a different duration/position
+        // scale: never carry the old reciter's duration over.
+        if r != lastReader { lastDuration = 0 }
         current = n
         lastSurah = n
         lastReader = r
@@ -1326,30 +1379,36 @@ struct RecitationsPage: View {
         engine.play(id: id, url: url,
                     title: "\(L10n.t("surah")) \(surahName)",
                     subtitle: RecitationCatalog.byID(r).displayName,
-                    startAt: startAt, rate: speed, volume: 1) {
-            advance()
+                    startAt: startAt, rate: speed, volume: 1,
+                    autoplay: autoplay) {
+            // The finished surah/reader are captured HERE, at
+            // play() time — repeat must advance from the track
+            // that actually finished, not from whatever
+            // lastSurah/current happen to hold later.
+            advance(finished: n, reader: r)
         }
     }
     private func step(_ d: Int) {
-        let base = current ?? (lastSurah > 0 ? lastSurah : 1)
+        let base = engineSurah ?? current ?? (lastSurah > 0 ? lastSurah : 1)
         var n = base + d
         if n > 114 { n = 1 }
         if n < 1 { n = 114 }
         play(n, restart: true)
     }
-    private func advance() {
-        // Read persisted state: the finish closure captured the view
-        // struct at play() time, so repeat/current changes made while
-        // playing were invisible to it.
-        let c = UserDefaults.standard.integer(forKey: "recitLastSurah")
-        guard c > 0 else { return }
+    private func advance(finished c: Int, reader r: String) {
+        // Repeat mode is read fresh (it may change while playing);
+        // the surah/reader come from the finished track itself.
         switch UserDefaults.standard.integer(forKey: "recitRepeatMode") {
-        case 2: play(c, restart: true)
-        case 1: step(1)
+        case 2: play(c, reader: r, restart: true)
+        case 1: play(c == 114 ? 1 : c + 1, reader: r, restart: true)
         default:
-            lastPosition = 0
-            lastDuration = 0
-            toasts.show(setTextFmt("انتهت سورة \(surahs.first { $0.n == c }?.name ?? "")", "surahEnded", "\(surahs.first { $0.n == c }?.name ?? "")"),
+            // Only clear the saved place if it is still this
+            // surah — a newer choice must not be wiped.
+            if UserDefaults.standard.integer(forKey: "recitLastSurah") == c {
+                lastPosition = 0
+                lastDuration = 0
+            }
+            toastCenterOpt?.show(setTextFmt("انتهت سورة \(surahs.first { $0.n == c }?.name ?? "")", "surahEnded", "\(surahs.first { $0.n == c }?.name ?? "")"),
                         icon: "book.fill")
         }
     }
@@ -1357,10 +1416,10 @@ struct RecitationsPage: View {
         var set = favs
         if set.contains(n) {
             set.remove(n)
-            toasts.show(setTextFmt("أُزيلت سورة \(surahs.first { $0.n == n }?.name ?? "") من المفضلة", "surahRemovedFav", "\(surahs.first { $0.n == n }?.name ?? "")"), icon: "heart")
+            toastCenterOpt?.show(setTextFmt("أُزيلت سورة \(surahs.first { $0.n == n }?.name ?? "") من المفضلة", "surahRemovedFav", "\(surahs.first { $0.n == n }?.name ?? "")"), icon: "heart")
         } else {
             set.insert(n)
-            toasts.show(setTextFmt("أُضيفت سورة \(surahs.first { $0.n == n }?.name ?? "") إلى المفضلة", "surahAddedFav", "\(surahs.first { $0.n == n }?.name ?? "")"), icon: "heart.fill")
+            toastCenterOpt?.show(setTextFmt("أُضيفت سورة \(surahs.first { $0.n == n }?.name ?? "") إلى المفضلة", "surahAddedFav", "\(surahs.first { $0.n == n }?.name ?? "")"), icon: "heart.fill")
         }
         favSet = set
         favRaw = set.sorted().map(String.init).joined(separator: ",")
@@ -1389,14 +1448,14 @@ struct RecitationsPage: View {
                     .frame(width: 44, height: 44)
                     .background(Theme.card(scheme)).clipShape(Circle())
                     .overlay(Circle().stroke(Theme.line(scheme), lineWidth: 1))
-            }.buttonStyle(PressStyle())
+            }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             Button { appearance = scheme == .dark ? "light" : "dark" } label: {
                 Image(systemName: scheme == .dark ? "sun.max.fill" : "moon.fill")
                     .font(AppFont.ui(size: 18)).foregroundStyle(Theme.emeraldText(scheme))
                     .frame(width: 44, height: 44)
                     .background(Theme.card(scheme)).clipShape(Circle())
                     .overlay(Circle().stroke(Theme.line(scheme), lineWidth: 1))
-            }.buttonStyle(PressStyle())
+            }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         }
     }
 
@@ -1443,7 +1502,7 @@ struct RecitationsPage: View {
             Button {
                 play(lastSurah > 0 ? lastSurah : 18, reader: lastReader,
                      startAt: effectivePosition, restart: true)
-                toasts.show(setTextFmt("استئناف سورة \(s?.name ?? "")", "resumeSurah", "\(s?.name ?? "")"),
+                toastCenterOpt?.show(setTextFmt("استئناف سورة \(s?.name ?? "")", "resumeSurah", "\(s?.name ?? "")"),
                             icon: "play.fill")
             } label: {
                 HStack(spacing: 8) {
@@ -1458,7 +1517,7 @@ struct RecitationsPage: View {
                 .clipShape(Capsule())
                 .shadow(color: Theme.gold.opacity(0.45), radius: 8, y: 4)
             }
-            .buttonStyle(PressStyle()).padding(.top, 14)
+            .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18)).padding(.top, 14)
         }
         .padding(20)
         .background(
@@ -1485,16 +1544,25 @@ struct RecitationsPage: View {
                             GridItem(.flexible(), spacing: 10)], spacing: 10) {
             ForEach(RecitationCatalog.all) { r in
                 Button {
-                    let wasPlaying = anyPlaying
+                    let wasPlaying = anyPlaying || engine.wantsPlayback
                     let resumeAt = engine.currentTime
-                    let sameSurah = current ?? (lastSurah > 0 ? lastSurah : nil)
-                    lastReader = r.id
-                    toasts.show(setTextFmt("القارئ: \(r.displayName)", "readerColon", "\(r.displayName)"), icon: "person.fill")
-                    if let c = sameSurah, wasPlaying {
-                        // Same surah, new reader: keep the place
-                        // (approximate across recordings, labelled
-                        // as such in the continue card).
-                        play(c, reader: r.id, startAt: resumeAt, restart: true)
+                    let loadedSurah = engineSurah
+                    toastCenterOpt?.show(setTextFmt("القارئ: \(r.displayName)", "readerColon", "\(r.displayName)"), icon: "person.fill")
+                    if let c = loadedSurah, engine.trackID != track(c, reader: r.id) {
+                        // Same surah, new reader — playing OR paused:
+                        // reload under the new reciter at the same
+                        // (approximate) place, preserving pause.
+                        // Paused used to keep the old reciter's
+                        // track/position under the new name.
+                        play(c, reader: r.id, startAt: resumeAt,
+                             restart: true, autoplay: wasPlaying)
+                    } else if r.id != lastReader {
+                        // No loaded track: a saved position belongs
+                        // to the old reciter's recording, so it does
+                        // not carry under the new name.
+                        lastReader = r.id
+                        lastPosition = 0
+                        lastDuration = 0
                     }
                 } label: {
                     VStack(alignment: .leading, spacing: 9) {
@@ -1540,7 +1608,7 @@ struct RecitationsPage: View {
                         .stroke(reader == r.id ? Theme.gold : Theme.line(scheme),
                                 lineWidth: reader == r.id ? 2 : 1.5))
                     .contentShape(Rectangle())
-                }.buttonStyle(PressStyle())
+                }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             }
         }
     }
@@ -1575,7 +1643,7 @@ struct RecitationsPage: View {
                         .clipShape(Capsule())
                         .overlay(Capsule().stroke(
                             filter == item.0 ? SetPal.emerald2 : Theme.line(scheme), lineWidth: 1))
-                }.buttonStyle(PressStyle())
+                }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             }
             Spacer()
         }
@@ -1639,8 +1707,9 @@ struct RecitationsPage: View {
                 Image(systemName: favs.contains(s.n) ? "heart.fill" : "heart")
                     .foregroundStyle(favs.contains(s.n)
                                      ? SetPal.hex(0xd6, 0x45, 0x5a) : Theme.muted(scheme))
-                    .frame(width: 38, height: 38)
-            }.buttonStyle(PressStyle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             Button { downloadTap(s, state: state) } label: {
                 Group {
                     switch state {
@@ -1657,8 +1726,9 @@ struct RecitationsPage: View {
                             .foregroundStyle(Theme.muted(scheme))
                     }
                 }
-                .frame(width: 38, height: 38)
-            }.buttonStyle(PressStyle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+            }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         }
         .padding(.horizontal, 15).padding(.vertical, 13)
         .background(isCur
@@ -1672,7 +1742,7 @@ struct RecitationsPage: View {
         .contentShape(Rectangle())
         .onTapGesture {
             play(s.n)
-            toasts.show("\(L10n.t("surah")) \(s.name) · \(RecitationCatalog.byID(reader).shortName)",
+            toastCenterOpt?.show("\(L10n.t("surah")) \(s.name) · \(RecitationCatalog.byID(reader).shortName)",
                         icon: "play.fill")
         }
     }
@@ -1688,16 +1758,16 @@ struct RecitationsPage: View {
         switch state {
         case .downloaded:
             downloads.delete(id: track(s.n))
-            toasts.show(setTextFmt("تم حذف تحميل سورة \(s.name)", "surahDownloadDeleted", "\(s.name)"),
+            toastCenterOpt?.show(setTextFmt("تم حذف تحميل سورة \(s.name)", "surahDownloadDeleted", "\(s.name)"),
                         icon: "trash.fill")
         case .downloading:
             downloads.cancel(id: track(s.n))
-            toasts.show(setTextFmt("أُلغي تحميل سورة \(s.name)", "surahDownloadCancelled", "\(s.name)"),
+            toastCenterOpt?.show(setTextFmt("أُلغي تحميل سورة \(s.name)", "surahDownloadCancelled", "\(s.name)"),
                         icon: "xmark.circle.fill")
         case .none, .failed:
             downloads.download(id: track(s.n),
                                from: RecitationCatalog.url(reader: reader, surah: s.n))
-            toasts.show(setTextFmt("جارٍ تحميل سورة \(s.name)…", "downloadingSurah", "\(s.name)"),
+            toastCenterOpt?.show(setTextFmt("جارٍ تحميل سورة \(s.name)…", "downloadingSurah", "\(s.name)"),
                         icon: "arrow.down.circle.fill")
         }
     }
@@ -1750,7 +1820,7 @@ struct RecitationsPage: View {
                     .clipShape(Circle())
                     .overlay(Circle().stroke(Theme.goldLight.opacity(0.55), lineWidth: 2))
                     .shadow(color: SetPal.emerald.opacity(0.45), radius: 12, y: 6)
-                }.buttonStyle(PressStyle())
+                }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 transportButton(icon: "backward.end.fill", size: 52) { step(-1) }
                 Spacer()
             }
@@ -1765,7 +1835,7 @@ struct RecitationsPage: View {
                     if engine.trackID?.hasPrefix("recit-") == true {
                         engine.setRate(speed)
                     }
-                    toasts.show(speedLabel, icon: "gauge.with.needle")
+                    toastCenterOpt?.show(speedLabel, icon: "gauge.with.needle")
                 }
                 toolButton(icon: repeatMode == 2 ? "repeat.1" : "repeat",
                            label: repeatMode == 0 ? setText("بدون تكرار", "noRepeat")
@@ -1802,7 +1872,7 @@ struct RecitationsPage: View {
         sleepWork?.cancel(); sleepWork = nil
         if next == 0 {
             sleepEnds = nil
-            toasts.show(setText("أُلغي مؤقّت النوم", "sleepTimerCancelled"), icon: "moon.zzz.fill")
+            toastCenterOpt?.show(setText("أُلغي مؤقّت النوم", "sleepTimerCancelled"), icon: "moon.zzz.fill")
         } else {
             sleepEnds = Date().addingTimeInterval(Double(next) * 60)
             // Scoped to the track playing when armed: switching
@@ -1815,12 +1885,12 @@ struct RecitationsPage: View {
                       AudioEngine.shared.trackID == armedTrack,
                       AudioEngine.shared.isPlaying else { return }
                 AudioEngine.shared.pause()
-                toasts.show(setText("انتهى مؤقّت النوم — توقّف التشغيل", "sleepTimerEnded"),
+                toastCenterOpt?.show(setText("انتهى مؤقّت النوم — توقّف التشغيل", "sleepTimerEnded"),
                             icon: "moon.zzz.fill")
             }
             sleepWork = work
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(next) * 60, execute: work)
-            toasts.show(setTextFmt("النوم بعد \(L10n.num(next)) دقيقة", "sleepAfterMinutes", "\(L10n.num(next))"),
+            toastCenterOpt?.show(setTextFmt("النوم بعد \(L10n.num(next)) دقيقة", "sleepAfterMinutes", "\(L10n.num(next))"),
                         icon: "moon.zzz.fill")
         }
     }
@@ -1843,7 +1913,7 @@ struct RecitationsPage: View {
                 .frame(width: size, height: size)
                 .background(Theme.line(scheme).opacity(0.35)).clipShape(Circle())
                 .overlay(Circle().stroke(Theme.line(scheme), lineWidth: 1))
-        }.buttonStyle(PressStyle())
+        }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
     private func toolButton(icon: String, label: String, active: Bool,
                             activeColor: Color? = nil,
@@ -1866,7 +1936,7 @@ struct RecitationsPage: View {
             .background(active ? Theme.gold.opacity(0.14) : Color.clear)
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .contentShape(Rectangle())
-        }.buttonStyle(PressStyle())
+        }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     private var ayahCard: some View {
@@ -1901,7 +1971,7 @@ struct RecitationsPage: View {
                         .background(LinearGradient(colors: [SetPal.emerald, SetPal.emerald2],
                                                    startPoint: .topLeading, endPoint: .bottomTrailing))
                         .clipShape(Circle())
-                    }.buttonStyle(PressStyle())
+                    }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
             }
@@ -1929,8 +1999,11 @@ struct SleepTimerLabel: View {
     let ends: Date?
     var body: some View {
         if let ends {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let remain = max(0, Int(ends.timeIntervalSince(context.date)))
+            // ActiveTicker pauses off-page/under a sheet/in the
+            // background; a raw TimelineView ticked every second
+            // even while covered (build 95 audit, small #5).
+            ActiveTicker(interval: 1) { now in
+                let remain = max(0, Int(ends.timeIntervalSince(now)))
                 Text(setTextFmt("النوم \(L10n.num(remain / 60)):\(String(format: "%02d", remain % 60))",
                                 "sleepTimerClock",
                                 "\(L10n.num(remain / 60))",
@@ -1963,6 +2036,8 @@ struct MiniProgressBar: View {
 }
 
 struct AyahFollowCard: View {
+/// Cumulative ayah-length fractions per surah, computed once.
+private static var fractionCache: [Int: [Double]] = [:]
 let s: Surah?
 let trackID: String
 @Environment(\.colorScheme) private var scheme
@@ -1971,8 +2046,13 @@ let trackID: String
 var body: some View {
     let _ = clock.currentTime  // tick redraws this card only
     let count = s?.ayahs.count ?? 0
-    let active = count > 0 && engine.trackID == trackID
-        ? min(count - 1, Int(engine.progress * Double(count))) : 0
+    // Weighted by ayah text length, not one equal slice per
+    // ayah: a long ayah takes proportionally longer to recite,
+    // so the estimate tracks far closer (still labelled
+    // approximate above — no per-ayah timings exist in the
+    // recordings to sync against).
+    let active = count > 0 && engine.trackID == trackID && s != nil
+        ? Self.ayahIndex(surah: s!, progress: engine.progress) : 0
     let window: [Int] = {
         guard count > 0 else { return [] }
         if count <= 30 { return Array(0..<count) }
@@ -2029,6 +2109,23 @@ var body: some View {
     .background(Theme.card(scheme))
     .clipShape(RoundedRectangle(cornerRadius: 22))
     .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.line(scheme), lineWidth: 1))
+    }
+}
+
+extension AyahFollowCard {
+    static func ayahIndex(surah: Surah, progress: Double) -> Int {
+        let fractions: [Double]
+        if let cached = fractionCache[surah.n] {
+            fractions = cached
+        } else {
+            let weights = surah.ayahs.map { Double(max(1, $0.count)) }
+            let total = max(1, weights.reduce(0, +))
+            var running = 0.0
+            fractions = weights.map { running += $0; return running / total }
+            fractionCache[surah.n] = fractions
+        }
+        let p = min(1, max(0, progress))
+        return fractions.firstIndex { p < $0 } ?? max(0, fractions.count - 1)
     }
 }
 

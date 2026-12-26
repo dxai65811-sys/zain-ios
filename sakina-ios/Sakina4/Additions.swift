@@ -475,20 +475,29 @@ struct FocusModeCard: View {
         count = 0
         permissionDenied = false
         let sessionMinutes = minutes
-        endAt = Date().addingTimeInterval(Double(sessionMinutes) * 60)
+        let sessionEnd = Date().addingTimeInterval(Double(sessionMinutes) * 60)
             .timeIntervalSince1970
+        endAt = sessionEnd
         refresh += 1
+        // Epoch + session identity: a reset/restore (or stop, or a
+        // newer session) during the permission prompt must not let
+        // this session's reminders land afterwards — a focus
+        // reminder arriving after a full reset was audit #5.
+        let epoch = NotificationScheduler.epoch
         // Silent reminders (no sound): one after 5 minutes of
         // adhkar (only when the session is longer than that), one
         // at session end. They REPLACE any previous focus pair and
-        // are counted in the shared 64-notification budget by the
-        // scheduler reserving 2 slots while a session is active
-        // (NotificationScheduler reads focusEndAt).
+        // are counted in the shared 64-notification budget: the
+        // scheduler always reserves 2 focus slots + 1 preview
+        // slot, so starting focus after a full schedule cannot
+        // push pending past the iOS 64 cap (audit #10).
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(
             withIdentifiers: ["sakinaFocus5", "sakinaFocusEnd"])
         center.requestAuthorization(options: [.alert, .badge]) { granted, _ in
             DispatchQueue.main.async {
+                guard epoch == NotificationScheduler.epoch,
+                      endAt == sessionEnd else { return }
                 guard granted else {
                     // Honest state: session runs, alerts will not.
                     permissionDenied = true
@@ -593,6 +602,8 @@ struct QadaCard: View {
                     .font(AppFont.ui(size: 26))
                     .foregroundStyle(value > 0 ? Theme.emerald2
                                      : SetPal.muted(scheme))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressVariantStyle(scale: 0.9, duration: 0.15))
             .disabled(value == 0)
@@ -606,6 +617,8 @@ struct QadaCard: View {
                 Image(systemName: "plus.circle.fill")
                     .font(AppFont.ui(size: 26))
                     .foregroundStyle(Theme.goldText(scheme))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressVariantStyle(scale: 0.9, duration: 0.15))
             .accessibilityLabel("\(prayer.localizedName) +")
@@ -615,7 +628,8 @@ struct QadaCard: View {
                     Image(systemName: "trash")
                         .font(AppFont.ui(size: 15))
                         .foregroundStyle(.red.opacity(0.8))
-                        .frame(width: 30, height: 30)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
                 .accessibilityLabel("\(L10n.t("deleteWord")) — \(prayer.localizedName)")
@@ -755,7 +769,7 @@ struct SavedDuasCard: View {
             Image(systemName: symbol)
                 .font(AppFont.ui(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.emeraldText(scheme))
-                .frame(width: 34, height: 34)
+                .frame(width: 44, height: 44)
                 .background(SetPal.line(scheme).opacity(0.4))
                 .clipShape(Circle())
         }

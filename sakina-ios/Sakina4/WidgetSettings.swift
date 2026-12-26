@@ -99,7 +99,7 @@ struct WidgetPage: View {
     @AppStorage("widgetFace") private var face = "strong"
     @AppStorage("widgetStyle") private var style = "emerald"
     @Environment(\.colorScheme) private var scheme
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     @State private var previewTab = "strong"     // calm | strong
     @State private var screenTab = "home"        // home | lock
     @State private var appearanceTab = ""        // "" = حسب الجهاز، light | dark
@@ -246,7 +246,7 @@ struct WidgetPage: View {
             face = id
             previewTab = id
             haptic(true)
-            toasts.show(setTextFmt("اخترت «\(title)» للمعاينة على الشاشتين", "choseFacePreview", "\(title)"),
+            toastCenterOpt?.show(setTextFmt("اخترت «\(title)» للمعاينة على الشاشتين", "choseFacePreview", "\(title)"),
                         icon: "rectangle.on.rectangle.angled.fill")
         } label: {
             VStack(alignment: .leading, spacing: 8) {
@@ -319,7 +319,7 @@ struct WidgetPage: View {
                     radius: 8, y: 4)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         .animation(MotionPrefs.anim("motionPress", .easeInOut(duration: 0.2)), value: selected)
         .accessibilityLabel("\(title). \(desc)")
         .accessibilityAddTraits(selected ? [.isSelected] : [])
@@ -651,7 +651,7 @@ struct WidgetPage: View {
                     .clipShape(RoundedRectangle(cornerRadius: 11))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.12))
                 .accessibilityAddTraits(active ? [.isSelected] : [])
             }
         }
@@ -683,7 +683,7 @@ struct WidgetPage: View {
         return Button {
             MotionPrefs.perform("motionEntrance", .easeInOut(duration: 0.35)) { style = id }
             haptic(true)
-            toasts.show(toast, icon: "paintpalette.fill")
+            toastCenterOpt?.show(toast, icon: "paintpalette.fill")
         } label: {
             HStack(spacing: 7) {
                 Circle().fill(dot).frame(width: 17, height: 17)
@@ -698,7 +698,7 @@ struct WidgetPage: View {
             .overlay(Capsule().stroke(active ? SetPal.emerald : SetPal.line(scheme), lineWidth: 1))
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         .accessibilityAddTraits(active ? [.isSelected] : [])
     }
 
@@ -792,10 +792,10 @@ struct WidgetPage: View {
                         lineWidth: highlight == id || selectedWidget == id ? 2 : 1))
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         .accessibilityLabel("\(name). \(desc). \(size)")
         .accessibilityAddTraits(selectedWidget == id ? [.isSelected] : [])
-        .revealOnAppear(0)
+        .revealOnAppear(2, key: "widget-\(id)")
     }
 
     private var addSteps: some View {

@@ -256,8 +256,10 @@ enum AppFont {
     /// Build 92 (BIG15): sizes scale with Dynamic Type instead of
     /// being fixed points — .system(size:) ignores the user's text
     /// size entirely. Scaling is capped by tier so display sizes
-    /// and fixed tiles don't explode at accessibility sizes:
-    /// ≤17pt caps at 1.6×, ≤28pt at 1.4×, larger at 1.2×.
+    /// and fixed tiles don't explode at accessibility sizes.
+    /// Build 95 raised the caps (1.6/1.4/1.2 was barely above the
+    /// default and ignored accessibility sizes): ≤17pt caps at
+    /// 2.0×, ≤28pt at 1.7×, larger at 1.4×.
     /// RootView re-renders on dynamicTypeSize change so these
     /// UIFont-backed fonts refresh live.
     static func ui(size: CGFloat, weight: Font.Weight = .regular,
@@ -295,7 +297,7 @@ enum AppFont {
            let descriptor = font.fontDescriptor.withDesign(uiDesign) {
             font = UIFont(descriptor: descriptor, size: size)
         }
-        let cap: CGFloat = size <= 17 ? 1.6 : size <= 28 ? 1.4 : 1.2
+        let cap: CGFloat = size <= 17 ? 2.0 : size <= 28 ? 1.7 : 1.4
         let style: UIFont.TextStyle = size <= 12 ? .caption1
             : size <= 15 ? .subheadline
             : size <= 20 ? .body
@@ -313,6 +315,37 @@ enum AppFont {
     static func quran(size: CGFloat) -> Font {
         scaled(size: size + spec.quranDelta, weight: spec.weight,
                design: spec.design, width: spec.width)
+    }
+    /// Mushaf reader text at the user's chosen size EXACTLY: the
+    /// reader's own 16-40pt control is its accessibility size, so
+    /// Dynamic Type scaling on top double-scaled it (build 95
+    /// audit, small #10) — 24pt chosen rendered ~34pt at large
+    /// system sizes and the slider stopped meaning what it said.
+    static func quranExact(size: CGFloat) -> Font {
+        let uiWeight: UIFont.Weight
+        switch spec.weight {
+        case .light: uiWeight = .light
+        case .medium: uiWeight = .medium
+        case .semibold: uiWeight = .semibold
+        case .bold: uiWeight = .bold
+        case .heavy: uiWeight = .heavy
+        default: uiWeight = .regular
+        }
+        var font = UIFont.systemFont(ofSize: size + spec.quranDelta,
+                                     weight: uiWeight, width: spec.width)
+        let uiDesign: UIFontDescriptor.SystemDesign?
+        switch spec.design {
+        case .rounded: uiDesign = .rounded
+        case .serif: uiDesign = .serif
+        case .monospaced: uiDesign = .monospaced
+        default: uiDesign = nil
+        }
+        if let uiDesign,
+           let descriptor = font.fontDescriptor.withDesign(uiDesign) {
+            font = UIFont(descriptor: descriptor,
+                          size: size + spec.quranDelta)
+        }
+        return Font(font)
     }
 }
 

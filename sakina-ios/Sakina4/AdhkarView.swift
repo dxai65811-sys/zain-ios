@@ -359,14 +359,16 @@ struct AdhkarView: View {
         NavigationStack {
             ScrollViewReader { proxy in
             ScrollView {
-                VStack(spacing: 0) {
+                // Lazy so below-fold cards mount/appear as they
+                // scroll in and their entrance/reveal is seen.
+                LazyVStack(spacing: 0) {
                     BarScrollReporter(tab: 3).id("pageTop")
                     header.staggeredEntry(0)
                     categoryList.staggeredEntry(1)
                     counterCards.staggeredEntry(2)
-                    SavedDuasCard().padding(.top, 14)
-                    toolsHead
-                    toolsGrid
+                    SavedDuasCard().padding(.top, 14).staggeredEntry(3)
+                    toolsHead.staggeredEntry(4)
+                    toolsGrid.staggeredEntry(5)
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
@@ -437,7 +439,7 @@ struct AdhkarView: View {
         SetCard {
             ForEach(Array(AdhkarCats.list.enumerated()), id: \.element.id) { index, cat in
                 if index > 0 { SetDivider() }
-                Button { sheet = .category(cat.key) } label: {
+                Button { MotionPrefs.presentSheet { sheet = .category(cat.key) } } label: {
                     HStack(spacing: 13) {
                         SetIcon(symbol: cat.symbol, colors: cat.colors)
                         VStack(alignment: .leading, spacing: 2) {
@@ -462,7 +464,7 @@ struct AdhkarView: View {
                     .padding(.horizontal, 16).padding(.vertical, 14)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(PressStyle())
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             }
         }
         .id(refresh)
@@ -473,12 +475,12 @@ struct AdhkarView: View {
             bigCard(title: setText("السبحة", "tasbeeh"), subtitle: L10n.t("electronicCounter"),
                     symbol: "circle.grid.cross.fill",
                     colors: [SetPal.hex(0x6a, 0x5a, 0xe0), SetPal.hex(0x46, 0x36, 0xa8)]) {
-                sheet = .tasbeeh
+                MotionPrefs.presentSheet { sheet = .tasbeeh }
             }
             bigCard(title: setText("الصلاة على النبي ﷺ", "salawat"), subtitle: L10n.t("counterReminder"),
                     symbol: "heart.fill",
                     colors: [SetPal.hex(0x0a, 0x6b, 0x50), SetPal.hex(0x05, 0x44, 0x33)]) {
-                sheet = .salawat
+                MotionPrefs.presentSheet { sheet = .salawat }
             }
         }
         .padding(.top, 14)
@@ -505,7 +507,7 @@ struct AdhkarView: View {
             .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
             .clipShape(RoundedRectangle(cornerRadius: 22))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     var toolsHead: some View {
@@ -522,13 +524,13 @@ struct AdhkarView: View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
                   spacing: 12) {
             toolCard(title: setText("القبلة", "qiblaWord"), subtitle: L10n.t("liveCompassKaaba"),
-                     symbol: "location.north.circle.fill") { sheet = .qibla }
+                     symbol: "location.north.circle.fill") { MotionPrefs.presentSheet { sheet = .qibla } }
             toolCard(title: L10n.t("hijriCalendar"), subtitle: L10n.t("andWhiteDays"),
-                     symbol: "moon.fill") { sheet = .calendar }
+                     symbol: "moon.fill") { MotionPrefs.presentSheet { sheet = .calendar } }
             toolCard(title: setText("مساجد قريبة", "nearbyMosques"), subtitle: L10n.t("searchAround"),
-                     symbol: "building.columns.fill") { sheet = .mosques }
+                     symbol: "building.columns.fill") { MotionPrefs.presentSheet { sheet = .mosques } }
             toolCard(title: setText("الختمة", "khatma"), subtitle: L10n.t("khatmaSub"),
-                     symbol: "book.closed.fill") { sheet = .khatma }
+                     symbol: "book.closed.fill") { MotionPrefs.presentSheet { sheet = .khatma } }
         }
     }
 
@@ -553,7 +555,7 @@ struct AdhkarView: View {
             .clipShape(RoundedRectangle(cornerRadius: 22))
             .overlay(RoundedRectangle(cornerRadius: 22).stroke(SetPal.line(scheme), lineWidth: 1))
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
     func applyPending() {
@@ -561,15 +563,15 @@ struct AdhkarView: View {
               !pending.isEmpty else { return }
         UserDefaults.standard.set("", forKey: "adhkarCategory")
         switch pending {
-        case "tasbeeh": sheet = .tasbeeh
-        case "salawat": sheet = .salawat
-        case "qibla": sheet = .qibla
-        case "calendar": sheet = .calendar
-        case "mosques": sheet = .mosques
-        case "khatma": sheet = .khatma
+        case "tasbeeh": MotionPrefs.presentSheet { sheet = .tasbeeh }
+        case "salawat": MotionPrefs.presentSheet { sheet = .salawat }
+        case "qibla": MotionPrefs.presentSheet { sheet = .qibla }
+        case "calendar": MotionPrefs.presentSheet { sheet = .calendar }
+        case "mosques": MotionPrefs.presentSheet { sheet = .mosques }
+        case "khatma": MotionPrefs.presentSheet { sheet = .khatma }
         case "morning", "evening", "sleep", "prayer", "duas",
              "ramadan", "waking", "home", "mosque", "travel":
-            sheet = .category(pending)
+            MotionPrefs.presentSheet { sheet = .category(pending) }
         default:
             // Unknown destination: ignore instead of opening the
             // morning sheet under a wrong label.
@@ -601,10 +603,10 @@ struct AdhkarSheetChrome<Content: View>: View {
                         }
                     }
                     Spacer()
-                    Button { dismiss() } label: {
+                    Button { MotionPrefs.presentSheet { dismiss() } } label: {
                         Image(systemName: "xmark").font(AppFont.ui(size: 14, weight: .bold))
                             .foregroundStyle(SetPal.muted(scheme))
-                            .frame(width: 36, height: 36)
+                            .frame(width: 44, height: 44)
                             .background(SetPal.emerald.opacity(0.08)).clipShape(Circle())
                     }
                     .accessibilityLabel(L10n.t("doneWord"))
@@ -624,13 +626,13 @@ struct AdhkarSheetChrome<Content: View>: View {
 struct AdhkarDoneButton: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        Button { dismiss() } label: {
+        Button { MotionPrefs.presentSheet { dismiss() } } label: {
             Text(setText("تم", "doneWord")).font(AppFont.ui(size: 15, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity).padding(.vertical, 13)
                 .background(SetPal.emerald).clipShape(Capsule())
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 }
 
@@ -644,7 +646,7 @@ struct AdhkarCategorySheet: View {
     /// Set by quick search (Extras) to land on one dhikr: scroll to
     /// it, highlight it, then clear (build 92 hook).
     @AppStorage("pendingDhikrID") private var pendingDhikrID = ""
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     @State private var counts: [String: Int] = [:]
     @State private var highlightedID: String? = nil
     @State private var loadedDayKey = ""
@@ -680,7 +682,7 @@ struct AdhkarCategorySheet: View {
                                 .frame(maxWidth: .infinity).padding(.vertical, 13)
                                 .background(Color.red.opacity(0.08)).clipShape(Capsule())
                         }
-                        .buttonStyle(PressStyle())
+                        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                         AdhkarDoneButton()
                     }
                     .padding(.top, 4)
@@ -747,16 +749,17 @@ struct AdhkarCategorySheet: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(PressStyle())
+            .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             .accessibilityLabel("\(item.text) — \(arNum(done)) \(L10n.t("of")) \(arNum(item.target))")
             if done > 0 {
                 Button { decrement(item) } label: {
                     Image(systemName: "minus.circle.fill")
                         .font(AppFont.ui(size: 24))
                         .foregroundStyle(SetPal.muted(scheme))
-                        .frame(width: 36, height: 44)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressVariantStyle(scale: 0.9, duration: 0.15))
                 .accessibilityLabel(biText("إنقاص واحد", "Decrease by one"))
             }
         }
@@ -786,7 +789,7 @@ struct AdhkarCategorySheet: View {
         if next >= item.target { DhikrCounts.flush() }
         if doneItems >= items.count {
             DhikrCounts.flush()
-            toasts.show("\(L10n.t("mayAccept")) — \(L10n.t("completedWord")) \(meta.title)", icon: "checkmark.seal.fill")
+            toastCenterOpt?.show("\(L10n.t("mayAccept")) — \(L10n.t("completedWord")) \(meta.title)", icon: "checkmark.seal.fill")
         }
     }
 
@@ -802,13 +805,13 @@ struct AdhkarCategorySheet: View {
         let before = counts
         for item in items { counts[item.id] = 0 }
         DhikrCounts.resetSection(categoryKey)
-        toasts.show(L10n.t("sectionResetDone"), icon: "arrow.counterclockwise") {
+        toastCenterOpt?.show(L10n.t("sectionResetDone"), icon: "arrow.counterclockwise", undo: {
             counts = before
             for item in items {
                 DhikrCounts.set(item.id, before[item.id] ?? 0)
             }
             DhikrCounts.flush()
-        }
+        })
     }
 }
 
@@ -827,7 +830,7 @@ struct CounterSheet: View {
 
     @Environment(\.colorScheme) private var scheme
     @AppStorage("haptics") private var hapticsOn = true
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
 
     var progress: Double {
         guard target > 0 else { return 0 }
@@ -862,7 +865,7 @@ struct CounterSheet: View {
                                             : SetPal.emerald.opacity(0.10))
                                 .clipShape(Capsule())
                         }
-                        .buttonStyle(PressStyle())
+                        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                     }
                 }
                 ZStack {
@@ -903,7 +906,7 @@ struct CounterSheet: View {
                             .frame(width: 52).padding(.vertical, 13)
                             .background(SetPal.emerald.opacity(0.10)).clipShape(Capsule())
                     }
-                    .buttonStyle(PressStyle())
+                    .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                     .accessibilityLabel(biText("إنقاص واحد", "Decrease by one"))
                     Button {
                         count = 0
@@ -914,7 +917,7 @@ struct CounterSheet: View {
                             .frame(maxWidth: .infinity).padding(.vertical, 13)
                             .background(SetPal.emerald.opacity(0.10)).clipShape(Capsule())
                     }
-                    .buttonStyle(PressStyle())
+                    .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                     AdhkarDoneButton()
                 }
                 if let extra { extra }
@@ -932,7 +935,7 @@ struct CounterSheet: View {
         onCount()
         haptic(hapticsOn)
         if target > 0, count % target == 0 {
-            toasts.show("\(L10n.t("completedWord")) \(arNum(target)) — \(L10n.t("mayAccept"))", icon: "checkmark.seal.fill")
+            toastCenterOpt?.show("\(L10n.t("completedWord")) \(arNum(target)) — \(L10n.t("mayAccept"))", icon: "checkmark.seal.fill")
         }
     }
     func decrement() {
@@ -964,7 +967,7 @@ struct FlowChips: View {
                                 .clipShape(Capsule())
                                 .overlay(Capsule().stroke(SetPal.line(scheme), lineWidth: 1))
                         }
-                        .buttonStyle(PressStyle())
+                        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                     }
                 }
             }
@@ -1148,7 +1151,7 @@ struct KhatmaSheet: View {
     @AppStorage("khatmaPagesTotal") private var pages = 0
     @AppStorage("khatmaPlanName") private var planName = "ختمة في شهر"
     @AppStorage("khatmaPlanPages") private var planPages = 21
-    @EnvironmentObject var toasts: ToastCenter
+    @Environment(\.toastCenter) private var toastCenterOpt
     @State private var wirdToday = 0
 
     // 604 pages: a month needs 21/day, two months 11/day, Ramadan
@@ -1194,7 +1197,7 @@ struct KhatmaSheet: View {
                             planName = ["ختمة في شهر", "ختمة في شهرين", "ختمة في رمضان"][index]
                             planPages = plan.1
                             haptic(hapticsOn)
-                            toasts.show(setTextFmt("خطتك: \(plan.0) — وردك \(arNum(plan.1)) صفحات في اليوم", "yourPlanDetail", "\(plan.0)", "\(arNum(plan.1))"),
+                            toastCenterOpt?.show(setTextFmt("خطتك: \(plan.0) — وردك \(arNum(plan.1)) صفحات في اليوم", "yourPlanDetail", "\(plan.0)", "\(arNum(plan.1))"),
                                         icon: "book.fill")
                         } label: {
                             HStack(spacing: 13) {
@@ -1220,7 +1223,7 @@ struct KhatmaSheet: View {
                             .padding(.horizontal, 16).padding(.vertical, 14)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(PressStyle())
+                        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                     }
                 }
 
@@ -1231,7 +1234,7 @@ struct KhatmaSheet: View {
                             .frame(maxWidth: .infinity).padding(.vertical, 13)
                             .background(SetPal.emerald.opacity(0.10)).clipShape(Capsule())
                     }
-                    .buttonStyle(PressStyle())
+                    .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                     AdhkarDoneButton()
                 }
                 if pages > 0 {
@@ -1242,12 +1245,12 @@ struct KhatmaSheet: View {
                         wirdToday = 0
                         saveWird()
                         WidgetSync.sync()
-                        toasts.show(setText("بدأت ختمة جديدة", "khatmaStarted"), icon: "arrow.counterclockwise") {
+                        toastCenterOpt?.show(setText("بدأت ختمة جديدة", "khatmaStarted"), icon: "arrow.counterclockwise", undo: {
                             pages = before
                             wirdToday = beforeWird
                             saveWird()
                             WidgetSync.sync()
-                        }
+                        })
                     }
                     .font(AppFont.ui(size: 14, weight: .semibold))
                     .foregroundStyle(.red)
@@ -1292,7 +1295,7 @@ struct KhatmaSheet: View {
             wirdToday = 0 // sheet open across city midnight
         }
         guard pages < 604 else {
-            toasts.show(setText("أتممت الختمة — تقبل الله", "khatmaDoneWord"),
+            toastCenterOpt?.show(setText("أتممت الختمة — تقبل الله", "khatmaDoneWord"),
                         icon: "checkmark.seal.fill")
             return
         }
@@ -1301,12 +1304,12 @@ struct KhatmaSheet: View {
         saveWird()
         WidgetSync.sync()
         haptic(hapticsOn)
-        toasts.show(wirdToday >= HomeData.wirdGoal
+        toastCenterOpt?.show(wirdToday >= HomeData.wirdGoal
                     ? setText("أتممت ورد اليوم — تقبّل الله", "wirdDoneWord")
                     : setTextFmt("صفحة تمّت — ورد اليوم \(arNum(wirdToday)) من \(arNum(HomeData.wirdGoal))", "wirdPageDone", "\(arNum(wirdToday))", "\(arNum(HomeData.wirdGoal))"),
                     icon: "book.fill")
         if pages >= 604 {
-            toasts.show(setText("أتممت الختمة — تقبل الله", "khatmaDoneWord"),
+            toastCenterOpt?.show(setText("أتممت الختمة — تقبل الله", "khatmaDoneWord"),
                         icon: "checkmark.seal.fill")
         }
     }
