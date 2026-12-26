@@ -251,6 +251,7 @@ struct SettingsView: View {
                 case "location": LocationPage()
                 case "perks": PerksPage(name: accountName)
                 case "ramadan": RamadanView(embedded: true)
+                case "icons": IconsPage()
                 case "adhan": AdhanPage()
                 case "recitations": RecitationsPage()
                 default: EmptyView()
@@ -325,33 +326,29 @@ struct SettingsView: View {
     // One SetCard child forced all 14 rows + icon animations to build
     // at once. Each row now carries its own card background.
     @ViewBuilder private func settingsRows(_ proxy: ScrollViewProxy) -> some View {
+            SetSectionHead(title: setText("التخصيص", "settings"), side: setText("الواجهة والمظهر", "settings"))
             navRow(symbol: "square.grid.2x2.fill",
                    colors: [SetPal.hex(0x5b, 0x4b, 0xc4), SetPal.hex(0x3a, 0x2d, 0x8f)],
                    title: L10n.t("interface"),
                    subtitle: "\(interface == "distinctive" ? L10n.t("interfaceDistinctive") : L10n.t("interfaceSimple")) — \(setText("المستخدمة الآن", "usedNow"))",
                    dest: "interface", index: 0)
+            sheetRow(kind: .appearance, symbol: "moon.fill",
+                     colors: [SetPal.hex(0x3a, 0x4a, 0x8c), SetPal.hex(0x1b, 0x24, 0x40)],
+                     title: L10n.t("appearance"), subtitle: appearanceLabel, index: 6)
+            navRow(symbol: "app.badge.fill",
+                   colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0x0e, 0x6b, 0x4f)],
+                   title: setText("الأيقونات", "iconsSection"),
+                   subtitle: setText("أيقونة سكينة على شاشتك", "iconsSection"),
+                   dest: "icons", index: 2)
             sheetRow(kind: .fonts, symbol: "textformat",
                      colors: [SetPal.hex(0x3b, 0x82, 0xf6), SetPal.hex(0x1d, 0x4e, 0xd8)],
                      iconText: "Aa",
                      title: L10n.t("fonts"), subtitle: L10n.t("fontSubtitle"), index: 1)
-            sheetRow(kind: .language, symbol: "globe",
-                     colors: [SetPal.hex(0x14, 0xb8, 0xa6), SetPal.hex(0x0d, 0x7a, 0x6e)],
-                     title: L10n.t("language"), subtitle: languageName, index: 2)
-            sheetRow(kind: .alarm, symbol: "bell.fill",
-                     colors: [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)],
-                     title: setText("منبه الصلاة", "alarm"), subtitle: L10n.t("alarmSubtitle"), index: 3)
-            sheetRow(kind: .storage, symbol: "internaldrive.fill",
-                     colors: [SetPal.hex(0x8b, 0x5c, 0xf6), SetPal.hex(0x63, 0x38, 0xc9)],
-                     title: setText("التخزين والنسخ الاحتياطي", "storage"),
-                     subtitle: setText("داخلي ومؤقت — ونسخة من إعداداتك", "storageSubtitle"), index: 4)
-            salawatRow
-            sheetRow(kind: .appearance, symbol: "moon.fill",
-                     colors: [SetPal.hex(0x3a, 0x4a, 0x8c), SetPal.hex(0x1b, 0x24, 0x40)],
-                     title: L10n.t("appearance"), subtitle: appearanceLabel, index: 6)
-            sheetRow(kind: .location, symbol: "mappin.and.ellipse",
-                     colors: [SetPal.hex(0xe0, 0x55, 0x6b), SetPal.hex(0xb0, 0x2a, 0x44)],
-                     title: L10n.t("locationCity"),
-                     subtitle: "\(CityNames.display(Prefs.city.name)) — \(methodShort)", index: 7)
+            navRow(symbol: "sparkles",
+                   colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)],
+                   title: L10n.t("motionSection"),
+                   subtitle: setText("كل حركة اختيارية — شغّل أو وقّف لوحدها", "motionSubtitle"),
+                   dest: "motions", index: 9)
             navRow(symbol: "square.on.square",
                    colors: [SetPal.hex(0x1a, 0x9d, 0xb5), SetPal.hex(0x0d, 0x6e, 0x80)],
                    title: L10n.t("widgetSection"),
@@ -359,20 +356,23 @@ struct SettingsView: View {
                        ? setText("«الهدوء» مختارة — بدّل للأقوى", "widgetSubtitle")
                        : setText("«الأقوى» مختارة، بدّل للهدوء", "widgetSubtitle"),
                    dest: "widget", index: 8)
-            navRow(symbol: "sparkles",
-                   colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)],
-                   title: L10n.t("motionSection"),
-                   subtitle: setText("كل حركة اختيارية — شغّل أو وقّف لوحدها", "motionSubtitle"),
-                   dest: "motions", index: 9)
-            navRow(symbol: "info.circle.fill",
-                   colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)],
-                   title: L10n.t("aboutSakina"),
-                   subtitle: setText("الشكل النهائي والمميزات", "aboutDesc"),
-                   dest: "about", index: 10)
+            SetSectionHead(title: setText("الصلاة والتنبيهات", "settings"), side: setText("المواقيت والأذان", "settings"))
+            sheetRow(kind: .location, symbol: "mappin.and.ellipse",
+                     colors: [SetPal.hex(0xe0, 0x55, 0x6b), SetPal.hex(0xb0, 0x2a, 0x44)],
+                     title: L10n.t("locationCity"),
+                     subtitle: "\(CityNames.display(Prefs.city.name)) — \(methodShort)", index: 7)
             navRow(symbol: "speaker.wave.2.fill",
                    colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)],
                    title: L10n.t("adhanSounds"), subtitle: L10n.t("adhanSubtitle"),
                    dest: "adhan", index: 11)
+            sheetRow(kind: .alarm, symbol: "bell.fill",
+                     colors: [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)],
+                     title: setText("منبه الصلاة", "alarm"), subtitle: L10n.t("alarmSubtitle"), index: 3)
+            salawatRow
+            SetSectionHead(title: setText("المحتوى", "settings"), side: setText("اللغة والتلاوات", "settings"))
+            sheetRow(kind: .language, symbol: "globe",
+                     colors: [SetPal.hex(0x14, 0xb8, 0xa6), SetPal.hex(0x0d, 0x7a, 0x6e)],
+                     title: L10n.t("language"), subtitle: languageName, index: 2)
             navRow(symbol: "headphones",
                    colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)],
                    title: L10n.t("recitations"), subtitle: L10n.t("recitationsSubtitle"),
@@ -382,6 +382,16 @@ struct SettingsView: View {
                    title: L10n.t("ramadanWord"),
                    subtitle: "\(RamadanInfo.daysLabel) — \(setText("إمساكية وختمة", "khatma"))",
                    dest: "ramadan", index: 13)
+            SetSectionHead(title: setText("عام", "settings"), side: setText("التخزين وحول", "settings"))
+            sheetRow(kind: .storage, symbol: "internaldrive.fill",
+                     colors: [SetPal.hex(0x8b, 0x5c, 0xf6), SetPal.hex(0x63, 0x38, 0xc9)],
+                     title: setText("التخزين والنسخ الاحتياطي", "storage"),
+                     subtitle: setText("داخلي ومؤقت — ونسخة من إعداداتك", "storageSubtitle"), index: 4)
+            navRow(symbol: "info.circle.fill",
+                   colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)],
+                   title: L10n.t("aboutSakina"),
+                   subtitle: setText("الشكل النهائي والمميزات", "aboutDesc"),
+                   dest: "about", index: 10)
     }
 
     private var salawatRow: some View {
@@ -582,6 +592,42 @@ struct SettingsView: View {
         guard let dest = UserDefaults.standard.string(forKey: "settingsDest"), !dest.isEmpty else { return }
         UserDefaults.standard.set("", forKey: "settingsDest")
         path = [dest]
+    }
+}
+
+
+/// «الأيقونات» place (website v28 order): current icon preview,
+/// light/dark variants; alternate-icon picker lands next batch.
+struct IconsPage: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(setText("الأيقونات", "iconsSection"))
+                    .font(.system(size: 28, weight: .bold))
+                HStack(spacing: 16) {
+                    Image("SakinaIcon").resizable().scaledToFit()
+                        .frame(width: 96, height: 96)
+                        .clipShape(RoundedRectangle(cornerRadius: 22))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(setText("أيقونة سكينة الحالية", "iconsSection"))
+                            .font(.system(size: 16, weight: .bold))
+                        Text(setText("تتبع مظهر جهازك: فاتح وداكن تلقائيًا. أيقونات بديلة قريبًا في تحديث الأيقونات.", "iconsSection"))
+                            .font(.system(size: 13)).foregroundStyle(SetPal.muted(scheme))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                .background(SetPal.card(scheme))
+                .clipShape(RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(SetPal.line(scheme), lineWidth: 1))
+                .revealOnAppear(0)
+            }
+            .padding(16).padding(.bottom, 118)
+        }
+        .background(SetPal.bg(scheme))
+        .navigationTitle(setText("الأيقونات", "iconsSection"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
