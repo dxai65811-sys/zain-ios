@@ -539,7 +539,7 @@ struct RootView: View {
                         .pageActivation(activations[t])
                         .environment(\.motionEpochKey,
                                      "tab\(t)-\(activations[t])")
-                        .environment(\.pageIsActive, !showIntro)
+                        .environment(\.pageIsActive, !showIntro && !transitioning)
                         // Entrance starts AFTER the .52s slide
                         // (build 99, BIG4): pageIsActive above is
                         // false while transitioning, so entrance
@@ -1006,7 +1006,7 @@ struct WebsiteTabBar: View {
             // Build 99: near-opaque ground instead of live
             // ultra-thin blur re-sampled every scroll frame.
             RoundedRectangle(cornerRadius: 24)
-                .fill(Theme.card(scheme).opacity(0.94))
+                .fill(Theme.card(scheme).opacity(1))
         )
         .overlay(RoundedRectangle(cornerRadius: 24)
             .stroke(Theme.line(scheme), lineWidth: 1))

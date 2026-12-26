@@ -252,9 +252,9 @@ enum MotionPrefs {
         // no visible gain (deadline precision .2s is fine
         // for a 1.6s rescue).
         while remaining > 0 && onScreen < 2.2 && !Task.isCancelled {
-            try? await Task.sleep(nanoseconds: 200_000_000)
-            onScreen += 0.2
-            if isActive() { remaining -= 0.2 }
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            onScreen += 0.4
+            if isActive() { remaining -= 0.4 }
             if shown() { return }
         }
         guard !Task.isCancelled, !shown() else { return }
@@ -589,7 +589,7 @@ final class IconMotionClock {
         // Paused while scrolling (build 99): phase freezes,
         // no icon publishes compete with the scroll.
         if ScrollActivity.shared.isScrolling {
-            if !channels.isEmpty { scheduleTick(after: 1.0 / 15.0) }
+            if !channels.isEmpty { scheduleTick(after: 0.25) }
             return
         }
         guard dt > 0 else {
@@ -1097,7 +1097,7 @@ struct ViewportVisibilityGate: ViewModifier {
             ? frame.minY - screen.maxY
             : frame.maxY < screen.minY
                 ? screen.minY - frame.maxY : 0
-        let step: CGFloat = gap > 240 ? 240 : 12
+        let step: CGFloat = gap > 240 ? 240 : 24
         return Int(frame.minY / step) * 10000
             + Int(frame.height / 16) * 10 + Int(step)
     }
@@ -1114,8 +1114,8 @@ struct ViewportVisibilityGate: ViewModifier {
         // still below the fold, spending their scroll motion
         // and moving settings rows before they were seen.
         let nowNear = overlapY > 0 && overlapX > 8
-        inScreenBounds = nowVisible
-        nearScreen = nowNear
+        if inScreenBounds != nowVisible { inScreenBounds = nowVisible }
+        if nearScreen != nowNear { nearScreen = nowNear }
         // Build 102 (BIG2): ALWAYS publish. The epoch/replay
         // reset clears the caller's binding while this gate's
         // internal state is unchanged, so publishing only on
