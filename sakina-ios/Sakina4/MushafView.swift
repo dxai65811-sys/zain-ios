@@ -158,7 +158,19 @@ struct MushafView: View {
         Self.filteredCache[key] = result
         return result
     }
-    var bookmarkSet: Set<String> { Set(bookmarksRaw.split(separator: ",").map(String.init)) }
+    /// Cached by raw value: surahRow read this twice per
+    /// row, rebuilding the Set from the stored string on
+    /// every row body pass (build 98 smoothness).
+    private static var bookmarkSetCache: [String: Set<String>] = [:]
+    var bookmarkSet: Set<String> {
+        if let hit = Self.bookmarkSetCache[bookmarksRaw] { return hit }
+        let set = Set(bookmarksRaw.split(separator: ",").map(String.init))
+        if Self.bookmarkSetCache.count > 8 {
+            Self.bookmarkSetCache.removeAll()
+        }
+        Self.bookmarkSetCache[bookmarksRaw] = set
+        return set
+    }
     var bookmarkedSurahs: [Surah] {
         let set = Set(bookmarksRaw.split(separator: ",").map(String.init))
         return surahs.filter { set.contains("\($0.n)") }
@@ -206,7 +218,7 @@ struct MushafView: View {
                             .frame(maxWidth: .infinity).padding(.top, 16)
                     }
                 }
-                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
+                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 124)
                 .scrollReporter17(tab: 2, page: 2)
             }
             .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { note in
@@ -781,7 +793,7 @@ struct SurahReader: View {
                     }
                     .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18)).padding(.top, 10)
                 }
-                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
+                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 124)
                 .scrollTargetLayout()
             }
             .scrollPosition(id: $visibleID, anchor: .top)

@@ -17,6 +17,15 @@ enum DefaultsCache {
     private static let lock = NSLock()
     private static var accentValue: String?
     private static var fontValue: String?
+    /// City/calculator (build 98 smoothness): Prefs.city was
+    /// 4-5 defaults reads plus a preset search, and
+    /// Prefs.calculator 3 more, on EVERY PrayerDayCache /
+    /// Fmt call — including the per-second countdown leaf
+    /// and every prayer row in body. Same invalidation as
+    /// accent/font, so a city/method change is seen on the
+    /// next render.
+    private static var cityValue: CityPreset?
+    private static var calculatorValue: PrayerCalculator?
     private static var observer: NSObjectProtocol?
     private static func ensureObserver() {
         guard observer == nil else { return }
@@ -26,8 +35,27 @@ enum DefaultsCache {
             lock.lock()
             accentValue = nil
             fontValue = nil
+            cityValue = nil
+            calculatorValue = nil
             lock.unlock()
         }
+    }
+    static func city(_ build: () -> CityPreset) -> CityPreset {
+        lock.lock(); defer { lock.unlock() }
+        ensureObserver()
+        if let cityValue { return cityValue }
+        let value = build()
+        cityValue = value
+        return value
+    }
+    static func calculator(
+        _ build: () -> PrayerCalculator) -> PrayerCalculator {
+        lock.lock(); defer { lock.unlock() }
+        ensureObserver()
+        if let calculatorValue { return calculatorValue }
+        let value = build()
+        calculatorValue = value
+        return value
     }
     static var accent: String {
         lock.lock(); defer { lock.unlock() }
@@ -349,6 +377,23 @@ enum AppFont {
     /// audit, small #10) — 24pt chosen rendered ~34pt at large
     /// system sizes and the slider stopped meaning what it said.
     static func quranExact(size: CGFloat) -> Font {
+        // Same cache as scaled(): reader chunks call this
+        // per chunk/ayah row in body (build 98 smoothness).
+        let cacheKey = "exact|\(family)|\(size)"
+        fontCacheLock.lock()
+        if let hit = fontCache[cacheKey] {
+            fontCacheLock.unlock()
+            return hit
+        }
+        fontCacheLock.unlock()
+        let built = buildQuranExact(size: size)
+        fontCacheLock.lock()
+        if fontCache.count > 512 { fontCache.removeAll() }
+        fontCache[cacheKey] = built
+        fontCacheLock.unlock()
+        return built
+    }
+    private static func buildQuranExact(size: CGFloat) -> Font {
         let uiWeight: UIFont.Weight
         switch spec.weight {
         case .light: uiWeight = .light
@@ -383,8 +428,7 @@ enum AppFont {
 /// haptics switch alone re-enables them only when Reduce Motion
 /// is off. Centralised here so every call site inherits it.
 func haptic(_ on: Bool) {
-    let switchOn = UserDefaults.standard.object(forKey: "haptics") as? Bool ?? true
-    if on && switchOn && !MotionPrefs.reduceAll {
+    if on && MotionPrefs.hapticsOn && !MotionPrefs.reduceAll {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 }
@@ -770,31 +814,38 @@ enum Fmt {
 
 struct Prefs {
     static var city: CityPreset {
-        // Settings location sheet stores the chosen city's coordinates so
-        // website cities beyond the presets (and "my location") are real.
-        if let name = UserDefaults.standard.string(forKey: "customCityName"),
-           let lat = UserDefaults.standard.object(forKey: "customCityLat") as? Double,
-           let lng = UserDefaults.standard.object(forKey: "customCityLng") as? Double,
-           lat != 0 || lng != 0 {
-            // Stored zone wins (set when the city was picked); older
-            // installs derive it from the city name, and "my location"
-            // derives to the device zone.
-            let stored = UserDefaults.standard.string(forKey: "customCityTimeZoneID")
-            let tzID = stored.flatMap { TimeZone(identifier: $0) != nil ? $0 : nil }
-                ?? CityPreset.timeZoneID(forCityName: name)
-            return CityPreset(name: name, latitude: lat, longitude: lng, timeZoneID: tzID)
+        DefaultsCache.city {
+            // Settings location sheet stores the chosen city's coordinates so
+            // website cities beyond the presets (and "my location") are real.
+            if let name = UserDefaults.standard.string(forKey: "customCityName"),
+               let lat = UserDefaults.standard.object(forKey: "customCityLat") as? Double,
+               let lng = UserDefaults.standard.object(forKey: "customCityLng") as? Double,
+               lat != 0 || lng != 0 {
+                // Stored zone wins (set when the city was picked); older
+                // installs derive it from the city name, and "my location"
+                // derives to the device zone.
+                let stored = UserDefaults.standard.string(forKey: "customCityTimeZoneID")
+                let tzID = stored.flatMap { TimeZone(identifier: $0) != nil ? $0 : nil }
+                    ?? CityPreset.timeZoneID(forCityName: name)
+                return CityPreset(name: name, latitude: lat, longitude: lng, timeZoneID: tzID)
+            }
+            let name = UserDefaults.standard.string(forKey: "cityName") ?? CityPreset.cairo.name
+            return CityPreset.all.first(where: { $0.name == name }) ?? .cairo
         }
-        let name = UserDefaults.standard.string(forKey: "cityName") ?? CityPreset.cairo.name
-        return CityPreset.all.first(where: { $0.name == name }) ?? .cairo
     }
     static var calculator: PrayerCalculator {
-        let method = CalculationMethod(rawValue: UserDefaults.standard.string(forKey: "method") ?? "") ?? .egyptian
-        let madhab = AsrMadhab(rawValue: UserDefaults.standard.string(forKey: "madhab") ?? "") ?? .standard
-        let adjust = max(-30, min(30, UserDefaults.standard.integer(forKey: "minuteAdjust")))
-        return PrayerCalculator(latitude: city.latitude, longitude: city.longitude,
-                                method: method, madhab: madhab,
-                                timeZone: city.timeZone,
-                                minuteAdjustment: adjust)
+        // City resolved BEFORE the calculator cache lock:
+        // DefaultsCache.city takes the same lock.
+        let city = self.city
+        return DefaultsCache.calculator {
+            let method = CalculationMethod(rawValue: UserDefaults.standard.string(forKey: "method") ?? "") ?? .egyptian
+            let madhab = AsrMadhab(rawValue: UserDefaults.standard.string(forKey: "madhab") ?? "") ?? .standard
+            let adjust = max(-30, min(30, UserDefaults.standard.integer(forKey: "minuteAdjust")))
+            return PrayerCalculator(latitude: city.latitude, longitude: city.longitude,
+                                    method: method, madhab: madhab,
+                                    timeZone: city.timeZone,
+                                    minuteAdjustment: adjust)
+        }
     }
 }
 

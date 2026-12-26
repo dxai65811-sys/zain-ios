@@ -372,7 +372,7 @@ struct AdhkarView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
-                .padding(.bottom, 100)
+                .padding(.bottom, 124) // clear of the floating bar
                 .scrollReporter17(tab: 3, page: 3)
             }
             .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { note in

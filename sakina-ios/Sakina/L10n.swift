@@ -15,13 +15,36 @@ enum L10n {
     /// Widget extension process (appex bundle): its standard
     /// defaults are its own, so the explicit language must come
     /// from the App Group. In the app, standard defaults are the
-    /// source of truth and one read per access keeps a language
-    /// change instant (no stale cache) — previously every t() call
-    /// read BOTH suites plus Locale.preferredLanguages in render.
+    /// source of truth. Build 98 smoothness: the resolved
+    /// language is cached and invalidated by
+    /// UserDefaults.didChangeNotification (in-app language
+    /// change, still instant on the next render) and by
+    /// NSLocale.currentLocaleDidChangeNotification (device
+    /// language change while following it) — previously every
+    /// t()/num() call in body re-read defaults, and in
+    /// follow-device mode also walked Locale.preferredLanguages.
     private static let isExtension =
         Bundle.main.bundlePath.hasSuffix(".appex")
     private static var widgetLangCache: (value: String, at: Date)?
+    private static var appLangCache: String?
+    private static var langObservers: [NSObjectProtocol] = []
     private static let langLock = NSLock()
+    private static func ensureLangObservers() {
+        guard langObservers.isEmpty else { return }
+        let center = NotificationCenter.default
+        langObservers = [
+            center.addObserver(
+                forName: UserDefaults.didChangeNotification,
+                object: nil, queue: nil) { _ in
+                langLock.lock(); appLangCache = nil; langLock.unlock()
+            },
+            center.addObserver(
+                forName: NSLocale.currentLocaleDidChangeNotification,
+                object: nil, queue: nil) { _ in
+                langLock.lock(); appLangCache = nil; langLock.unlock()
+            },
+        ]
+    }
     static var lang: String {
         // Only a validated explicit choice wins; ""/unknown (device
         // option, stale or restored junk) follows the device.
@@ -46,9 +69,24 @@ enum L10n {
             langLock.unlock()
             return value
         }
+        langLock.lock()
+        ensureLangObservers()
+        if let appLangCache {
+            langLock.unlock()
+            return appLangCache
+        }
+        langLock.unlock()
+        let value: String
         if let saved = UserDefaults.standard.string(forKey: "language"),
-           supported.contains(saved) { return saved }
-        return deviceLang
+           supported.contains(saved) {
+            value = saved
+        } else {
+            value = deviceLang
+        }
+        langLock.lock()
+        appLangCache = value
+        langLock.unlock()
+        return value
     }
     static let table: [String:[String:String]] = [
         "prayerTimes":["ar":"المواقيت","en":"Prayer Times","tr":"Namaz Vakitleri","fr":"Horaires de prière","ur":"نماز کے اوقات","id":"Jadwal Salat","ms":"Waktu Solat"],

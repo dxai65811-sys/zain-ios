@@ -14,7 +14,9 @@ enum SetPal {
     static func hex(_ r: Double, _ g: Double, _ b: Double) -> Color {
         Color(red: r / 255, green: g / 255, blue: b / 255)
     }
-    static var accent: String { UserDefaults.standard.string(forKey: "accentTheme") ?? "emerald" }
+    /// Cached read (DefaultsCache): this ran a defaults
+    /// read for every SetPal colour in every settings row.
+    static var accent: String { DefaultsCache.accent }
     static var emerald: Color {
         switch accent {
         case "blackgold": return hex(0x2c, 0x21, 0x10)
@@ -116,9 +118,11 @@ struct SetIcon: View {
         motionIndex != nil && iconsOn && !reduceAll && !systemReduce
     }
     private var uncovered: Bool { sheets.depth <= sheetDepth }
+    private var gateActive: Bool {
+        popOn && envActive && scenePhase == .active
+    }
     private var live: Bool {
-        popOn && visible && envActive && uncovered
-            && scenePhase == .active
+        gateActive && visible && uncovered
     }
     private var popSession: String {
         popReplay.map { "demo-\($0)" } ?? epochKey
@@ -173,7 +177,13 @@ struct SetIcon: View {
             .scaleEffect(popOn ? tileScale : 1)
             .rotationEffect(.degrees(popOn ? tileRotation : 0))
             .opacity(popOn && popStage == 0 ? 0 : 1)
-            .viewportVisibilityGate($visible)
+            // No viewport measurement while the pop cannot
+            // run (icons off / Reduce Motion / inactive
+            // page / background) — build 98 smoothness.
+            .viewportVisibilityGate($visible, active: gateActive)
+            .onChange(of: gateActive) { _, on in
+                if !on { visible = false }
+            }
             .onAppear {
                 if motionIndex != nil {
                     EntranceGate.shared.mount(iconGateKey)
@@ -334,8 +344,9 @@ private struct LiveAnimatedTextIcon: View {
     @State private var visible = false
     @State private var sheetsRetained = false
     @State private var demoID = UUID().uuidString
-    private var baseEnabled: Bool {
-        visible && envActive && iconsOn && !reduceAll
+    private var baseEnabled: Bool { visible && gateActive }
+    private var gateActive: Bool {
+        envActive && iconsOn && !reduceAll
             && !systemReduce && scenePhase == .active
     }
     private var active: Bool {
@@ -363,7 +374,11 @@ private struct LiveAnimatedTextIcon: View {
             // Real viewport visibility, not onAppear (build
             // 98, matching AnimatedSymbol): lazy rows built
             // ahead of the fold no longer run the idle loop.
-            .viewportVisibilityGate($visible)
+            // Gate off while the idle cannot run anyway.
+            .viewportVisibilityGate($visible, active: gateActive)
+            .onChange(of: gateActive) { _, on in
+                if !on { visible = false }
+            }
             .onDisappear {
                 visible = false
                 IconMotionClock.shared.unregister(channel)
@@ -1206,7 +1221,7 @@ struct IconsPage: View {
                 .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 .disabled(current == nil || !iconsSupported)
                 .frame(maxWidth: .infinity, minHeight: 44)
-            }.padding(16).padding(.bottom, 118)
+            }.padding(16).padding(.bottom, 124)
         }
         .background(SetPal.bg(scheme))
         .navigationTitle(setText("الأيقونات", "iconsSection"))
@@ -1363,7 +1378,7 @@ struct InterfacePage: View {
                 }
                 .entryStep(8, appeared)
             }
-            .padding(16).padding(.bottom, 118)
+            .padding(16).padding(.bottom, 124)
         }
         .scrollProgressTracking()
         .overlay(alignment: .top) { ScrollProgressOverlay() }
@@ -1628,7 +1643,7 @@ struct InterfacePage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.12))
-        .animation(MotionPrefs.anim("motionPress", .easeInOut(duration: 0.2)), value: selected)
+        .animation(MotionPrefs.anim("motionPress", MotionPrefs.pressCurve), value: selected)
     }
 }
 
@@ -1768,7 +1783,7 @@ struct AppearancePage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
-        .animation(MotionPrefs.anim("motionPress", .easeInOut(duration: 0.2)), value: accentTheme == key)
+        .animation(MotionPrefs.anim("motionPress", MotionPrefs.pressCurve), value: accentTheme == key)
     }
 }
 

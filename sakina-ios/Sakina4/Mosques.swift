@@ -19,6 +19,17 @@ struct MosquesSheet: View {
     /// relabel results that came from somewhere else.
     @State private var resultCenter: CLLocationCoordinate2D? = nil
     @State private var resultLabel: String? = nil
+    private static var distanceFormatterCache: [String: NumberFormatter] = [:]
+    static func distanceFormatter() -> NumberFormatter {
+        if let hit = distanceFormatterCache[L10n.lang] { return hit }
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: L10n.lang)
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 1
+        formatter.maximumFractionDigits = 1
+        distanceFormatterCache[L10n.lang] = formatter
+        return formatter
+    }
 
     var center: CLLocationCoordinate2D {
         locator.coordinate
@@ -99,12 +110,10 @@ struct MosquesSheet: View {
         if km < 1 {
             return "\(L10n.num(Int(km * 1000))) \(L10n.t("km") == "كم" ? "م" : "m")"
         }
-        let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: L10n.lang)
-        formatter.numberStyle = .decimal
-        formatter.minimumFractionDigits = 1
-        formatter.maximumFractionDigits = 1
-        let value = formatter.string(from: NSNumber(value: km)) ?? L10n.num(Int(km.rounded()))
+        // Cached per language: this ran in every mosque
+        // row's body (build 98 smoothness).
+        let value = Self.distanceFormatter()
+            .string(from: NSNumber(value: km)) ?? L10n.num(Int(km.rounded()))
         return "\(value) \(L10n.t("km"))"
     }
 

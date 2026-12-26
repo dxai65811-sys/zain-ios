@@ -20,13 +20,63 @@ import UniformTypeIdentifiers
 /// and one SheetMonitor (adaptive poll, only while subscribed
 /// and the app is active) pausing covered content while a
 /// sheet's own content keeps moving (sheetDepth environment).
+/// Cached motion-switch reads (build 98 smoothness pass):
+/// MotionPrefs.on() runs in body/animation modifiers for
+/// nearly every row and card, and each call was two
+/// UserDefaults reads. Values are cached and invalidated by
+/// UserDefaults.didChangeNotification (fires for in-process
+/// @AppStorage writes), so a switch flip is seen on the next
+/// render; system Reduce Motion is still checked live on
+/// every call (audit 88 #1).
+enum MotionDefaultsCache {
+    private static let lock = NSLock()
+    private static var values: [String: Bool] = [:]
+    private static var pageStyleValue: String?
+    private static var observer: NSObjectProtocol?
+    private static func ensureObserver() {
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil, queue: nil) { _ in
+            lock.lock()
+            values.removeAll()
+            pageStyleValue = nil
+            lock.unlock()
+        }
+    }
+    static func bool(_ key: String, default fallback: Bool) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        ensureObserver()
+        if let hit = values[key] { return hit }
+        let value = UserDefaults.standard.object(forKey: key) as? Bool
+            ?? fallback
+        values[key] = value
+        return value
+    }
+    static var pageStyle: String {
+        lock.lock(); defer { lock.unlock() }
+        ensureObserver()
+        if let pageStyleValue { return pageStyleValue }
+        let value = UserDefaults.standard.string(forKey: "motionPageStyle")
+            ?? "slide"
+        pageStyleValue = value
+        return value
+    }
+}
+
 enum MotionPrefs {
     /// System Reduce Motion is authoritative alongside the app
-    /// switch, no cache (audit 88 #1).
+    /// switch, checked live; the stored switches are cached
+    /// (see MotionDefaultsCache).
     static func on(_ key: String) -> Bool {
         if UIAccessibility.isReduceMotionEnabled { return false }
-        if UserDefaults.standard.bool(forKey: "motionReduceAll") { return false }
-        return UserDefaults.standard.object(forKey: key) as? Bool ?? true
+        if MotionDefaultsCache.bool("motionReduceAll", default: false) {
+            return false
+        }
+        return MotionDefaultsCache.bool(key, default: true)
+    }
+    static var hapticsOn: Bool {
+        MotionDefaultsCache.bool("haptics", default: true)
     }
     static var page: Bool { on("motionPage") }
     static var scroll: Bool { on("motionScroll") }
@@ -51,7 +101,8 @@ enum MotionPrefs {
     static var compass: Bool { on("motionCompass") }
     static var ayahFollow: Bool { on("motionAyahFollow") }
     static var reduceAll: Bool {
-        UserDefaults.standard.bool(forKey: "motionReduceAll") || UIAccessibility.isReduceMotionEnabled
+        MotionDefaultsCache.bool("motionReduceAll", default: false)
+            || UIAccessibility.isReduceMotionEnabled
     }
     /// Animation for a switch, nil when that switch (or Reduce
     /// Motion, app or system) is off.
@@ -131,7 +182,16 @@ enum MotionPrefs {
         guard covered() else { return false }
         SheetMonitor.shared.retain()
         defer { SheetMonitor.shared.release() }
-        while covered() && !Task.isCancelled {
+        // While the monitor still reports a cover, sleep on
+        // its polled depth instead of every waiting card
+        // walking the window chain every 150ms (dozens of
+        // walks per second under a sheet). The fresh walk
+        // runs only once the monitor says uncovered, which
+        // is exactly when the dismissing-sheet state the
+        // monitor cannot see must be checked.
+        while !Task.isCancelled {
+            if SheetMonitor.shared.depth <= ownDepth,
+               !covered() { break }
             try? await Task.sleep(nanoseconds: 150_000_000)
         }
         return true
@@ -183,10 +243,14 @@ enum MotionPrefs {
         // run this task there at all (build 98).
         var remaining = seconds
         var onScreen = 0.0
+        // 200ms steps: every near-screen card runs one of
+        // these, and 100ms steps doubled their wakeups for
+        // no visible gain (deadline precision .2s is fine
+        // for a 1.6s rescue).
         while remaining > 0 && onScreen < 6 && !Task.isCancelled {
-            try? await Task.sleep(nanoseconds: 100_000_000)
-            onScreen += 0.1
-            if isActive() { remaining -= 0.1 }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            onScreen += 0.2
+            if isActive() { remaining -= 0.2 }
             if shown() { return }
         }
         guard !Task.isCancelled, !shown() else { return }
@@ -210,9 +274,7 @@ enum MotionPrefs {
         }
         return !Task.isCancelled && currentSheetDepth <= ownDepth
     }
-    static var pageStyle: String {
-        UserDefaults.standard.string(forKey: "motionPageStyle") ?? "slide"
-    }
+    static var pageStyle: String { MotionDefaultsCache.pageStyle }
     // Website curve shapes AND durations, exact (build 93):
     // page .52 cubic(.32,.72,.24,1); entrance GSAP back.out(1.55)
     // .65 (easeOutBack cubic approx); reveal power3.out .75;
@@ -867,6 +929,13 @@ final class EntranceGate {
         guard let opened = openedAt[key] else { return 0 }
         return max(0, Date().timeIntervalSince(opened))
     }
+    /// True when this session's first-screen window opened
+    /// and has already closed: a row mounting now was built
+    /// by scrolling, not by the page opening.
+    func windowExpired(_ key: String, window: TimeInterval = 1.4) -> Bool {
+        guard let opened = openedAt[key] else { return false }
+        return Date().timeIntervalSince(opened) > window
+    }
     /// Reveal-once memory, keyed by appearance session + row:
     /// scrolling back over a row in the same session shows it
     /// settled instead of blanking and replaying every pass.
@@ -1436,6 +1505,12 @@ struct SettingsRowEntry: ViewModifier {
     @State private var inViewport = false
     @State private var nearViewport = false
     @State private var waitedInactive = false
+    /// Below-fold rows fade in place with NO y-offset: the
+    /// 14pt entry transform shifted a scrolling row over
+    /// the next row while it faded, reading as overlapping/
+    /// duplicated text in Dx's video. First-screen rows
+    /// keep the website y14 rise.
+    @State private var fadeOnly = false
     @State private var mountedGateKey: String? = nil
     @State private var instanceID = UUID().uuidString
     /// Decoupled like StaggeredEntry: either switch arms it.
@@ -1447,7 +1522,7 @@ struct SettingsRowEntry: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(shown || !enabled ? 1 : 0)
-            .offset(y: shown || !enabled ? 0 : 14)
+            .offset(y: shown || !enabled || fadeOnly ? 0 : 14)
             .allowsHitTesting(shown || !enabled)
             .accessibilityHidden(!shown && enabled)
             .viewportVisibilityGate($inViewport, near: $nearViewport,
@@ -1460,6 +1535,14 @@ struct SettingsRowEntry: ViewModifier {
                 }
                 if EntranceGate.shared.hasSeen(seenKey) {
                     shown = true
+                } else if EntranceGate.shared.windowExpired(gateKey) {
+                    // Built by scrolling after the first-screen
+                    // window closed: appear settled at once.
+                    // No viewport gate measuring this row for
+                    // the rest of the scroll, and no entry
+                    // transform over its neighbour.
+                    shown = true
+                    EntranceGate.shared.markSeen(seenKey)
                 }
             }
             .onDisappear {
@@ -1479,6 +1562,7 @@ struct SettingsRowEntry: ViewModifier {
                 t.disablesAnimations = true
                 withTransaction(t) {
                     shown = false
+                    fadeOnly = false
                     // Gate was off while shown (build 98):
                     // drop stale visibility so an off-screen
                     // card cannot play on the old signal; the
@@ -1498,6 +1582,12 @@ struct SettingsRowEntry: ViewModifier {
                 guard !Task.isCancelled, !shown else { return }
                 let firstScreen = entranceOn
                     && EntranceGate.shared.shouldPlay(gateKey)
+                if !firstScreen {
+                    // Still opacity 0 here, so dropping the
+                    // offset now is invisible; the row then
+                    // fades in at its true layout position.
+                    fadeOnly = true
+                }
                 if !firstScreen && (!revealOn
                     || ScrollActivity.shared.isFastScrolling) {
                     shown = true
@@ -1912,7 +2002,12 @@ private struct LiveAnimatedSymbol: View {
     /// Everything except sheet coverage: while this is false the
     /// view does not even retain the sheet monitor.
     private var baseEnabled: Bool {
-        visible && pageActive && envActive && iconsOn && !reduceAll
+        visible && gateActive
+    }
+    /// baseEnabled without the visibility signal itself:
+    /// drives whether the viewport gate measures at all.
+    private var gateActive: Bool {
+        pageActive && envActive && iconsOn && !reduceAll
             && !systemReduce && scenePhase == .active && kind != "none"
     }
     private var active: Bool {
@@ -1995,7 +2090,15 @@ private struct LiveAnimatedSymbol: View {
             // scrolled-off rows mounted, and onAppear kept
             // those offscreen icons registered on the clock
             // (build 97). The gate unregisters them offscreen.
-            .viewportVisibilityGate($visible)
+            // Gate itself is off while the icon cannot move
+            // for a non-visibility reason (switch off, Reduce
+            // Motion, inactive page, background): no
+            // GeometryReader measuring every icon on scroll
+            // in that state (build 98 smoothness).
+            .viewportVisibilityGate($visible, active: gateActive)
+            .onChange(of: gateActive) { _, on in
+                if !on { visible = false }
+            }
             .onDisappear {
                 visible = false
                 IconMotionClock.shared.unregister(channel)
@@ -2062,8 +2165,11 @@ private struct LiveIconShine: ViewModifier {
     @State private var visible = false
     @State private var sheetsRetained = false
     @State private var demoID = UUID().uuidString
-    private var baseEnabled: Bool {
-        visible && envActive && iconsOn && !reduceAll
+    private var baseEnabled: Bool { visible && gateActive }
+    /// See LiveAnimatedSymbol.gateActive: no viewport
+    /// measurement while the shine cannot run anyway.
+    private var gateActive: Bool {
+        envActive && iconsOn && !reduceAll
             && !systemReduce && scenePhase == .active
     }
     private var active: Bool {
@@ -2101,7 +2207,10 @@ private struct LiveIconShine: ViewModifier {
                         .accessibilityHidden(true)
                 }
             }
-            .viewportVisibilityGate($visible)
+            .viewportVisibilityGate($visible, active: gateActive)
+            .onChange(of: gateActive) { _, on in
+                if !on { visible = false }
+            }
             .onDisappear {
                 visible = false
                 IconMotionClock.shared.unregister(channel)

@@ -637,7 +637,7 @@ struct AdhanPage: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: 26))
         .shadow(color: Theme.emeraldDeep.opacity(0.35), radius: 19, y: 18)
-        .animation(MotionPrefs.anim("motionEntrance", .timingCurve(0.22, 1, 0.36, 1, duration: 0.45)), value: chosen.id)
+        .animation(MotionPrefs.anim("motionEntrance", MotionPrefs.revealCurve), value: chosen.id)
     }
 
     private var muezzinCard: some View {
@@ -721,7 +721,7 @@ struct AdhanPage: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
                     .scaleEffect(selected ? 1 : 0.9)
-                    .animation(MotionPrefs.anim("motionPress", .timingCurve(0.34, 2, 0.64, 1, duration: 0.4)), value: selected)
+                    .animation(MotionPrefs.anim("motionPress", MotionPrefs.pressCurve), value: selected)
                 }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             }
             HStack(spacing: 10) {
@@ -989,7 +989,7 @@ struct AdhanPage: View {
                 .clipShape(RoundedRectangle(cornerRadius: 13))
                 .opacity(fadeOn ? 1 : 0.45)
                 .disabled(!fadeOn)
-                .animation(MotionPrefs.anim("motionPress", .easeInOut(duration: 0.2)), value: fade)
+                .animation(MotionPrefs.anim("motionPress", MotionPrefs.pressCurve), value: fade)
             }
             .padding(.horizontal, 14).padding(.bottom, 14)
             SetDivider()
@@ -1246,7 +1246,7 @@ struct AdhanPage: View {
         .overlay(Capsule().stroke(Theme.line(scheme), lineWidth: 1))
         .shadow(color: .black.opacity(0.22), radius: 16, y: 8)
         .padding(.horizontal, 12).padding(.bottom, 96)
-        .animation(MotionPrefs.anim("motionPage", .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.42)), value: navSection)
+        .animation(MotionPrefs.anim("motionPage", MotionPrefs.indicatorCurve), value: navSection)
     }
 }
 
@@ -2125,7 +2125,7 @@ struct RecitationsPage: View {
                 }
             }
             .transition(.move(edge: .bottom).combined(with: .opacity))
-            .animation(MotionPrefs.anim("motionEntrance", .timingCurve(0.22, 1, 0.36, 1, duration: 0.5)), value: miniVisible)
+            .animation(MotionPrefs.anim("motionEntrance", MotionPrefs.revealCurve), value: miniVisible)
         }
     }
 }

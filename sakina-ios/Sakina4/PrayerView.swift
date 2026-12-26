@@ -49,7 +49,7 @@ struct PrayerView: View {
                     tableSection.staggeredEntry(9)
                     alertsCard.staggeredEntry(10)
                 }
-                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 110)
+                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 124)
                 .scrollReporter17(tab: 1, page: 1)
             }
             .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { note in

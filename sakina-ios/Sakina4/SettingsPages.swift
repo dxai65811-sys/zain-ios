@@ -1693,7 +1693,7 @@ struct MotionsPage: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         ScrollView {
-            MotionsInline().padding(.horizontal, 16).padding(.bottom, 110)
+            MotionsInline().padding(.horizontal, 16).padding(.bottom, 124)
         }
         .background(Theme.bg(scheme))
         .navigationTitle(L10n.t("motionSection"))
@@ -1832,7 +1832,7 @@ struct PerksPage: View {
                              "allPerksNoAccount"))
                     .font(.caption).foregroundStyle(Theme.muted(scheme))
             }
-            .padding(16).padding(.bottom, 110)
+            .padding(16).padding(.bottom, 124)
         }
         .background(Theme.bg(scheme))
         .navigationTitle(setText("مزايا سكينة", "sakinaPerks"))
@@ -2002,7 +2002,7 @@ struct AboutPage: View {
                 .background(Color.black.opacity(0.88))
                 .clipShape(RoundedRectangle(cornerRadius: 20))
             }
-            .padding(16).padding(.bottom, 110)
+            .padding(16).padding(.bottom, 124)
         }
         .background(Theme.bg(scheme))
         .navigationTitle(L10n.t("aboutSakina"))

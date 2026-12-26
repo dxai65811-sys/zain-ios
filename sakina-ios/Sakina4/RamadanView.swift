@@ -74,7 +74,7 @@ struct RamadanView: View {
                 khatma
             }
             .padding(16)
-            .padding(.bottom, embedded ? 110 : 0)
+            .padding(.bottom, embedded ? 124 : 0)
         }
         .background(Theme.bg(scheme, distinctive: true))
     }

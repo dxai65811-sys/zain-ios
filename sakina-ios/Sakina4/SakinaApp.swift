@@ -215,10 +215,15 @@ struct RootView: View {
     @StateObject private var toasts = ToastCenter()
     @State private var tab = 0
     /// Page transition (build 94 engine): outgoing page stays
-    /// mounted, frozen (pageIsActive false, hit-testing off for
-    /// BOTH pages so a tap mid-slide cannot open a sheet over
-    /// the transition), for the .52s website transition, then
-    /// unmounts. Bar taps during it queue as pendingTab
+    /// unmounted the moment the transition starts (build 98
+    /// video: two pages composited for .52s — the outgoing
+    /// page visible at the edges, the incoming page's cards
+    /// still at entrance opacity 0 — read as translucent
+    /// ghosting and doubled the layer tree mid-slide). One
+    /// live opaque page slides/fades over the opaque ground;
+    /// hit-testing is off during the .52s so a tap mid-slide
+    /// cannot open a sheet over the transition. Bar taps
+    /// during it queue as pendingTab
     /// (latest wins; tapping the incoming tab cancels the
     /// queue). Style/direction are captured at start so changing
     /// the style mid-transition cannot jump the pose. All
@@ -226,8 +231,7 @@ struct RootView: View {
     /// finish .52s after the animation actually starts, tooltip
     /// follow action at 580ms. Card entrance is armed on every
     /// page open / interface switch (entranceForCurrent).
-    @State private var outgoingTab: Int? = nil
-    @State private var outgoingPose = false
+    @State private var transitioning = false
     @State private var pendingTab: Int? = nil
     @State private var transitionStyle = "slide"
     @State private var transitionForward = true
@@ -259,7 +263,7 @@ struct RootView: View {
 
     private var tabBinding: Binding<Int> {
         Binding(get: { tab }, set: { newTab in
-            if outgoingTab != nil {
+            if transitioning {
                 // Queue latest; tapping the incoming tab settles
                 // here instead of scrolling it to top mid-slide.
                 pendingTab = newTab == tab ? nil : newTab
@@ -291,27 +295,22 @@ struct RootView: View {
         barTip = false
         guard MotionPrefs.page else {
             transitionTask?.cancel()
-            outgoingTab = nil
-            outgoingPose = false
+            transitioning = false
             tab = newTab
             return
         }
-        outgoingTab = tab
-        outgoingPose = false
+        transitioning = true
         let showTip = !barTipShown.contains(newTab)
         if showTip { barTipShown.insert(newTab) }
         transitionTask?.cancel()
+        // Single live page: the old page unmounts now
+        // (removal transition is identity, see page slot),
+        // the new page inserts with the .52s website curve
+        // over the opaque ground.
+        withAnimation(MotionPrefs.pageCurve) {
+            tab = newTab
+        }
         transitionTask = Task {
-            // Next runloop: the outgoing page first renders
-            // frozen at identity, then both poses animate.
-            try? await Task.sleep(nanoseconds: 16_000_000)
-            guard !Task.isCancelled else { return }
-            withAnimation(MotionPrefs.pageCurve) {
-                tab = newTab
-                outgoingPose = true
-            }
-            // Finish .52s after the animation STARTED (the old
-            // timer ran from the tap and cut the last frames).
             try? await Task.sleep(nanoseconds: 520_000_000)
             guard !Task.isCancelled else { return }
             finishTransition()
@@ -330,36 +329,25 @@ struct RootView: View {
     }
 
     private func finishTransition() {
-        var t = Transaction()
-        t.disablesAnimations = true
-        withTransaction(t) {
-            outgoingTab = nil
-            outgoingPose = false
-        }
+        transitioning = false
         if let pending = pendingTab {
             pendingTab = nil
             if pending != tab { startTransition(to: pending) }
         }
     }
 
-    /// Page transition (website View Transitions, lightweight):
-    /// both pages .52s pageCurve, opaque transform-only for
-    /// slide/stack/cube (build 95 audit: any opacity on either
-    /// page made both translucent at once — ghosting). Incoming
-    /// slide 64pt from the forward side scale .985 (stack 96pt,
-    /// cube 28° around the shared edge); outgoing 42pt scale
-    /// .99 (stack scale .94 brightness -.1, cube rotates out
-    /// around the opposite edge). Fade is the one opacity
-    /// style: incoming fades over an opaque outgoing page.
-    /// Direction mirrors in RTL/LTR and forward/back.
+    /// Page transition (website timing .52s pageCurve):
+    /// ONE live page, opaque transform-only for slide/stack/
+    /// cube (incoming slide 64pt from the forward side scale
+    /// .985, stack 96pt, cube 28° around the shared edge),
+    /// over the opaque page ground. Fade is the one opacity
+    /// style: incoming fades over the ground, never over a
+    /// second live page. Direction mirrors in RTL/LTR and
+    /// forward/back.
     private var dirSign: CGFloat { L10n.isRTL ? 1 : -1 }
     private var inX: CGFloat { (transitionForward ? -64 : 64) * dirSign }
-    private var outX: CGFloat { (transitionForward ? 42 : -42) * dirSign }
     private var cubeInAnchor: UnitPoint {
         (transitionForward != L10n.isRTL) ? .leading : .trailing
-    }
-    private var cubeOutAnchor: UnitPoint {
-        cubeInAnchor == .leading ? .trailing : .leading
     }
     private var cubeInAngle: Double {
         (transitionForward ? 28 : -28) * Double(dirSign)
@@ -391,23 +379,6 @@ struct RootView: View {
                 identity: PageSlideModifier(x: 0, scale: 1, opacity: 1))
         }
     }
-    /// Outgoing pose values at transition end (identity at rest).
-    /// Cube is posed by PageCubeModifier in the body, not here.
-    private var outPose: (x: CGFloat, scale: CGFloat, opacity: Double,
-                          brightness: Double) {
-        guard outgoingPose else { return (0, 1, 1, 0) }
-        switch transitionStyle {
-        // Opaque in every style: the incoming page carries an
-        // opaque ground (see page slot background) and covers
-        // the outgoing page by the end, so unmount is not a
-        // pop and no frame has two translucent pages.
-        case "fade": return (0, 1, 1, 0)
-        case "stack": return (0, 0.94, 1, -0.1)
-        case "cube": return (0, 1, 1, 0)
-        default: return (outX, 0.99, 1, 0)
-        }
-    }
-
     /// SheetMonitor is retained only while the bar is hidden
     /// (the one state where RootView needs the dismiss event
     /// to restore it); icons/entrance waits retain it for
@@ -489,52 +460,72 @@ struct RootView: View {
         }
     }
 
+    /// Ground colour of the current page: Home «البسيط»
+    /// has its own modern ground, every other page (and
+    /// Home «المميز») uses the website cream/green.
+    private var pageGround: Color {
+        Theme.bg(scheme, distinctive: tab == 0 && interface == "simple")
+    }
+
     var body: some View {
         let _ = dynamicTypeSize
-        // Only the selected page (plus the frozen outgoing page
-        // during the .52s transition) exists; the transition is
-        // scoped to the page slots only, so the bar, its
-        // indicator namespace and the toast/intro overlays are
-        // never recreated mid-transition.
+        // Only the selected page exists, ever (build 98
+        // video ghosting fix): the old page unmounts at
+        // transition start, the new page inserts opaque
+        // over the ground. The transition is scoped to the
+        // page slot only, so the bar, its indicator
+        // namespace and the toast/intro overlays are never
+        // recreated mid-transition.
         ZStack {
-            Theme.bg(scheme).ignoresSafeArea()
-            // Constant ForEach slots: the outgoing page keeps its
-            // identity (and scroll position) while frozen under
-            // the incoming page; only these two pages ever mount.
+            pageGround.ignoresSafeArea()
             ForEach(0..<5, id: \.self) { t in
-                if t == tab || t == outgoingTab {
-                    let isOutgoing = t == outgoingTab && t != tab
+                if t == tab {
                     pageView(t)
                         .pageActivation(activations[t])
                         .environment(\.motionEpochKey,
                                      "tab\(t)-\(activations[t])")
-                        .environment(\.pageIsActive, !showIntro && !isOutgoing)
+                        .environment(\.pageIsActive, !showIntro)
                         .environment(\.entranceEnabled,
-                                     t == tab && entranceForCurrent)
-                        .transaction { tr in
-                            if isOutgoing { tr.disablesAnimations = true }
-                        }
+                                     entranceForCurrent)
                         // No page touches during the slide: a tap
                         // could open a sheet over the transition.
                         // Bar taps still queue via tabBinding.
-                        .allowsHitTesting(outgoingTab == nil && !showIntro)
-                        .offset(x: isOutgoing ? outPose.x : 0)
-                        .scaleEffect(isOutgoing ? outPose.scale : 1)
-                        .opacity(isOutgoing ? outPose.opacity : 1)
-                        .brightness(isOutgoing ? outPose.brightness : 0)
-                        // Opaque ground while a transition runs,
-                        // so the incoming page truly covers the
-                        // outgoing one (transform-only styles).
-                        .background(outgoingTab != nil
-                                    ? Theme.bg(scheme) : Color.clear)
-                        .modifier(PageCubeModifier(
-                            angle: isOutgoing && transitionStyle == "cube"
-                                && outgoingPose ? -cubeInAngle : 0,
-                            anchor: cubeOutAnchor))
-                        .zIndex(t == tab ? 1 : 0)
-                        .transition(pageTransition)
+                        .allowsHitTesting(!transitioning && !showIntro)
+                        // Opaque ground behind the page at all
+                        // times, in the page's own ground
+                        // colour, so no frame ever composites
+                        // the page over anything translucent.
+                        .background(pageGround)
+                        // Removal is instant (identity): only
+                        // the incoming page animates, so two
+                        // pages are never composited together.
+                        .transition(.asymmetric(
+                            insertion: pageTransition,
+                            removal: .identity))
                 }
             }
+        }
+        // Bottom clearance for the floating bar is each
+        // page's own bottom content padding (>=124pt, bar
+        // top sits ~109pt above the screen bottom; Home
+        // 168pt clears the + button too) so the last card
+        // can always scroll clear of the bar (build 98
+        // video: adhkar/mushaf cards clipped under it).
+        // Top mask (build 98 video: mushaf/home header and
+        // search clipped under the status bar): page
+        // NavigationStacks extend their scroll content
+        // into the top safe area, so scrolled content slid
+        // under the status bar with no cover. An opaque
+        // ground strip over exactly the top safe area
+        // clips it cleanly; the scroll-progress line sits
+        // below this strip, inside the safe area.
+        .overlay(alignment: .top) {
+            pageGround
+                .frame(height: MotionPrefs.topSafeInset)
+                .frame(maxWidth: .infinity)
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
         // One page animation only (in startTransition).
         .fontWeight(fontFamily == "heavy" ? .heavy : nil)
@@ -723,7 +714,7 @@ struct RootView: View {
             // up or near the top. Fed by onScrollGeometryChange on each
             // page's ScrollView — the old preference reporter sat inside
             // LazyVStacks, got recycled off-screen, and the bar reappeared.
-            guard MotionPrefs.barHide, !showIntro, outgoingTab == nil,
+            guard MotionPrefs.barHide, !showIntro, !transitioning,
                   sheets.depth == 0,
                   let info = note.userInfo,
                   let pageTab = info["tab"] as? Int, pageTab == tab,

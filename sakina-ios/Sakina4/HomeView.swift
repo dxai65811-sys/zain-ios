@@ -69,7 +69,7 @@ struct HomeView: View {
                     BarScrollReporter(tab: 0).id("pageTop")
                     if distinctive { distinctiveHome } else { simpleHome }
                 }
-                .padding(.horizontal, 16).padding(.bottom, 150)
+                .padding(.horizontal, 16).padding(.bottom, 168) // clear of bar + quick-menu button
                 .scrollReporter17(tab: 0, page: 0)
             }
             .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { note in
@@ -575,10 +575,12 @@ struct HomeView: View {
             ("learn", "clock", L10n.t("learnPrayer"), { present { showLearn = true } }),
             ("sections", "square.grid.2x2", L10n.t("allSections"), { present { showFeatures = true } })
         ]
-        return all.sorted {
-            UserDefaults.standard.integer(forKey: "quickUse-\($0.0)")
-                > UserDefaults.standard.integer(forKey: "quickUse-\($1.0)")
-        }
+        // Counts read once, not inside the sort comparator
+        // (defaults reads per comparison, in body).
+        let counts = Dictionary(uniqueKeysWithValues: all.map {
+            ($0.0, UserDefaults.standard.integer(forKey: "quickUse-\($0.0)"))
+        })
+        return all.sorted { (counts[$0.0] ?? 0) > (counts[$1.0] ?? 0) }
     }
     func trackQuick(_ id: String) {
         let key = "quickUse-\(id)"

@@ -273,7 +273,7 @@ struct WidgetPage: View {
                     stageArea.id("widgetStage")
                     addSteps
                 }
-                .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 118)
+                .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 124)
                 .scrollReporter17()
             }
             .overlay(alignment: .top) { ScrollProgressOverlay() }
@@ -485,7 +485,7 @@ struct WidgetPage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
-        .animation(MotionPrefs.anim("motionPress", .easeInOut(duration: 0.2)), value: selected)
+        .animation(MotionPrefs.anim("motionPress", MotionPrefs.pressCurve), value: selected)
         .accessibilityLabel("\(title). \(desc)")
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
@@ -555,10 +555,10 @@ struct WidgetPage: View {
                 }
             }
         }
-        .animation(MotionPrefs.anim("motionEntrance", .easeInOut(duration: 0.3)), value: selectedWidget)
-        .animation(MotionPrefs.anim("motionEntrance", .easeInOut(duration: 0.3)), value: screenTab)
-        .animation(MotionPrefs.anim("motionEntrance", .easeInOut(duration: 0.3)), value: previewTab)
-        .animation(MotionPrefs.anim("motionEntrance", .easeInOut(duration: 0.3)), value: appearanceTab)
+        .animation(MotionPrefs.anim("motionEntrance", MotionPrefs.entranceCurve), value: selectedWidget)
+        .animation(MotionPrefs.anim("motionEntrance", MotionPrefs.entranceCurve), value: screenTab)
+        .animation(MotionPrefs.anim("motionEntrance", MotionPrefs.entranceCurve), value: previewTab)
+        .animation(MotionPrefs.anim("motionEntrance", MotionPrefs.entranceCurve), value: appearanceTab)
     }
 
     private var nextPrayerLine: String {
@@ -1011,7 +1011,7 @@ extension View {
             .stroke(on ? SetPal.gold : Color.clear, lineWidth: 3))
             .shadow(color: on ? SetPal.gold.opacity(0.55) : .clear, radius: 10)
             .scaleEffect(on ? 1.02 : 1)
-            .animation(MotionPrefs.anim("motionPress", .easeInOut(duration: 0.3)), value: on)
+            .animation(MotionPrefs.anim("motionPress", MotionPrefs.pressCurve), value: on)
     }
 }
 
