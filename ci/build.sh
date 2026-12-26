@@ -19,6 +19,22 @@
 # the xcodebuild/archive-verify steps keep their handlers that
 # publish sakina-build.log before exiting.
 set -euo pipefail
+# Build 99 retry: the first 99 run failed with exit 1 and no
+# log release, so the failing step was invisible. Tee all
+# output to sakina-build.log from the first line and publish
+# it on ANY non-zero exit, not only compile/verify failures.
+: > sakina-build.log
+exec > >(tee -a sakina-build.log) 2>&1
+publish_build_log() {
+  local rc=$?
+  if [ "$rc" -ne 0 ]; then
+    sleep 2
+    echo "BUILD FAILED rc=$rc - publishing log"
+    gh release create "log-$(date +%Y%m%d%H%M%S)-$RANDOM" sakina-build.log --title "Sakina build log" --notes "Build log (rc=$rc)" || echo "log publish failed"
+  fi
+  exit "$rc"
+}
+trap publish_build_log EXIT
 if ! command -v xcodegen >/dev/null 2>&1; then
   curl -sL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip && unzip -q -o /tmp/xcodegen.zip -d /tmp/xcodegen-bin && export PATH="/tmp/xcodegen-bin/xcodegen/bin:$PATH" || brew install xcodegen || true
 fi
@@ -152,14 +168,23 @@ STATUS=0
 (cd sakina-ios && xcodegen generate && xcodebuild -project Sakina.xcodeproj -scheme Sakina -configuration Release SWIFT_OPTIMIZATION_LEVEL=-Osize SWIFT_COMPILATION_MODE=incremental -destination 'generic/platform=iOS' -archivePath build/Sakina.xcarchive archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO) > sakina-build.log 2>&1 || STATUS=$?
 tail -n 80 sakina-build.log
 if [ "$STATUS" -ne 0 ]; then
-  gh release create "log-$(date +%Y%m%d%H%M%S)-$RANDOM" sakina-build.log --title "Sakina build log" --notes "Build log" || true
+  echo "XCODEBUILD FAILED status=$STATUS"
   exit "$STATUS"
 fi
 
 # --- Verify the archive before packaging ---
 APP=sakina-ios/build/Sakina.xcarchive/Products/Applications/Sakina.app
 ls -R "$APP/PlugIns" || true
-python3 - "$APP" >> sakina-build.log 2>&1 <<'PY' || { echo "ARCHIVE VERIFICATION FAILED - ABORT"; ls -R "$APP" >> sakina-build.log 2>&1 || true; gh release create "log-$(date +%Y%m%d%H%M%S)-$RANDOM" sakina-build.log --title "Sakina build log" --notes "Archive verification failed" || true; exit 1; }
+# LSRequiresIPhoneOS (build 99, SMALL): declared in both
+# Info.plists + project.yml, but build 98's archive shipped
+# without it, so guarantee it in the archived plists before
+# verification/codesign instead of trusting plist processing.
+for plist in "$APP/Info.plist" "$APP/PlugIns/SakinaWidgets.appex/Info.plist"; do
+  /usr/libexec/PlistBuddy -c "Set :LSRequiresIPhoneOS true" "$plist" 2>/dev/null || \
+    /usr/libexec/PlistBuddy -c "Add :LSRequiresIPhoneOS bool true" "$plist"
+  /usr/libexec/PlistBuddy -c "Print :LSRequiresIPhoneOS" "$plist"
+done
+python3 - "$APP" >> sakina-build.log 2>&1 <<'PY' || { echo "ARCHIVE VERIFICATION FAILED - ABORT"; ls -R "$APP" || true; exit 1; }
 import pathlib, plistlib, sys
 app = pathlib.Path(sys.argv[1])
 appex = app / 'PlugIns/SakinaWidgets.appex'
