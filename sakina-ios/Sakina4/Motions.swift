@@ -392,7 +392,8 @@ struct AnimatedSymbol: View {
         case "heart.fill", "star.fill": return "heart"
         case "internaldrive.fill", "square.stack.3d.up.fill": return "db"
         case "info.circle.fill": return "flip"
-        case "headphones", "book.fill": return "none"
+        case "headphones": return "heart"
+        case "book.fill": return "flip"
         default: return "rock"
         }
     }
@@ -411,6 +412,9 @@ struct AnimatedSymbol: View {
             .onChange(of: pageActive) { _, active in
                 if active { start() } else { phase = false; spinAngle = 0 }
             }
+            .onChange(of: envActive) { _, active in
+                if active { start() } else { phase = false; spinAngle = 0 }
+            }
             .allowsHitTesting(false)
     }
     private var popScale: CGFloat {
@@ -424,24 +428,24 @@ struct AnimatedSymbol: View {
     private var idleScale: CGFloat {
         guard MotionPrefs.icons, pageActive, envActive, phase else { return 1 }
         switch kind {
-        case "heart": return 1.3
-        case "pin": return 1.08
+        case "heart": return 1.38
+        case "pin": return 1.14
         default: return 1
         }
     }
     private var idleScaleY: CGFloat {
         guard MotionPrefs.icons, pageActive, envActive, phase else { return 1 }
         switch kind {
-        case "type": return 1.16
-        case "db": return 0.78
+        case "type": return 1.28
+        case "db": return 0.68
         default: return 1
         }
     }
     private var idleRotation: Double {
         guard MotionPrefs.icons, pageActive, envActive, phase else { return 0 }
         switch kind {
-        case "rock": return -14
-        case "bell": return 18
+        case "rock": return -20
+        case "bell": return 24
         case "spin": return spinAngle
         default: return 0
         }
@@ -449,8 +453,8 @@ struct AnimatedSymbol: View {
     private var idleOffsetY: CGFloat {
         guard MotionPrefs.icons, pageActive, envActive, phase else { return 0 }
         switch kind {
-        case "type": return -3.5
-        case "pin": return -5
+        case "type": return -4.5
+        case "pin": return -7
         case "db": return 2.5
         default: return 0
         }
@@ -466,13 +470,13 @@ struct AnimatedSymbol: View {
         }
         guard pageActive, envActive, kind != "none" else { return }
         phase = false
-        let delay = Double(min(popIndex ?? 0, 13)) * 0.45
+        let delay = Double(min(popIndex ?? 0, 13)) * 0.06
         if kind == "spin" || kind == "flip" {
             spinAngle = 0
-            withAnimation(.easeInOut(duration: 3.8).delay(delay)
+            withAnimation(.easeInOut(duration: 2.8).delay(delay)
                 .repeatForever(autoreverses: false)) { spinAngle = 360 }
         } else {
-            withAnimation(.easeInOut(duration: 1.9).delay(delay)
+            withAnimation(.easeInOut(duration: 1.4).delay(delay)
                 .repeatForever(autoreverses: true)) { phase = true }
         }
     }
