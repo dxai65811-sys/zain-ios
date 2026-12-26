@@ -86,10 +86,20 @@ enum ReadingProgress {
 }
 
 enum QuranStore {
+    /// One shared decode (build 99, BIG2): every caller used
+    /// to re-read + re-decode all 6236 ayahs. Callers still
+    /// load via Task.detached; the cache makes repeats free.
+    private static var cache: [Surah]? = nil
+    private static let lock = NSLock()
     static func load() -> [Surah] {
+        lock.lock()
+        if let cache { lock.unlock(); return cache }
+        lock.unlock()
         guard let url = Bundle.main.url(forResource: "quran", withExtension: "json"),
               let data = try? Data(contentsOf: url),
-              let decoded = try? JSONDecoder().decode([Surah].self, from: data) else { return [] }
+              let decoded = try? JSONDecoder().decode([Surah].self, from: data)
+        else { return [] }
+        lock.lock(); cache = decoded; lock.unlock()
         return decoded
     }
 }
@@ -185,8 +195,8 @@ struct MushafView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     BarScrollReporter(tab: 2).id("pageTop")
-                    header.staggeredEntry(0)
-                    recitationsEntry.staggeredEntry(1)
+                    header.staggeredEntry(0, key: "mushaf-header")
+                    recitationsEntry.staggeredEntry(1, key: "mushaf-recit")
                     if !loaded {
                         VStack(spacing: 12) {
                             ProgressView()
@@ -197,15 +207,15 @@ struct MushafView: View {
                         Text(L10n.t("loadFailed")).foregroundStyle(SetPal.muted(scheme))
                             .frame(maxWidth: .infinity).padding(.top, 60)
                     } else {
-                        continueCard.staggeredEntry(2)
+                        continueCard.staggeredEntry(2, key: "mushaf-continue")
                         SmartWirdCard {
                             if let surah = continueSurah {
                                 pendingAyah = lastSurah > 0 ? max(1, lastAyah) : 1
                                 pendingReader = surah
                             }
                         }
-                        .padding(.top, 12).staggeredEntry(3)
-                        segmentPills.staggeredEntry(4)
+                        .padding(.top, 12).staggeredEntry(3, key: "mushaf-search")
+                        segmentPills.staggeredEntry(4, key: "mushaf-segments")
                         if segment == 1 {
                             ajzaList
                         } else if segment == 2 {
@@ -703,12 +713,6 @@ struct SurahReader: View {
                                         .font(AppFont.quranExact(size: fontSize)).lineSpacing(10)
                                         .multilineTextAlignment(.trailing)
                                         .frame(maxWidth: .infinity, alignment: .trailing)
-                                        .background(GeometryReader { geo in
-                                            Color.clear.preference(
-                                                key: ChunkFrameKey.self,
-                                                value: [ayahNumber: geo.frame(
-                                                    in: .named("surahReaderScroll"))])
-                                        })
                                 }
                             }
                                 .padding(18)
@@ -721,6 +725,14 @@ struct SurahReader: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 16))
                                 .overlay(RoundedRectangle(cornerRadius: 16)
                                     .stroke(SetPal.gold, lineWidth: 2))
+                                // ONE measurement per chunk card
+                                // (build 99), not per ayah.
+                                .background(GeometryReader { geo in
+                                    Color.clear.preference(
+                                        key: ChunkFrameKey.self,
+                                        value: [chunk.0: geo.frame(
+                                            in: .named("surahReaderScroll"))])
+                                })
                                 .padding(.bottom, 12)
                                 .id(chunk.0)
                         }
@@ -931,11 +943,30 @@ struct SurahReader: View {
     /// such ayah reported is the topmost visible one).
     func applyChunkFrames(_ frames: [Int: CGRect]) {
         guard pageMode, !frames.isEmpty else { return }
-        let ayah = frames
-            .filter { $0.value.maxY > 0 }
-            .map(\.key).min()
-            ?? frames.map(\.key).max()
-        guard let ayah else { return }
+        // Chunk frames keyed by chunk-start ayah (build 99):
+        // topmost chunk still extending below the top edge,
+        // ayah estimated inside it by text-length weight.
+        guard let top = frames.filter({ $0.value.maxY > 0 })
+            .min(by: { $0.key < $1.key })
+            ?? frames.max(by: { $0.key < $1.key }) else { return }
+        let start = top.key
+        let frame = top.value
+        let chunkAyahs = pageChunks.first { $0.0 == start }?.1
+            ?? [start]
+        var ayah = start
+        if frame.height > 0, frame.minY < 0 {
+            let fraction = min(1, max(0, -frame.minY / frame.height))
+            let weights = chunkAyahs.map {
+                Double(max(1, surah.displayAyah(at: $0 - 1).count))
+            }
+            let total = weights.reduce(0, +)
+            var acc = 0.0
+            for (i, w) in weights.enumerated() {
+                acc += w / total
+                if fraction <= acc { ayah = chunkAyahs[i]; break }
+                ayah = chunkAyahs[i]
+            }
+        }
         let clamped = min(max(1, ayah), max(1, surah.ayahs.count))
         if estimatedAyah != clamped { estimatedAyah = clamped }
     }

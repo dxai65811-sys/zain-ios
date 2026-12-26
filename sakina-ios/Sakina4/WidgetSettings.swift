@@ -139,10 +139,13 @@ enum WidgetSync {
         // language froze it in the widget. No explicit choice =
         // remove the key so the widget follows the device live.
         let explicit = standard.string(forKey: "language") ?? ""
-        if L10n.supported.contains(explicit) {
+        if L10n.supported.contains(explicit) || explicit == "device" {
             group.set(explicit, forKey: "sakina.language")
         } else {
-            group.removeObject(forKey: "sakina.language")
+            // No explicit choice = Arabic default, written
+            // explicitly so the widget matches the app even
+            // on an English device (build 99).
+            group.set("ar", forKey: "sakina.language")
         }
         let today = HomeData.todayKey
         group.set(standard.string(forKey: "salawatDate") == today ? standard.integer(forKey: "salawatCount") : 0, forKey: "sakina.salawatCount")
@@ -258,12 +261,12 @@ struct WidgetPage: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
-                    header.revealOnAppear(0)
+                    header.revealOnAppear(0, key: "widget-header")
                     if !WidgetSync.isShared { appGroupBanner }
                     else if let note = staleSyncNote {
                         staleBanner(note)
                     }
-                    faceChooser.revealOnAppear(1)
+                    faceChooser.revealOnAppear(1, key: "widget-face")
                     // Build 86 (Dx verdict 85: page opened, no widgets
                     // visible): the widget list is FIRST and always
                     // visible; preview below it auto-mounts.

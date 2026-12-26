@@ -1515,14 +1515,14 @@ struct MotionsInline: View {
                 ScrollDemoBar(tick: demoTick)
                 ForEach(0..<3, id: \.self) { i in
                     RoundedRectangle(cornerRadius: 14).fill(SetPal.emerald2.opacity(0.15))
-                        .frame(height: 44).revealOnAppear(i, replay: demoTick)
+                        .frame(height: 44).revealOnAppear(i, replay: demoTick, key: "demo-reveal-\(i)")
                 }
             }.id(demoTick)
         case "entrance":
             VStack(spacing: 10) {
                 ForEach(0..<3, id: \.self) { i in
                     RoundedRectangle(cornerRadius: 14).fill(SetPal.gold.opacity(0.18))
-                        .frame(height: 44).staggeredEntry(i, replay: demoTick)
+                        .frame(height: 44).staggeredEntry(i, replay: demoTick, key: "demo-entrance-\(i)")
                 }
             }.id(demoTick)
         case "floating":
@@ -1544,7 +1544,7 @@ struct MotionsInline: View {
             VStack(spacing: 10) {
                 ForEach(0..<3, id: \.self) { i in
                     RoundedRectangle(cornerRadius: 14).fill(SetPal.emerald2.opacity(0.15))
-                        .frame(height: 44).revealOnAppear(i, replay: demoTick)
+                        .frame(height: 44).revealOnAppear(i, replay: demoTick, key: "demo-reveal-\(i)")
                 }
             }.id(demoTick)
         case "barhide":

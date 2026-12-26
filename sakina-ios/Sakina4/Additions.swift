@@ -668,9 +668,15 @@ struct QadaCard: View {
     private func changeQada(_ prayer: Prayer, to value: Int) {
         let before = UserDefaults.standard.string(forKey: "qadaCounts") ?? ""
         PrayerStore.setQada(prayer, value)
+        let after = UserDefaults.standard.string(forKey: "qadaCounts") ?? ""
         refresh += 1
         toasts.show("\(prayer.localizedName): \(L10n.num(min(PrayerStore.qadaMax, max(0, value))))",
                     icon: "arrow.uturn.backward.circle.fill") {
+            // Undo only if nothing newer changed qada since
+            // (build 99): restoring `before` blindly wiped
+            // later changes.
+            guard (UserDefaults.standard.string(forKey: "qadaCounts") ?? "") == after
+            else { return }
             PrayerStore.restoreQadaRaw(before)
             refresh += 1
         }

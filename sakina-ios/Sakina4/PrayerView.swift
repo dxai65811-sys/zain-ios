@@ -37,17 +37,17 @@ struct PrayerView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     BarScrollReporter(tab: 1).id("pageTop")
-                    header.staggeredEntry(0)
-                    hero.prayerScrub().staggeredEntry(1)
-                    SunArcCard().padding(.top, 14).staggeredEntry(2)
-                    timesSection.staggeredEntry(3)
-                    PrayerTrackingCard().padding(.top, 14).staggeredEntry(4)
-                    FocusModeCard().padding(.top, 14).staggeredEntry(5)
-                    QadaCard().padding(.top, 14).staggeredEntry(6)
-                    nightMarks.staggeredEntry(7)
-                    infoCard.staggeredEntry(8)
-                    tableSection.staggeredEntry(9)
-                    alertsCard.staggeredEntry(10)
+                    header.staggeredEntry(0, key: "prayer-header")
+                    hero.prayerScrub().staggeredEntry(1, key: "prayer-hero")
+                    SunArcCard().padding(.top, 14).staggeredEntry(2, key: "prayer-sunarc")
+                    timesSection.staggeredEntry(3, key: "prayer-timesSection")
+                    PrayerTrackingCard().padding(.top, 14).staggeredEntry(4, key: "prayer-tracking")
+                    FocusModeCard().padding(.top, 14).staggeredEntry(5, key: "prayer-focus")
+                    QadaCard().padding(.top, 14).staggeredEntry(6, key: "prayer-qada")
+                    nightMarks.staggeredEntry(7, key: "prayer-nightMarks")
+                    infoCard.staggeredEntry(8, key: "prayer-infoCard")
+                    tableSection.staggeredEntry(9, key: "prayer-tableSection")
+                    alertsCard.staggeredEntry(10, key: "prayer-alertsCard")
                 }
                 .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 124)
                 .scrollReporter17(tab: 1, page: 1)
@@ -632,6 +632,7 @@ struct PrayerView: View {
                     Text(L10n.t("prayerAlerts")).font(AppFont.ui(size: 15.5, weight: .semibold))
                     Spacer()
                     Toggle("", isOn: $notifOn).labelsHidden().tint(SetPal.emerald2)
+                        .accessibilityLabel(L10n.t("prayerAlerts"))
                 }
                 .padding(.horizontal, 16).padding(.vertical, 12)
             }
@@ -823,7 +824,9 @@ enum NotificationScheduler {
                 // tapping it plays the chosen muezzin in-app via
                 // AdhanNotificationDelegate (userInfo kind/prayer/muezzin).
                 content.sound = .default
-                content.userInfo = userInfo
+                var info = userInfo
+                info["schedEpoch"] = epoch
+                content.userInfo = info
                 let trigger: UNNotificationTrigger
                 if repeats {
                     var comps = DateComponents(); comps.minute = 0
@@ -846,9 +849,22 @@ enum NotificationScheduler {
                 // request, remove it again instead of letting
                 // it revive after the sweep.
                 center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger)) { _ in
+                    // Epoch moved: remove ONLY if the pending
+                    // request is still this epoch's — a newer
+                    // schedule reuses the same identifier and
+                    // must survive (build 99).
                     if epoch != Self.epoch {
-                        center.removePendingNotificationRequests(
-                            withIdentifiers: [id])
+                        center.getPendingNotificationRequests { pending in
+                            let mine = pending.first {
+                                $0.identifier == id
+                                    && ($0.content.userInfo["schedEpoch"]
+                                        as? Int) == epoch
+                            }
+                            if mine != nil {
+                                center.removePendingNotificationRequests(
+                                    withIdentifiers: [id])
+                            }
+                        }
                     }
                 }
                 budget -= 1

@@ -177,9 +177,14 @@ enum NotificationRenewal {
                         // Minimum dwell so a not-yet-started
                         // scheduler (empty->empty) is not read
                         // as stable; hard cap at 25s.
-                        if (elapsed >= 5 && stableChecks >= 3)
-                            || elapsed >= 25 {
+                        if elapsed >= 5 && stableChecks >= 3 {
                             finish(true)
+                            return
+                        }
+                        if elapsed >= 25 {
+                            // Cap reached without stability:
+                            // honest failure, not success.
+                            finish(false)
                             return
                         }
                         DispatchQueue.global(qos: .utility)
@@ -479,12 +484,19 @@ struct RootView: View {
         ZStack {
             pageGround.ignoresSafeArea()
             ForEach(0..<5, id: \.self) { t in
-                if t == tab {
+                // Build 99 (BIG2): NO page mounts under the
+                // intro — home used to build (and load data)
+                // on the main thread behind it from frame one.
+                if t == tab && !showIntro {
                     pageView(t)
                         .pageActivation(activations[t])
                         .environment(\.motionEpochKey,
                                      "tab\(t)-\(activations[t])")
-                        .environment(\.pageIsActive, !showIntro)
+                        .environment(\.pageIsActive, !showIntro && !transitioning)
+                        // Entrance starts AFTER the .52s slide
+                        // (build 99, BIG4): pageIsActive above is
+                        // false while transitioning, so entrance
+                        // tasks wait instead of playing mid-slide.
                         .environment(\.entranceEnabled,
                                      entranceForCurrent)
                         // No page touches during the slide: a tap
@@ -539,7 +551,7 @@ struct RootView: View {
             // as a row it grew the stack and shoved the bar up
             // 36pt, then dropped it back — visible bar jump on
             // every tap, on top of covering content for ~2s.
-            WebsiteTabBar(tab: tabBinding, visible: !barHidden, motionActive: !showIntro)
+            WebsiteTabBar(tab: tabBinding, visible: !barHidden, motionActive: !showIntro && !transitioning && !barHidden)
                 .overlay(alignment: .top) {
                     if barTip && !barHidden {
                         // Five equal slots matching the bar buttons;
@@ -630,8 +642,9 @@ struct RootView: View {
         }
         .onAppear {
             syncSheetMonitor()
-            // Migration: a forced Arabic default from older builds must not
-            // override the device language unless the user explicitly chose.
+            // Build 99 (SMALL1): Arabic is the default unless
+            // the user explicitly chose a language. An English
+            // device no longer makes the intro/app English.
             if !UserDefaults.standard.bool(forKey: "languageExplicit") {
                 UserDefaults.standard.removeObject(forKey: "language")
                 UserDefaults(suiteName: WidgetSync.appGroup)?.removeObject(forKey: "sakina.language")
@@ -648,6 +661,17 @@ struct RootView: View {
             // (no permission prompt, no-op if nothing is enabled).
             NotificationScheduler.rescheduleAll(requestIfNeeded: false)
             warnIfNotificationStyleDisabled()
+            // Warm the mushaf cache off the main thread,
+            // after the intro (build 99, BIG2).
+            Task.detached(priority: .utility) { _ = QuranStore.load() }
+            // Prune accumulated daily keys on launch (build 99):
+            // step-<date>-<id> keys grew forever between exports.
+            let defaults = UserDefaults.standard
+            let todayPrefix = "step-\(HomeData.todayKey)-"
+            for key in defaults.dictionaryRepresentation().keys
+            where key.hasPrefix("step-") && !key.hasPrefix(todayPrefix) {
+                defaults.removeObject(forKey: key)
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
@@ -941,7 +965,10 @@ struct WebsiteTabBar: View {
         }
         .padding(6)
         .background(
-            RoundedRectangle(cornerRadius: 24).fill(.ultraThinMaterial)
+            // Build 99: near-opaque ground instead of live
+            // ultra-thin blur re-sampled every scroll frame.
+            RoundedRectangle(cornerRadius: 24)
+                .fill(Theme.card(scheme).opacity(0.94))
         )
         .overlay(RoundedRectangle(cornerRadius: 24)
             .stroke(Theme.line(scheme), lineWidth: 1))

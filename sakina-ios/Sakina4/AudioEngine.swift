@@ -898,6 +898,16 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
             self.lock.unlock()
             if alive { self.states[id] = .downloading(0) }
         }
+        // A delete landing during the localURL check above
+        // suppressed this id: never resume its task.
+        lock.lock()
+        let suppressedNow = suppressed.contains(id)
+        if suppressedNow {
+            tasks[task.taskIdentifier] = nil
+            if tasksByID[id] === task { tasksByID[id] = nil }
+        }
+        lock.unlock()
+        if suppressedNow { task.cancel(); return }
         task.resume()
     }
 
@@ -994,10 +1004,12 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
             // whole page — updates at coarse 5% steps so
             // existing row labels still move without redrawing
             // the page on every percent.
+            // Leaf progress only (build 99): the shared
+            // states dictionary no longer updates at 5%
+            // steps, which redrew the whole audio page
+            // ~20x per download. State stays .downloading(0)
+            // until downloaded/failed/none transitions.
             self.progress(for: id).set(fraction)
-            if case .downloading(let old) = self.states[id] ?? .none,
-               abs(old - fraction) < 0.05, fraction < 1 { return }
-            self.states[id] = .downloading(fraction)
         }
     }
 
@@ -1131,21 +1143,34 @@ final class AudioDownloads: NSObject, ObservableObject, URLSessionDownloadDelega
 /// the decorative shape, with real progress/seek either way.
 enum WaveformPeaks {
     private static var cache: [String: [Double]] = [:]
+    private static var cacheOrder: [String] = []
     private static let lock = NSLock()
 
     static func load(id: String, url: URL, bars: Int) async -> [Double]? {
         let key = "\(id)|\(bars)"
         lock.lock(); let hit = cache[key]; lock.unlock()
         if let hit { return hit }
-        // Not detached (build 98, MED11): a detached decode
-        // kept running after its row scrolled off / was
-        // covered. This task inherits cancellation and
-        // decode() checks it in its sample loop.
-        let peaks = await Task(priority: .utility) {
+        // Detached decode WITH cancellation forwarding
+        // (build 99): the old unstructured Task never got
+        // cancelled on teardown; a direct call would block
+        // the main actor. decode() checks Task.isCancelled.
+        let work = Task.detached(priority: .utility) {
             decode(url: url, bars: bars)
-        }.value
-        if let peaks {
-            lock.lock(); cache[key] = peaks; lock.unlock()
+        }
+        let peaks = await withTaskCancellationHandler {
+            await work.value
+        } onCancel: {
+            work.cancel()
+        }
+        if let peaks, !Task.isCancelled {
+            lock.lock()
+            if cache[key] == nil { cacheOrder.append(key) }
+            cache[key] = peaks
+            // Bounded cache (build 99): keep the newest 24.
+            while cacheOrder.count > 24 {
+                cache.removeValue(forKey: cacheOrder.removeFirst())
+            }
+            lock.unlock()
         }
         return peaks
     }

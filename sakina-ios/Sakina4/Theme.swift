@@ -24,6 +24,7 @@ enum DefaultsCache {
     /// and every prayer row in body. Same invalidation as
     /// accent/font, so a city/method change is seen on the
     /// next render.
+    private static var generic: [String: Any] = [:]
     private static var cityValue: CityPreset?
     private static var calculatorValue: PrayerCalculator?
     private static var observer: NSObjectProtocol?
@@ -35,10 +36,28 @@ enum DefaultsCache {
             lock.lock()
             accentValue = nil
             fontValue = nil
+            generic.removeAll()
             cityValue = nil
             calculatorValue = nil
             lock.unlock()
         }
+    }
+    /// Generic cached read for body-path defaults (build 99).
+    static func int(_ key: String) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        ensureObserver()
+        if let hit = generic[key] as? Int { return hit }
+        let value = UserDefaults.standard.integer(forKey: key)
+        generic[key] = value
+        return value
+    }
+    static func string(_ key: String) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        ensureObserver()
+        if let hit = generic[key] as? String { return hit }
+        let value = UserDefaults.standard.string(forKey: key)
+        if let value { generic[key] = value }
+        return value
     }
     static func city(_ build: () -> CityPreset) -> CityPreset {
         lock.lock(); defer { lock.unlock() }
@@ -522,13 +541,14 @@ struct TripleCrescent: View {
     @AppStorage("motionReduceAll") private var reduceAll = false
     @State private var angle: Double = 0
     @State private var retained = false
+    @State private var onScreen = false
     private var covered: Bool { sheets.depth > sheetDepth }
     /// Everything except sheet coverage: while false this view
     /// does not retain the sheet monitor at all (no poll for a
     /// crescent that cannot move).
     private var baseEnabled: Bool {
         crescentOn && !reduceAll && !systemReduce && envActive
-            && scenePhase == .active
+            && scenePhase == .active && onScreen
     }
     private var active: Bool { baseEnabled && !covered }
     var body: some View {
@@ -551,7 +571,9 @@ struct TripleCrescent: View {
         )
         .shadow(color: Theme.gold.opacity(0.45), radius: 6)
         .accessibilityHidden(true)
+        .viewportVisibilityGate($onScreen)
         .onDisappear {
+            onScreen = false
             if retained { retained = false; sheets.release() }
         }
         .task(id: "\(active)-\(baseEnabled)") {

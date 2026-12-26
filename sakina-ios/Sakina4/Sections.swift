@@ -440,14 +440,14 @@ struct AdhanPage: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    header.scrollReveal(0)
-                    streamNote.scrollReveal(1).padding(.top, 16)
+                    header.scrollReveal(0, key: "adhan-header")
+                    streamNote.scrollReveal(1, key: "adhan-note").padding(.top, 16)
                     if let error = engine.errorMessage,
                        engine.trackID?.hasPrefix("adhan-") == true {
                         AudioErrorBanner(message: error) { engine.retry() }
                             .padding(.top, 12)
                     }
-                    hero.scrollReveal(2).padding(.top, 16)
+                    hero.scrollReveal(2, key: "adhan-hero").padding(.top, 16)
                     AudioSectionHead(title: setText("المؤذنون", "muezzinsWord"),
                                      hint: setText("٦ أصوات", "sixSounds"))
                         .padding(.top, 26).padding(.bottom, 12)
@@ -690,7 +690,7 @@ struct AdhanPage: View {
                             switch state {
                             case .downloaded(let size):
                                 Text("\(L10n.t("downloadedWord")) · \(audioSizeLabel(size))")
-                            case .downloading(let f):
+                            case .downloading:
                                 HStack(spacing: 4) { Text(L10n.t("downloadingWord")); DownloadProgressText(progress: downloads.progress(for: track(m))) }
                             case .failed:
                                 Text(L10n.t("audioLoadFailed")).foregroundStyle(.red)
@@ -749,17 +749,9 @@ struct AdhanPage: View {
                 downloadButton(m, state: state)
             }
             .padding(.top, 12)
-            if case .downloading(let f) = state {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Theme.line(scheme))
-                        Capsule().fill(LinearGradient(colors: [SetPal.emerald2, Theme.goldLight],
-                                                      startPoint: .leading, endPoint: .trailing))
-                            .frame(width: geo.size.width * f)
-                    }
-                }
-                .frame(height: 5).padding(.top, 10)
-                .environment(\.layoutDirection, .leftToRight)
+            if case .downloading = state {
+                DownloadProgressBar(progress: downloads.progress(for: track(m)))
+                    .padding(.top, 10)
             }
         }
         .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 12)
@@ -799,7 +791,7 @@ struct AdhanPage: View {
                 switch state {
                 case .downloaded:
                     Image(systemName: "checkmark").foregroundStyle(Theme.emeraldText(scheme))
-                case .downloading(let f):
+                case .downloading:
                     VStack(spacing: 0) {
                         DownloadProgressText(progress: downloads.progress(for: track(m))).font(AppFont.ui(size: 10, weight: .bold))
                         Image(systemName: "xmark").font(AppFont.ui(size: 9, weight: .bold))
@@ -819,7 +811,7 @@ struct AdhanPage: View {
     }
 
     private var perPrayerCard: some View {
-        let times = Prefs.calculator.times(on: Date())
+        let times = PrayerDayCache.times(on: Date())
         return SetCard {
             ForEach(Array(prayers.enumerated()), id: \.element) { idx, key in
                 if idx > 0 { SetDivider() }
@@ -917,6 +909,8 @@ struct AdhanPage: View {
             }
             Spacer()
             Toggle("", isOn: toggle).labelsHidden().tint(SetPal.emerald2)
+                .accessibilityLabel(title)
+                .accessibilityHint(desc)
         }
         .padding(14)
     }
@@ -1123,7 +1117,7 @@ struct AdhanPage: View {
         // and notifications for the same preview.
         guard !previewInFlight else { return }
         previewInFlight = true
-        let next = Prefs.calculator.nextAndPrevious(at: Date()).next
+        let next = PrayerDayCache.nextAndPrevious(at: Date()).next
         let key = next.0.rawValue
         // Same resolved muezzin the real prayer tap would play.
         let m = AdhanCatalog.byID(AdhanCatalog.resolvedID(forPrayer: key))
@@ -1136,19 +1130,33 @@ struct AdhanPage: View {
         // this preview land afterwards (epoch guard, audit #5).
         let epoch = NotificationScheduler.epoch
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 guard epoch == NotificationScheduler.epoch else {
                     previewInFlight = false
                     return
                 }
                 guard granted else {
-                    // Permission denied: play in-app instead of
-                    // silently doing nothing. No fake in-app banner
-                    // duplicating a real notification either.
                     previewInFlight = false
                     play(m)
                     toastCenterOpt?.show(setText("الإشعارات مقفولة من إعدادات iOS — شغّلنا الأذان داخل التطبيق للتجربة", "notifDeniedPreviewPlays"),
                                      icon: "bell.slash.fill")
+                    return
+                }
+                // Banner or sound off in iOS Settings (build 99):
+                // the preview notification would arrive silent/
+                // invisible — play in-app and say why instead.
+                let settings = await center.notificationSettings()
+                guard epoch == NotificationScheduler.epoch else {
+                    previewInFlight = false
+                    return
+                }
+                if settings.alertSetting == .disabled
+                    || settings.alertStyle == .none
+                    || settings.soundSetting == .disabled {
+                    previewInFlight = false
+                    play(m)
+                    toastCenterOpt?.show(biText("بانر أو صوت الإشعارات مقفول من إعدادات iOS — شغّلنا الأذان داخل التطبيق للتجربة", "Notification banner or sound is off in iOS Settings — playing the adhan in-app instead"),
+                                         icon: "bell.slash.fill")
                     return
                 }
                 let content = UNMutableNotificationContent()
@@ -1329,8 +1337,8 @@ struct RecitationsPage: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    header.scrollReveal(100)
-                    continueCard.scrollReveal(101).padding(.top, 18)
+                    header.scrollReveal(100, key: "recit-header")
+                    continueCard.scrollReveal(101, key: "recit-continue").padding(.top, 18)
                     if let error = engine.errorMessage,
                        engine.trackID?.hasPrefix("recit-") == true {
                         AudioErrorBanner(message: error) {
@@ -1340,7 +1348,7 @@ struct RecitationsPage: View {
                     AudioSectionHead(title: setText("القرّاء", "readersWord"),
                                      hint: setText("٥ قرّاء", "fiveReaders"))
                         .padding(.top, 24).padding(.bottom, 12)
-                    readersGrid.scrollReveal(102)
+                    readersGrid.scrollReveal(102, key: "recit-readers")
                     Text(biText("التبديل بين القرّاء بيكمل من نفس الآية تقريبًا",
                                 "Switching reciter keeps the same ayah approximately"))
                         .font(AppFont.ui(size: 12)).foregroundStyle(Theme.muted(scheme))
@@ -1836,9 +1844,9 @@ struct RecitationsPage: View {
                     switch state {
                     case .downloaded:
                         Image(systemName: "checkmark").foregroundStyle(Theme.emeraldText(scheme))
-                    case .downloading(let f):
+                    case .downloading:
                         VStack(spacing: 0) {
-                            Text(pctLabel(f)).font(AppFont.ui(size: 9, weight: .bold))
+                            DownloadProgressText(progress: downloads.progress(for: track(s.n))).font(AppFont.ui(size: 9, weight: .bold))
                             Image(systemName: "xmark").font(AppFont.ui(size: 8, weight: .bold))
                         }
                         .foregroundStyle(Theme.emeraldText(scheme))
@@ -1882,7 +1890,7 @@ struct RecitationsPage: View {
     private func downloadSuffix(_ state: AudioDownloads.State) -> String {
         switch state {
         case .downloaded(let size): return " · \(audioSizeLabel(size))"
-        case .downloading(let f): return " · \(L10n.t("downloadingWord")) \(pctLabel(f))"
+        case .downloading: return " · \(L10n.t("downloadingWord"))"
         case .failed: return " · \(L10n.t("audioLoadFailed"))"
         case .none: return ""
         }
@@ -2023,7 +2031,7 @@ struct RecitationsPage: View {
     private func downloadLabel(_ n: Int) -> String {
         switch downloads.state(for: track(n)) {
         case .downloaded: return setText("محمّلة", "downloadedFem2")
-        case .downloading(let f): return pctLabel(f)
+        case .downloading: return L10n.t("downloadingWord")
         case .none, .failed: return setText("تحميل", "downloadWord2")
         }
     }

@@ -1,1 +1,1 @@
-{"images": [{"filename": "AltIcon7-1024.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}], "info": {"author": "xcode", "version": 1}}
+{"images": [{"filename": "AltIcon7-1024.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}, {"appearances": [{"appearance": "luminosity", "value": "dark"}], "filename": "AltIcon7-dark-1024.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}], "info": {"author": "xcode", "version": 1}}

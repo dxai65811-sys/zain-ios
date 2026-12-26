@@ -98,10 +98,9 @@ struct SetIcon: View {
     @State private var burstStage = 0
     @State private var burstToken = 0
     @State private var poppedFor: String? = nil
-    /// Real on-screen visibility (build 98): the pop used to
-    /// run from onAppear, so lazy rows popped below the fold
-    /// and re-popped on every scroll back.
-    @State private var visible = false
+    /// Real on-screen visibility from the row's single gate
+    /// (build 99, BIG5 — was this tile's own extra gate).
+    @Environment(\.rowVisible) private var visible
     @State private var sheetsRetained = false
 
     init(symbol: String, colors: [Color], text: String? = nil,
@@ -171,19 +170,18 @@ struct SetIcon: View {
                               blue: 78 / 255).opacity(0.35), lineWidth: 7)
                 .padding(-3.5)
                 .opacity(popOn && burstStage == 1 ? 1 : 0))
-            .shadow(color: .black.opacity(popOn && burstStage == 1 ? 0.3 : 0.18),
-                    radius: popOn && burstStage == 1 ? 12 : 4,
-                    y: popOn && burstStage == 1 ? 10 : 2)
+            // Shadow only at burst peak (build 99, BIG5):
+            // a permanent shadow per tile is an offscreen
+            // pass on every settings scroll frame.
+            .shadow(color: .black.opacity(popOn && burstStage == 1 ? 0.3 : 0),
+                    radius: popOn && burstStage == 1 ? 12 : 0,
+                    y: popOn && burstStage == 1 ? 10 : 0)
             .scaleEffect(popOn ? tileScale : 1)
             .rotationEffect(.degrees(popOn ? tileRotation : 0))
             .opacity(popOn && popStage == 0 ? 0 : 1)
             // No viewport measurement while the pop cannot
             // run (icons off / Reduce Motion / inactive
             // page / background) — build 98 smoothness.
-            .viewportVisibilityGate($visible, active: gateActive)
-            .onChange(of: gateActive) { _, on in
-                if !on { visible = false }
-            }
             .onAppear {
                 if motionIndex != nil {
                     EntranceGate.shared.mount(iconGateKey)
@@ -194,10 +192,6 @@ struct SetIcon: View {
                 if motionIndex != nil {
                     EntranceGate.shared.unmount(iconGateKey)
                 }
-                // No re-arm (build 98): a popped tile stays
-                // settled on scroll back; only a new session
-                // (epoch/replay) pops again.
-                visible = false
                 burstStage = 0
                 if sheetsRetained {
                     sheetsRetained = false
@@ -341,7 +335,7 @@ private struct LiveAnimatedTextIcon: View {
     @AppStorage("motionReduceAll") private var reduceAll = false
     @StateObject private var channel = IconMotionChannel()
     @ObservedObject private var sheets = SheetMonitor.shared
-    @State private var visible = false
+    @Environment(\.rowVisible) private var visible
     @State private var sheetsRetained = false
     @State private var demoID = UUID().uuidString
     private var baseEnabled: Bool { visible && gateActive }
@@ -375,12 +369,7 @@ private struct LiveAnimatedTextIcon: View {
             // 98, matching AnimatedSymbol): lazy rows built
             // ahead of the fold no longer run the idle loop.
             // Gate off while the idle cannot run anyway.
-            .viewportVisibilityGate($visible, active: gateActive)
-            .onChange(of: gateActive) { _, on in
-                if !on { visible = false }
-            }
             .onDisappear {
-                visible = false
                 IconMotionClock.shared.unregister(channel)
                 if sheetsRetained {
                     sheetsRetained = false
@@ -554,11 +543,11 @@ struct SettingsView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         BarScrollReporter(tab: 4).id("pageTop")
-                        header.settingsRowEntry(0)
-                        perksCard.settingsRowEntry(1)
+                        header.settingsRowEntry(0, key: "set-header")
+                        perksCard.settingsRowEntry(1, key: "set-perks")
                         settingsRows(proxy)
-                        readingSection.settingsRowEntry(17)
-                        footer.settingsRowEntry(18)
+                        readingSection.settingsRowEntry(17, key: "set-reading")
+                        footer.settingsRowEntry(18, key: "set-footer")
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 140)
@@ -794,7 +783,7 @@ struct SettingsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
         .padding(.bottom, 8)
-        .settingsRowEntry(11)
+        .settingsRowEntry(11, key: "set-salawat")
         .onChange(of: salawatOn) { _, on in
             if suppressSalawatToast { suppressSalawatToast = false; return }
             guard on else {
@@ -1012,7 +1001,7 @@ struct SettingsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
         .padding(.bottom, 8)
-        .settingsRowEntry(index + 2)
+        .settingsRowEntry(index + 2, key: "set-nav-\(dest)")
         .accessibilityLabel("\(title). \(subtitle)")
     }
 
@@ -1033,7 +1022,7 @@ struct SettingsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
         .padding(.bottom, 8)
-        .settingsRowEntry(index + 2)
+        .settingsRowEntry(index + 2, key: "set-sheet-\(kind)")
         .accessibilityLabel("\(title). \(subtitle)")
     }
 
@@ -1539,7 +1528,7 @@ struct InterfacePage: View {
                             .padding(.trailing, 34)
                             .foregroundStyle(dark ? .white : SetPal.emerald)
                         TimelineView(.periodic(from: .now, by: 30)) { context in
-                            let next = Prefs.calculator
+                            let next = PrayerDayCache
                                 .nextAndPrevious(at: context.date).next
                             RoundedRectangle(cornerRadius: 12)
                                 .fill(LinearGradient(colors: [SetPal.hex(0x0e, 0x5c, 0x43),
@@ -1797,7 +1786,7 @@ struct LanguagePage: View {
     private var langs: [(String, String, String)] {
         // Device option first (build 92): choosing a language used
         // to be one-way. "" = follow the iPhone language live.
-        [("", L10n.t("deviceLanguage"), L10n.t("deviceLanguageDesc")),
+        [("device", L10n.t("deviceLanguage"), L10n.t("deviceLanguageDesc")),
          ("ar", "العربية", "Arabic"), ("en", "English", "English"),
          ("tr", "Türkçe", "Turkish"), ("fr", "Français", "French"),
          ("ur", "اردو", "Urdu"), ("id", "Bahasa Indonesia", "Indonesian"),
@@ -1814,10 +1803,10 @@ struct LanguagePage: View {
                         if index > 0 { SetDivider() }
                         Button {
                             language = lang.0
-                            if lang.0.isEmpty {
-                                UserDefaults.standard.set(false, forKey: "languageExplicit")
+                            if lang.0 == "device" {
+                                UserDefaults.standard.set(true, forKey: "languageExplicit")
                                 UserDefaults(suiteName: WidgetSync.appGroup)?
-                                    .removeObject(forKey: "sakina.language")
+                                    .set("device", forKey: "sakina.language")
                             } else {
                                 UserDefaults.standard.set(true, forKey: "languageExplicit")
                                 UserDefaults(suiteName: WidgetSync.appGroup)?
@@ -1839,8 +1828,9 @@ struct LanguagePage: View {
                                 }
                                 Spacer()
                                 if language == lang.0
-                                    || (lang.0.isEmpty
-                                        && !L10n.supported.contains(language)) {
+                                    || (lang.0 == "ar"
+                                        && !L10n.supported.contains(language)
+                                        && language != "device") {
                                     Text(setText("الحالية", "currentWord")).font(.caption2.bold())
                                         .foregroundStyle(Theme.emeraldText(scheme))
                                         .padding(.horizontal, 10).padding(.vertical, 4)
@@ -2074,7 +2064,7 @@ struct AlarmPage: View {
     }
 
     private func alarmRow(_ prayer: Prayer) -> some View {
-        let time = Prefs.calculator.times(on: Date()).time(for: prayer)
+        let time = PrayerDayCache.times(on: Date()).time(for: prayer)
         let key = "bell-\(prayer.rawValue)"
         let on = UserDefaults.standard.object(forKey: key) as? Bool ?? true
         return HStack(spacing: 13) {

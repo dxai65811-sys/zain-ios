@@ -57,12 +57,20 @@ enum L10n {
             }
             langLock.unlock()
             let value: String
-            if let saved = UserDefaults(suiteName: "group.com.dx.sakina")?
-                .string(forKey: "sakina.language"),
-               supported.contains(saved) {
+            // Resolve the signer-granted group (ALTAppGroups,
+            // build 99): a resign that rewrites the group used
+            // to lose the language entirely.
+            let groupID = (Bundle.main.object(
+                forInfoDictionaryKey: "ALTAppGroups") as? [String])?
+                .first ?? "group.com.dx.sakina"
+            let saved = UserDefaults(suiteName: groupID)?
+                .string(forKey: "sakina.language")
+            if let saved, supported.contains(saved) {
                 value = saved
-            } else {
+            } else if saved == "device" {
                 value = deviceLang
+            } else {
+                value = "ar" // Arabic default (build 99)
             }
             langLock.lock()
             widgetLangCache = (value, Date())
@@ -77,11 +85,16 @@ enum L10n {
         }
         langLock.unlock()
         let value: String
-        if let saved = UserDefaults.standard.string(forKey: "language"),
-           supported.contains(saved) {
+        let saved = UserDefaults.standard.string(forKey: "language")
+        if let saved, supported.contains(saved) {
             value = saved
-        } else {
+        } else if saved == "device" {
+            // Only an EXPLICIT device-language choice follows
+            // the phone; no choice at all defaults to Arabic
+            // (build 99, SMALL1 — English device, Arabic app).
             value = deviceLang
+        } else {
+            value = "ar"
         }
         langLock.lock()
         appLangCache = value

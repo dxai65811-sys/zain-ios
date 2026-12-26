@@ -187,6 +187,9 @@ enum DhikrCounts {
     /// midnight and flushed after it used to be stamped with the
     /// new day (misdated) or merged into it.
     private static var pendingDayKey: String? = nil
+    /// Reset generation (build 99): a flush scheduled before
+    /// a full reset must not revive counts after the wipe.
+    private static var generation = 0
 
     static var today: [String: Int] {
         var result: [String: Int] = [:]
@@ -234,7 +237,11 @@ enum DhikrCounts {
             return
         }
         flushWork?.cancel()
-        let work = DispatchWorkItem { flush() }
+        let captured = generation
+        let work = DispatchWorkItem {
+            guard captured == generation else { return }
+            flush()
+        }
         flushWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: work)
     }
@@ -275,6 +282,7 @@ enum DhikrCounts {
     /// Drop pending taps without persisting (full data reset):
     /// a queued flush must not resurrect counts after the wipe.
     static func clearPending() {
+        generation += 1
         flushWork?.cancel(); flushWork = nil
         pending = [:]; pendingTaps = 0; pendingDayKey = nil
         lastKnownTotal = nil
@@ -363,12 +371,12 @@ struct AdhkarView: View {
                 // scroll in and their entrance/reveal is seen.
                 LazyVStack(spacing: 0) {
                     BarScrollReporter(tab: 3).id("pageTop")
-                    header.staggeredEntry(0)
-                    categoryList.staggeredEntry(1)
-                    counterCards.staggeredEntry(2)
-                    SavedDuasCard().padding(.top, 14).staggeredEntry(3)
-                    toolsHead.staggeredEntry(4)
-                    toolsGrid.staggeredEntry(5)
+                    header.staggeredEntry(0, key: "adhkar-header")
+                    categoryList.staggeredEntry(1, key: "adhkar-cats")
+                    counterCards.staggeredEntry(2, key: "adhkar-counters")
+                    SavedDuasCard().padding(.top, 14).staggeredEntry(3, key: "adhkar-duas")
+                    toolsHead.staggeredEntry(4, key: "adhkar-toolshead")
+                    toolsGrid.staggeredEntry(5, key: "adhkar-tools")
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
@@ -597,9 +605,11 @@ struct AdhkarSheetChrome<Content: View>: View {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(title).font(AppFont.ui(size: 21, weight: .bold))
+                            .fixedSize(horizontal: false, vertical: true)
                         if let subtitle {
                             Text(subtitle).font(AppFont.ui(size: 13.5))
                                 .foregroundStyle(SetPal.muted(scheme))
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer()
@@ -609,7 +619,7 @@ struct AdhkarSheetChrome<Content: View>: View {
                             .frame(width: 44, height: 44)
                             .background(SetPal.emerald.opacity(0.08)).clipShape(Circle())
                     }
-                    .accessibilityLabel(L10n.t("doneWord"))
+                    .accessibilityLabel(biText("إغلاق", "Close"))
                 }
                 .padding(.bottom, 16)
                 content
@@ -806,6 +816,8 @@ struct AdhkarCategorySheet: View {
         for item in items { counts[item.id] = 0 }
         DhikrCounts.resetSection(categoryKey)
         toastCenterOpt?.show(L10n.t("sectionResetDone"), icon: "arrow.counterclockwise", undo: {
+            // Only if no new taps since the reset (build 99).
+            guard items.allSatisfy({ (counts[$0.id] ?? 0) == 0 }) else { return }
             counts = before
             for item in items {
                 DhikrCounts.set(item.id, before[item.id] ?? 0)
@@ -827,6 +839,9 @@ struct CounterSheet: View {
     var extra: AnyView? = nil
     var onCount: () -> Void = {}
     var onReset: () -> Void = {}
+    /// Explicit decrement/reset (build 99): the salawat save
+    /// merge-max used to silently undo both.
+    var onLower: () -> Void = {}
 
     @Environment(\.colorScheme) private var scheme
     @AppStorage("haptics") private var hapticsOn = true
@@ -886,6 +901,8 @@ struct CounterSheet: View {
                                 Text(arNum(count)).font(AppFont.ui(size: 52, weight: .bold))
                                     .foregroundStyle(.white)
                                     .monospacedDigit()
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.45)
                                 Text("\(L10n.t("of")) \(arNum(target)) — \(L10n.t("tapToCount"))")
                                     .font(AppFont.ui(size: 13))
                                     .foregroundStyle(SetPal.hex(0xbf, 0xe3, 0xd2))
@@ -910,6 +927,7 @@ struct CounterSheet: View {
                     .accessibilityLabel(biText("إنقاص واحد", "Decrease by one"))
                     Button {
                         count = 0
+                        onLower()
                         onReset()
                     } label: {
                         Text(L10n.t("reset")).font(AppFont.ui(size: 15, weight: .bold))
@@ -941,6 +959,7 @@ struct CounterSheet: View {
     func decrement() {
         guard count > 0 else { return }
         count -= 1
+        onLower()
         onReset()
         haptic(hapticsOn)
     }
@@ -1031,6 +1050,7 @@ struct SalawatSheet: View {
     @State private var phrase = "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ"
     @State private var count = 0
     @State private var loaded = false
+    @State private var allowLower = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.toastCenter) private var toastCenterOpt
 
@@ -1048,7 +1068,8 @@ struct SalawatSheet: View {
                              count = 1
                          }
                      },
-                     onReset: {})
+                     onReset: {},
+                     onLower: { allowLower = true })
             .onAppear {
                 guard !loaded else { return }
                 loaded = true
@@ -1126,7 +1147,10 @@ struct SalawatSheet: View {
         }
         let stored = UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
             ? UserDefaults.standard.integer(forKey: "salawatCount") : 0
-        count = max(count, stored)
+        // Merge-max only for increments; an explicit
+        // decrement/reset is saved as-is (build 99).
+        if !allowLower { count = max(count, stored) }
+        allowLower = false
         UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
         UserDefaults.standard.set(count, forKey: "salawatCount")
         UserDefaults.standard.set(target, forKey: "salawatTarget")
@@ -1265,6 +1289,7 @@ struct KhatmaSheet: View {
                         saveWird()
                         WidgetSync.sync()
                         toastCenterOpt?.show(setText("بدأت ختمة جديدة", "khatmaStarted"), icon: "arrow.counterclockwise", undo: {
+                            guard pages == 0, wirdToday == 0 else { return }
                             pages = before
                             wirdToday = beforeWird
                             saveWird()

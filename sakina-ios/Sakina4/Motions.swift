@@ -192,7 +192,7 @@ enum MotionPrefs {
         while !Task.isCancelled {
             if SheetMonitor.shared.depth <= ownDepth,
                !covered() { break }
-            try? await Task.sleep(nanoseconds: 150_000_000)
+            try? await Task.sleep(nanoseconds: 400_000_000)
         }
         return true
     }
@@ -268,7 +268,7 @@ enum MotionPrefs {
         var remaining = seconds
         while remaining > 0 {
             if Task.isCancelled || currentSheetDepth > ownDepth { return false }
-            let step = min(remaining, 0.15)
+            let step = min(remaining, 0.4)
             try? await Task.sleep(nanoseconds: UInt64(step * 1_000_000_000))
             remaining -= step
         }
@@ -582,6 +582,12 @@ final class IconMotionClock {
         let now = Date()
         let dt = now.timeIntervalSince(lastTick)
         lastTick = now
+        // Paused while scrolling (build 99): phase freezes,
+        // no icon publishes compete with the scroll.
+        if ScrollActivity.shared.isScrolling {
+            if !channels.isEmpty { scheduleTick(after: 1.0 / 15.0) }
+            return
+        }
         guard dt > 0 else {
             if !channels.isEmpty { scheduleTick(after: 1.0 / 30.0) }
             return
@@ -661,15 +667,24 @@ final class ScrollActivity {
             let delta = abs(y - lastY)
             // delta > 120pt between reports is a page jump, not a
             // scroll; only real fast scrolling suppresses entry.
-            if dt > 0.001 && dt < 0.25 && delta <= 120
-                && delta / CGFloat(dt) > 900 {
-                fastUntil = now.addingTimeInterval(0.18)
+            if dt > 0.001 && dt < 0.25 && delta <= 120 {
+                if delta > 2 {
+                    scrollingUntil = now.addingTimeInterval(0.22)
+                }
+                if delta / CGFloat(dt) > 900 {
+                    fastUntil = now.addingTimeInterval(0.18)
+                }
             }
         }
         lastY = y
         lastAt = now
     }
     var isFastScrolling: Bool { Date() < fastUntil }
+    /// Any recent scroll movement (build 99): icon clock
+    /// pauses while the user is scrolling, so the bar gear
+    /// and settings icons do not spin/redraw under the finger.
+    private var scrollingUntil = Date.distantPast
+    var isScrolling: Bool { Date() < scrollingUntil }
     /// Tab switch / page open: the shared lastY belongs to the
     /// previous page; without this the first offset report of
     /// the new page can read as a fast scroll and suppress its
@@ -827,8 +842,25 @@ extension View {
     /// tab-root scroll views report offsets). Apply to pushed
     /// destination roots.
     func subpageBarReset() -> some View {
-        onAppear {
-            NotificationCenter.default.post(name: .subpagePushed, object: nil)
+        modifier(SubpageTopMask())
+            .onAppear {
+                NotificationCenter.default.post(name: .subpagePushed, object: nil)
+            }
+    }
+}
+/// Opaque top-safe-area mask for pushed subpages (build 99):
+/// the root mask sits under the navigation stack, so subpage
+/// content clipped under the status bar.
+struct SubpageTopMask: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .top) {
+            Theme.bg(scheme)
+                .frame(height: MotionPrefs.topSafeInset)
+                .frame(maxWidth: .infinity)
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 }
@@ -862,6 +894,19 @@ struct PresentedSheetContent: ViewModifier {
 }
 /// Pushed subpages use the page transition only; entranceEnabled
 /// false suppresses card stagger during a push.
+/// Shared row visibility (build 99, BIG5): the row's single
+/// entrance gate publishes this; icon pop/idle/shine inside
+/// read it instead of each running its own GeometryReader
+/// gate (was 3-4 measurement gates per settings row).
+private struct RowVisibleKey: EnvironmentKey {
+    static let defaultValue = true
+}
+extension EnvironmentValues {
+    var rowVisible: Bool {
+        get { self[RowVisibleKey.self] }
+        set { self[RowVisibleKey.self] = newValue }
+    }
+}
 private struct EntranceEnabledKey: EnvironmentKey {
     static let defaultValue = true
 }
@@ -1061,12 +1106,11 @@ struct ViewportVisibilityGate: ViewModifier {
             - max(frame.minX, screen.minX)
         let needed = min(60, max(12, frame.height * 0.35))
         let nowVisible = overlapY >= needed && overlapX > 8
-        // Near = any part on screen, or within 24pt of either
-        // edge: close enough that a stuck-invisible card
-        // would be seen (or about to be) by the user.
-        let nowNear = overlapY > -24 && overlapX > 8
-            && frame.maxY > screen.minY - 24
-            && frame.minY < screen.maxY + 24
+        // Near = actually ON screen (build 99, BIG7): the
+        // old 24pt margin forced the rescue reveal on cards
+        // still below the fold, spending their scroll motion
+        // and moving settings rows before they were seen.
+        let nowNear = overlapY > 0 && overlapX > 8
         if inScreenBounds != nowVisible || nearScreen != nowNear {
             inScreenBounds = nowVisible
             nearScreen = nowNear
@@ -1280,8 +1324,13 @@ struct StaggeredEntry: ViewModifier {
                 // Entrance off: every card is a reveal-path card
                 // (no first-screen classification), so reveal
                 // motion still plays when scrolled to.
+                // First-screen only if seen promptly after the
+                // page opened (build 99, BIG7): a card scrolled
+                // to during the old 1.4s window was misclassified
+                // first-screen and sat delayed/offset.
                 let firstScreen = entranceOn && (replay != nil
-                    || EntranceGate.shared.shouldPlay(gateKey))
+                    || (EntranceGate.shared.shouldPlay(gateKey)
+                        && EntranceGate.shared.windowAge(gateKey) <= 0.4))
                 if !firstScreen && !revealOn {
                     // Below-fold reveal is the reveal switch's
                     // path; off means appear settled.
@@ -1341,6 +1390,17 @@ struct StaggeredEntry: ViewModifier {
                     }
                 }
             }
+    }
+}
+/// Grouped home cards stagger sub-cards themselves; the
+/// outer group gets no entrance transform (build 99).
+struct GroupedCardEntry: ViewModifier {
+    let grouped: Bool
+    let index: Int
+    let key: String
+    func body(content: Content) -> some View {
+        if grouped { content }
+        else { content.staggeredEntry(index, key: key) }
     }
 }
 extension View {
@@ -1521,12 +1581,16 @@ struct SettingsRowEntry: ViewModifier {
     private var seenKey: String { "\(gateKey)-\(key ?? instanceID)" }
     func body(content: Content) -> some View {
         content
+            .environment(\.rowVisible, inViewport)
             .opacity(shown || !enabled ? 1 : 0)
             .offset(y: shown || !enabled || fadeOnly ? 0 : 14)
             .allowsHitTesting(shown || !enabled)
             .accessibilityHidden(!shown && enabled)
+            // The row's ONE gate stays active after the
+            // entrance so icons inside pause offscreen via
+            // rowVisible (build 99, BIG5).
             .viewportVisibilityGate($inViewport, near: $nearViewport,
-                                    active: !shown)
+                                    active: true)
             .onAppear {
                 appeared = true
                 if mountedGateKey == nil {
@@ -1582,6 +1646,7 @@ struct SettingsRowEntry: ViewModifier {
                 guard !Task.isCancelled, !shown else { return }
                 let firstScreen = entranceOn
                     && EntranceGate.shared.shouldPlay(gateKey)
+                    && EntranceGate.shared.windowAge(gateKey) <= 0.4
                 if !firstScreen {
                     // Still opacity 0 here, so dropping the
                     // offset now is invisible; the row then
@@ -1970,7 +2035,7 @@ private struct LiveAnimatedSymbol: View {
     @AppStorage("motionReduceAll") private var reduceAll = false
     @StateObject private var channel = IconMotionChannel()
     @ObservedObject private var sheets = SheetMonitor.shared
-    @State private var visible = false
+    @Environment(\.rowVisible) private var visible
     @State private var sheetsRetained = false
     @State private var demoID = UUID().uuidString
 
@@ -2095,12 +2160,7 @@ private struct LiveAnimatedSymbol: View {
             // Motion, inactive page, background): no
             // GeometryReader measuring every icon on scroll
             // in that state (build 98 smoothness).
-            .viewportVisibilityGate($visible, active: gateActive)
-            .onChange(of: gateActive) { _, on in
-                if !on { visible = false }
-            }
             .onDisappear {
-                visible = false
                 IconMotionClock.shared.unregister(channel)
                 if sheetsRetained {
                     sheetsRetained = false
@@ -2162,7 +2222,7 @@ private struct LiveIconShine: ViewModifier {
     @AppStorage("motionReduceAll") private var reduceAll = false
     @StateObject private var channel = IconMotionChannel()
     @ObservedObject private var sheets = SheetMonitor.shared
-    @State private var visible = false
+    @Environment(\.rowVisible) private var visible
     @State private var sheetsRetained = false
     @State private var demoID = UUID().uuidString
     private var baseEnabled: Bool { visible && gateActive }
@@ -2207,12 +2267,7 @@ private struct LiveIconShine: ViewModifier {
                         .accessibilityHidden(true)
                 }
             }
-            .viewportVisibilityGate($visible, active: gateActive)
-            .onChange(of: gateActive) { _, on in
-                if !on { visible = false }
-            }
             .onDisappear {
-                visible = false
                 IconMotionClock.shared.unregister(channel)
                 if sheetsRetained {
                     sheetsRetained = false

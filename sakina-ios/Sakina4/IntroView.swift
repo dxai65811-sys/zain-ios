@@ -37,6 +37,10 @@ struct IntroView: View {
     /// background used to run the whole intro unseen, finish
     /// it there, and consume the home entrance behind it.
     @State private var started = false
+    /// Build 99 (BIG1): timeline progress survives scenePhase
+    /// task restarts; cold launch is .inactive, not .active.
+    @State private var introElapsed = 0.0
+    @State private var introForced = false
     private func finishOnce() {
         guard !finished else { return }
         finished = true
@@ -55,7 +59,7 @@ struct IntroView: View {
     private var anyMotion: Bool { discMotion || textMotion }
 
     private func startIfActive() {
-        guard !started, scenePhase == .active else { return }
+        guard !started, scenePhase != .background else { return }
         started = true
         if discMotion {
             withAnimation(.timingCurve(0.32, 0.9, 0.3, 1,
@@ -133,15 +137,14 @@ struct IntroView: View {
                                                  green: 165 / 255,
                                                  blue: 75 / 255)
                                         .opacity(0.55),
-                                    radius: 35)
+                                    radius: 18)
                         CrescentMoon()
                             .fill(Color(red: 246 / 255, green: 227 / 255,
-                                        blue: 174 / 255),
-                                  style: FillStyle(eoFill: true))
+                                        blue: 174 / 255))
                             .frame(width: disc * 88 / 132,
                                    height: disc * 88 / 132)
-                            .shadow(color: .black.opacity(0.4),
-                                    radius: 9, y: 6)
+                            .shadow(color: .black.opacity(0.25),
+                                    radius: 3, y: 2)
                     }
                     .scaleEffect(discIn || !discMotion ? 1 : 0.82)
                     .offset(y: discIn || !discMotion ? 0 : 46)
@@ -189,9 +192,10 @@ struct IntroView: View {
                             Color.white.opacity(0.4), lineWidth: 1))
                         .padding(.top, 26)
                         .opacity(tagIn || !textMotion ? 1 : 0)
-                        // Invisible skip must not be tappable or
-                        // VoiceOver-reachable before it fades in.
-                        .allowsHitTesting(tagIn || !textMotion)
+                        // Build 99: skip is ALWAYS tappable (the
+                        // whole intro is a tap target too); only
+                        // VoiceOver waits for the fade-in.
+                        .allowsHitTesting(true)
                         .accessibilityHidden(!(tagIn || !textMotion))
                     Spacer()
                 }
@@ -200,45 +204,35 @@ struct IntroView: View {
             }
         }
         .onAppear { startIfActive() }
-        .task {
-            // Timeline counts ACTIVE time only (build 98,
-            // MED2): backgrounding mid-intro pauses the clock
-            // instead of completing unseen and releasing the
-            // home entrance (pageIsActive = !showIntro) into
-            // the background. On return the remaining intro
-            // time plays out in front of the user.
+        .task(id: scenePhase) {
+            // Build 99 (BIG1): keyed to scenePhase so the
+            // captured phase can never go stale (build 98's
+            // unkeyed task read the cold-launch .inactive
+            // forever and the intro never closed). .inactive
+            // counts (cold launch); only .background pauses.
+            // Hard safety cap: force-close at ~3s of
+            // foreground time no matter what.
+            guard scenePhase != .background else { return }
+            startIfActive()
             let total = anyMotion ? 2.05 : 0.7
-            var elapsed = 0.0
-            var forced = !anyMotion
-            if forced {
+            if !anyMotion && !introForced {
+                introForced = true
                 discIn = true; nameIn = true; tagIn = true
             }
-            while elapsed < total {
+            while introElapsed < 3.0 {
                 if Task.isCancelled || finished { return }
-                if scenePhase == .active {
-                    try? await Task.sleep(nanoseconds: 50_000_000)
-                    elapsed += 0.05
-                    if !forced, elapsed >= 1.65 {
-                        // Disc ends 1.6s, tagline .55+1.1=1.65s:
-                        // force the finished frame (no animation)
-                        // and hold it so it is seen complete.
-                        forced = true
-                        var t = Transaction()
-                        t.disablesAnimations = true
-                        withTransaction(t) {
-                            discIn = true; nameIn = true; tagIn = true
-                        }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                if Task.isCancelled || finished { return }
+                introElapsed += 0.05
+                if anyMotion, !introForced, introElapsed >= 1.65 {
+                    introForced = true
+                    var t = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) {
+                        discIn = true; nameIn = true; tagIn = true
                     }
-                } else {
-                    try? await Task.sleep(nanoseconds: 200_000_000)
                 }
-            }
-            // Backgrounded during the final tick: wait for the
-            // foreground instead of dropping the finish (the
-            // intro would stick until tapped) or finishing
-            // unseen in the background.
-            while scenePhase != .active, !Task.isCancelled, !finished {
-                try? await Task.sleep(nanoseconds: 200_000_000)
+                if introElapsed >= total { break }
             }
             if !Task.isCancelled { finishOnce() }
         }
@@ -248,28 +242,41 @@ struct IntroView: View {
             // its paused timeline above. No forced finished
             // frame on backgrounding any more: that consumed
             // the intro (and then the home entrance) unseen.
-            if phase == .active { startIfActive() }
+            if phase != .background { startIfActive() }
         }
         .onTapGesture { finishOnce() }
     }
 }
 
-/// Website moon (#i-moon, 24 box): outer circle centre (12,12)
-/// r8.5 cut by an offset inner circle, tips toward the
-/// north-east, belly south-west. Even-odd fill of the two
-/// circles gives a true crescent fully inside its box.
+/// Website moon, true two-arc crescent (build 99, BIG3):
+/// outer circle centre (12,12) r8.5, inner cut centre
+/// (14.8,9.2) r7.6 (thinner belly than build 98). The path
+/// is ONLY the two arcs between the circle intersections
+/// (tips at outer angles 18.4 and -108.4 degrees), so no
+/// part of the cut circle can protrude and fill as an
+/// eclipse segment the way even-odd two-circle fill did.
 struct CrescentMoon: Shape {
     func path(in rect: CGRect) -> Path {
         let s = min(rect.width, rect.height) / 24
         let ox = rect.minX + (rect.width - 24 * s) / 2
         let oy = rect.minY + (rect.height - 24 * s) / 2
-        func circle(_ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat) -> Path {
-            Path(ellipseIn: CGRect(x: ox + (cx - r) * s,
-                                   y: oy + (cy - r) * s,
-                                   width: 2 * r * s, height: 2 * r * s))
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: ox + x * s, y: oy + y * s)
         }
-        var path = circle(12, 12, 8.5)
-        path.addPath(circle(15.2, 8.8, 7.4))
+        var path = Path()
+        // Outer arc: east-southeast tip, through south and
+        // west (the belly), to the north-northwest tip.
+        path.addArc(center: pt(12, 12), radius: 8.5 * s,
+                    startAngle: .degrees(18.4),
+                    endAngle: .degrees(-108.4),
+                    clockwise: true)
+        // Inner arc back: through west/south of the cut
+        // centre, closing the crescent at the first tip.
+        path.addArc(center: pt(14.8, 9.2), radius: 7.6 * s,
+                    startAngle: .degrees(-136.1),
+                    endAngle: .degrees(46.1),
+                    clockwise: false)
+        path.closeSubpath()
         return path
     }
 }

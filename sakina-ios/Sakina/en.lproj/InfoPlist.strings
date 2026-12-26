@@ -1,2 +1,2 @@
-NSLocationWhenInUseUsageDescription = "Location is used only to show the Qibla direction and your nearest city";
-CFBundleDisplayName = "Sakina";
+"NSLocationWhenInUseUsageDescription" = "Location is used only to show the Qibla direction and your nearest city";
+"CFBundleDisplayName" = "Sakina";

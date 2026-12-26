@@ -259,8 +259,12 @@ struct HomeView: View {
         distinctiveHeader.staggeredEntry(0, key: "home-header")
         searchPill.staggeredEntry(1, key: "home-search")
         ForEach(Array(order.enumerated()), id: \.element) { idx, card in
-            distinctiveCard(card)
-                .staggeredEntry(idx + 2, key: "home-\(card)")
+            // Grouped cards (next/wird) stagger their sub-cards
+            // individually (build 99) instead of transforming
+            // one huge grouped layer.
+            distinctiveCard(card, idx: idx)
+                .modifier(GroupedCardEntry(grouped: card == "next" || card == "wird",
+                                          index: idx + 2, key: "home-\(card)"))
                 .opacity(draggingCard == card ? 0.55 : 1)
                 .dragReorder(item: card, dragging: $draggingCard,
                              enabled: arranging) { from, to in
@@ -302,17 +306,21 @@ struct HomeView: View {
         .padding(.top, 8)
     }
 
-    @ViewBuilder func distinctiveCard(_ card: String) -> some View {
+    @ViewBuilder func distinctiveCard(_ card: String, idx: Int = 0) -> some View {
         switch card {
-        case "next": VStack(spacing: 14) { heroCard; todayCarousel }
+        case "next": VStack(spacing: 14) {
+            heroCard.staggeredEntry(idx + 2, key: "home-hero")
+            todayCarousel.staggeredEntry(idx + 3, key: "home-carousel")
+        }
         case "grid": adhkarGrid
         case "white": hijriCard
         case "ramadan": ramadanCard
         case "quick": quickAccess
         case "salawat": salawatWide
         case "wird": VStack(spacing: 12) {
-            wirdGrid
+            wirdGrid.staggeredEntry(idx + 2, key: "home-wirdgrid")
             PrayerTrackingHomeRow { tab = 1 }
+                .staggeredEntry(idx + 3, key: "home-tracking")
             SmartWirdCard {
                 let ls = UserDefaults.standard.integer(forKey: "lastSurah")
                 if ls > 0 {
@@ -323,6 +331,7 @@ struct HomeView: View {
                 }
                 tab = 2
             }
+            .staggeredEntry(idx + 4, key: "home-smartwird")
         }
         case "verse": verseCard
         case "moment": momentDhikrCard
@@ -578,7 +587,7 @@ struct HomeView: View {
         // Counts read once, not inside the sort comparator
         // (defaults reads per comparison, in body).
         let counts = Dictionary(uniqueKeysWithValues: all.map {
-            ($0.0, UserDefaults.standard.integer(forKey: "quickUse-\($0.0)"))
+            ($0.0, DefaultsCache.int("quickUse-\($0.0)"))
         })
         return all.sorted { (counts[$0.0] ?? 0) > (counts[$1.0] ?? 0) }
     }
@@ -631,17 +640,17 @@ struct HomeView: View {
         }
     }
 
-    var lastSurah: Int { UserDefaults.standard.integer(forKey: "lastSurah") }
+    var lastSurah: Int { DefaultsCache.int("lastSurah") }
     var continueTitle: String { lastSurah > 0 ? L10n.t("continueReading") : L10n.t("startReading") }
     var continueSub: String {
-        lastSurah > 0 ? "\(L10n.t("surah")) \(L10n.num(lastSurah)) — \(L10n.t("ayah")) \(L10n.num(max(1, UserDefaults.standard.integer(forKey: "lastAyah"))))"
+        lastSurah > 0 ? "\(L10n.t("surah")) \(L10n.num(lastSurah)) — \(L10n.t("ayah")) \(L10n.num(max(1, DefaultsCache.int("lastAyah"))))"
                       : "\(L10n.t("surah")) \(L10n.t("fatihaName")) — \(L10n.num(7)) \(L10n.t("ayahs"))"
     }
     /// Real ayah-position progress, same as the Mushaf card.
     var continuePercent: Int {
         lastSurah > 0
             ? ReadingProgress.percent(surah: lastSurah,
-                                      ayah: UserDefaults.standard.integer(forKey: "lastAyah"))
+                                      ayah: DefaultsCache.int("lastAyah"))
             : 0
     }
 
@@ -1370,7 +1379,9 @@ struct HomeView: View {
             if simple { simpleOrderRaw = list.joined(separator: ",") }
             else { orderRaw = list.joined(separator: ",") }
         }
+        let after = simple ? simpleOrderRaw : orderRaw
         toastCenterOpt?.show(L10n.t("homeReordered"), icon: "arrow.up.arrow.down", undo: {
+            guard (simple ? simpleOrderRaw : orderRaw) == after else { return }
             if simple { simpleOrderRaw = before } else { orderRaw = before }
         })
     }
@@ -1405,6 +1416,7 @@ struct TodayCarousel: View {
     /// snap back to the real first slide is pending.
     @State private var wrapResetting = false
     @State private var salawatLocal: Int? = nil
+    @State private var salawatLocalDay = ""
 
     private var ink: Color { Theme.ink(scheme) }
     private var dark: Bool { scheme == .dark }
@@ -1417,7 +1429,11 @@ struct TodayCarousel: View {
     /// (adhkar page) or a new day is never shadowed by a
     /// stale local value left over from an earlier tap.
     private var freshSalawatCount: Int {
-        max(salawatLocal ?? 0, storedSalawat)
+        // Yesterday's local shadow never crosses midnight
+        // (build 99): only today's local value counts.
+        let local = salawatLocalDay == HomeData.todayKey
+            ? (salawatLocal ?? 0) : 0
+        return max(local, storedSalawat)
     }
     private var salawatToday: Int { freshSalawatCount }
     private typealias Slide = (cap: String, big: String, sub: String,
@@ -1439,7 +1455,7 @@ struct TodayCarousel: View {
             (L10n.t("salawat"), L10n.num(salawatToday),
              L10n.t("salawatSlideSub"), L10n.t("prayOnHim"),
              [Theme.gold, Theme.hex(0x8a, 0x64, 0x14)],
-             { salawatLocal = freshSalawatCount + 1 })
+             { salawatLocalDay = HomeData.todayKey; salawatLocal = freshSalawatCount + 1 })
         ]
     }
     private var logicalIndex: Int {
@@ -1540,7 +1556,7 @@ struct TodayCarousel: View {
                     .scrollTargetLayout()
                     .padding(.horizontal, 2).padding(.vertical, 2)
                 }
-                .scrollTargetBehavior(.paging)
+                .scrollTargetBehavior(.viewAligned) // card-width aligned, no paging drift (build 99)
                 .scrollPosition(id: $carouselIndex)
                 // No drag during the wrap reset (build 97).
                 .scrollDisabled(wrapResetting)
@@ -1673,12 +1689,5 @@ struct TodayCarousel: View {
 /// pageIsActive == false off screen pauses its loop through
 /// its own gate; the crescent itself still renders at rest.
 private struct VisibleCrescent: View {
-    @Environment(\.pageIsActive) private var pageIsActive
-    @State private var visible = false
-    var body: some View {
-        TripleCrescent()
-            .environment(\.pageIsActive, pageIsActive && visible)
-            .viewportVisibilityGate($visible)
-            .onDisappear { visible = false }
-    }
+    var body: some View { TripleCrescent() }
 }

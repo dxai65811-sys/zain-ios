@@ -1,2 +1,2 @@
-NSLocationWhenInUseUsageDescription = "تُستخدم البوصلة لعرض اتجاه القبلة بدقة وأقرب مدينة لموقعك";
-CFBundleDisplayName = "سكينة";
+"NSLocationWhenInUseUsageDescription" = "تُستخدم البوصلة لعرض اتجاه القبلة بدقة وأقرب مدينة لموقعك";
+"CFBundleDisplayName" = "سكينة";
