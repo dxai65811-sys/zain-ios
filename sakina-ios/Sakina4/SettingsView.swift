@@ -82,9 +82,6 @@ struct SetIcon: View {
     @AppStorage("motionIcons") private var iconsOn = true
     @AppStorage("motionReduceAll") private var reduceAll = false
     @ObservedObject private var sheets = SheetMonitor.shared
-    private var iconGateKey: String {
-        "settingsIcons-\(popReplay.map { String($0) } ?? epochKey)"
-    }
     /// Whole-tile pop (website icPop): scale .4 rotate -14
     /// opacity 0 -> 1.22/+4 at 55% -> .94/-2 at 78% -> rest,
     /// .55s total, delay .07/row from the appearance session.
@@ -125,12 +122,6 @@ struct SetIcon: View {
     }
     private var popSession: String {
         popReplay.map { "demo-\($0)" } ?? epochKey
-    }
-    /// Reveal-once memory across lazy remounts, like the row
-    /// entrances: a remounted tile in the same session is
-    /// settled, not re-popped (build 98).
-    private var popSeenKey: String {
-        "\(iconGateKey)-pop-\(motionIndex ?? -1)"
     }
     private var tileScale: CGFloat {
         let pop: CGFloat = popStage == 0 ? 0.4 : popStage == 1 ? 1.22
@@ -182,16 +173,8 @@ struct SetIcon: View {
             // No viewport measurement while the pop cannot
             // run (icons off / Reduce Motion / inactive
             // page / background) — build 98 smoothness.
-            .onAppear {
-                if motionIndex != nil {
-                    EntranceGate.shared.mount(iconGateKey)
-                }
-                syncSheets()
-            }
+            .onAppear { syncSheets() }
             .onDisappear {
-                if motionIndex != nil {
-                    EntranceGate.shared.unmount(iconGateKey)
-                }
                 burstStage = 0
                 if sheetsRetained {
                     sheetsRetained = false
@@ -199,7 +182,7 @@ struct SetIcon: View {
                 }
             }
             .onChange(of: popOn) { _, _ in syncSheets() }
-            .task(id: "pop-\(live)-\(popSession)") { await playPop() }
+            .task(id: "pop-\(popOn)-\(popSession)") { await playPop() }
             .task(id: "burst-\(burstToken)") { await playBurst() }
             .onReceive(NotificationCenter.default.publisher(
                 for: .sakinaIconBurst)) { note in
@@ -219,48 +202,17 @@ struct SetIcon: View {
         }
     }
     private func playPop() async {
+        // Build 104: simple delayed pop, no EntranceGate /
+        // viewport / sheet gating — a tile can never sit
+        // at opacity 0 waiting for a gate. Delay capped
+        // like the card stagger; cancellation settles it.
         guard popOn else { popStage = 3; return }
-        // Below the fold: stay posed, pop when really seen —
-        // never spend it unseen (build 98).
-        guard visible else { return }
-        // Covered/inactive mid-pop: snap to rest, never leave a
-        // scaled or invisible tile behind the sheet.
-        guard live else { popStage = 3; return }
         guard poppedFor != popSession else { return }
-        if popReplay == nil,
-           EntranceGate.shared.hasSeen(popSeenKey) {
-            poppedFor = popSession
-            popStage = 3
-            return
-        }
-        let firstScreen = popReplay != nil
-            || EntranceGate.shared.shouldPlay(iconGateKey)
-        if !firstScreen && ScrollActivity.shared.isFastScrolling {
-            // Fast scroll: settled tile, no pop under finger.
-            poppedFor = popSession
-            if popReplay == nil {
-                EntranceGate.shared.markSeen(popSeenKey)
-            }
-            popStage = 3
-            return
-        }
         poppedFor = popSession
-        if popReplay == nil {
-            EntranceGate.shared.markSeen(popSeenKey)
-        }
         var t = Transaction()
         t.disablesAnimations = true
         withTransaction(t) { popStage = 0 }
-        // Below-fold rows pop as they scroll in (short delay),
-        // first-screen rows keep the website stagger.
-        // First-screen stagger counts from the session
-        // window opening, so a tile becoming visible late in
-        // the window does not sit invisible for its full
-        // index delay (build 98).
-        let delay = firstScreen
-            ? max(0.03, Double(motionIndex ?? 0) * 0.07
-                  - EntranceGate.shared.windowAge(iconGateKey))
-            : Double(min(motionIndex ?? 0, 2)) * 0.05
+        let delay = Double(min(max(motionIndex ?? 0, 0), 8)) * 0.055
         if delay > 0 {
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled else { popStage = 3; return }
