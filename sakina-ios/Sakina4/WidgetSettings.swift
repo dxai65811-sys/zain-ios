@@ -308,6 +308,91 @@ struct WidgetPage: View {
             .stroke(SetPal.gold.opacity(0.35), lineWidth: 1))
     }
 
+    private func segmented(options: [(String, String, String?)],
+                           selection: Binding<String>,
+                           onSelect: ((String) -> Void)? = nil) -> some View {
+        HStack(spacing: 4) {
+            ForEach(options, id: \.0) { value, label, number in
+                let active = selection.wrappedValue == value
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { selection.wrappedValue = value }
+                    onSelect?(value)
+                    haptic(true)
+                } label: {
+                    HStack(spacing: 6) {
+                        if let number {
+                            Text(number).font(.system(size: 11, weight: .heavy))
+                                .foregroundStyle(active ? .white : SetPal.muted(scheme))
+                                .frame(width: 19, height: 19)
+                                .background(active
+                                            ? AnyShapeStyle(LinearGradient(
+                                                colors: [SetPal.gold, SetPal.gold2],
+                                                startPoint: .top, endPoint: .bottom))
+                                            : AnyShapeStyle(SetPal.line(scheme)))
+                                .clipShape(Circle())
+                        }
+                        Text(label).font(.system(size: 13.5, weight: .bold))
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .foregroundStyle(active ? .white : SetPal.muted(scheme))
+                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    .background(active ? SetPal.emerald : Color.clear)
+                    .clipShape(RoundedRectangle(cornerRadius: 11))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .background(SetPal.hex(0xf1, 0xe9, 0xd6))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var styleRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(setText("أسلوب الواجهة الثانية — جرّب التلاتة", "widgetStyle"))
+                .font(.system(size: 14, weight: .bold)).foregroundStyle(SetPal.muted(scheme))
+            HStack(spacing: 8) {
+                stylePill("emerald", setText("زمردي", "widgetEmerald"),
+                          SetPal.hex(0x0e, 0x6b, 0x4f),
+                          setText("الأسلوب الزمردي — هوية سكينة", "widgetEmerald"))
+                stylePill("blackGold", setText("أسود وذهبي", "widgetBlackGold"),
+                          Color.black,
+                          setText("أسلوب أسود وذهبي فاخر", "widgetBlackGold"))
+                stylePill("glass", setText("زجاج سائل", "widgetGlass"),
+                          SetPal.hex(0xbf, 0xe3, 0xc9),
+                          setText("زجاج سائل شفاف فوق الخلفية", "widgetGlass"))
+            }
+        }
+    }
+    private func stylePill(_ id: String, _ label: String, _ dot: Color,
+                           _ toast: String) -> some View {
+        let active = style == id
+        return Button {
+            withAnimation(.easeInOut(duration: 0.35)) { style = id }
+            haptic(true)
+            toasts.show(toast, icon: "paintpalette.fill")
+        } label: {
+            HStack(spacing: 7) {
+                Circle().fill(dot).frame(width: 17, height: 17)
+                    .overlay(Circle().stroke(SetPal.gold, lineWidth: 1))
+                Text(label).font(.system(size: 13, weight: .bold))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(active ? .white : SetPal.muted(scheme))
+            .frame(maxWidth: .infinity).padding(.vertical, 10)
+            .background(active ? SetPal.emerald : SetPal.card(scheme))
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(active ? SetPal.emerald : SetPal.line(scheme), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    // MARK: Stage (live phone preview)
+
+    private var stage: some View {
+
     // MARK: Stage (live phone preview)
 
     private var stage: some View {
