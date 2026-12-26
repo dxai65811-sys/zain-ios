@@ -253,12 +253,17 @@ struct SettingsView: View {
                 }
                 }
                 .environment(\.entranceEnabled, false)
-                .modifier(PageEntryOnce())
+                .environmentObject(toasts)
+                .modifier(DestinationEntry(dest: dest))
             }
             .sheet(item: $sheet) { which in
                 sheetContent(which)
-                    .presentationDetents([.large])
+                    .presentationDetents(which == .appearance
+                                         ? [.height(540), .large] : [.large])
                     .presentationDragIndicator(.visible)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .goToTab)) { _ in
+                path = []
             }
             .onAppear { applyPendingDest(); refreshNotifStatus() }
             .onChange(of: path) { _, _ in
@@ -581,124 +586,243 @@ enum SetSheetKind: String, Identifiable {
     var id: String { rawValue }
 }
 
-// MARK: - الواجهة (full page, website system)
+/// Pushed-page entry: website vtEnter for ordinary sections.
+/// Widget + interface pages run their own staggered entry, so the
+/// whole-page transform is skipped there — it duplicated the header
+/// and cards during the push and animated one huge layer.
+struct DestinationEntry: ViewModifier {
+    let dest: String
+    func body(content: Content) -> some View {
+        if dest == L10n.t("widgetSection") || dest == L10n.t("interface") {
+            content
+        } else {
+            content.modifier(PageEntryOnce())
+        }
+    }
+}
+
+// MARK: - الواجهة (full page, website system — copied complete from
+// the Sakina website / approved preview: back «الإعدادات», title +
+// gold diamond, intro, two live-preview cards البسيط/المميز with
+// next prayer + remaining countdown, check + badge, instant switch
+// with Sonner toast + undo, «جرّبها في الرئيسية», light/dark/system,
+// «إيه الفرق؟», staggered entry motion, no duplicate header.)
 
 struct InterfacePage: View {
     @AppStorage("interface") private var interface = "simple"
     @AppStorage("appearance") private var appearance = "system"
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var toasts: ToastCenter
+    @State private var appeared = false
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(L10n.t("interface")).font(.system(size: 28, weight: .bold))
-                        Rectangle().fill(SetPal.gold).frame(width: 9, height: 9)
-                            .rotationEffect(.degrees(45))
-                    }
-                    Text(setText("قسم خاص بيها زي باقي الإعدادات", "interface"))
-                        .font(.caption).foregroundStyle(SetPal.muted(scheme))
-                }
-                .staggeredEntry(0)
+                backRow.entryStep(0, appeared)
+                header.entryStep(1, appeared)
                 Text(setText("اختر شكل رئيسية سكينة المناسب ليك. التبديل فوري، وكل أقسام التطبيق وإعداداته شغالة في الواجهتين بنفس القوة.",
                              "interfaceChoose"))
                     .font(.subheadline).foregroundStyle(SetPal.muted(scheme))
-                    .staggeredEntry(1)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .entryStep(2, appeared)
                 HStack(alignment: .top, spacing: 12) {
                     ifaceCard(id: "simple", title: L10n.t("interfaceSimple"),
                               desc: L10n.t("interfaceSimpleDesc"), dark: false)
-                        .staggeredEntry(2)
+                        .entryStep(3, appeared)
                     ifaceCard(id: "distinctive", title: L10n.t("interfaceDistinctive"),
                               desc: L10n.t("interfaceDistinctiveDesc"), dark: true)
-                        .staggeredEntry(3)
+                        .entryStep(4, appeared)
                 }
-                HStack(spacing: 0) {
-                    ForEach([("light", setText("فاتح", "light")),
-                             ("dark", setText("داكن", "dark")),
-                             ("system", setText("حسب النظام", "systemMode"))], id: \.0) { item in
-                        Button {
-                            if MotionPrefs.page {
-                                withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
-                                    appearance = item.0
-                                }
-                            } else { appearance = item.0 }
-                        } label: {
-                            Text(item.1)
-                                .font(.subheadline.weight(appearance == item.0 ? .bold : .regular))
-                                .foregroundStyle(appearance == item.0 ? .white : SetPal.muted(scheme))
-                                .frame(maxWidth: .infinity).padding(.vertical, 9)
-                                .background(appearance == item.0 ? SetPal.emerald : Color.clear)
-                                .clipShape(RoundedRectangle(cornerRadius: 11))
-                                .contentShape(Rectangle())
-                        }.buttonStyle(.plain)
-                    }
-                }
-                .padding(4).background(SetPal.line(scheme).opacity(0.45))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .staggeredEntry(4)
+                tryButton.entryStep(5, appeared)
+                appearanceSegment.entryStep(6, appeared)
                 SetSectionHead(title: setText("إيه الفرق؟", "interface"), side: "")
-                    .staggeredEntry(5)
+                    .entryStep(7, appeared)
                 SetCard {
                     diffRow(title: L10n.t("interfaceSimple"),
-                            desc: setText("هادئ ونظيف — الصلاة القادمة وخطوات يومك في المقدمة",
+                            desc: setText("هادئ ونظيف — الصلاة القادمة وخطوات يومك في المقدمة، شكل طبيعي قريب من تطبيقات آيفون.",
                                           "interfaceSimpleDesc"))
                     SetDivider()
                     diffRow(title: L10n.t("interfaceDistinctive"),
-                            desc: setText("بطاقات غنية — أذكار وقبلة وآية اليوم وتقدّمك، وتترتب بالسحب",
+                            desc: setText("بطاقات غنية — أذكار وقبلة وآية اليوم وتقدّمك قدامك، والبطاقات تترتب بالسحب على ذوقك.",
                                           "interfaceDistinctiveDesc"))
+                    SetDivider()
+                    diffRow(title: setText("الاتنين", "interface"),
+                            desc: setText("نفس المواقيت والأذكار والمصحف والإعدادات والويدجت — الفرق في شكل الرئيسية بس، والتبديل فوري وتقدر ترجع في أي وقت.",
+                                          "interfaceChoose"))
                 }
+                .entryStep(8, appeared)
             }
-            .padding(16).padding(.bottom, 110)
+            .padding(16).padding(.bottom, 118)
         }
+        .scrollProgressTracking()
+        .overlay(alignment: .top) { ScrollProgressOverlay() }
         .background(SetPal.bg(scheme))
-        .navigationTitle(L10n.t("interface"))
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
+        .onAppear {
+            guard !appeared else { return }
+            if MotionPrefs.entrance {
+                DispatchQueue.main.async {
+                    withAnimation(MotionPrefs.entranceCurve) { appeared = true }
+                }
+            } else { appeared = true }
+        }
+    }
+
+    private var backRow: some View {
+        Button { dismiss() } label: {
+            HStack(spacing: 5) {
+                Image(systemName: L10n.isRTL ? "chevron.right" : "chevron.left")
+                    .font(.system(size: 14, weight: .bold))
+                Text(L10n.t("settings")).font(.system(size: 15, weight: .semibold))
+            }
+            .foregroundStyle(SetPal.emerald2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Text(L10n.t("interface")).font(.system(size: 28, weight: .bold))
+            Rectangle().fill(SetPal.gold).frame(width: 9, height: 9)
+                .rotationEffect(.degrees(45))
+            Spacer()
+        }
+    }
+
+    private var tryButton: some View {
+        Button {
+            haptic(true)
+            let title = interface == "distinctive"
+                ? L10n.t("interfaceDistinctive") : L10n.t("interfaceSimple")
+            toasts.show(setText("دي واجهة \(title)", "interface"),
+                        icon: "house.fill")
+            NotificationCenter.default.post(name: .goToTab, object: nil,
+                                            userInfo: ["tab": 0])
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "house.fill").font(.system(size: 15, weight: .semibold))
+                Text(setText("جرّبها في الرئيسية", "interface"))
+                    .font(.system(size: 16, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity).padding(.vertical, 15)
+            .background(LinearGradient(colors: [SetPal.emerald2, SetPal.emerald],
+                                       startPoint: .top, endPoint: .bottom))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    private var appearanceSegment: some View {
+        HStack(spacing: 0) {
+            ForEach([("light", setText("فاتح", "light")),
+                     ("dark", setText("داكن", "dark")),
+                     ("system", setText("حسب النظام", "systemMode"))], id: \.0) { item in
+                Button {
+                    haptic(true)
+                    if MotionPrefs.page {
+                        withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+                            appearance = item.0
+                        }
+                    } else { appearance = item.0 }
+                } label: {
+                    Text(item.1)
+                        .font(.subheadline.weight(appearance == item.0 ? .bold : .regular))
+                        .foregroundStyle(appearance == item.0 ? .white : SetPal.muted(scheme))
+                        .frame(maxWidth: .infinity).padding(.vertical, 9)
+                        .background(appearance == item.0 ? SetPal.emerald : Color.clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 11))
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+        }
+        .padding(4).background(SetPal.line(scheme).opacity(0.45))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
     private func diffRow(title: String, desc: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.system(size: 15.5, weight: .bold))
-            Text(desc).font(.caption).foregroundStyle(SetPal.muted(scheme))
+        HStack(alignment: .top, spacing: 10) {
+            Text("◆").font(.system(size: 10)).foregroundStyle(SetPal.gold)
+                .padding(.top, 4)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 15.5, weight: .bold))
+                Text(desc).font(.caption).foregroundStyle(SetPal.muted(scheme))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16).padding(.vertical, 13)
     }
 
-    private func ifaceCard(id: String, title: String, desc: String, dark: Bool) -> some View {
-        let next = Prefs.calculator.nextAndPrevious(at: Date()).next
-        return Button {
+    private func select(_ id: String, title: String) {
+        guard interface != id else {
+            haptic(true)
+            toasts.show(setText("واجهة \(title) هي المستخدمة الآن", "usedNow"),
+                        icon: "checkmark.circle.fill")
+            return
+        }
+        let previous = interface
+        let previousTitle = previous == "distinctive"
+            ? L10n.t("interfaceDistinctive") : L10n.t("interfaceSimple")
+        haptic(true)
+        if MotionPrefs.page {
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.78)) {
+                interface = id
+            }
+        } else { interface = id }
+        toasts.show("\(L10n.t("switchedTo")) \(title)",
+                    icon: "square.grid.2x2.fill") {
             if MotionPrefs.page {
-                withAnimation(.spring(response: 0.45, dampingFraction: 0.78)) { interface = id }
-            } else { interface = id }
-            toasts.show("\(L10n.t("switchedTo")) \(title)", icon: "square.grid.2x2.fill")
-        } label: {
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.78)) {
+                    interface = previous
+                }
+            } else { interface = previous }
+            toasts.show("\(L10n.t("switchedTo")) \(previousTitle)",
+                        icon: "arrow.uturn.backward")
+        }
+    }
+
+    private func ifaceCard(id: String, title: String, desc: String, dark: Bool) -> some View {
+        let selected = interface == id
+        return Button { select(id, title: title) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 16)
                         .fill(dark ? SetPal.hex(0x0b, 0x1a, 0x14) : SetPal.hex(0xfa, 0xf6, 0xec))
-                        .frame(height: 168)
+                        .frame(height: 184)
                     VStack(alignment: .leading, spacing: 8) {
                         Text(dark ? HomeData.greeting : L10n.t("homeTab"))
                             .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
                             .padding(.trailing, 34)
                             .foregroundStyle(dark ? .white : SetPal.emerald)
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(LinearGradient(colors: [SetPal.hex(0x0e, 0x5c, 0x43),
-                                                          SetPal.hex(0x07, 0x3d, 0x2b)],
-                                                 startPoint: .leading, endPoint: .trailing))
-                            .frame(height: 64)
-                            .overlay(
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(L10n.t("nextPrayer")).font(.caption2)
-                                        .foregroundStyle(.white.opacity(0.8))
-                                    Text(next.0.name).font(.headline.bold()).foregroundStyle(.white)
-                                    Text(Fmt.time(next.1)).font(.caption.bold())
-                                        .foregroundStyle(SetPal.gold2)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 10)
-                            )
+                        TimelineView(.periodic(from: .now, by: 30)) { context in
+                            let next = Prefs.calculator
+                                .nextAndPrevious(at: context.date).next
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(LinearGradient(colors: [SetPal.hex(0x0e, 0x5c, 0x43),
+                                                              SetPal.hex(0x07, 0x3d, 0x2b)],
+                                                     startPoint: .leading, endPoint: .trailing))
+                                .frame(height: 76)
+                                .overlay(
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(L10n.t("nextPrayer")).font(.caption2)
+                                            .foregroundStyle(.white.opacity(0.8))
+                                        Text(next.0.localizedName)
+                                            .font(.headline.bold()).foregroundStyle(.white)
+                                            .lineLimit(1).minimumScaleFactor(0.7)
+                                        Text("\(Fmt.time(next.1)) · \(setText("متبقي", "remainingWord")) \(Fmt.countdown(next.1.timeIntervalSince(context.date)))")
+                                            .font(.caption.bold()).foregroundStyle(SetPal.gold2)
+                                            .monospacedDigit().lineLimit(1)
+                                            .minimumScaleFactor(0.65)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 10)
+                                )
+                        }
                         if dark {
                             HStack(spacing: 6) {
                                 ForEach(["sunrise.fill", "moon.fill", "location.north.fill",
@@ -709,6 +833,8 @@ struct InterfacePage: View {
                                             .foregroundStyle(SetPal.gold2))
                                 }
                             }
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(Color.white.opacity(0.07)).frame(height: 22)
                         } else {
                             HStack(spacing: 6) {
                                 ForEach([SetPal.hex(0xe9, 0xe6, 0xfb), SetPal.hex(0xfb, 0xf0, 0xd7),
@@ -717,24 +843,29 @@ struct InterfacePage: View {
                                     Circle().fill(c).frame(height: 22)
                                 }
                             }
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(Color.white).frame(height: 22)
                         }
                     }
                     .padding(12)
-                    if interface == id {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(SetPal.emerald2)
-                            .background(Circle().fill(.white))
+                    if selected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 12, weight: .heavy)).foregroundStyle(.white)
+                            .frame(width: 27, height: 27)
+                            .background(SetPal.hex(0x0e, 0x6b, 0x4f)).clipShape(Circle())
                             .padding(8)
+                            .transition(.scale.combined(with: .opacity))
                     }
                 }
                 Text(title).font(.headline).foregroundStyle(.primary)
                 Text(desc).font(.caption).foregroundStyle(SetPal.muted(scheme))
                     .multilineTextAlignment(.leading)
-                Text(interface == id ? L10n.t("usedNow") : L10n.t("tapToTry"))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(selected ? L10n.t("usedNow") : L10n.t("tapToTry"))
                     .font(.caption2.bold())
-                    .foregroundStyle(interface == id ? SetPal.emerald2 : SetPal.muted(scheme))
+                    .foregroundStyle(selected ? SetPal.emerald2 : SetPal.muted(scheme))
                     .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background((interface == id ? SetPal.emerald2 : SetPal.muted(scheme)).opacity(0.12))
+                    .background((selected ? SetPal.emerald2 : SetPal.muted(scheme)).opacity(0.12))
                     .clipShape(Capsule())
             }
             .padding(12)
@@ -742,11 +873,31 @@ struct InterfacePage: View {
             .background(SetPal.card(scheme))
             .clipShape(RoundedRectangle(cornerRadius: 20))
             .overlay(RoundedRectangle(cornerRadius: 20)
-                .stroke(interface == id ? SetPal.gold : SetPal.line(scheme),
-                        lineWidth: interface == id ? 2 : 1))
+                .stroke(selected ? SetPal.gold : SetPal.line(scheme),
+                        lineWidth: selected ? 2 : 1))
+            .shadow(color: selected ? SetPal.gold.opacity(0.30) : .clear,
+                    radius: 9, y: 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
+        .animation(.easeInOut(duration: 0.2), value: selected)
+    }
+}
+
+/// Website staggered entrance for pushed sections: y20 + scale .985
+/// + fade, .65s back-out, stagger .055 — driven by the page's own
+/// appeared state so it plays once on entry without duplicating
+/// content during the navigation push.
+extension View {
+    func entryStep(_ index: Int, _ appeared: Bool) -> some View {
+        let enabled = MotionPrefs.entrance
+        return opacity(appeared || !enabled ? 1 : 0)
+            .offset(y: appeared || !enabled ? 0 : 20)
+            .scaleEffect(appeared || !enabled ? 1 : 0.985)
+            .animation(enabled
+                       ? MotionPrefs.entranceCurve
+                           .delay(Double(min(index, 15)) * 0.055)
+                       : nil, value: appeared)
     }
 }
 
@@ -757,6 +908,7 @@ struct AppearancePage: View {
     @AppStorage("accentTheme") private var accentTheme = "emerald"
     @Environment(\.colorScheme) private var scheme
     @EnvironmentObject var toasts: ToastCenter
+    @State private var appeared = false
     var body: some View {
         VStack(spacing: 0) {
             SetSheetHeader(title: L10n.t("appearance"),
@@ -772,7 +924,9 @@ struct AppearancePage: View {
                     .padding(4)
                     .background(SetPal.line(scheme).opacity(0.45))
                     .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .entryStep(0, appeared)
                     Text(setText("ثيم الألوان", "appearance")).font(.headline)
+                        .entryStep(1, appeared)
                     HStack(spacing: 12) {
                         accentCard("emerald", setText("زمردي وذهبي", "widgetEmerald"),
                                    [SetPal.hex(0x0b, 0x4f, 0x3a), SetPal.hex(0xc6, 0x9a, 0x3d), SetPal.hex(0xfa, 0xf6, 0xec)])
@@ -781,21 +935,34 @@ struct AppearancePage: View {
                         accentCard("navy", setText("كحلي هادئ", "appearance"),
                                    [SetPal.hex(0x1b, 0x24, 0x40), SetPal.hex(0x7a, 0x9b, 0xe0), SetPal.hex(0xe8, 0xee, 0xf8)])
                     }
-                    Text(setText("ثيم الألوان يتطبق على صفحة الإعدادات دلوقتي، وباقي الصفحات تاخده مع دورها صفحة صفحة.",
+                    .entryStep(2, appeared)
+                    Text(setText("ثيم الألوان والمظهر بيتطبقوا على التطبيق كله فورًا.",
                                  "appearance"))
                         .font(.caption).foregroundStyle(SetPal.muted(scheme))
+                        .entryStep(3, appeared)
                 }
                 .padding(.horizontal, 20)
             }
             SetDoneButton()
         }
         .background(SetPal.bg(scheme))
-        .navigationTitle(L10n.t("appearance"))
-        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            guard !appeared else { return }
+            if MotionPrefs.entrance {
+                DispatchQueue.main.async {
+                    withAnimation(MotionPrefs.entranceCurve) { appeared = true }
+                }
+            } else { appeared = true }
+        }
     }
     private func modeButton(_ key: String, _ label: String) -> some View {
         Button {
-            appearance = key
+            haptic(true)
+            if MotionPrefs.page {
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+                    appearance = key
+                }
+            } else { appearance = key }
             toasts.show(key == "system" ? setText("المظهر يتبع نظام جهازك", "systemMode")
                         : key == "dark" ? setText("المظهر الداكن", "dark")
                         : setText("المظهر الفاتح", "light"), icon: "moon.fill")
@@ -803,7 +970,7 @@ struct AppearancePage: View {
             Text(label).font(.subheadline.weight(appearance == key ? .bold : .regular))
                 .foregroundStyle(appearance == key ? .white : SetPal.muted(scheme))
                 .frame(maxWidth: .infinity).padding(.vertical, 9)
-                .background(appearance == key ? SetPal.emerald2 : Color.clear)
+                .background(appearance == key ? SetPal.emerald : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 11))
                 .contentShape(Rectangle())
         }
@@ -811,14 +978,27 @@ struct AppearancePage: View {
     }
     private func accentCard(_ key: String, _ label: String, _ dots: [Color]) -> some View {
         Button {
-            accentTheme = key
-            toasts.show(setText("تم تطبيق الثيم على الإعدادات", "doneWord"), icon: "paintpalette.fill")
+            haptic(true)
+            if MotionPrefs.page {
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.78)) {
+                    accentTheme = key
+                }
+            } else { accentTheme = key }
+            toasts.show(setText("تم تطبيق الثيم على التطبيق كله", "doneWord"),
+                        icon: "paintpalette.fill")
         } label: {
             VStack(spacing: 8) {
                 HStack(spacing: 6) {
-                    ForEach(dots, id: \.self) { c in Circle().fill(c).frame(width: 22, height: 22) }
+                    ForEach(dots, id: \.self) { c in
+                        Circle().fill(c).frame(width: 22, height: 22)
+                            .overlay(Circle().stroke(SetPal.line(scheme), lineWidth: 1))
+                    }
                 }
                 Text(label).font(.caption.bold()).foregroundStyle(.primary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 16))
+                    .foregroundStyle(accentTheme == key ? SetPal.gold : Color.clear)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 14)
             .background(SetPal.card(scheme))
@@ -826,9 +1006,12 @@ struct AppearancePage: View {
             .overlay(RoundedRectangle(cornerRadius: 16)
                 .stroke(accentTheme == key ? SetPal.gold : SetPal.line(scheme),
                         lineWidth: accentTheme == key ? 2 : 1))
+            .shadow(color: accentTheme == key ? SetPal.gold.opacity(0.30) : .clear,
+                    radius: 8, y: 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
+        .animation(.easeInOut(duration: 0.2), value: accentTheme == key)
     }
 }
 

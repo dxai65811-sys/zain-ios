@@ -5,8 +5,23 @@ import WidgetKit
 /// الويدجت يحسب بنفسه على الافتراضي بدل عرض بيانات وهمية.
 enum WidgetSync {
     static let appGroup = "group.com.dx.sakina"
+    private static var lastSync = Date.distantPast
+    private static var pending = false
+
+    /// Deferred + coalesced: entering the section must never block the
+    /// navigation push on App Group writes / timeline reloads.
+    static func syncDeferred() {
+        guard !pending else { return }
+        pending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+            pending = false
+            sync()
+        }
+    }
 
     static func sync() {
+        if Date().timeIntervalSince(lastSync) < 1.5 { return }
+        lastSync = Date()
         guard let group = UserDefaults(suiteName: appGroup) else { return }
         let standard = UserDefaults.standard
         let city = Prefs.city
@@ -43,6 +58,7 @@ struct WidgetPage: View {
     @State private var appearanceTab = ""        // "" = حسب الجهاز، light | dark
     @State private var highlight: String? = nil
     @State private var verdictShown = false
+    @State private var appeared = false
 
     private var previewScheme: ColorScheme {
         appearanceTab == "light" ? .light : appearanceTab == "dark" ? .dark : scheme
@@ -51,12 +67,12 @@ struct WidgetPage: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    header.staggeredEntry(0)
-                    faceChooser.staggeredEntry(1)
-                    stageSection(proxy).staggeredEntry(2)
-                    allWidgets(proxy).scrollReveal(0)
-                    addSteps.scrollReveal(1)
+                LazyVStack(alignment: .leading, spacing: 18) {
+                    header.entryStep(0, appeared)
+                    faceChooser.entryStep(1, appeared)
+                    stageSection(proxy).entryStep(2, appeared)
+                    allWidgets(proxy)
+                    addSteps
                 }
                 .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 118)
             }
@@ -68,10 +84,16 @@ struct WidgetPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             previewTab = face
-            WidgetSync.sync()
+            WidgetSync.syncDeferred()
+            guard !appeared else { return }
+            if MotionPrefs.entrance {
+                DispatchQueue.main.async {
+                    withAnimation(MotionPrefs.entranceCurve) { appeared = true }
+                }
+            } else { appeared = true }
         }
-        .onChange(of: face) { _, new in WidgetSync.sync(); _ = new }
-        .onChange(of: style) { _, _ in WidgetSync.sync() }
+        .onChange(of: face) { _, new in WidgetSync.syncDeferred(); _ = new }
+        .onChange(of: style) { _, _ in WidgetSync.syncDeferred() }
     }
 
     // MARK: Header + face chooser
@@ -523,6 +545,7 @@ struct WidgetPage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
+        .scrollReveal(0)
     }
 
     private var addSteps: some View {
@@ -936,7 +959,6 @@ struct WidgetPage: View {
                 if faceID == "strong" {
                     SunArcPreview(today: today, now: context.date, next: next.0)
                         .frame(height: mini ? 64 : 104)
-                        .animation(.easeInOut(duration: 1.2), value: context.date)
                 }
                 Text(setText("الصلاة القادمة", "nextPrayer"))
                     .font(.system(size: mini ? 12.5 : 14, weight: .semibold))

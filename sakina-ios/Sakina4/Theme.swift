@@ -11,11 +11,46 @@ enum Theme {
     static func hex(_ r: Double, _ g: Double, _ b: Double) -> Color {
         Color(red: r / 255, green: g / 255, blue: b / 255)
     }
-    static let emerald = hex(0x07, 0x50, 0x3c)
-    static let emerald2 = hex(0x0a, 0x6b, 0x50)
-    static let emeraldDeep = hex(0x05, 0x44, 0x33)
-    static let gold = hex(0xc9, 0x97, 0x2f)
-    static let goldLight = hex(0xe3, 0xb3, 0x4e)
+    /// Colour theme chosen in «المظهر» applies app-wide (website
+    /// system): emerald+gold default, black+gold, calm navy.
+    static var accent: String {
+        UserDefaults.standard.string(forKey: "accentTheme") ?? "emerald"
+    }
+    static var emerald: Color {
+        switch accent {
+        case "blackgold": return hex(0x2c, 0x21, 0x10)
+        case "navy": return hex(0x1b, 0x24, 0x40)
+        default: return hex(0x07, 0x50, 0x3c)
+        }
+    }
+    static var emerald2: Color {
+        switch accent {
+        case "blackgold": return hex(0x8a, 0x64, 0x14)
+        case "navy": return hex(0x33, 0x50, 0x9e)
+        default: return hex(0x0a, 0x6b, 0x50)
+        }
+    }
+    static var emeraldDeep: Color {
+        switch accent {
+        case "blackgold": return hex(0x14, 0x10, 0x0a)
+        case "navy": return hex(0x12, 0x1a, 0x30)
+        default: return hex(0x05, 0x44, 0x33)
+        }
+    }
+    static var gold: Color {
+        switch accent {
+        case "blackgold": return hex(0xdd, 0xb1, 0x5e)
+        case "navy": return hex(0x7a, 0x9b, 0xe0)
+        default: return hex(0xc9, 0x97, 0x2f)
+        }
+    }
+    static var goldLight: Color {
+        switch accent {
+        case "blackgold": return hex(0xf0, 0xcd, 0x82)
+        case "navy": return hex(0xa9, 0xc2, 0xf2)
+        default: return hex(0xe3, 0xb3, 0x4e)
+        }
+    }
     static let violet = hex(0x5b, 0x4b, 0xc4)
     static func bg(_ scheme: ColorScheme, distinctive: Bool) -> Color {
         if distinctive {

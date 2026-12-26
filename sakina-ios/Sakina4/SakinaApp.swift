@@ -11,6 +11,7 @@ struct RootView: View {
     @AppStorage("language") private var language = ""
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("fontFamily") private var fontFamily = "default"
+    @AppStorage("accentTheme") private var accentTheme = "emerald"
     @StateObject private var toasts = ToastCenter()
     @State private var tab = 0
     @State private var previousTab = 0
@@ -94,6 +95,9 @@ struct RootView: View {
                 language = ""
             }
             introSeenFor = "4.0"
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .goToTab)) { note in
+            if let target = note.userInfo?["tab"] as? Int { tabBinding.wrappedValue = target }
         }
         .onReceive(NotificationCenter.default.publisher(for: .barScrollOffset)) { note in
             // Website system: hide scrolling down past 150, show scrolling
@@ -251,6 +255,7 @@ struct WebsiteTabBar: View {
 
 extension Notification.Name {
     static let barScrollOffset = Notification.Name("barScrollOffset")
+    static let goToTab = Notification.Name("sakinaGoToTab")
 }
 
 extension View {
