@@ -114,6 +114,16 @@ struct SetIcon: View {
             )
             .modifier(IconShine(index: motionIndex ?? 0, pageActive: motionIndex != nil))
             .clipShape(RoundedRectangle(cornerRadius: 10))
+            // icBurst gold ring: 0 0 0 7px rgba(227,179,78,.35)
+            // at the 30% peak, clearing by 700ms.
+            .overlay(RoundedRectangle(cornerRadius: 13)
+                .stroke(Color(red: 227 / 255, green: 179 / 255,
+                              blue: 78 / 255).opacity(0.35), lineWidth: 7)
+                .padding(-3.5)
+                .opacity(popOn && burstStage == 1 ? 1 : 0))
+            .shadow(color: .black.opacity(popOn && burstStage == 1 ? 0.3 : 0.18),
+                    radius: popOn && burstStage == 1 ? 12 : 4,
+                    y: popOn && burstStage == 1 ? 10 : 2)
             .scaleEffect(popOn ? tileScale : 1)
             .rotationEffect(.degrees(popOn ? tileRotation : 0))
             .opacity(popOn && popStage == 0 ? 0 : 1)

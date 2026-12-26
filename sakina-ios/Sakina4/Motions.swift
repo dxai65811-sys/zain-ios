@@ -214,7 +214,7 @@ final class IconMotionClock: ObservableObject {
     }
     /// Keyframe interpolation with ease-in-out between points,
     /// matching CSS keyframes (points are (fraction, value)).
-    static func key(_ points: [(Double, Double)], at f: Double) -> Double {
+    static func key(_ points: [(Double, Double)], _ f: Double) -> Double {
         guard let first = points.first, let last = points.last else { return 0 }
         if f <= first.0 { return first.1 }
         if f >= last.0 { return last.1 }
