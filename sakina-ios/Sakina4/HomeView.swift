@@ -228,7 +228,7 @@ struct HomeView: View {
                 })
         }
         customizeCard(simple: false)
-        Text("سكينة — طمأنينة في كل لحظة")
+        Text(setText("سكينة — طمأنينة في كل لحظة", "aboutTagline"))
             .font(.system(size: 13)).foregroundStyle(muted)
             .frame(maxWidth: .infinity).padding(.top, 4)
     }
@@ -517,7 +517,7 @@ struct HomeView: View {
             HStack {
                 Text(L10n.t("salawat")).font(.system(size: 19, weight: .semibold)).foregroundStyle(ink)
                 Spacer()
-                Text(L10n.t("discover")).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.gold)
+                Text(L10n.t("discover")).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.goldText(scheme))
             }
             Text(L10n.t("salawatDiscoverSub")).font(.system(size: 13)).foregroundStyle(muted)
                 .padding(.top, 3)
@@ -551,7 +551,7 @@ struct HomeView: View {
     var wirdGrid: some View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
             gridCard("book", L10n.t("dailyWird"),
-                     "\(L10n.t("wirdToday")): \(L10n.num(HomeData.wirdPages)) \(L10n.t("ofWord")) \(L10n.num(4)) \(L10n.t("pagesWord"))",
+                     "\(L10n.t("wirdToday")): \(L10n.num(HomeData.wirdPages)) \(L10n.t("ofWord")) \(L10n.num(HomeData.wirdGoal)) \(L10n.t("pagesWord"))",
                      green: true) { openAdhkar("khatma") }
             gridCard("star", continueTitle, continueSub, green: false) { tab = 2 }
         }
@@ -636,7 +636,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(L10n.t("momentDhikr")).font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Theme.emerald2)
+                    .foregroundStyle(Theme.emeraldText(scheme))
                 Spacer()
                 Text("\(L10n.num(100)) \(L10n.t("timesWord"))")
                     .font(.system(size: 13)).foregroundStyle(muted)
@@ -676,8 +676,8 @@ struct HomeView: View {
                         "\(L10n.num(HomeData.prayersPassed())) \(L10n.t("ofWord")) \(L10n.num(5))",
                         Double(HomeData.prayersPassed()) / 5)
             progressRow(L10n.t("wirdWord"),
-                        "\(L10n.num(HomeData.wirdPages)) \(L10n.t("ofWord")) \(L10n.num(4)) \(L10n.t("pagesWord"))",
-                        Double(HomeData.wirdPages) / 4)
+                        "\(L10n.num(HomeData.wirdPages)) \(L10n.t("ofWord")) \(L10n.num(HomeData.wirdGoal)) \(L10n.t("pagesWord"))",
+                        Double(min(HomeData.wirdPages, HomeData.wirdGoal)) / Double(HomeData.wirdGoal))
             progressRow(L10n.t("adhkarWord"), "\(L10n.num(percent))٪", Double(percent) / 100)
         }
         .padding(16).background(Theme.card(scheme))
@@ -690,7 +690,7 @@ struct HomeView: View {
             HStack {
                 Text(label).font(.system(size: 14)).foregroundStyle(ink)
                 Spacer()
-                Text(value).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.gold)
+                Text(value).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.goldText(scheme))
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -719,7 +719,7 @@ struct HomeView: View {
              [Theme.hex(0x6a, 0x5a, 0xe0), Theme.hex(0x46, 0x36, 0xa8)],
              { openAdhkar("tasbeeh") }),
             (L10n.t("wirdToday"), L10n.t("khatma"),
-             "\(L10n.t("wirdDoneToday")) \(L10n.num(HomeData.wirdPages)) \(L10n.t("ofWord")) \(L10n.num(4)) \(L10n.t("pagesWord"))",
+             "\(L10n.t("wirdDoneToday")) \(L10n.num(HomeData.wirdPages)) \(L10n.t("ofWord")) \(L10n.num(HomeData.wirdGoal)) \(L10n.t("pagesWord"))",
              L10n.t("openKhatma"),
              [Theme.hex(0x1b, 0x7f, 0x9e), Theme.hex(0x0d, 0x4a, 0x63)],
              { openAdhkar("khatma") }),
@@ -1082,7 +1082,7 @@ struct HomeView: View {
         } label: {
             HStack(spacing: 14) {
                 Circle().fill(Theme.soft(scheme)).frame(width: 50, height: 50)
-                    .overlay(Image(systemName: "star").foregroundStyle(Theme.gold))
+                    .overlay(Image(systemName: "star").foregroundStyle(Theme.goldText(scheme)))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L10n.t("verseOfDay")).font(.system(size: 17.5, weight: .semibold)).foregroundStyle(ink)
                     Text(HomeData.verseOfDay.0).font(AppFont.quran(size: 17))
@@ -1112,7 +1112,7 @@ struct HomeView: View {
             stepRow("pray", "\(L10n.t("prayStep")) \(next.0.localizedName)",
                     "\(remainText(next.1.timeIntervalSinceNow)) — \(bellOn(next.0) ? L10n.t("bellEnabled") : L10n.t("bellDisabled"))")
             stepRow("wird", L10n.t("readWird"),
-                    "\(L10n.t("wirdToday")): \(L10n.num(HomeData.wirdPages)) \(L10n.t("ofWord")) \(L10n.num(4)) \(L10n.t("pagesWord"))")
+                    "\(L10n.t("wirdToday")): \(L10n.num(HomeData.wirdPages)) \(L10n.t("ofWord")) \(L10n.num(HomeData.wirdGoal)) \(L10n.t("pagesWord"))")
             stepRow("adhkar", L10n.t("eveningAdhkar"),
                     "\(L10n.num(stats.done)) \(L10n.t("ofWord")) \(L10n.num(stats.total)) \(L10n.t("adhkarWord"))")
         }
@@ -1184,7 +1184,7 @@ struct HomeView: View {
                     Text(L10n.t("chooseFirst")).font(.system(size: 13.5)).foregroundStyle(muted)
                 }
                 Spacer()
-                Image(systemName: "square.grid.2x2").font(.system(size: 20)).foregroundStyle(Theme.gold)
+                Image(systemName: "square.grid.2x2").font(.system(size: 20)).foregroundStyle(Theme.goldText(scheme))
             }
             .padding(18).background(Theme.card(scheme))
             .clipShape(RoundedRectangle(cornerRadius: 24))
@@ -1263,7 +1263,7 @@ struct HomeView: View {
             HStack(spacing: 12) {
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.gold)
+                    .foregroundStyle(Theme.goldText(scheme))
                     .frame(width: 40, height: 40)
                     .background(Theme.hex(0xf3, 0xe9, 0xd2).opacity(scheme == .dark ? 0.18 : 1))
                     .clipShape(RoundedRectangle(cornerRadius: 11))
@@ -1291,7 +1291,7 @@ struct HomeView: View {
     func arrowSquare(_ symbol: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 14, weight: .bold))
-                .foregroundStyle(Theme.gold)
+                .foregroundStyle(Theme.goldText(scheme))
                 .frame(width: 40, height: 40)
                 .background(Theme.hex(0xf3, 0xe9, 0xd2).opacity(scheme == .dark ? 0.18 : 1))
                 .clipShape(RoundedRectangle(cornerRadius: 11))

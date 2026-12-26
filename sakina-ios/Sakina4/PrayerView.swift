@@ -21,8 +21,9 @@ struct PrayerView: View {
     @State private var showCalendar = false
     @State private var showQibla = false
     @State private var bellTick = 0
-    @State private var tblTab = 0            // 0 prayers, 1 achievements
+    @AppStorage("prayerTblTab") private var tblTab = 0  // survives tab switches
     @State private var tblQuery = ""
+    @State private var tblDebounced = ""
     @State private var sortKey = "time"
     @State private var sortDir = 1
     @EnvironmentObject var toasts: ToastCenter
@@ -254,7 +255,7 @@ struct PrayerView: View {
             Text(title).font(.system(size: 12.5, weight: .semibold))
                 .lineLimit(1).minimumScaleFactor(0.8)
             Text(Fmt.time(time)).font(.system(size: 13, weight: .bold)).monospacedDigit()
-                .foregroundStyle(SetPal.emerald2)
+                .foregroundStyle(Theme.emeraldText(scheme))
         }
         .frame(maxWidth: .infinity).padding(.vertical, 13)
         .background(SetPal.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
@@ -330,9 +331,9 @@ struct PrayerView: View {
                           : (entry.time <= Date() ? "done" : "coming"),
                       isNext: entry.prayer == next)
         }
-        if !tblQuery.isEmpty {
-            rows = rows.filter { ArabicSearch.matches($0.prayer.localizedName, tblQuery)
-                || ArabicSearch.matches($0.prayer.name, tblQuery) }
+        if !tblDebounced.isEmpty {
+            rows = rows.filter { ArabicSearch.matches($0.prayer.localizedName, tblDebounced)
+                || ArabicSearch.matches($0.prayer.name, tblDebounced) }
         }
         rows.sort { a, b in
             let less: Bool
@@ -349,20 +350,23 @@ struct PrayerView: View {
 
     var tblStats: [TblStat] {
         let adhkar = HomeData.adhkarProgress()
-        let planPages = max(1, UserDefaults.standard.object(forKey: "khatmaPlanPages") as? Int ?? 4)
+        let planPages = HomeData.wirdGoal
         var rows = [
             TblStat(name: L10n.t("prayersPassedToday"), done: HomeData.prayersPassed(), max: 5),
             TblStat(name: L10n.t("dailyWird"), done: HomeData.wirdPages, max: planPages),
             TblStat(name: L10n.t("adhkarWord"), done: adhkar.done, max: adhkar.total),
             TblStat(name: L10n.t("tasbeeh"),
-                    done: UserDefaults.standard.integer(forKey: "tasbeehCount"), max: 100),
+                    done: UserDefaults.standard.integer(forKey: "tasbeehCount"),
+                    max: max(1, UserDefaults.standard.object(forKey: "tasbeehTarget") as? Int ?? 33)),
             TblStat(name: L10n.t("salawat"),
-                    done: UserDefaults.standard.integer(forKey: "salawatCount"), max: 100),
+                    done: UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
+                        ? UserDefaults.standard.integer(forKey: "salawatCount") : 0,
+                    max: max(1, UserDefaults.standard.object(forKey: "salawatTarget") as? Int ?? 100)),
             TblStat(name: "\(L10n.t("khatma")) (\(L10n.t("pagesWord")))",
-                    done: UserDefaults.standard.integer(forKey: "khatmaPagesTotal"), max: 604),
+                    done: min(604, UserDefaults.standard.integer(forKey: "khatmaPagesTotal")), max: 604),
         ]
-        if !tblQuery.isEmpty {
-            rows = rows.filter { ArabicSearch.matches($0.name, tblQuery) }
+        if !tblDebounced.isEmpty {
+            rows = rows.filter { ArabicSearch.matches($0.name, tblDebounced) }
         }
         rows.sort { a, b in
             let less: Bool
@@ -418,6 +422,10 @@ struct PrayerView: View {
             .background(SetPal.card(scheme))
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(SetPal.line(scheme), lineWidth: 1))
+            .task(id: tblQuery) {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                if !Task.isCancelled { tblDebounced = tblQuery }
+            }
             HStack(spacing: 4) {
                 tblPill(0, L10n.t("prayerTimes"))
                 tblPill(1, L10n.t("myAchievement"))
@@ -570,11 +578,19 @@ struct PrayerView: View {
 /// denied permission turns the toggles back off instead of lying "enabled".
 enum NotificationScheduler {
     static let prefixes = ["prayer-", "prayer10-", "ramadan-", "salawat-"]
-    static func rescheduleAll() {
+    /// `requestIfNeeded` false on launch/foreground renewals: renewing
+    /// must never pop a permission prompt over the intro, and users who
+    /// never enabled anything are left alone entirely.
+    static func rescheduleAll(requestIfNeeded: Bool = true) {
+        let defaults = UserDefaults.standard
+        let anyOn = ["notifOn", "salawatOn", "ramadanAlerts"]
+            .contains { defaults.bool(forKey: $0) }
+        if !requestIfNeeded && !anyOn { return }
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
             switch settings.authorizationStatus {
             case .notDetermined:
+                guard requestIfNeeded else { return }
                 center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
                     if granted { schedule() } else { turnAllOff() }
                 }
@@ -608,8 +624,9 @@ enum NotificationScheduler {
                 pending.map(\.identifier).filter { id in prefixes.contains { id.hasPrefix($0) } })
             let calc = Prefs.calculator
             var budget = 61
-            func add(_ id: String, _ body: String, _ fire: Date, repeats: Bool = false) {
-                guard budget > 0 else { return }
+            @discardableResult
+            func add(_ id: String, _ body: String, _ fire: Date, repeats: Bool = false) -> Bool {
+                guard budget > 0 else { return false }
                 let content = UNMutableNotificationContent()
                 content.title = L10n.lang == "ar" ? "سكينة" : "Sakina"
                 content.body = body
@@ -622,13 +639,15 @@ enum NotificationScheduler {
                     var comps = DateComponents(); comps.minute = 0
                     trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
                 } else {
-                    guard fire > Date() else { return }
+                    guard fire > Date() else { return false }
+                    // Include seconds: minute-only fired up to 59s early.
                     let comps = Calendar.current.dateComponents(
-                        [.year, .month, .day, .hour, .minute], from: fire)
+                        [.year, .month, .day, .hour, .minute, .second], from: fire)
                     trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
                 }
                 center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
                 budget -= 1
+                return true
             }
             func bellOn(_ prayer: Prayer) -> Bool {
                 defaults.object(forKey: "bell-\(prayer.rawValue)") as? Bool ?? true
@@ -643,22 +662,28 @@ enum NotificationScheduler {
                     guard let day = Calendar.current.date(byAdding: .day, value: offset, to: Date()) else { continue }
                     for entry in calc.times(on: day).ordered
                     where entry.prayer.isPrayer && bellOn(entry.prayer) && count < 35 {
-                        add("prayer-\(offset)-\(entry.prayer.rawValue)",
-                            "\(L10n.t("prayerNow")) \(entry.prayer.localizedName)", entry.time)
-                        count += 1
+                        if add("prayer-\(offset)-\(entry.prayer.rawValue)",
+                               "\(L10n.t("prayerNow")) \(entry.prayer.localizedName)", entry.time) {
+                            count += 1
+                        }
                     }
                 }
             }
-            if defaults.bool(forKey: "reminder10") {
+            // reminder10 defaults ON in Settings UI; read it the same
+            // way here (bool(forKey:) read unset as false = UI/scheduler
+            // disagreement), and only as part of prayer alerts.
+            if defaults.bool(forKey: "notifOn"),
+               defaults.object(forKey: "reminder10") as? Bool ?? true {
                 var count = 0
                 for offset in 0..<3 where count < 15 {
                     guard let day = Calendar.current.date(byAdding: .day, value: offset, to: Date()) else { continue }
                     for entry in calc.times(on: day).ordered
                     where entry.prayer.isPrayer && bellOn(entry.prayer) && count < 15 {
-                        add("prayer10-\(offset)-\(entry.prayer.rawValue)",
-                            "\(L10n.t("prayerSoon")) \(entry.prayer.localizedName)",
-                            entry.time.addingTimeInterval(-600))
-                        count += 1
+                        if add("prayer10-\(offset)-\(entry.prayer.rawValue)",
+                               "\(L10n.t("prayerSoon")) \(entry.prayer.localizedName)",
+                               entry.time.addingTimeInterval(-600)) {
+                            count += 1
+                        }
                     }
                 }
             }
@@ -669,10 +694,9 @@ enum NotificationScheduler {
                     guard let day = Calendar.current.date(byAdding: .day, value: offset, to: Date()),
                           RamadanInfo.hijri.component(.month, from: day) == 9 else { continue }
                     let times = calc.times(on: day)
-                    add("ramadan-iftar-\(offset)", "\(L10n.t("iftarTime")) 🌙", times.time(for: .maghrib))
-                    add("ramadan-suhoor-\(offset)", "\(L10n.t("suhoorWord")): \(L10n.t("suhoorSoon"))",
-                        times.time(for: .fajr).addingTimeInterval(-1200))
-                    count += 2
+                    if add("ramadan-iftar-\(offset)", "\(L10n.t("iftarTime")) 🌙", times.time(for: .maghrib)) { count += 1 }
+                    if add("ramadan-suhoor-\(offset)", "\(L10n.t("suhoorWord")): \(L10n.t("suhoorSoon"))",
+                           times.time(for: .fajr).addingTimeInterval(-1200)) { count += 1 }
                 }
             }
         }
@@ -703,6 +727,7 @@ final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegat
 }
 
 struct QiblaSheet: View {
+    @Environment(\.colorScheme) private var scheme
     @StateObject private var compass = HeadingManager()
     @Environment(\.dismiss) private var dismiss
     var bearing: Double {
@@ -731,7 +756,7 @@ struct QiblaSheet: View {
                 GlassQiblaCompass(bearing: bearing, heading: compass.heading, distanceKm: distanceKm)
                 Text("\(Int(bearing.rounded()))° \(L10n.t("fromNorth"))").font(.title3.bold())
                 Text("\(L10n.t("kaabaDistance")): \(Int(distanceKm.rounded())) كم")
-                    .font(.headline).foregroundStyle(Theme.emerald)
+                    .font(.headline).foregroundStyle(Theme.emeraldText(scheme))
                 Text(compass.denied ? L10n.t("locationDenied") : L10n.t("calibrate"))
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }

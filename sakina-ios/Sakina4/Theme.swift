@@ -73,10 +73,28 @@ enum Theme {
     static func soft(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? hex(0x0d, 0x2a, 0x20) : hex(0xee, 0xf4, 0xee)
     }
+    /// Emerald/gold as TEXT on the page ground: the fill colours
+    /// (#07503C / #C9972F) fail contrast on the dark ground, so text
+    /// uses lightened variants in dark mode. Fills keep emerald/gold.
+    static func emeraldText(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? hex(0x7f, 0xd6, 0xb4) : emerald2
+    }
+    static func goldText(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? goldLight : hex(0x8a, 0x64, 0x14)
+    }
 }
 
-/// Chosen font family, applied for real to Qur'an/verse/dhikr text.
+/// Chosen font family: Qur'an/verse/dhikr text via quran(size:), and
+/// the whole interface via design (RootView .fontDesign + rebuild id).
 enum AppFont {
+    static var design: Font.Design {
+        switch UserDefaults.standard.string(forKey: "fontFamily") ?? "default" {
+        case "rounded": return .rounded
+        case "serif", "georgia", "palatino", "times": return .serif
+        case "courier": return .monospaced
+        default: return .default
+        }
+    }
     static func quran(size: CGFloat) -> Font {
         switch UserDefaults.standard.string(forKey: "fontFamily") ?? "default" {
         case "rounded": return .system(size: size, design: .rounded)
@@ -126,9 +144,18 @@ struct GradientIcon: View {
             Circle()
                 .fill((colors.first ?? Theme.emerald).opacity(scheme == .dark ? 0.22 : 0.13))
                 .frame(width: size, height: size)
-                .overlay(AnimatedSymbol(symbol: symbol)
-                    .font(.system(size: size * 0.46, weight: .regular))
-                    .foregroundStyle(colors.first ?? Theme.emerald))
+                .overlay(ZStack {
+                    AnimatedSymbol(symbol: symbol)
+                        .font(.system(size: size * 0.46, weight: .regular))
+                        .foregroundStyle(colors.first ?? Theme.emerald)
+                    // Dark ground: saturated fill colours are too dark
+                    // as icon ink; a white wash lifts contrast.
+                    if scheme == .dark {
+                        AnimatedSymbol(symbol: symbol)
+                            .font(.system(size: size * 0.46, weight: .regular))
+                            .foregroundStyle(.white.opacity(0.55))
+                    }
+                })
         }
     }
 }
@@ -321,7 +348,7 @@ enum CityNames {
         "القاهرة": "Cairo", "الإسكندرية": "Alexandria", "مكة المكرمة": "Makkah",
         "المدينة المنورة": "Madinah", "الرياض": "Riyadh", "دبي": "Dubai",
         "أبوظبي": "Abu Dhabi", "الكويت": "Kuwait City", "الدوحة": "Doha",
-        "عمّان": "Amman", "القدس": "Jerusalem", "إسطنبول": "Istanbul",
+        "عمّان": "Amman", "القدس": "Jerusalem", "موقعي الحالي": "My location", "إسطنبول": "Istanbul",
         "لندن": "London", "مصر": "Egypt", "السعودية": "Saudi Arabia",
         "الإمارات": "UAE", "قطر": "Qatar", "الأردن": "Jordan",
         "فلسطين": "Palestine", "تركيا": "Türkiye", "بريطانيا": "United Kingdom"

@@ -97,7 +97,7 @@ struct LocationPage: View {
                                     Spacer()
                                     if Prefs.city.name == city.0 {
                                         Text(setText("الحالية", "usedNow")).font(.caption2.bold())
-                                            .foregroundStyle(SetPal.emerald2)
+                                            .foregroundStyle(Theme.emeraldText(scheme))
                                             .padding(.horizontal, 10).padding(.vertical, 4)
                                             .background(SetPal.emerald2.opacity(0.12))
                                             .clipShape(Capsule())
@@ -126,7 +126,7 @@ struct LocationPage: View {
                                     Spacer()
                                     if method == m.rawValue {
                                         Text(setText("الحالية", "usedNow")).font(.caption2.bold())
-                                            .foregroundStyle(SetPal.emerald2)
+                                            .foregroundStyle(Theme.emeraldText(scheme))
                                             .padding(.horizontal, 10).padding(.vertical, 4)
                                             .background(SetPal.emerald2.opacity(0.12))
                                             .clipShape(Capsule())
@@ -183,7 +183,7 @@ struct LocationPage: View {
         Button {
             madhab = key
             syncAll()
-            toasts.show("حساب العصر: \(label)", icon: "sun.min.fill")
+            toasts.show(setText("حساب العصر: \(label)", "madhab"), icon: "sun.min.fill")
         } label: {
             Text(label).font(.subheadline.weight(madhab == key ? .bold : .regular))
                 .foregroundStyle(madhab == key ? .primary : SetPal.muted(scheme))
@@ -263,7 +263,7 @@ struct StoragePage: View {
                                                 "cacheCleared"), icon: "trash.fill")
                         } label: {
                             Text(setText("مسح المؤقت", "clearCache")).font(.headline)
-                                .foregroundStyle(SetPal.emerald2)
+                                .foregroundStyle(Theme.emeraldText(scheme))
                                 .frame(maxWidth: .infinity).padding(.vertical, 14)
                                 .background(SetPal.card(scheme))
                                 .clipShape(RoundedRectangle(cornerRadius: 16))
@@ -293,7 +293,7 @@ struct StoragePage: View {
                         .overlay(RoundedRectangle(cornerRadius: 16)
                             .stroke(SetPal.line(scheme), lineWidth: 1))
                     Button { restoreBackup() } label: {
-                        Text(L10n.t("restoreBackup")).font(.headline).foregroundStyle(SetPal.emerald2)
+                        Text(L10n.t("restoreBackup")).font(.headline).foregroundStyle(Theme.emeraldText(scheme))
                             .frame(maxWidth: .infinity).padding(.vertical, 13)
                             .background(SetPal.emerald2.opacity(0.12))
                             .clipShape(RoundedRectangle(cornerRadius: 16))
@@ -331,7 +331,7 @@ struct StoragePage: View {
                 Text(desc).font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
             }
             Spacer()
-            Text(chip).font(.caption2.bold()).foregroundStyle(SetPal.emerald2)
+            Text(chip).font(.caption2.bold()).foregroundStyle(Theme.emeraldText(scheme))
                 .padding(.horizontal, 10).padding(.vertical, 4)
                 .background(SetPal.emerald2.opacity(0.12)).clipShape(Capsule())
         }
@@ -339,14 +339,27 @@ struct StoragePage: View {
     }
 
     private func exportBackup() {
-        let keys = ["interface", "language", "appearance", "accentTheme", "cityName", "method",
-                    "madhab", "minuteAdjust", "quranFontSize", "fontFamily", "bookmarks",
-                    "homeOrder", "accountName", "ayahBookmarks", "tasbeehTotal", "haptics",
-                    "notifOn", "reminder10", "salawatOn", "widgetFace", "widgetStyle",
+        // Complete backup: settings AND progress (khatma, counters,
+        // bookmarks, last reading/listening, adhan choices, Ramadan).
+        let keys = ["interface", "language", "languageExplicit", "appearance", "accentTheme",
+                    "cityName", "method", "madhab", "minuteAdjust", "quranFontSize",
+                    "fontFamily", "bookmarks", "homeOrder", "homeOrderSimple", "accountName",
+                    "accountVerified", "ayahBookmarks", "haptics", "notifOn", "reminder10",
+                    "salawatOn", "ramadanAlerts", "widgetFace", "widgetStyle",
                     "customCityName", "customCityLat", "customCityLng",
                     "motionReduceAll", "motionPage", "motionPageStyle", "motionScroll",
                     "motionEntrance", "motionIcons", "motionCrescent", "motionRolling",
-                    "motionCarousel", "motionDrag", "motionFloating", "motionToasts"]
+                    "motionCarousel", "motionDrag", "motionFloating", "motionToasts",
+                    "khatmaPagesTotal", "khatmaPlanName", "khatmaPlanPages", "khatmaPlan",
+                    "khatmaDone", "khatmaWirdDate", "khatmaWirdToday",
+                    "tasbeehCount", "tasbeehTotal", "tasbeehTarget", "tasbeehPhrase",
+                    "salawatCount", "salawatTarget", "salawatDate",
+                    "dhikrCounts", "dhikrCountsDate", "adhkarDoneCount", "adhkarDoneDate",
+                    "lastSurah", "lastAyah", "mushafSegment", "mushafPageMode",
+                    "recitFavourites", "recitLastSurah", "recitLastReader",
+                    "recitLastPosition", "recitLastDuration", "recitRepeatMode", "recitSpeed",
+                    "adhanChoice", "adhanVolume", "adhanFade", "adhanFadeOn",
+                    "adhanVibrate", "adhanFajrSpecial", "prayerTblTab", "settingsPath"]
         var dict: [String: Any] = [:]
         for k in keys {
             if let v = UserDefaults.standard.object(forKey: k) { dict[k] = v }
@@ -355,7 +368,11 @@ struct StoragePage: View {
             if let v = UserDefaults.standard.object(forKey: "bell-\(prayer.rawValue)") {
                 dict["bell-\(prayer.rawValue)"] = v
             }
+            if let v = UserDefaults.standard.object(forKey: "adhanFor_\(prayer.rawValue)") {
+                dict["adhanFor_\(prayer.rawValue)"] = v
+            }
         }
+        dict["_sakinaBackup"] = 2
         if let data = try? JSONSerialization.data(withJSONObject: dict),
            let text = String(data: data, encoding: .utf8) {
             backupText = text
@@ -367,11 +384,24 @@ struct StoragePage: View {
     private func restoreBackup() {
         let stringKeys: Set<String> = ["interface", "language", "appearance", "accentTheme",
             "cityName", "method", "madhab", "fontFamily", "bookmarks", "homeOrder",
-            "accountName", "ayahBookmarks", "widgetFace", "widgetStyle", "customCityName",
-            "motionPageStyle"]
-        let intKeys: Set<String> = ["minuteAdjust", "tasbeehTotal"]
-        let doubleKeys: Set<String> = ["quranFontSize", "customCityLat", "customCityLng"]
+            "homeOrderSimple", "accountName", "ayahBookmarks", "widgetFace", "widgetStyle",
+            "customCityName", "motionPageStyle", "khatmaPlanName", "khatmaPlan",
+            "khatmaDone", "khatmaWirdDate", "tasbeehPhrase", "salawatDate",
+            "dhikrCounts", "dhikrCountsDate", "adhkarDoneDate", "recitFavourites",
+            "recitLastReader", "adhanChoice", "settingsPath",
+            "adhanFor_fajr", "adhanFor_dhuhr", "adhanFor_asr",
+            "adhanFor_maghrib", "adhanFor_isha"]
+        let intKeys: Set<String> = ["minuteAdjust", "tasbeehTotal", "tasbeehCount",
+            "tasbeehTarget", "salawatCount", "salawatTarget", "khatmaPagesTotal",
+            "khatmaPlanPages", "khatmaWirdToday", "adhkarDoneCount", "lastSurah",
+            "lastAyah", "mushafSegment", "recitLastSurah", "recitRepeatMode",
+            "prayerTblTab"]
+        let doubleKeys: Set<String> = ["quranFontSize", "customCityLat", "customCityLng",
+            "recitLastPosition", "recitLastDuration", "recitSpeed",
+            "adhanVolume", "adhanFade"]
         let boolKeys: Set<String> = ["haptics", "notifOn", "reminder10", "salawatOn",
+            "ramadanAlerts", "languageExplicit", "accountVerified", "mushafPageMode",
+            "adhanFadeOn", "adhanVibrate", "adhanFajrSpecial",
             "motionReduceAll", "motionPage", "motionScroll", "motionEntrance", "motionIcons",
             "motionCrescent", "motionRolling", "motionCarousel", "motionDrag",
             "motionFloating", "motionToasts",
@@ -424,6 +454,8 @@ struct MotionsInline: View {
     @EnvironmentObject var toasts: ToastCenter
     @State private var demo = ""
     @State private var demoTick = 0
+    @State private var showDemoCalendar = false
+    @State private var showDemoSearch = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -539,7 +571,8 @@ struct MotionsInline: View {
             HStack(spacing: 0) {
                 styleButton("slide", setText("انزلاق", "motionPageSlide"))
                 styleButton("fade", setText("تلاشٍ", "motionPageFade"))
-                styleButton("stack", setText("تكديس", "motionPageCube"))
+                styleButton("stack", setText("تكديس", "motionPageStack"))
+                styleButton("cube", setText("مكعب", "motionPageCube"))
             }
             .padding(4)
             .background(SetPal.line(scheme).opacity(0.45))
@@ -625,10 +658,17 @@ struct MotionsInline: View {
             HStack {
                 Spacer()
                 FloatingQuickMenu(actions: [
-                    ("calendar", L10n.t("calendar"), {}),
-                    ("magnifyingglass", L10n.t("quickSearch"), {})
+                    ("calendar", L10n.t("calendar"), { showDemoCalendar = true }),
+                    ("magnifyingglass", L10n.t("quickSearch"), { showDemoSearch = true })
                 ], autoOpen: true)
             }.id(demoTick)
+            .sheet(isPresented: $showDemoCalendar) { CalendarSheet() }
+            .sheet(isPresented: $showDemoSearch) {
+                QuickSearchSheet(tab: Binding(
+                    get: { 4 },
+                    set: { NotificationCenter.default.post(
+                        name: .goToTab, object: nil, userInfo: ["tab": $0]) }))
+            }
         case "crescent":
             HStack { Spacer(); TripleCrescent(); Spacer() }.id(demoTick)
         default:
@@ -642,17 +682,25 @@ struct MotionsInline: View {
 /// .52s cubic-bezier(.32,.72,.24,1)) in the chosen style.
 struct PageDemo: View {
     let tick: Int
+    @AppStorage("motionPageStyle") private var pageStyle = "slide"
     @State private var forward = true
     var body: some View {
         ZStack {
             demoCard(title: setText("الصفحة الأولى", "motionPage"), gold: false)
-                .offset(x: forward ? 42 : 0)
-                .opacity(forward ? 0 : 1)
-                .scaleEffect(forward ? 0.99 : 1)
+                .offset(x: forward && pageStyle == "slide" ? 42 : 0)
+                .opacity(forward ? (pageStyle == "stack" ? 0.55 : 0) : 1)
+                .scaleEffect(forward ? (pageStyle == "stack" ? 0.94 : 0.99) : 1)
+                .rotation3DEffect(.degrees(forward && pageStyle == "cube" ? -52 : 0),
+                                  axis: (x: 0, y: 1, z: 0),
+                                  anchor: .trailing, perspective: 0.55)
             demoCard(title: setText("الصفحة الثانية", "motionPage"), gold: true)
-                .offset(x: forward ? 0 : -64)
+                .offset(x: forward ? 0 : (pageStyle == "fade" || pageStyle == "cube"
+                                          ? 0 : pageStyle == "stack" ? -96 : -64))
                 .opacity(forward ? 1 : 0)
                 .scaleEffect(forward ? 1 : 0.985)
+                .rotation3DEffect(.degrees(forward || pageStyle != "cube" ? 0 : 52),
+                                  axis: (x: 0, y: 1, z: 0),
+                                  anchor: .leading, perspective: 0.55)
         }
         .frame(height: 92).clipped()
         .onAppear {
@@ -779,9 +827,9 @@ struct PerksPage: View {
                     statRow(L10n.t("statsTasbeeh"),
                             "\(UserDefaults.standard.integer(forKey: "tasbeehTotal"))")
                     SetDivider()
-                    statRow(L10n.t("dailyWird"), "\(HomeData.wirdPages) / 4")
+                    statRow(L10n.t("dailyWird"), "\(L10n.num(HomeData.wirdPages)) / \(L10n.num(HomeData.wirdGoal))")
                     SetDivider()
-                    statRow(L10n.t("prayersWord"), "\(HomeData.prayersPassed()) / 5")
+                    statRow(L10n.t("prayersPassedToday"), "\(L10n.num(HomeData.prayersPassed())) / \(L10n.num(5))")
                     SetDivider()
                     statRow(L10n.t("statsBookmarks"), "\(bookmarkCount)")
                     if lastSurah > 0 {
@@ -826,7 +874,7 @@ struct PerksPage: View {
         HStack {
             Text(title)
             Spacer()
-            Text(value).font(.headline.monospacedDigit()).foregroundStyle(SetPal.emerald2)
+            Text(value).font(.headline.monospacedDigit()).foregroundStyle(Theme.emeraldText(scheme))
         }
         .padding(.horizontal, 16).padding(.vertical, 13)
     }
@@ -850,7 +898,7 @@ struct AboutPage: View {
                             .frame(width: 86, height: 86)
                             .shadow(color: SetPal.gold.opacity(0.55), radius: 14)
                         Image(systemName: "moon.fill")
-                            .font(.system(size: 40)).foregroundStyle(SetPal.emerald)
+                            .font(.system(size: 40)).foregroundStyle(Theme.emeraldText(scheme))
                     }
                     Text("سكينة").font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
                     Text(L10n.t("aboutTagline")).foregroundStyle(.white.opacity(0.85))
@@ -933,7 +981,7 @@ struct AboutPage: View {
                         toasts.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
                     } label: {
                         Label(setText("نسخ المعلومات", "copyAyah"), systemImage: "doc.on.doc")
-                            .font(.headline).foregroundStyle(SetPal.emerald2)
+                            .font(.headline).foregroundStyle(Theme.emeraldText(scheme))
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
                             .background(SetPal.card(scheme))
                             .clipShape(RoundedRectangle(cornerRadius: 16))
@@ -964,7 +1012,7 @@ struct AboutPage: View {
 
     private func statCard(_ value: String, _ label: String) -> some View {
         VStack(spacing: 3) {
-            Text(value).font(.title2.bold()).foregroundStyle(SetPal.emerald2)
+            Text(value).font(.title2.bold()).foregroundStyle(Theme.emeraldText(scheme))
             Text(label).font(.caption).foregroundStyle(SetPal.muted(scheme))
         }
         .frame(maxWidth: .infinity).padding(.vertical, 14)

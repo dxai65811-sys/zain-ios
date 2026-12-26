@@ -69,7 +69,7 @@ struct RamadanView: View {
     var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(setText("قرب رمضان", "ramadanNear"))
-                .font(.caption.bold()).foregroundStyle(Theme.emerald)
+                .font(.caption.bold()).foregroundStyle(Theme.emeraldText(scheme))
                 .padding(.horizontal, 10).padding(.vertical, 4)
                 .background(Theme.gold.opacity(0.18)).clipShape(Capsule())
             HStack(spacing: 8) {
@@ -129,7 +129,7 @@ struct RamadanView: View {
         VStack(spacing: 6) {
             GradientIcon(symbol: symbol, colors: [Theme.emerald, Theme.gold], size: 40)
             Text(title).font(.headline)
-            Text(Fmt.time(time)).font(.title3.bold().monospacedDigit()).foregroundStyle(Theme.emerald)
+            Text(Fmt.time(time)).font(.title3.bold().monospacedDigit()).foregroundStyle(Theme.emeraldText(scheme))
             if time > now {
                 Text("\(L10n.t("remainingWord")) \(Fmt.countdown(time.timeIntervalSince(now)))")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -189,13 +189,13 @@ struct RamadanView: View {
                     Spacer()
                     Text("\(L10n.t("imsakWord")) \(Fmt.time(times.time(for: .fajr).addingTimeInterval(-600)))").font(.caption.monospacedDigit())
                     Text("\(L10n.t("iftarWord")) \(Fmt.time(times.time(for: .maghrib)))").font(.caption.monospacedDigit())
-                        .foregroundStyle(Theme.emerald)
+                        .foregroundStyle(Theme.emeraldText(scheme))
                 }
                 .padding(.vertical, 4)
                 if idx < imsakiaDays.count - 1 { Divider() }
             }
             Button(showAllImsakia ? L10n.t("showLess") : "\(L10n.t("showFullMonth")) (\(L10n.num(ramadanLength)) \(L10n.t("daysWord")))") { showAllImsakia.toggle() }
-                .font(.subheadline.bold()).foregroundStyle(Theme.emerald)
+                .font(.subheadline.bold()).foregroundStyle(Theme.emeraldText(scheme))
         }
         .padding(16).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
     }
@@ -210,7 +210,7 @@ struct RamadanView: View {
                 (L10n.t("fastingDua"), "اللَّهُمَّ لَكَ صُمْتُ، وَبِكَ آمَنْتُ، وَعَلَى رِزْقِكَ أَفْطَرْتُ")
             ], id: \.0) { title, text in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.subheadline.bold()).foregroundStyle(Theme.emerald)
+                    Text(title).font(.subheadline.bold()).foregroundStyle(Theme.emeraldText(scheme))
                     Text(text).font(.body).lineSpacing(5)
                 }
                 .padding(12).frame(maxWidth: .infinity, alignment: .leading)

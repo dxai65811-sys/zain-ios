@@ -7,8 +7,26 @@ import Combine
 /// One shared real-audio player for both «أصوات الأذان» and «التلاوات».
 /// A single AVPlayer means the two sections can never overlap: starting a
 /// recording in one section replaces whatever the other section was playing.
+/// Playback clock isolated from the engine: currentTime ticks 4x/sec,
+/// and as @Published on the engine it redrew both whole audio pages
+/// (114-row list included) on every tick. Only leaf progress views
+/// observe the clock now.
+final class AudioClock: ObservableObject {
+    @Published var currentTime: Double = 0
+    @Published var duration: Double = 0
+}
+
 final class AudioEngine: NSObject, ObservableObject {
     static let shared = AudioEngine()
+    let clock = AudioClock()
+    var currentTime: Double {
+        get { clock.currentTime }
+        set { clock.currentTime = newValue }
+    }
+    var duration: Double {
+        get { clock.duration }
+        set { clock.duration = newValue }
+    }
 
     @Published private(set) var trackID: String? = nil
     @Published private(set) var title: String = ""
@@ -16,8 +34,6 @@ final class AudioEngine: NSObject, ObservableObject {
     @Published private(set) var isPlaying = false
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String? = nil
-    @Published private(set) var currentTime: Double = 0
-    @Published private(set) var duration: Double = 0
     @Published private(set) var rate: Double = 1
     @Published private(set) var isLocalFile = false
 
@@ -36,6 +52,7 @@ final class AudioEngine: NSObject, ObservableObject {
     private var finishHandler: (() -> Void)?
     private var resumeAfterInterruption = false
     private var remoteCommandsReady = false
+    private var lastNowPlayingAt: Double = -10
 
     private override init() {
         super.init()
@@ -147,7 +164,10 @@ final class AudioEngine: NSObject, ObservableObject {
                 guard let self, self.item === newItem else { return }
                 let t = time.seconds
                 if t.isFinite { self.currentTime = max(0, t) }
-                self.updateNowPlaying()
+                if abs(t - self.lastNowPlayingAt) >= 1 {
+                    self.lastNowPlayingAt = t
+                    self.updateNowPlaying()
+                }
             }
 
         let begin = {

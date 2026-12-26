@@ -121,7 +121,8 @@ extension EnvironmentValues {
 }
 
 /// Subpage entry matching the website fallback vtEnter:
-/// opacity 0 + translateX(∓64) scale .99 → identity, .45s
+/// opacity 0 + scale .99 → identity, .45s (no x offset: the
+/// system push already slides; a second slide overlapped cards)
 /// cubic-bezier(.32,.72,.24,1), once on appear.
 struct PageEntryOnce: ViewModifier {
     @State private var shown = false
@@ -129,7 +130,6 @@ struct PageEntryOnce: ViewModifier {
         let enabled = MotionPrefs.page
         content
             .opacity(shown || !enabled ? 1 : 0)
-            .offset(x: shown || !enabled ? 0 : (L10n.isRTL ? -64 : 64))
             .scaleEffect(shown || !enabled ? 1 : 0.99)
             .onAppear {
                 guard enabled, !shown else { shown = true; return }
@@ -154,7 +154,8 @@ struct StaggeredEntry: ViewModifier {
         let enabled = MotionPrefs.entrance && entranceEnabled
         content
             .opacity(shown || !enabled ? 1 : 0)
-            .offset(y: shown || !enabled ? 0 : 10)
+            .offset(y: shown || !enabled ? 0 : 16)
+            .scaleEffect(shown || !enabled ? 1 : 0.99)
             .onAppear { playIfNeeded() }
             .onChange(of: activation) { _, _ in playIfNeeded(force: true) }
     }
@@ -163,7 +164,9 @@ struct StaggeredEntry: ViewModifier {
         if !force && seenActivation == activation && shown { return }
         seenActivation = activation
         shown = false
-        let delay = Double(min(index, 15)) * 0.055
+        // Cards wait out most of the .52s page transition instead of
+        // staggering on top of it (website entranceUnlessVT).
+        let delay = (MotionPrefs.page ? 0.38 : 0) + Double(min(index, 15)) * 0.055
         DispatchQueue.main.async {
             withAnimation(MotionPrefs.entranceCurve.delay(delay)) { shown = true }
         }
@@ -225,19 +228,30 @@ struct SettingsRowEntry: ViewModifier {
     let index: Int
     @Environment(\.pageActivation) private var activation
     @State private var shown = false
+    // When this activation's entry began, so lazy rows built later
+    // (scrolled into view) don't sit blank for their stagger delay.
+    private static var stampActivation = -1
+    private static var stamp = Date.distantPast
     func body(content: Content) -> some View {
         let enabled = MotionPrefs.icons && MotionPrefs.entrance
         content
             .opacity(shown || !enabled ? 1 : 0)
+            .offset(y: shown || !enabled ? 0 : 14)
             .onAppear { play() }
             .onChange(of: activation) { _, _ in play() }
     }
     private func play() {
         guard MotionPrefs.icons, MotionPrefs.entrance else { shown = true; return }
+        if Self.stampActivation != activation {
+            Self.stampActivation = activation; Self.stamp = Date()
+        }
+        let elapsed = Date().timeIntervalSince(Self.stamp)
+        if elapsed > 1.2 { shown = true; return }
         shown = false
+        let delay = max(0, (MotionPrefs.page ? 0.30 : 0)
+                        + Double(min(index, 14)) * 0.05 - elapsed)
         DispatchQueue.main.async {
-            withAnimation(MotionPrefs.settingsRowCurve
-                .delay(Double(min(index, 13)) * 0.05)) { shown = true }
+            withAnimation(MotionPrefs.settingsRowCurve.delay(delay)) { shown = true }
         }
     }
 }
@@ -271,10 +285,10 @@ extension View {
 
 extension View {
     func settingsRowEntry(_ index: Int) -> some View {
-        // Build 86: website reveal per row (rise+fade on viewport
-        // entry). No stacked list stagger / icon pop anymore, so
-        // rows no longer overlap.
-        revealOnAppear(index)
+        // Website b80SetIn per row: rise 14 + fade, .05s/row in
+        // visual order, replayed on Settings activation. (Build 86
+        // swapped in revealOnAppear, losing the row order/replay.)
+        modifier(SettingsRowEntry(index: index))
     }
 }
 
@@ -328,6 +342,9 @@ struct PageMorph: ViewModifier {
             .offset(x: x)
             .opacity(opacity)
             .scaleEffect(scale)
+            .rotation3DEffect(.degrees(style == "cube" && active && !isCurrent
+                                       ? (isOutgoing ? -38 : 38) * (forward ? 1 : -1) : 0),
+                              axis: (x: 0, y: 1, z: 0), perspective: 0.55)
             .brightness(active && isOutgoing && (style == "stack" || style == "cube") ? -0.1 : 0)
             .allowsHitTesting(isCurrent)
             .accessibilityHidden(!isCurrent)
@@ -405,10 +422,11 @@ struct AnimatedSymbol: View {
     var pageActive: Bool = true
     @Environment(\.pageActivation) private var activation
     @Environment(\.pageIsActive) private var envActive
+    @AppStorage("motionIcons") private var iconsOn = true
+    @AppStorage("motionReduceAll") private var reduceAll = false
     @State private var popped = false
     @State private var phase = false
     @State private var spinAngle: Double = 0
-    @State private var startedActivation = -999
 
     private var kind: String {
         switch symbol {
@@ -426,29 +444,81 @@ struct AnimatedSymbol: View {
         default: return "rock"
         }
     }
+    private var enabled: Bool {
+        iconsOn && !reduceAll && pageActive && envActive
+    }
     var body: some View {
-        let enabled = MotionPrefs.icons && pageActive && envActive
         Image(systemName: symbol)
             .scaleEffect(popScale * idleScale)
-            .scaleEffect(x: 1, y: idleScaleY)
+            .scaleEffect(x: kind == "flip" && enabled && phase ? 0.55 : 1,
+                         y: idleScaleY)
             .rotationEffect(.degrees(popRotation + idleRotation))
-            .scaleEffect(x: kind == "flip" && enabled && phase ? 0.55 : 1, y: 1)
             .offset(y: idleOffsetY)
-            .opacity(1)
-            .onAppear { start() }
-            .onChange(of: activation) { _, _ in start() }
-            .onChange(of: pageActive) { _, active in
-                if active { start() } else { phase = false; spinAngle = 0 }
-            }
+            .onAppear { playPop() }
+            .onChange(of: activation) { _, _ in playPop() }
             .onChange(of: envActive) { _, active in
-                if active { start() } else { phase = false; spinAngle = 0 }
+                if !active { phase = false }
             }
+            // Idle loop as a cancellable task: it stops the moment
+            // the page is covered by a subpage/sheet, the tab is
+            // left, or the icons switch goes off — repeatForever
+            // kept animating under pushed pages.
+            .task(id: "\(activation)-\(enabled)") { await idleLoop() }
             .allowsHitTesting(false)
     }
-    private var popScale: CGFloat { 1 }
-    private var popRotation: Double { 0 }
+    /// icPop entrance: scale .4 rotate -14 → overshoot → 1,
+    /// .55s back-out, delay .07/row after the page transition.
+    private var popScale: CGFloat {
+        guard popIndex != nil, iconsOn, !reduceAll else { return 1 }
+        return popped ? 1 : 0.4
+    }
+    private var popRotation: Double {
+        guard popIndex != nil, iconsOn, !reduceAll else { return 0 }
+        return popped ? 0 : -14
+    }
+    private static var popStampActivation = -1
+    private static var popStamp = Date.distantPast
+    private func playPop() {
+        guard let popIndex, iconsOn, !reduceAll, envActive else {
+            popped = true; return
+        }
+        if Self.popStampActivation != activation {
+            Self.popStampActivation = activation; Self.popStamp = Date()
+        }
+        let elapsed = Date().timeIntervalSince(Self.popStamp)
+        if elapsed > 1.4 { popped = true; return }
+        popped = false
+        let delay = max(0, (MotionPrefs.page ? 0.30 : 0)
+                        + Double(min(popIndex, 14)) * 0.07 - elapsed)
+        DispatchQueue.main.async {
+            withAnimation(MotionPrefs.iconPopCurve.delay(delay)) { popped = true }
+        }
+    }
+    /// Website idle cycle: 3.8s total, active ~40% (out .76s,
+    /// back .76s) then resting ~60%, staggered .45s/row.
+    private func idleLoop() async {
+        phase = false
+        guard enabled else { return }
+        let stagger = Double(min(popIndex ?? 0, 14)) * 0.45
+        try? await Task.sleep(nanoseconds: UInt64(stagger * 1_000_000_000))
+        while !Task.isCancelled {
+            if kind == "spin" {
+                withAnimation(.linear(duration: 1.52)) { spinAngle += 360 }
+                try? await Task.sleep(nanoseconds: 1_520_000_000)
+            } else {
+                withAnimation(.easeInOut(duration: 0.76)) { phase = true }
+                try? await Task.sleep(nanoseconds: 760_000_000)
+                if Task.isCancelled { break }
+                withAnimation(.easeInOut(duration: 0.76)) { phase = false }
+                try? await Task.sleep(nanoseconds: 760_000_000)
+            }
+            // Rest for the remainder of the 3.8s cycle.
+            try? await Task.sleep(nanoseconds: 2_280_000_000)
+        }
+        phase = false
+    }
     private var idleScale: CGFloat {
-        guard MotionPrefs.icons, pageActive, envActive, phase else { return 1 }
+        guard enabled, phase else { return 1 }
         switch kind {
         case "heart": return 1.28
         case "pin": return 1.2
@@ -456,7 +526,7 @@ struct AnimatedSymbol: View {
         }
     }
     private var idleScaleY: CGFloat {
-        guard MotionPrefs.icons, pageActive, envActive, phase else { return 1 }
+        guard enabled, phase else { return 1 }
         switch kind {
         case "type": return 1.28
         case "db": return 0.68
@@ -464,38 +534,21 @@ struct AnimatedSymbol: View {
         }
     }
     private var idleRotation: Double {
-        guard MotionPrefs.icons, pageActive, envActive, phase else { return 0 }
+        guard enabled else { return 0 }
         switch kind {
-        case "rock": return -13
-        case "bell": return 17
+        case "rock": return phase ? -13 : 0
+        case "bell": return phase ? 17 : 0
         case "spin": return spinAngle
         default: return 0
         }
     }
     private var idleOffsetY: CGFloat {
-        guard MotionPrefs.icons, pageActive, envActive, phase else { return 0 }
+        guard enabled, phase else { return 0 }
         switch kind {
         case "type": return -4.5
         case "pin": return -9
         case "db": return 2.5
         default: return 0
-        }
-    }
-    private func start() {
-        guard MotionPrefs.icons, pageActive, envActive else { return }
-        guard startedActivation != activation else { return }
-        startedActivation = activation
-        let delay = Double(min(popIndex ?? 0, 13)) * 0.45
-        phase = false
-        spinAngle = 0
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            if kind == "spin" {
-                withAnimation(.linear(duration: 3.8).delay(delay)
-                    .repeatForever(autoreverses: false)) { spinAngle = 360 }
-            } else {
-                withAnimation(.easeInOut(duration: 1.9).delay(delay)
-                    .repeatForever(autoreverses: true)) { phase = true }
-            }
         }
     }
 }
@@ -507,6 +560,8 @@ struct IconShine: ViewModifier {
     let index: Int
     var pageActive: Bool = true
     @Environment(\.pageIsActive) private var envActive
+    @AppStorage("motionIcons") private var iconsOn = true
+    @AppStorage("motionReduceAll") private var reduceAll = false
     @State private var sweep = false
     func body(content: Content) -> some View {
         content
@@ -515,16 +570,24 @@ struct IconShine: ViewModifier {
                 // Band sweeps in 0.8s then rests; stagger 0.4s/row so
                 // only a few tiles shine at once (was: 14 simultaneous
                 // repeatForever GeometryReader gradients = slow icons).
-                LinearGradient(colors: [.clear, .white.opacity(0.55), .clear],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .frame(width: 22, height: 60)
-                    .offset(x: sweep ? 34 : -34)
+                // Gold shine (was a white band, invisible on the
+                // light/gold tiles): gold → white core → gold.
+                LinearGradient(colors: [.clear,
+                                        Color(red: 0.89, green: 0.70, blue: 0.31).opacity(0.75),
+                                        .white.opacity(0.85),
+                                        Color(red: 0.89, green: 0.70, blue: 0.31).opacity(0.75),
+                                        .clear],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 22, height: 64)
+                    .rotationEffect(.degrees(18))
+                    .offset(x: sweep ? 36 : -36)
                     .clipped()
                     .allowsHitTesting(false)
             )
-            .task(id: "\(pageActive)-\(envActive)") {
-                guard MotionPrefs.icons, pageActive, envActive else { return }
-                try? await Task.sleep(nanoseconds: UInt64(Double(min(index, 13)) * 0.6 * 1_000_000_000))
+            .task(id: "\(pageActive)-\(envActive)-\(iconsOn)-\(reduceAll)") {
+                sweep = false
+                guard iconsOn, !reduceAll, pageActive, envActive else { return }
+                try? await Task.sleep(nanoseconds: UInt64(Double(min(index, 14)) * 0.6 * 1_000_000_000))
                 while !Task.isCancelled {
                     withAnimation(.easeInOut(duration: 0.8)) { sweep = true }
                     try? await Task.sleep(nanoseconds: 900_000_000)

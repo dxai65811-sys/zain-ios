@@ -298,7 +298,7 @@ struct AdhkarView: View {
                                 Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
                                 Text(L10n.t("doneBadge")).font(.system(size: 11.5, weight: .bold))
                             }
-                            .foregroundStyle(SetPal.emerald2)
+                            .foregroundStyle(Theme.emeraldText(scheme))
                             .padding(.horizontal, 10).padding(.vertical, 4)
                             .background(SetPal.emerald.opacity(0.10)).clipShape(Capsule())
                         }
@@ -386,7 +386,7 @@ struct AdhkarView: View {
                     .frame(width: 44, height: 44)
                     .overlay(Image(systemName: symbol)
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(SetPal.emerald2))
+                        .foregroundStyle(Theme.emeraldText(scheme)))
                     .padding(.bottom, 10)
                 Text(title).font(.system(size: 17, weight: .bold)).foregroundStyle(.primary)
                     .lineLimit(1).minimumScaleFactor(0.8)
@@ -523,7 +523,7 @@ struct AdhkarCategorySheet: View {
                                 } else {
                                     Text(arNum(remaining))
                                         .font(.system(size: 16, weight: .bold))
-                                        .foregroundStyle(SetPal.emerald2)
+                                        .foregroundStyle(Theme.emeraldText(scheme))
                                 }
                             }
                         }
@@ -796,11 +796,11 @@ struct AdhkarQiblaSheet: View {
             VStack(spacing: 14) {
                 GlassQiblaCompass(bearing: bearing, heading: compass.heading, distanceKm: distanceKm)
                     .frame(maxWidth: .infinity)
-                Text("المسافة إلى الكعبة: \(arNum(Int(distanceKm.rounded()))) كم")
-                    .font(.system(size: 15, weight: .bold)).foregroundStyle(SetPal.emerald2)
+                Text("\(setText("المسافة إلى الكعبة", "qiblaDistanceWord")): \(L10n.num(Int(distanceKm.rounded()))) \(L10n.t("km"))")
+                    .font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.emeraldText(scheme))
                 Text(compass.denied
-                     ? "البوصلة محتاجة إذن الموقع — فعّله من إعدادات الجهاز"
-                     : "البوصلة الحية شغالة — حرّك هاتفك حتى يستقر السهم على الكعبة")
+                     ? setText("البوصلة محتاجة إذن الموقع — فعّله من إعدادات الجهاز", "compassNeedLocation")
+                     : setText("البوصلة الحية شغالة — حرّك هاتفك حتى يستقر السهم على الكعبة", "compassLiveWord"))
                     .font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
                     .multilineTextAlignment(.center)
                 AdhkarDoneButton()
@@ -811,160 +811,6 @@ struct AdhkarQiblaSheet: View {
     }
 }
 
-// MARK: - Hijri calendar sheet (white days + aligned month grid)
-
-struct AdhkarCalendarSheet: View {
-    @Environment(\.colorScheme) private var scheme
-    @State private var monthOffset = 0
-
-    var hijri: Calendar { Calendar(identifier: .islamicUmmAlQura) }
-    var baseDate: Date {
-        Calendar.current.date(byAdding: .month, value: monthOffset, to: Date()) ?? Date()
-    }
-    var hijriDayToday: Int { hijri.component(.day, from: Date()) }
-    var inWhiteDays: Bool { (13...15).contains(hijriDayToday) }
-
-    var body: some View {
-        AdhkarSheetChrome(title: L10n.t("hijriCalendar"), subtitle: L10n.t("andWhiteDays")) {
-            VStack(spacing: 14) {
-                VStack(spacing: 6) {
-                    Circle()
-                        .fill(RadialGradient(colors: [SetPal.hex(0xf6, 0xe3, 0xae),
-                                                      SetPal.hex(0xd9, 0xb4, 0x5c)],
-                                             center: UnitPoint(x: 0.35, y: 0.35),
-                                             startRadius: 4, endRadius: 34))
-                        .frame(width: 52, height: 52)
-                    Text(Fmt.hijri(Date())).font(.system(size: 21, weight: .bold))
-                        .foregroundStyle(.white).multilineTextAlignment(.center)
-                    Text(inWhiteDays
-                         ? "النهارده من الأيام البيض — صيامها سنة عن النبي ﷺ"
-                         : "الأيام البيض: ١٣ و١٤ و١٥ من كل شهر هجري")
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(SetPal.hex(0xb9, 0xc2, 0xdd))
-                        .multilineTextAlignment(.center)
-                }
-                .padding(20)
-                .frame(maxWidth: .infinity)
-                .background(LinearGradient(colors: [SetPal.hex(0x1b, 0x24, 0x40),
-                                                    SetPal.hex(0x0d, 0x14, 0x28)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing))
-                .clipShape(RoundedRectangle(cornerRadius: 22))
-
-                HStack {
-                    Text(L10n.t("whiteDaysW")).font(.system(size: 19, weight: .bold))
-                    Spacer()
-                    Text("كل شهر هجري").font(.system(size: 12.5))
-                        .foregroundStyle(SetPal.muted(scheme))
-                }
-                HStack(spacing: 10) {
-                    whiteDayCard(13, "اليوم الأول")
-                    whiteDayCard(14, "اليوم الثاني")
-                    whiteDayCard(15, "اليوم الثالث")
-                }
-
-                monthGrid
-                AdhkarDoneButton()
-            }
-        }
-    }
-
-    func whiteDayCard(_ day: Int, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(arNum(day)).font(.system(size: 22, weight: .bold)).foregroundStyle(SetPal.gold)
-            Text(label).font(.system(size: 12)).foregroundStyle(SetPal.muted(scheme))
-        }
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity)
-        .background(SetPal.card(scheme))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16)
-            .stroke(hijriDayToday == day ? SetPal.gold : SetPal.line(scheme),
-                    lineWidth: hijriDayToday == day ? 2 : 1))
-    }
-
-    var monthTitle: String {
-        let f = DateFormatter(); f.locale = Locale(identifier: L10n.lang)
-        f.dateFormat = "MMMM yyyy"
-        return f.string(from: baseDate)
-    }
-
-    /// Cells with leading blanks so day 1 sits under its real weekday.
-    var cells: [Int?] {
-        let cal = Calendar.current
-        var comps = cal.dateComponents([.year, .month], from: baseDate)
-        comps.day = 1
-        guard let first = cal.date(from: comps) else { return [] }
-        // Weekday: 1 = Sunday. Grid starts Sunday.
-        let blanks = cal.component(.weekday, from: first) - 1
-        let days = cal.range(of: .day, in: .month, for: baseDate)?.count ?? 30
-        return Array(repeating: nil, count: blanks) + (1...days).map { Optional($0) }
-    }
-
-    func dateFor(day: Int) -> Date {
-        var comps = Calendar.current.dateComponents([.year, .month], from: baseDate)
-        comps.day = day
-        return Calendar.current.date(from: comps) ?? baseDate
-    }
-
-    var monthGrid: some View {
-        VStack(spacing: 10) {
-            HStack {
-                Button { monthOffset -= 1 } label: {
-                    Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(SetPal.emerald2)
-                        .frame(width: 36, height: 36)
-                        .background(SetPal.emerald.opacity(0.08)).clipShape(Circle())
-                }
-                Spacer()
-                Text(monthTitle).font(.system(size: 16, weight: .bold))
-                Spacer()
-                Button { monthOffset += 1 } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(SetPal.emerald2)
-                        .frame(width: 36, height: 36)
-                        .background(SetPal.emerald.opacity(0.08)).clipShape(Circle())
-                }
-            }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7),
-                      spacing: 6) {
-                ForEach(["أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"], id: \.self) { day in
-                    Text(day).font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(SetPal.muted(scheme)).lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-                ForEach(Array(cells.enumerated()), id: \.offset) { _, day in
-                    if let day {
-                        let date = dateFor(day: day)
-                        let hDay = hijri.component(.day, from: date)
-                        let isToday = Calendar.current.isDateInToday(date)
-                        VStack(spacing: 1) {
-                            Text(arNum(day)).font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(isToday ? .white : .primary)
-                            Text(arNum(hDay)).font(.system(size: 10))
-                                .foregroundStyle(isToday ? .white.opacity(0.85)
-                                                 : SetPal.muted(scheme))
-                            Circle().fill((13...15).contains(hDay) ? SetPal.gold : .clear)
-                                .frame(width: 5, height: 5)
-                        }
-                        .frame(height: 46)
-                        .frame(maxWidth: .infinity)
-                        .background(isToday ? SetPal.emerald : .clear)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                    } else {
-                        Color.clear.frame(height: 46)
-                    }
-                }
-            }
-            Text("النقطة الذهبية: الأيام البيض ١٣ و١٤ و١٥ هجري")
-                .font(.system(size: 12)).foregroundStyle(SetPal.muted(scheme))
-        }
-        .padding(16)
-        .background(SetPal.card(scheme))
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
-    }
-}
-
 // MARK: - Khatma sheet (website plans + real page progress)
 
 struct KhatmaSheet: View {
@@ -972,29 +818,35 @@ struct KhatmaSheet: View {
     @AppStorage("haptics") private var hapticsOn = true
     @AppStorage("khatmaPagesTotal") private var pages = 0
     @AppStorage("khatmaPlanName") private var planName = "ختمة في شهر"
-    @AppStorage("khatmaPlanPages") private var planPages = 4
+    @AppStorage("khatmaPlanPages") private var planPages = 21
     @EnvironmentObject var toasts: ToastCenter
     @State private var wirdToday = 0
 
-    let plans: [(String, Int, String)] = [
-        ("ختمة في شهر", 4, "٤ صفحات يوميًا"),
-        ("ختمة في شهرين", 2, "صفحتان يوميًا"),
-        ("ختمة في رمضان", 20, "جزء كامل يوميًا"),
-    ]
-    var percent: Int { pages * 100 / 604 }
+    // 604 pages: a month needs 21/day, two months 11/day, Ramadan
+    // 21/day (a juz' is ~20 pages; 20x30=600 leaves 4 pages unread).
+    var plans: [(String, Int, String)] {
+        [(setText("ختمة في شهر", "khatmaPlanMonth"), 21,
+          "\(L10n.num(21)) \(setText("صفحة يوميًا", "pagesPerDayWord"))"),
+         (setText("ختمة في شهرين", "khatmaPlanTwoMonths"), 11,
+          "\(L10n.num(11)) \(setText("صفحة يوميًا", "pagesPerDayWord"))"),
+         (setText("ختمة في رمضان", "khatmaPlanRamadan"), 21,
+          "\(L10n.num(21)) \(setText("صفحة يوميًا", "pagesPerDayWord"))")]
+    }
+    var percent: Int { min(100, max(0, pages) * 100 / 604) }
     var juz: Int { min(30, Int(Double(pages) / 20.13) + 1) }
 
     var body: some View {
         AdhkarSheetChrome(title: setText("الختمة", "khatma"),
                           subtitle: pages == 0
-                            ? "لسه ما بدأتش — اختر خطتك وابدأ ورد اليوم"
-                            : "أنت في الجزء \(arNum(juz)) من ٣٠ — أنجزت \(arNum(pages)) صفحة") {
+                            ? setText("لسه ما بدأتش — اختر خطتك وابدأ ورد اليوم", "khatmaNotStarted")
+                            : setText("أنت في الجزء \(arNum(juz)) من ٣٠ — أنجزت \(arNum(pages)) صفحة", "khatmaProgressWord")) {
             VStack(spacing: 14) {
                 VStack(spacing: 12) {
-                    progressRow("تقدّم الختمة", "\(arNum(percent))٪",
-                                Double(pages) / 604)
-                    progressRow("ورد اليوم",
-                                "\(arNum(wirdToday)) من \(arNum(planPages)) صفحات",
+                    progressRow(setText("تقدّم الختمة", "khatmaProgressWord"),
+                                "\(L10n.num(percent))٪",
+                                Double(min(604, max(0, pages))) / 604)
+                    progressRow(setText("ورد اليوم", "wirdTodayWord"),
+                                "\(L10n.num(wirdToday)) / \(L10n.num(HomeData.wirdGoal))",
                                 Double(min(wirdToday, planPages)) / Double(max(1, planPages)))
                 }
                 .padding(16)
@@ -1003,17 +855,17 @@ struct KhatmaSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
 
                 HStack {
-                    Text("خطتك").font(.system(size: 19, weight: .bold))
+                    Text(setText("خطتك", "yourPlanWord")).font(.system(size: 19, weight: .bold))
                     Spacer()
                 }
                 SetCard {
                     ForEach(Array(plans.enumerated()), id: \.offset) { index, plan in
                         if index > 0 { SetDivider() }
                         Button {
-                            planName = plan.0
+                            planName = ["ختمة في شهر", "ختمة في شهرين", "ختمة في رمضان"][index]
                             planPages = plan.1
                             haptic(hapticsOn)
-                            toasts.show("خطتك: \(plan.0) — وردك \(arNum(plan.1)) صفحات في اليوم",
+                            toasts.show(setText("خطتك: \(plan.0) — وردك \(arNum(plan.1)) صفحات في اليوم", "yourPlanWord"),
                                         icon: "book.fill")
                         } label: {
                             HStack(spacing: 13) {
@@ -1024,9 +876,9 @@ struct KhatmaSheet: View {
                                         .foregroundStyle(SetPal.muted(scheme))
                                 }
                                 Spacer()
-                                if plan.0 == planName {
-                                    Text("الحالية").font(.system(size: 11.5, weight: .bold))
-                                        .foregroundStyle(SetPal.emerald2)
+                                if planPages == plan.1 && planName == ["ختمة في شهر", "ختمة في شهرين", "ختمة في رمضان"][index] {
+                                    Text(setText("الحالية", "currentWord")).font(.system(size: 11.5, weight: .bold))
+                                        .foregroundStyle(Theme.emeraldText(scheme))
                                         .padding(.horizontal, 11).padding(.vertical, 4)
                                         .background(SetPal.emerald.opacity(0.10))
                                         .clipShape(Capsule())
@@ -1045,7 +897,7 @@ struct KhatmaSheet: View {
 
                 HStack(spacing: 10) {
                     Button { markPage() } label: {
-                        Text("علّم صفحة كمقروءة").font(.system(size: 15, weight: .bold))
+                        Text(setText("علّم صفحة كمقروءة", "markPageRead")).font(.system(size: 15, weight: .bold))
                             .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity).padding(.vertical, 13)
                             .background(SetPal.emerald.opacity(0.10)).clipShape(Capsule())
@@ -1054,12 +906,12 @@ struct KhatmaSheet: View {
                     AdhkarDoneButton()
                 }
                 if pages > 0 {
-                    Button("ابدأ ختمة جديدة") {
+                    Button(setText("ابدأ ختمة جديدة", "newKhatma")) {
                         let before = pages
                         pages = 0
                         wirdToday = 0
                         saveWird()
-                        toasts.show("بدأت ختمة جديدة", icon: "arrow.counterclockwise") {
+                        toasts.show(setText("بدأت ختمة جديدة", "newKhatma"), icon: "arrow.counterclockwise") {
                             pages = before
                         }
                     }
@@ -1081,7 +933,7 @@ struct KhatmaSheet: View {
                 Text(label).font(.system(size: 14))
                 Spacer()
                 Text(value).font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(SetPal.emerald2)
+                    .foregroundStyle(Theme.emeraldText(scheme))
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -1103,21 +955,23 @@ struct KhatmaSheet: View {
 
     func markPage() {
         guard pages < 604 else {
-            toasts.show("أتممت الختمة — تقبل الله", icon: "checkmark.seal.fill")
+            toasts.show(setText("أتممت الختمة — تقبل الله", "khatmaDoneWord"),
+                        icon: "checkmark.seal.fill")
             return
         }
         pages += 1
-        WidgetSync.sync()
-        if wirdToday < planPages { wirdToday += 1 }
+        wirdToday += 1
         saveWird()
-        HomeData.addWirdPage()
+        WidgetSync.sync()
         haptic(hapticsOn)
-        toasts.show(wirdToday >= planPages
-                    ? "أتممت ورد اليوم — تقبّل الله"
-                    : "صفحة تمّت — ورد اليوم \(arNum(wirdToday)) من \(arNum(planPages))",
+        toasts.show(wirdToday >= HomeData.wirdGoal
+                    ? setText("أتممت ورد اليوم — تقبّل الله", "wirdDoneWord")
+                    : setText("صفحة تمّت — ورد اليوم \(arNum(wirdToday)) من \(arNum(HomeData.wirdGoal))",
+                              "wirdTodayWord"),
                     icon: "book.fill")
         if pages >= 604 {
-            toasts.show("أتممت الختمة — تقبل الله", icon: "checkmark.seal.fill")
+            toasts.show(setText("أتممت الختمة — تقبل الله", "khatmaDoneWord"),
+                        icon: "checkmark.seal.fill")
         }
     }
 }

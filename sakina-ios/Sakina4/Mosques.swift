@@ -1,19 +1,28 @@
 import SwiftUI
 import MapKit
 import UIKit
+import CoreLocation
 
-/// Nearby mosques from a real MapKit local search around the selected city.
-/// No invented list: results come from Apple Maps data, with real distances;
-/// if the search finds nothing or fails, that is said plainly.
+/// Nearby mosques from a real MapKit local search around the DEVICE
+/// location when permission is granted, otherwise around the selected
+/// city — and the subtitle says which. No invented list.
 struct MosquesSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @State private var items: [MKMapItem] = []
     @State private var loading = true
     @State private var failed = false
+    @StateObject private var locator = MosqueLocator()
 
     var center: CLLocationCoordinate2D {
-        CLLocationCoordinate2D(latitude: Prefs.city.latitude, longitude: Prefs.city.longitude)
+        locator.coordinate
+            ?? CLLocationCoordinate2D(latitude: Prefs.city.latitude,
+                                      longitude: Prefs.city.longitude)
+    }
+    var centerLabel: String {
+        locator.coordinate != nil
+            ? setText("حول موقعك الحالي", "nearbyDeviceWord")
+            : "\(setText("حول المدينة المختارة", "aroundCityWord")): \(CityNames.display(Prefs.city.name))"
     }
 
     var body: some View {
@@ -26,7 +35,7 @@ struct MosquesSheet: View {
                         Image(systemName: "building.columns").font(.largeTitle).foregroundStyle(.secondary)
                         Text(failed ? L10n.t("loadFailed") : L10n.t("noResults")).foregroundStyle(.secondary)
                         Button(L10n.t("nearbyMosques")) { openInMaps() }
-                            .font(.subheadline.bold()).foregroundStyle(Theme.emerald)
+                            .font(.subheadline.bold()).foregroundStyle(Theme.emeraldText(scheme))
                     }
                     .padding()
                 } else {
@@ -44,7 +53,7 @@ struct MosquesSheet: View {
                                 }
                                 Spacer()
                                 Text(distanceLabel(item)).font(.subheadline.bold().monospacedDigit())
-                                    .foregroundStyle(Theme.emerald)
+                                    .foregroundStyle(Theme.emeraldText(scheme))
                             }
                         }
                     }
@@ -52,7 +61,19 @@ struct MosquesSheet: View {
                 }
             }
             .navigationTitle(L10n.t("nearbyMosques"))
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 1) {
+                        Text(L10n.t("nearbyMosques")).font(.headline)
+                        Text(centerLabel).font(.caption2)
+                            .foregroundStyle(SetPal.muted(scheme))
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(L10n.t("doneWord")) { dismiss() }
+                }
+            }
             .task { await search() }
         }
     }
@@ -62,7 +83,7 @@ struct MosquesSheet: View {
         let to = CLLocation(latitude: item.placemark.coordinate.latitude,
                             longitude: item.placemark.coordinate.longitude)
         let km = from.distance(from: to) / 1000
-        return km < 1 ? "\(Int(km * 1000)) م" : String(format: "%.1f كم", km)
+        return km < 1 ? "\(L10n.num(Int(km * 1000))) \(L10n.t("km") == "كم" ? "م" : "m")" : String(format: "%.1f %@", km, L10n.t("km"))
     }
 
     func openInMaps() {
@@ -72,8 +93,11 @@ struct MosquesSheet: View {
     }
 
     func search() async {
+        await locator.locate()
         let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = "mosque"
+        request.naturalLanguageQuery = L10n.lang == "ar" || L10n.lang == "ur" ? "مسجد" : "mosque"
+        request.resultTypes = .pointOfInterest
+        request.pointOfInterestFilter = MKPointOfInterestFilter(including: [.mosque])
         request.region = MKCoordinateRegion(center: center,
                                             latitudinalMeters: 15000, longitudinalMeters: 15000)
         do {
@@ -89,5 +113,58 @@ struct MosquesSheet: View {
             failed = true
         }
         loading = false
+    }
+}
+
+/// One-shot device location for the mosques search. Denied/unavailable
+/// leaves coordinate nil and the sheet falls back to the selected city.
+final class MosqueLocator: NSObject, ObservableObject, CLLocationManagerDelegate {
+    @Published var coordinate: CLLocationCoordinate2D? = nil
+    private let manager = CLLocationManager()
+    private var continuation: CheckedContinuation<Void, Never>? = nil
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+    }
+
+    func locate() async {
+        switch manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            break
+        case .notDetermined:
+            manager.requestWhenInUseAuthorization()
+            await waitBriefly()
+            guard manager.authorizationStatus == .authorizedWhenInUse
+                    || manager.authorizationStatus == .authorizedAlways else { return }
+        default:
+            return
+        }
+        manager.requestLocation()
+        await waitBriefly()
+    }
+
+    private func waitBriefly() async {
+        await withCheckedContinuation { cont in
+            continuation = cont
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                self?.finish()
+            }
+        }
+    }
+    private func finish() {
+        continuation?.resume()
+        continuation = nil
+    }
+    func locationManager(_ manager: CLLocationManager,
+                         didUpdateLocations locations: [CLLocation]) {
+        coordinate = locations.last?.coordinate
+        finish()
+    }
+    func locationManager(_ manager: CLLocationManager,
+                         didFailWithError error: Error) { finish() }
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if manager.authorizationStatus != .notDetermined { finish() }
     }
 }

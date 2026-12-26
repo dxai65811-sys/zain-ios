@@ -8,6 +8,7 @@ struct SakinaApp: App {
 }
 
 struct RootView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("language") private var language = ""
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("fontFamily") private var fontFamily = "default"
@@ -19,6 +20,9 @@ struct RootView: View {
     @State private var showIntro = true
     @State private var barHidden = false
     @State private var barTip = false
+    @State private var barTipToken = 0
+    @AppStorage("motionScroll") private var scrollMotion = true
+    @AppStorage("motionReduceAll") private var reduceAll = false
     @StateObject private var barScroll = BarScrollTracker()
 
     /// Website navigation: direction-aware page transition, entrance
@@ -39,9 +43,55 @@ struct RootView: View {
                 tab = newTab
             }
             activations[newTab] += 1
-            barTip = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { barTip = false }
+            // Tooltip only when motion is on; token so a rapid second
+            // tap is not hidden early by the first tap's timer.
+            if MotionPrefs.page {
+                barTipToken += 1
+                let token = barTipToken
+                withAnimation(MotionPrefs.barCurve) { barTip = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+                    if barTipToken == token {
+                        withAnimation(MotionPrefs.barCurve) { barTip = false }
+                    }
+                }
+            } else { barTip = false }
         })
+    }
+
+    /// Page transition in the chosen style (slide/fade/stack/cube).
+    /// Before build 88 the root always slid, so the fade/stack/cube
+    /// choices in Settings changed nothing on tab switches.
+    private var pageTransition: AnyTransition {
+        guard MotionPrefs.page else { return .identity }
+        let forward = tab >= previousTab
+        let inX: CGFloat = forward ? -64 : 64
+        let outX: CGFloat = forward ? 42 : -42
+        switch MotionPrefs.pageStyle {
+        case "fade":
+            return .opacity
+        case "stack":
+            return .asymmetric(
+                insertion: .opacity.combined(with: .offset(x: inX * 1.5)),
+                removal: .opacity.combined(with: .scale(scale: 0.94)))
+        case "cube":
+            return .asymmetric(
+                insertion: .modifier(
+                    active: PageCubeModifier(angle: forward ? 52 : -52,
+                                             anchor: forward ? .leading : .trailing),
+                    identity: PageCubeModifier(angle: 0,
+                                               anchor: forward ? .leading : .trailing)),
+                removal: .modifier(
+                    active: PageCubeModifier(angle: forward ? -52 : 52,
+                                             anchor: forward ? .trailing : .leading),
+                    identity: PageCubeModifier(angle: 0,
+                                               anchor: forward ? .trailing : .leading)))
+        default:
+            return .asymmetric(
+                insertion: .opacity.combined(with: .offset(x: inX))
+                    .combined(with: .scale(scale: 0.985)),
+                removal: .opacity.combined(with: .offset(x: outX))
+                    .combined(with: .scale(scale: 0.99)))
+        }
     }
 
     var body: some View {
@@ -65,17 +115,10 @@ struct RootView: View {
         .pageActivation(activations[tab])
         .environment(\.pageIsActive, true)
         .id(tab)
-        .transition(MotionPrefs.page
-            ? .asymmetric(
-                insertion: .opacity.combined(with: .offset(
-                    x: tab >= previousTab ? -64 : 64))
-                    .combined(with: .scale(scale: 0.985)),
-                removal: .opacity.combined(with: .offset(
-                    x: tab >= previousTab ? 42 : -42))
-                    .combined(with: .scale(scale: 0.99)))
-            : .identity)
+        .transition(pageTransition)
         .animation(MotionPrefs.page ? MotionPrefs.pageCurve : nil, value: tab)
         .fontWeight(fontFamily == "heavy" ? .heavy : nil)
+        .fontDesign(AppFont.design)
         .tint(Theme.emerald)
         .environmentObject(toasts)
         // Website bar: floating glass capsule, centre الرئيسية raised.
@@ -122,9 +165,23 @@ struct RootView: View {
                 UserDefaults(suiteName: "group.com.dx.sakina")?.removeObject(forKey: "sakina.language")
                 language = ""
             }
+            // Renew the 7-day notification window on every launch
+            // (no permission prompt, no-op if nothing is enabled).
+            NotificationScheduler.rescheduleAll(requestIfNeeded: false)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                NotificationScheduler.rescheduleAll(requestIfNeeded: false)
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .goToTab)) { note in
             if let target = note.userInfo?["tab"] as? Int { tabBinding.wrappedValue = target }
+        }
+        .onChange(of: scrollMotion) { _, on in
+            if !on { barHidden = false; barTip = false }
+        }
+        .onChange(of: reduceAll) { _, on in
+            if on { barHidden = false; barTip = false }
         }
         .onReceive(NotificationCenter.default.publisher(for: .barScrollOffset)) { note in
             // Website system: hide scrolling down past 150, show scrolling
@@ -140,7 +197,9 @@ struct RootView: View {
         }
         .environment(\.layoutDirection, L10n.isRTL ? .rightToLeft : .leftToRight)
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
-        .id(L10n.lang)
+        // Rebuild on language/font/theme change so the chosen font
+        // design and accent colours apply app-wide, not per page.
+        .id("\(L10n.lang)|\(fontFamily)|\(accentTheme)")
     }
 }
 
@@ -332,3 +391,16 @@ extension View {
 }
 
 
+
+/// Cube page transition face: rotates around the shared vertical
+/// edge with perspective, fading as it turns away.
+struct PageCubeModifier: ViewModifier {
+    let angle: Double
+    let anchor: UnitPoint
+    func body(content: Content) -> some View {
+        content
+            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0),
+                              anchor: anchor, perspective: 0.55)
+            .opacity(angle == 0 ? 1 : 0.35)
+    }
+}

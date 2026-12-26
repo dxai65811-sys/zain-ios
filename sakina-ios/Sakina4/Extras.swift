@@ -90,9 +90,14 @@ struct CalendarSheet: View {
         .buttonStyle(PressStyle())
     }
 
+    /// Localised weekday initials/names, Sunday first like the grid.
+    var weekdayNames: [String] {
+        let f = DateFormatter(); f.locale = Locale(identifier: L10n.lang)
+        return f.shortWeekdaySymbols ?? []
+    }
     var weekdayRow: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
-            ForEach(["أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"], id: \.self) { day in
+            ForEach(weekdayNames, id: \.self) { day in
                 Text(day).font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Theme.muted(scheme)).lineLimit(1).minimumScaleFactor(0.7)
             }
@@ -157,7 +162,7 @@ struct CalendarSheet: View {
             Text(Fmt.gregorian(selected)).font(.system(size: 14.5))
             if Calendar.current.isDateInToday(selected) {
                 Text(L10n.t("todayWord")).font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Theme.gold)
+                    .foregroundStyle(Theme.goldText(scheme))
             }
             if isWhiteDay(selected) {
                 Text("🌕 \(L10n.t("whiteDaysInfo"))").font(.system(size: 13.5))
@@ -190,14 +195,17 @@ struct QuickSearchSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @State private var query = ""
+    @State private var debouncedQuery = ""
     @State private var showRamadan = false
     @State private var showCalendar = false
+    @State private var showMosques = false
+    @State private var showFeatures = false
     @State private var surahs: [Surah] = []
 
     var sections: [(String, String, Int)] {
         [(L10n.t("homeTab"), "house.fill", 0), (L10n.t("prayerTimes"), "clock.fill", 1),
          (L10n.t("mushaf"), "book.fill", 2), (L10n.t("adhkar"), "sparkles", 3),
-         (L10n.t("settings"), "gearshape.fill", 4), ("رمضان", "moon.stars.fill", -1),
+         (L10n.t("settings"), "gearshape.fill", 4), (L10n.t("ramadanWord"), "moon.stars.fill", -1),
          (L10n.t("calendar"), "calendar", -2), (L10n.t("tasbeeh"), "circle.grid.cross.fill", 3),
          (L10n.t("qiblaWord"), "location.north.fill", 1), (L10n.t("interface"), "rectangle.3.group.fill", 4),
          (L10n.t("widgetSection"), "square.grid.2x2.fill", 4),
@@ -211,18 +219,20 @@ struct QuickSearchSheet: View {
          (L10n.t("whiteDays"), "moon.stars.fill", -2), (L10n.t("nearbyMosques"), "building.columns.fill", 0)]
     }
     var filteredSections: [(String, String, Int)] {
-        query.isEmpty ? sections : sections.filter { ArabicSearch.matches($0.0, query) }
+        debouncedQuery.isEmpty ? sections
+            : sections.filter { ArabicSearch.matches($0.0, debouncedQuery) }
     }
     var filteredSurahs: [Surah] {
-        if query.isEmpty { return [] }
-        return surahs.filter { ArabicSearch.matches($0.name, query) || $0.en.lowercased().contains(query.lowercased()) || "\($0.n)" == query }
+        if debouncedQuery.isEmpty { return [] }
+        let q = debouncedQuery
+        return surahs.filter { ArabicSearch.matches($0.name, q) || $0.en.lowercased().contains(q.lowercased()) || "\($0.n)" == q }
     }
     var body: some View {
         NavigationStack {
             List {
                 if !filteredSections.isEmpty {
                     Section(L10n.t("searchSections")) {
-                        ForEach(filteredSections, id: \.0) { item in
+                        ForEach(Array(filteredSections.enumerated()), id: \.offset) { _, item in
                             Button { openSection(item.0, item.2) } label: {
                                 HStack(spacing: 12) {
                                     GradientIcon(symbol: item.1, colors: [Theme.emerald, Theme.gold], size: 34)
@@ -264,7 +274,14 @@ struct QuickSearchSheet: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
             .sheet(isPresented: $showRamadan) { RamadanView() }
             .sheet(isPresented: $showCalendar) { CalendarSheet() }
-            .task { if surahs.isEmpty { surahs = QuranStore.load() } }
+            .sheet(isPresented: $showMosques) { MosquesSheet() }
+            .sheet(isPresented: $showFeatures) { FeaturesSheet(tab: $tab) }
+            .task(id: query) {
+                // Debounce: don't rescan sections+surahs per keystroke.
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                if !Task.isCancelled { debouncedQuery = query }
+            }
+            .task { if surahs.isEmpty { surahs = await Task.detached { QuranStore.load() }.value } }
         }
     }
     /// Results land on the exact destination, not the tab root.
@@ -279,9 +296,14 @@ struct QuickSearchSheet: View {
         if title == L10n.t("qiblaWord") {
             UserDefaults.standard.set(true, forKey: "pendingQibla"); tab = 1; dismiss(); return
         }
+        if title == L10n.t("nearbyMosques") { showMosques = true; return }
+        if title == L10n.t("allFeatures") { showFeatures = true; return }
         let settingsDests: [String: String] = [
             L10n.t("interface"): "interface", L10n.t("widgetSection"): "widget",
-            L10n.t("about"): "about", L10n.t("motionSection"): "motions"]
+            L10n.t("about"): "about", L10n.t("motionSection"): "motions",
+            L10n.t("fonts"): "fonts", L10n.t("language"): "language",
+            L10n.t("appearance"): "appearance", L10n.t("storage"): "storage",
+            L10n.t("accountCard"): "perks", L10n.t("locationCity"): "location"]
         if let key = settingsDests[title] {
             UserDefaults.standard.set(key, forKey: "settingsDest"); tab = 4; dismiss(); return
         }

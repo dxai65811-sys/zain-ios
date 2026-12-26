@@ -75,9 +75,10 @@ enum RecitationCatalog {
     }
 }
 
-/// Deterministic seeded waveform (website design), LTR inside RTL,
-/// played portion gold, tap/drag to seek. Bars dance while playing
-/// (.8s ease-in-out alternate, per-bar delay (i mod 14)*55ms).
+/// Decorative seek bar in the website's waveform shape. The bar
+/// heights are a seeded pattern, NOT the recording's real waveform;
+/// only the gold played portion and tap/drag seek are real. One
+/// container pulse while playing (was 40 repeatForever animations).
 struct WaveformBars: View {
     var active: Bool
     var progress: Double = 0
@@ -100,16 +101,14 @@ struct WaveformBars: View {
                                                      : Theme.emerald.opacity(0.30)))
                         .frame(width: max(2, (geo.size.width - CGFloat(bars - 1) * 2) / CGFloat(bars)),
                                height: barHeight(i))
-                        .scaleEffect(y: active && MotionPrefs.icons ? (phase ? 1.18 : 0.5) : 1)
-                        .opacity(active && MotionPrefs.icons && !phase ? 0.7 : 1)
-                        .animation(active && MotionPrefs.icons
-                                   ? .easeInOut(duration: 0.8)
-                                        .delay(Double(i % 14) * 0.055)
-                                        .repeatForever(autoreverses: true)
-                                   : nil, value: phase)
+                        .scaleEffect(y: active && MotionPrefs.icons
+                                     ? (phase ? 1.12 : 0.82) : 1)
                 }
             }
             .frame(width: geo.size.width, height: height)
+            .animation(active && MotionPrefs.icons
+                       ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true)
+                       : nil, value: phase)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onEnded { value in
                 guard let onSeek, geo.size.width > 0 else { return }
@@ -118,6 +117,7 @@ struct WaveformBars: View {
         }
         .frame(height: height)
         .environment(\.layoutDirection, .leftToRight)
+        .accessibilityLabel(L10n.t("seekBarWord"))
         .onAppear { if active { phase = true } }
         .onChange(of: active) { _, a in phase = a }
     }
@@ -127,6 +127,42 @@ struct WaveformBars: View {
         let r = Double(x % 1000) / 1000
         let envelope = 0.45 + 0.55 * sin(Double(i) / Double(max(1, bars - 1)) * .pi)
         return max(4, height * CGFloat(0.18 + 0.82 * r * envelope))
+    }
+}
+
+/// Waveform + times as a leaf observing only the playback clock, so
+/// the 4x/sec tick redraws this row, not the whole audio page.
+struct AudioSeekRow: View {
+    let trackID: String
+    var active: Bool
+    var bars: Int = 40
+    var seed: Int = 7
+    var height: CGFloat = 30
+    var onDark: Bool = false
+    var timeColor: Color
+    var timeSize: CGFloat = 12
+    let onTap: (Double) -> Void
+    @ObservedObject private var engine = AudioEngine.shared
+    @ObservedObject private var clock = AudioEngine.shared.clock
+    private var isCurrent: Bool { engine.trackID == trackID }
+    var body: some View {
+        VStack(spacing: 2) {
+            WaveformBars(active: active,
+                         progress: isCurrent ? engine.progress : 0,
+                         bars: bars, seed: seed, height: height,
+                         onDark: onDark, onSeek: onTap)
+            HStack {
+                Text(isCurrent ? audioTimeLabel(clock.currentTime) : "0:00")
+                Spacer()
+                if isCurrent, engine.isLoading { Text(L10n.t("audioLoading")) }
+                Spacer()
+                Text(isCurrent && clock.duration > 0
+                     ? audioTimeLabel(clock.duration) : "--:--")
+            }
+            .font(.system(size: timeSize).monospacedDigit())
+            .foregroundStyle(timeColor)
+            .environment(\.layoutDirection, .leftToRight)
+        }
     }
 }
 
@@ -153,6 +189,7 @@ struct AudioSectionHead: View {
 }
 
 struct AudioErrorBanner: View {
+    @Environment(\.colorScheme) private var scheme
     let message: String
     let retry: () -> Void
     var body: some View {
@@ -161,7 +198,7 @@ struct AudioErrorBanner: View {
             Text(message).font(.caption).fixedSize(horizontal: false, vertical: true)
             Spacer()
             Button(setText("حاول تاني", "audioLoadFailed"), action: retry)
-                .font(.caption.bold()).foregroundStyle(SetPal.emerald2)
+                .font(.caption.bold()).foregroundStyle(Theme.emeraldText(scheme))
         }
         .padding(12)
         .background(Color.red.opacity(0.10))
@@ -268,7 +305,7 @@ struct AdhanPage: View {
     private func select(_ m: AdhanCatalog.Muezzin) {
         choice = m.id
         if vibrate { haptic(true) }
-        toasts.show(setText("تم اختيار «\(m.short)» صوتًا للأذان", "adhanSelected"),
+        toasts.show(setText("تم اختيار «\(m.short)» لمعاينة الأذان داخل التطبيق", "adhanSelected"),
                     icon: "speaker.wave.2.fill")
         NotificationScheduler.rescheduleAll()
     }
@@ -291,7 +328,7 @@ struct AdhanPage: View {
                 appearance = scheme == .dark ? "light" : "dark"
             } label: {
                 Image(systemName: scheme == .dark ? "sun.max.fill" : "moon.fill")
-                    .font(.system(size: 18)).foregroundStyle(SetPal.emerald2)
+                    .font(.system(size: 18)).foregroundStyle(Theme.emeraldText(scheme))
                     .frame(width: 42, height: 42)
                     .background(SetPal.card(scheme)).clipShape(Circle())
                     .overlay(Circle().stroke(SetPal.line(scheme), lineWidth: 1))
@@ -302,7 +339,7 @@ struct AdhanPage: View {
 
     private var streamNote: some View {
         HStack(alignment: .top, spacing: 9) {
-            Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.gold)
+            Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.goldText(scheme))
             Text(L10n.t("audioStreamNote")).font(.system(size: 13))
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -336,27 +373,14 @@ struct AdhanPage: View {
                 }
                 Spacer(minLength: 0)
             }
-            WaveformBars(active: isPlaying(chosen),
-                         progress: isCurrent(chosen) ? engine.progress : 0,
-                         bars: 44, seed: chosen.seed, height: 44, onDark: true) { fraction in
+            AudioSeekRow(trackID: track(chosen), active: isPlaying(chosen),
+                         bars: 44, seed: chosen.seed, height: 44, onDark: true,
+                         timeColor: SetPal.hex(0xbf, 0xe0, 0xd1)) { fraction in
                 if isCurrent(chosen), engine.duration > 0 {
                     engine.seek(to: fraction * engine.duration)
                 } else { play(chosen) }
             }
             .padding(.top, 14)
-            HStack {
-                Text(isCurrent(chosen) ? audioTimeLabel(engine.currentTime) : "0:00")
-                Spacer()
-                if isCurrent(chosen), engine.isLoading {
-                    Text(L10n.t("audioLoading"))
-                } else {
-                    Text(isCurrent(chosen) && engine.duration > 0
-                         ? audioTimeLabel(engine.duration) : "--:--")
-                }
-            }
-            .font(.system(size: 12).monospacedDigit())
-            .foregroundStyle(SetPal.hex(0xbf, 0xe0, 0xd1))
-            .environment(\.layoutDirection, .leftToRight)
             HStack(spacing: 12) {
                 Button { play(chosen) } label: {
                     Group {
@@ -496,23 +520,12 @@ struct AdhanPage: View {
                     .background(SetPal.emerald2).clipShape(Circle())
                     .shadow(color: SetPal.emerald2.opacity(0.35), radius: 6, y: 3)
                 }.buttonStyle(PressStyle())
-                VStack(spacing: 2) {
-                    WaveformBars(active: isPlaying(m),
-                                 progress: isCurrent(m) ? engine.progress : 0,
-                                 bars: 40, seed: m.seed, height: 30) { fraction in
-                        if isCurrent(m), engine.duration > 0 {
-                            engine.seek(to: fraction * engine.duration)
-                        } else { play(m) }
-                    }
-                    HStack {
-                        Text(isCurrent(m) ? audioTimeLabel(engine.currentTime) : "0:00")
-                        Spacer()
-                        Text(isCurrent(m) && engine.duration > 0
-                             ? audioTimeLabel(engine.duration) : "--:--")
-                    }
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(SetPal.muted(scheme))
-                    .environment(\.layoutDirection, .leftToRight)
+                AudioSeekRow(trackID: track(m), active: isPlaying(m),
+                             bars: 40, seed: m.seed, height: 30,
+                             timeColor: SetPal.muted(scheme), timeSize: 11) { fraction in
+                    if isCurrent(m), engine.duration > 0 {
+                        engine.seek(to: fraction * engine.duration)
+                    } else { play(m) }
                 }
                 downloadButton(m, state: state)
             }
@@ -564,12 +577,12 @@ struct AdhanPage: View {
             Group {
                 switch state {
                 case .downloaded:
-                    Image(systemName: "checkmark").foregroundStyle(SetPal.emerald2)
+                    Image(systemName: "checkmark").foregroundStyle(Theme.emeraldText(scheme))
                 case .downloading(let f):
                     Text("\(Int(f * 100))٪").font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(SetPal.emerald2)
+                        .foregroundStyle(Theme.emeraldText(scheme))
                 case .none, .failed:
-                    Image(systemName: "arrow.down.to.line").foregroundStyle(SetPal.emerald2)
+                    Image(systemName: "arrow.down.to.line").foregroundStyle(Theme.emeraldText(scheme))
                 }
             }
             .font(.system(size: 17, weight: .semibold))
@@ -588,7 +601,7 @@ struct AdhanPage: View {
                 if idx > 0 { SetDivider() }
                 HStack(spacing: 12) {
                     Image(systemName: prayerIcons[key] ?? "moon.fill")
-                        .font(.system(size: 19)).foregroundStyle(Theme.gold)
+                        .font(.system(size: 19)).foregroundStyle(Theme.goldText(scheme))
                         .frame(width: 40, height: 40)
                         .background(Theme.gold.opacity(0.14))
                         .clipShape(RoundedRectangle(cornerRadius: 13))
@@ -651,7 +664,7 @@ struct AdhanPage: View {
             NotificationScheduler.rescheduleAll()
         } label: {
             Text(setText("تطبيق الصوت المختار على كل الصلوات", "adhanSelected"))
-                .font(.system(size: 14, weight: .semibold)).foregroundStyle(SetPal.emerald2)
+                .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.emeraldText(scheme))
                 .frame(maxWidth: .infinity).padding(.vertical, 13)
                 .background(SetPal.emerald2.opacity(0.12))
                 .clipShape(RoundedRectangle(cornerRadius: 16))
@@ -663,7 +676,7 @@ struct AdhanPage: View {
     private func settingRow(icon: String, title: String, desc: String,
                             toggle: Binding<Bool>) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 18)).foregroundStyle(Theme.gold)
+            Image(systemName: icon).font(.system(size: 18)).foregroundStyle(Theme.goldText(scheme))
                 .frame(width: 40, height: 40)
                 .background(Theme.gold.opacity(0.14))
                 .clipShape(RoundedRectangle(cornerRadius: 13))
@@ -683,20 +696,20 @@ struct AdhanPage: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     Image(systemName: "speaker.wave.2.fill").font(.system(size: 18))
-                        .foregroundStyle(Theme.gold)
+                        .foregroundStyle(Theme.goldText(scheme))
                         .frame(width: 40, height: 40)
                         .background(Theme.gold.opacity(0.14))
                         .clipShape(RoundedRectangle(cornerRadius: 13))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(setText("مستوى الصوت", "adhanSounds"))
                             .font(.system(size: 14.5, weight: .semibold))
-                        Text(setText("يُطبَّق على معاينة الأذان وتنبيهاته", "adhanSounds"))
+                        Text(setText("يُطبَّق على معاينة الأذان داخل التطبيق", "adhanPreviewOnly"))
                             .font(.system(size: 12)).foregroundStyle(SetPal.muted(scheme))
                     }
                     Spacer()
                     Text("\(L10n.num(Int(volume * 100)))٪")
                         .font(.system(size: 15, weight: .bold).monospacedDigit())
-                        .foregroundStyle(Theme.gold)
+                        .foregroundStyle(Theme.goldText(scheme))
                 }
                 Slider(value: $volume, in: 0...1).tint(SetPal.emerald2)
                     .onChange(of: volume) { _, v in engine.setVolume(v) }
@@ -733,7 +746,7 @@ struct AdhanPage: View {
             .padding(.horizontal, 14).padding(.bottom, 14)
             SetDivider()
             settingRow(icon: "iphone.radiowaves.left.and.right", title: L10n.t("vibration"),
-                       desc: setText("يهتز الهاتف عند دخول وقت الصلاة", "vibration"),
+                       desc: setText("يهتز الهاتف عند تجربة إشعار الأذان واختيار الصوت", "adhanVibrateDesc"),
                        toggle: $vibrate)
                 .onChange(of: vibrate) { _, on in if on { haptic(true) } }
             SetDivider()
@@ -770,7 +783,7 @@ struct AdhanPage: View {
         VStack(spacing: 14) {
             HStack(spacing: 12) {
                 Image(systemName: "arrow.down.to.line").font(.system(size: 20))
-                    .foregroundStyle(Theme.gold)
+                    .foregroundStyle(Theme.goldText(scheme))
                     .frame(width: 46, height: 46)
                     .background(Theme.gold.opacity(0.14))
                     .clipShape(RoundedRectangle(cornerRadius: 15))
@@ -786,7 +799,7 @@ struct AdhanPage: View {
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(audioSizeLabel(downloadedBytes))
                         .font(.system(size: 16, weight: .bold).monospacedDigit())
-                        .foregroundStyle(Theme.gold)
+                        .foregroundStyle(Theme.goldText(scheme))
                     Text(setText("على الجهاز", "downloadedWord"))
                         .font(.system(size: 11)).foregroundStyle(SetPal.muted(scheme))
                 }
@@ -836,7 +849,7 @@ struct AdhanPage: View {
                 .clipShape(RoundedRectangle(cornerRadius: 18))
                 .shadow(color: Theme.gold.opacity(0.4), radius: 10, y: 6)
             }.buttonStyle(PressStyle())
-            Text(setText("هيظهر إشعار تجريبي أعلى الشاشة بصوت الصلاة القادمة المختار، مع اهتزاز لو مفعّل.",
+            Text(setText("هيظهر إشعار تجريبي أعلى الشاشة، واضغط عليه لتشغيل أذان الصلاة القادمة كاملًا داخل التطبيق، مع اهتزاز لو مفعّل.",
                          "previewNotification"))
                 .font(.system(size: 12)).foregroundStyle(SetPal.muted(scheme))
                 .multilineTextAlignment(.center).padding(.top, 9)
@@ -955,15 +968,16 @@ struct RecitationsPage: View {
     @ObservedObject private var downloads = AudioDownloads.shared
     @State private var surahs: [Surah] = []
     @State private var query = ""
+    @State private var debouncedQuery = ""
     @State private var filter = "all"
     @State private var current: Int? = nil
-    @State private var speed = 1.0
-    @State private var repeatMode = 0 // 0 off, 1 all, 2 one (website order)
+    @AppStorage("recitSpeed") private var speed = 1.0
+    @AppStorage("recitRepeatMode") private var repeatMode = 0 // 0 off, 1 all, 2 one
     @State private var sleepEnds: Date? = nil
     @State private var sleepWork: DispatchWorkItem? = nil
     @State private var miniVisible = false
     @AppStorage("recitFavourites") private var favRaw = ""
-    @AppStorage("recitLastSurah") private var lastSurah = 18
+    @AppStorage("recitLastSurah") private var lastSurah = 0  // 0 = never listened
     @AppStorage("recitLastReader") private var lastReader = "mishary"
     @AppStorage("recitLastPosition") private var lastPosition = 0.0
     @AppStorage("recitLastDuration") private var lastDuration = 0.0
@@ -983,14 +997,14 @@ struct RecitationsPage: View {
                 default: return true
                 }
             }()
-            let q = query.trimmingCharacters(in: .whitespaces)
+            let q = debouncedQuery.trimmingCharacters(in: .whitespaces)
             let queryOK = q.isEmpty || ArabicSearch.matches(s.name, q)
                 || s.en.lowercased().contains(q.lowercased())
                 || "\(s.n)" == q || L10n.num(s.n) == q
             return filterOK && queryOK
         }
     }
-    private var currentSurah: Surah? { surahs.first { $0.n == (current ?? lastSurah) } }
+    private var currentSurah: Surah? { surahs.first { $0.n == (current ?? (lastSurah > 0 ? lastSurah : 18)) } }
     private func track(_ n: Int, reader: String? = nil) -> String {
         RecitationCatalog.trackID(reader: reader ?? self.reader, surah: n)
     }
@@ -1039,11 +1053,23 @@ struct RecitationsPage: View {
             .task {
                 if surahs.isEmpty { surahs = await Task.detached { QuranStore.load() }.value }
             }
-            .onChange(of: engine.currentTime) { _, t in
-                guard engine.trackID?.hasPrefix("recit-") == true,
-                      Int(t) % 5 == 0 else { return }
+            .task(id: query) {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                if !Task.isCancelled { debouncedQuery = query }
+            }
+            .onReceive(engine.clock.$currentTime) { t in
+                // Save at most once per 5s bucket (was 4 writes/sec
+                // during every 5th second), only for the saved track.
+                guard engine.trackID == track(lastSurah),
+                      Int(t) / 5 != Int(lastPosition) / 5 else { return }
                 lastPosition = t
                 if engine.duration > 0 { lastDuration = engine.duration }
+            }
+            .onDisappear {
+                if engine.trackID == track(lastSurah) {
+                    lastPosition = engine.currentTime
+                    if engine.duration > 0 { lastDuration = engine.duration }
+                }
             }
         }
     }
@@ -1069,20 +1095,25 @@ struct RecitationsPage: View {
         }
     }
     private func step(_ d: Int) {
-        let base = current ?? lastSurah
+        let base = current ?? (lastSurah > 0 ? lastSurah : 1)
         var n = base + d
         if n > 114 { n = 1 }
         if n < 1 { n = 114 }
         play(n, restart: true)
     }
     private func advance() {
-        guard let c = current else { return }
-        switch repeatMode {
+        // Read persisted state: the finish closure captured the view
+        // struct at play() time, so repeat/current changes made while
+        // playing were invisible to it.
+        let c = UserDefaults.standard.integer(forKey: "recitLastSurah")
+        guard c > 0 else { return }
+        switch UserDefaults.standard.integer(forKey: "recitRepeatMode") {
         case 2: play(c, restart: true)
         case 1: step(1)
         default:
             lastPosition = 0
-            toasts.show(setText("انتهت سورة \(currentSurah?.name ?? "")", "recitations"),
+            lastDuration = 0
+            toasts.show(setText("انتهت سورة \(surahs.first { $0.n == c }?.name ?? "")", "recitations"),
                         icon: "book.fill")
         }
     }
@@ -1118,7 +1149,7 @@ struct RecitationsPage: View {
             Spacer()
             Button { motionOn.toggle() } label: {
                 Image(systemName: "waveform").font(.system(size: 18))
-                    .foregroundStyle(SetPal.emerald2)
+                    .foregroundStyle(Theme.emeraldText(scheme))
                     .opacity(motionOn ? 1 : 0.55)
                     .frame(width: 44, height: 44)
                     .background(SetPal.card(scheme)).clipShape(Circle())
@@ -1126,7 +1157,7 @@ struct RecitationsPage: View {
             }.buttonStyle(PressStyle())
             Button { appearance = scheme == .dark ? "light" : "dark" } label: {
                 Image(systemName: scheme == .dark ? "sun.max.fill" : "moon.fill")
-                    .font(.system(size: 18)).foregroundStyle(SetPal.emerald2)
+                    .font(.system(size: 18)).foregroundStyle(Theme.emeraldText(scheme))
                     .frame(width: 44, height: 44)
                     .background(SetPal.card(scheme)).clipShape(Circle())
                     .overlay(Circle().stroke(SetPal.line(scheme), lineWidth: 1))
@@ -1135,16 +1166,18 @@ struct RecitationsPage: View {
     }
 
     private var continueCard: some View {
-        let s = surahs.first { $0.n == lastSurah }
+        let s = lastSurah > 0 ? surahs.first { $0.n == lastSurah } : surahs.first { $0.n == 18 }
         let progress = lastDuration > 0 ? min(1, lastPosition / lastDuration) : 0
         let ayah = s.map { max(1, Int(progress * Double($0.ayahs.count)) + 1) } ?? 1
         return VStack(alignment: .leading, spacing: 0) {
-            Text(setText("◆ أكمل الاستماع", "continueListening"))
+            Text(setText(lastSurah > 0 ? "◆ أكمل الاستماع" : "◆ ابدأ الاستماع", "continueListening"))
                 .font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.goldLight)
             Text(s.map { "\(L10n.t("surah")) \($0.name)" } ?? L10n.t("continueListening"))
                 .font(.system(size: 27, weight: .heavy)).foregroundStyle(.white)
                 .padding(.top, 6)
-            Text("\(RecitationCatalog.byID(lastReader).ar) · \(setText("توقفت عند الآية", "ayah")) \(L10n.num(ayah))")
+            Text(lastPosition > 0
+                         ? "\(RecitationCatalog.byID(lastReader).ar) · \(setText("تقريبًا عند الآية", "approxAyahShort")) \(L10n.num(ayah))"
+                         : RecitationCatalog.byID(lastReader).ar)
                 .font(.system(size: 14)).foregroundStyle(SetPal.hex(0xcf, 0xe5, 0xda))
                 .padding(.top, 3)
             GeometryReader { geo in
@@ -1167,7 +1200,8 @@ struct RecitationsPage: View {
             .font(.system(size: 12.5)).foregroundStyle(SetPal.hex(0xcf, 0xe5, 0xda))
             .padding(.top, 7)
             Button {
-                play(lastSurah, reader: lastReader, startAt: lastPosition, restart: true)
+                play(lastSurah > 0 ? lastSurah : 18, reader: lastReader,
+                     startAt: lastPosition, restart: true)
                 toasts.show(setText("استئناف سورة \(s?.name ?? "")", "continueListening"),
                             icon: "play.fill")
             } label: {
@@ -1240,7 +1274,7 @@ struct RecitationsPage: View {
                             .font(.system(size: 15.5, weight: .bold)).foregroundStyle(.primary)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(r.style).font(.system(size: 12.5))
+                        Text(r.style.hasPrefix("مجوّد") ? setText(r.style, "mujawwadWord") : setText(r.style, "murattalWord")).font(.system(size: 12.5))
                             .foregroundStyle(SetPal.muted(scheme))
                     }
                     .padding(.horizontal, 14).padding(.vertical, 15)
@@ -1305,7 +1339,7 @@ struct RecitationsPage: View {
             }.frame(maxWidth: .infinity).padding(.vertical, 40)
         } else if filtered.isEmpty {
             VStack(spacing: 10) {
-                Text("◆").font(.system(size: 30)).foregroundStyle(Theme.gold)
+                Text("◆").font(.system(size: 30)).foregroundStyle(Theme.goldText(scheme))
                 Text(filter == "fav"
                      ? setText("لا توجد سور في المفضلة بعد", "favouritesWord")
                      : filter == "downloaded"
@@ -1335,7 +1369,7 @@ struct RecitationsPage: View {
                         .stroke(Theme.gold, lineWidth: 1.6))
                     .frame(width: 34, height: 34).rotationEffect(.degrees(45))
                 Text(L10n.num(s.n)).font(.system(size: 14, weight: .heavy))
-                    .foregroundStyle(SetPal.emerald2)
+                    .foregroundStyle(Theme.emeraldText(scheme))
             }
             .frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 2) {
@@ -1362,10 +1396,10 @@ struct RecitationsPage: View {
                 Group {
                     switch state {
                     case .downloaded:
-                        Image(systemName: "checkmark").foregroundStyle(SetPal.emerald2)
+                        Image(systemName: "checkmark").foregroundStyle(Theme.emeraldText(scheme))
                     case .downloading(let f):
                         Text("\(Int(f * 100))٪").font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(SetPal.emerald2)
+                            .foregroundStyle(Theme.emeraldText(scheme))
                     case .none, .failed:
                         Image(systemName: "arrow.down.to.line")
                             .foregroundStyle(SetPal.muted(scheme))
@@ -1419,21 +1453,21 @@ struct RecitationsPage: View {
         let n = s?.n ?? lastSurah
         return VStack(alignment: .leading, spacing: 0) {
             Text(setText("◆ يُشغَّل الآن", "recitations"))
-                .font(.system(size: 12.5, weight: .heavy)).foregroundStyle(Theme.gold)
+                .font(.system(size: 12.5, weight: .heavy)).foregroundStyle(Theme.goldText(scheme))
             Text(s.map { "\(L10n.t("surah")) \($0.name)" } ?? "")
                 .font(.system(size: 30, weight: .heavy)).padding(.top, 4)
             Text(RecitationCatalog.byID(reader).ar)
                 .font(.system(size: 15)).foregroundStyle(SetPal.muted(scheme)).padding(.top, 2)
             Text(L10n.t("audioStreamNote"))
-                .font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.gold)
+                .font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.goldText(scheme))
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(Theme.gold.opacity(0.14)).clipShape(Capsule())
                 .overlay(Capsule().stroke(Theme.gold.opacity(0.5),
                                          style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                 .padding(.top, 12)
-            WaveformBars(active: isPlaying(n),
-                         progress: isCurrent(n) ? engine.progress : 0,
-                         bars: 46, seed: n * 37, height: 64) { fraction in
+            AudioSeekRow(trackID: track(n), active: isPlaying(n),
+                         bars: 46, seed: n * 37, height: 64,
+                         timeColor: SetPal.muted(scheme), timeSize: 12.5) { fraction in
                 if isCurrent(n), engine.duration > 0 {
                     engine.seek(to: fraction * engine.duration)
                 } else {
@@ -1441,17 +1475,6 @@ struct RecitationsPage: View {
                 }
             }
             .padding(.top, 16)
-            HStack {
-                Text(isCurrent(n) ? audioTimeLabel(engine.currentTime) : "0:00")
-                Spacer()
-                if isCurrent(n), engine.isLoading { Text(L10n.t("audioLoading")) }
-                Spacer()
-                Text(isCurrent(n) && engine.duration > 0
-                     ? audioTimeLabel(engine.duration) : "--:--")
-            }
-            .font(.system(size: 12.5).monospacedDigit())
-            .foregroundStyle(SetPal.muted(scheme))
-            .environment(\.layoutDirection, .leftToRight)
             HStack(spacing: 10) {
                 Spacer()
                 transportButton(icon: "forward.end.fill", size: 52) { step(1) }
@@ -1553,7 +1576,7 @@ struct RecitationsPage: View {
                                  action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(SetPal.emerald2)
+                .foregroundStyle(Theme.emeraldText(scheme))
                 .frame(width: size, height: size)
                 .background(SetPal.line(scheme).opacity(0.35)).clipShape(Circle())
                 .overlay(Circle().stroke(SetPal.line(scheme), lineWidth: 1))
@@ -1577,80 +1600,14 @@ struct RecitationsPage: View {
     }
 
     private var ayahCard: some View {
-        let s = currentSurah
-        let count = s?.ayahs.count ?? 0
-        let active = count > 0 && isCurrent(s?.n ?? -1)
-            ? min(count - 1, Int(engine.progress * Double(count))) : 0
-        let window: [Int] = {
-            guard count > 0 else { return [] }
-            if count <= 30 { return Array(0..<count) }
-            let lo = max(0, active - 2), hi = min(count - 1, active + 4)
-            return Array(lo...hi)
-        }()
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(setText("◆ متابعة الآيات", "ayah"))
-                    .font(.system(size: 16, weight: .heavy))
-                Spacer()
-                Text(s.map { "\(L10n.t("surah")) \($0.name) · \(L10n.num(count)) \(L10n.t("ayahs"))" } ?? "")
-                    .font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
-            }
-            Text(L10n.t("approxAyahTiming"))
-                .font(.system(size: 12)).foregroundStyle(SetPal.muted(scheme))
-                .padding(.top, 6)
-            VStack(spacing: 8) {
-                ForEach(window, id: \.self) { i in
-                    if let s {
-                        Text("\(s.ayahs[i]) ﴿\(L10n.num(i + 1))﴾")
-                            .font(AppFont.quran(size: 19))
-                            .lineSpacing(10)
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(i == active ? .primary
-                                             : i < active ? .primary.opacity(0.75)
-                                             : SetPal.muted(scheme))
-                            .frame(maxWidth: .infinity)
-                            .padding(.horizontal, 15).padding(.vertical, 13)
-                            .background(i == active
-                                        ? AnyShapeStyle(LinearGradient(
-                                            colors: [Theme.gold.opacity(0.18),
-                                                     SetPal.emerald2.opacity(0.14)],
-                                            startPoint: .topLeading, endPoint: .bottomTrailing))
-                                        : AnyShapeStyle(Color.clear))
-                            .clipShape(RoundedRectangle(cornerRadius: 15))
-                            .overlay(RoundedRectangle(cornerRadius: 15)
-                                .stroke(i == active ? Theme.gold : Color.clear, lineWidth: 1.5))
-                            .scaleEffect(i == active ? 1.015 : 1)
-                            .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.45),
-                                       value: active)
-                    }
-                }
-                if count > 30 {
-                    Text(setText("… وتستمر المتابعة مع بقية آيات السورة", "ayah"))
-                        .font(.system(size: 13)).foregroundStyle(SetPal.muted(scheme))
-                        .frame(maxWidth: .infinity).padding(.top, 4)
-                }
-            }
-            .padding(.top, 14)
-        }
-        .padding(20)
-        .background(SetPal.card(scheme))
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(SetPal.line(scheme), lineWidth: 1))
+        AyahFollowCard(s: currentSurah, trackID: track(currentSurah?.n ?? lastSurah))
     }
 
     @ViewBuilder private func miniPlayer(_ proxy: ScrollViewProxy) -> some View {
         if miniVisible, let s = currentSurah {
             VStack(spacing: 0) {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(SetPal.line(scheme))
-                        Capsule().fill(Theme.gold)
-                            .frame(width: geo.size.width
-                                   * (isCurrent(s.n) ? engine.progress : 0))
-                    }
-                }
-                .frame(height: 3).padding(.horizontal, 18)
-                .environment(\.layoutDirection, .leftToRight)
+                MiniProgressBar(trackID: track(s.n))
+                    .frame(height: 3).padding(.horizontal, 18)
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("\(L10n.t("surah")) \(s.name)")
@@ -1691,6 +1648,94 @@ struct RecitationsPage: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.5), value: miniVisible)
         }
+    }
+}
+
+struct MiniProgressBar: View {
+    let trackID: String
+    @Environment(\.colorScheme) private var scheme
+    @ObservedObject private var clock = AudioEngine.shared.clock
+    var body: some View {
+        let _ = clock.currentTime
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(SetPal.line(scheme))
+                Capsule().fill(Theme.gold)
+                    .frame(width: geo.size.width
+                           * (AudioEngine.shared.trackID == trackID
+                              ? AudioEngine.shared.progress : 0))
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+struct AyahFollowCard: View {
+let s: Surah?
+let trackID: String
+@Environment(\.colorScheme) private var scheme
+@ObservedObject private var clock = AudioEngine.shared.clock
+@ObservedObject private var engine = AudioEngine.shared
+var body: some View {
+    let _ = clock.currentTime  // tick redraws this card only
+    let count = s?.ayahs.count ?? 0
+    let active = count > 0 && engine.trackID == trackID
+        ? min(count - 1, Int(engine.progress * Double(count))) : 0
+    let window: [Int] = {
+        guard count > 0 else { return [] }
+        if count <= 30 { return Array(0..<count) }
+        let lo = max(0, active - 2), hi = min(count - 1, active + 4)
+        return Array(lo...hi)
+    }()
+    return VStack(alignment: .leading, spacing: 0) {
+        HStack {
+            Text(setText("◆ متابعة الآيات", "ayah"))
+                .font(.system(size: 16, weight: .heavy))
+            Spacer()
+            Text(s.map { "\(L10n.t("surah")) \($0.name) · \(L10n.num(count)) \(L10n.t("ayahs"))" } ?? "")
+                .font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
+        }
+        Text(L10n.t("approxAyahTiming"))
+            .font(.system(size: 12)).foregroundStyle(SetPal.muted(scheme))
+            .padding(.top, 6)
+        VStack(spacing: 8) {
+            ForEach(window, id: \.self) { i in
+                if let s {
+                    Text("\(s.ayahs[i]) ﴿\(L10n.num(i + 1))﴾")
+                        .font(AppFont.quran(size: 19))
+                        .lineSpacing(10)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(i == active ? .primary
+                                         : i < active ? .primary.opacity(0.75)
+                                         : SetPal.muted(scheme))
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 15).padding(.vertical, 13)
+                        .background(i == active
+                                    ? AnyShapeStyle(LinearGradient(
+                                        colors: [Theme.gold.opacity(0.18),
+                                                 SetPal.emerald2.opacity(0.14)],
+                                        startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    : AnyShapeStyle(Color.clear))
+                        .clipShape(RoundedRectangle(cornerRadius: 15))
+                        .overlay(RoundedRectangle(cornerRadius: 15)
+                            .stroke(i == active ? Theme.gold : Color.clear, lineWidth: 1.5))
+                        .scaleEffect(i == active ? 1.015 : 1)
+                        .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.45),
+                                   value: active)
+                }
+            }
+            if count > 30 {
+                Text(setText("… وتستمر المتابعة مع بقية آيات السورة", "ayah"))
+                    .font(.system(size: 13)).foregroundStyle(SetPal.muted(scheme))
+                    .frame(maxWidth: .infinity).padding(.top, 4)
+            }
+        }
+        .padding(.top, 14)
+    }
+    .padding(20)
+    .background(SetPal.card(scheme))
+    .clipShape(RoundedRectangle(cornerRadius: 22))
+    .overlay(RoundedRectangle(cornerRadius: 22).stroke(SetPal.line(scheme), lineWidth: 1))
     }
 }
 
@@ -1740,12 +1785,13 @@ struct GlassQiblaCompass: View {
                         .offset(y: -112)
                         .rotationEffect(.degrees(Double(i) * 10 - heading))
                 }
-                ForEach(["شمال", "شرق", "جنوب", "غرب"], id: \.self) { name in
+                ForEach(Array([L10n.t("northWord"), L10n.t("eastWord"),
+                               L10n.t("southWord"), L10n.t("westWord")].enumerated()),
+                        id: \.offset) { idx, name in
                     Text(name).font(.caption.bold())
-                        .foregroundStyle(name == "شمال" ? Theme.gold : .secondary)
+                        .foregroundStyle(idx == 0 ? Theme.goldText(scheme) : .secondary)
                         .offset(y: -92)
-                        .rotationEffect(.degrees(Double(["شمال", "شرق", "جنوب", "غرب"]
-                            .firstIndex(of: name) ?? 0) * 90 - heading))
+                        .rotationEffect(.degrees(Double(idx) * 90 - heading))
                 }
                 Image(systemName: "location.north.fill")
                     .font(.system(size: 84))
@@ -1755,8 +1801,8 @@ struct GlassQiblaCompass: View {
                     .rotationEffect(.degrees(bearing - heading))
                     .animation(.easeOut(duration: 0.25), value: heading)
                 VStack(spacing: 2) {
-                    Image(systemName: "building.columns.fill").foregroundStyle(Theme.gold)
-                    Text("الكعبة").font(.caption2.bold())
+                    Image(systemName: "building.columns.fill").foregroundStyle(Theme.goldText(scheme))
+                    Text(L10n.t("kaabaWord")).font(.caption2.bold())
                 }
                 .offset(y: -58)
                 .rotationEffect(.degrees(bearing - heading))
@@ -1770,7 +1816,7 @@ struct GlassQiblaCompass: View {
                       systemImage: "ruler.fill")
                 if aligned {
                     Label(L10n.t("qiblaWord"), systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(Theme.emerald)
+                        .foregroundStyle(Theme.emeraldText(scheme))
                 }
             }
             .font(.subheadline.bold())

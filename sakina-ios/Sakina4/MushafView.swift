@@ -37,12 +37,13 @@ struct MushafView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var surahs: [Surah] = []
     @State private var loaded = false
-    @State private var query = ""
+    @AppStorage("mushafQuery") private var query = ""
+    @State private var debouncedQuery = ""
     @AppStorage("bookmarks") private var bookmarksRaw = ""
     @AppStorage("ayahBookmarks") private var ayahBookmarksRaw = ""
     @AppStorage("lastSurah") private var lastSurah = 0
     @AppStorage("lastAyah") private var lastAyah = 1
-    @State private var segment = 0
+    @AppStorage("mushafSegment") private var segment = 0
     @State private var pendingReader: Surah?
     @State private var pendingAyah = 1
 
@@ -54,13 +55,15 @@ struct MushafView: View {
     ]
 
     var filtered: [Surah] {
-        if query.isEmpty { return surahs }
+        if debouncedQuery.isEmpty { return surahs }
+        let q = debouncedQuery
         return surahs.filter {
-            ArabicSearch.matches($0.name, query)
-                || $0.en.lowercased().contains(query.lowercased())
-                || "\($0.n)" == query || L10n.num($0.n) == query
+            ArabicSearch.matches($0.name, q)
+                || $0.en.lowercased().contains(q.lowercased())
+                || "\($0.n)" == q || L10n.num($0.n) == q
         }
     }
+    var bookmarkSet: Set<String> { Set(bookmarksRaw.split(separator: ",").map(String.init)) }
     var bookmarkedSurahs: [Surah] {
         let set = Set(bookmarksRaw.split(separator: ",").map(String.init))
         return surahs.filter { set.contains("\($0.n)") }
@@ -119,7 +122,11 @@ struct MushafView: View {
             .navigationDestination(item: $pendingReader) { surah in
                 SurahReader(surah: surah, startAyah: pendingAyah, allSurahs: surahs)
             }
-            .onAppear { openPending() }
+            .onAppear { debouncedQuery = query; openPending() }
+            .task(id: query) {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                if !Task.isCancelled { debouncedQuery = query }
+            }
             .onChange(of: loaded) { _, _ in openPending() }
             .task {
                 if !loaded {
@@ -228,8 +235,10 @@ struct MushafView: View {
         .buttonStyle(.plain)
     }
 
+    // Group, not VStack/SetCard: rows stay direct LazyVStack children
+    // so only visible surah rows build (114 rows built before).
     var surahsSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        Group {
             HStack(alignment: .firstTextBaseline) {
                 Text(L10n.t("allSurahs")).font(.system(size: 19, weight: .bold))
                 Spacer()
@@ -259,11 +268,13 @@ struct MushafView: View {
                     .foregroundStyle(SetPal.muted(scheme))
                     .frame(maxWidth: .infinity).padding(.vertical, 28)
             } else {
-                SetCard {
-                    ForEach(Array(filtered.enumerated()), id: \.element.id) { index, surah in
-                        if index > 0 { SetDivider() }
-                        surahRow(surah)
-                    }
+                ForEach(filtered) { surah in
+                    surahRow(surah)
+                        .background(SetPal.card(scheme))
+                        .clipShape(RoundedRectangle(cornerRadius: 18))
+                        .overlay(RoundedRectangle(cornerRadius: 18)
+                            .stroke(SetPal.line(scheme), lineWidth: 1))
+                        .padding(.bottom, 8)
                 }
             }
         }
@@ -281,13 +292,13 @@ struct MushafView: View {
                     Text("\(L10n.t("surah")) \(surah.displayName)")
                         .font(.system(size: 15.5, weight: .semibold)).foregroundStyle(.primary)
                     Text("\(L10n.num(surah.ayahs.count)) \(L10n.t("ayahs")) • \(surah.typeName)"
-                         + (bookmarksRaw.split(separator: ",").contains("\(surah.n)")
+                         + (bookmarkSet.contains("\(surah.n)")
                             ? " — \(L10n.t("hasBookmark"))" : ""))
                         .font(.system(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
                 }
                 Spacer()
-                if bookmarksRaw.split(separator: ",").contains("\(surah.n)") {
-                    Image(systemName: "bookmark.fill").foregroundStyle(SetPal.gold)
+                if bookmarkSet.contains("\(surah.n)") {
+                    Image(systemName: "bookmark.fill").foregroundStyle(Theme.goldText(scheme))
                         .font(.system(size: 14))
                 }
                 Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
@@ -301,10 +312,9 @@ struct MushafView: View {
     }
 
     var ajzaList: some View {
-        SetCard {
+        Group {
             ForEach(Array(Self.ajza.enumerated()), id: \.offset) { idx, start in
                 if let surah = surahs.first(where: { $0.n == start.0 }) {
-                    if idx > 0 { SetDivider() }
                     NavigationLink {
                         SurahReader(surah: surah, startAyah: start.1, allSurahs: surahs)
                     } label: {
@@ -329,6 +339,11 @@ struct MushafView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle())
+                    .background(SetPal.card(scheme))
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18)
+                        .stroke(SetPal.line(scheme), lineWidth: 1))
+                    .padding(.bottom, 8)
                 }
             }
         }
@@ -336,19 +351,22 @@ struct MushafView: View {
     }
 
     var bookmarksList: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        Group {
             if bookmarkedSurahs.isEmpty && ayahBookmarksRaw.isEmpty {
                 Text(L10n.t("noBookmarks")).font(.system(size: 14))
                     .foregroundStyle(SetPal.muted(scheme))
                     .frame(maxWidth: .infinity).padding(.vertical, 28)
             } else {
-                SetCard {
-                    ForEach(Array(bookmarkedSurahs.enumerated()), id: \.element.id) { index, surah in
-                        if index > 0 { SetDivider() }
+                Group {
+                    ForEach(bookmarkedSurahs) { surah in
                         surahRow(surah)
+                            .background(SetPal.card(scheme))
+                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                            .overlay(RoundedRectangle(cornerRadius: 18)
+                                .stroke(SetPal.line(scheme), lineWidth: 1))
+                            .padding(.bottom, 8)
                     }
                     ForEach(Array(ayahBookmarkPairs.enumerated()), id: \.offset) { index, pair in
-                        if index > 0 || !bookmarkedSurahs.isEmpty { SetDivider() }
                         if let surah = surahs.first(where: { $0.n == pair.0 }) {
                             NavigationLink {
                                 SurahReader(surah: surah, startAyah: pair.1, allSurahs: surahs)
@@ -373,6 +391,11 @@ struct MushafView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(PressStyle())
+                            .background(SetPal.card(scheme))
+                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                            .overlay(RoundedRectangle(cornerRadius: 18)
+                                .stroke(SetPal.line(scheme), lineWidth: 1))
+                            .padding(.bottom, 8)
                         }
                     }
                 }
@@ -406,13 +429,13 @@ struct SurahReader: View {
     var allSurahs: [Surah] = []
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
-    @State private var pageMode = true
+    @AppStorage("mushafPageMode") private var pageMode = true
     @AppStorage("ayahBookmarks") private var ayahBookmarksRaw = ""
     @AppStorage("quranFontSize") private var fontSize = 24.0
     @AppStorage("bookmarks") private var bookmarksRaw = ""
     @EnvironmentObject var toasts: ToastCenter
 
-    var bookmarked: Bool { bookmarksRaw.split(separator: ",").contains("\(surah.n)") }
+    var bookmarked: Bool { bookmarkSet.contains("\(surah.n)") }
     var prevSurah: Surah? { allSurahs.first(where: { $0.n == surah.n - 1 }) }
     var nextSurah: Surah? { allSurahs.first(where: { $0.n == surah.n + 1 }) }
 
@@ -460,7 +483,7 @@ struct SurahReader: View {
                                     .frame(maxWidth: .infinity, alignment: .trailing)
                                 HStack {
                                     Text("﴿\(L10n.num(idx + 1))﴾").font(.caption)
-                                        .foregroundStyle(SetPal.gold)
+                                        .foregroundStyle(Theme.goldText(scheme))
                                     Spacer()
                                     Button {
                                         UIPasteboard.general.string = ayah
@@ -583,7 +606,7 @@ struct SurahReader: View {
     }
     func navLabel(_ title: String) -> some View {
         Text(title).font(.system(size: 14, weight: .bold))
-            .foregroundStyle(SetPal.emerald2)
+            .foregroundStyle(Theme.emeraldText(scheme))
             .frame(maxWidth: .infinity).padding(.vertical, 12)
             .background(SetPal.card(scheme))
             .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -591,15 +614,21 @@ struct SurahReader: View {
                 .stroke(SetPal.line(scheme), lineWidth: 1))
     }
 
-    /// Ayahs grouped in tens: (first ayah number, continuous page text).
+    /// Ayahs grouped in tens, computed once per surah+language
+    /// (joining Al-Baqarah's text on every body pass was wasteful).
     var pageChunks: [(Int, String)] {
-        stride(from: 0, to: surah.ayahs.count, by: 10).map { start in
+        let key = "\(surah.n)|\(L10n.lang)"
+        if let cached = Self.chunkCache[key] { return cached }
+        let chunks = stride(from: 0, to: surah.ayahs.count, by: 10).map { start in
             let slice = surah.ayahs[start..<min(start + 10, surah.ayahs.count)]
             return (start + 1, slice.enumerated()
                 .map { "\($0.element) ﴿\(L10n.num(start + $0.offset + 1))﴾" }
                 .joined(separator: " "))
         }
+        Self.chunkCache[key] = chunks
+        return chunks
     }
+    private static var chunkCache: [String: [(Int, String)]] = [:]
     func chunkStart(for ayah: Int) -> Int { ((max(1, ayah) - 1) / 10) * 10 + 1 }
     func toggleAyahBookmark(_ ayah: Int) {
         var set = Set(ayahBookmarksRaw.split(separator: ",").map(String.init))

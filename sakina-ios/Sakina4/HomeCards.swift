@@ -37,15 +37,28 @@ enum HomeData {
         return f.string(from: Date())
     }
 
-    /// Wird pages read today (goal 4), reset when the day changes.
+    /// Daily wird goal = the khatma plan's pages/day. Legacy plans
+    /// stored 4/2/20 pages for month/two-months/Ramadan, which never
+    /// finish 604 pages in that span; map them to 21/11/21.
+    static var wirdGoal: Int {
+        let stored = UserDefaults.standard.object(forKey: "khatmaPlanPages") as? Int ?? 21
+        let name = UserDefaults.standard.string(forKey: "khatmaPlanName") ?? ""
+        if stored == 4 && name.contains("شهر") && !name.contains("شهرين") { return 21 }
+        if stored == 2 && name.contains("شهرين") { return 11 }
+        if stored == 20 && name.contains("رمضان") { return 21 }
+        return max(1, stored)
+    }
+
+    /// Wird pages read today — one source of truth, the same counter
+    /// the khatma sheet advances (was a separate capped-at-4 counter).
     static var wirdPages: Int {
-        UserDefaults.standard.string(forKey: "wirdDate") == todayKey
-            ? UserDefaults.standard.integer(forKey: "wirdPages") : 0
+        UserDefaults.standard.string(forKey: "khatmaWirdDate") == todayKey
+            ? UserDefaults.standard.integer(forKey: "khatmaWirdToday") : 0
     }
 
     static func addWirdPage() {
-        UserDefaults.standard.set(todayKey, forKey: "wirdDate")
-        UserDefaults.standard.set(min(4, wirdPages + 1), forKey: "wirdPages")
+        UserDefaults.standard.set(todayKey, forKey: "khatmaWirdDate")
+        UserDefaults.standard.set(wirdPages + 1, forKey: "khatmaWirdToday")
     }
 
     /// Morning + evening adhkar completion from the real tap counters.
@@ -152,18 +165,18 @@ struct FeaturesSheet: View {
                     feature("circle.grid.cross.fill", L10n.t("tasbeeh"), "") { adhkar("tasbeeh") }
                     feature("hands.sparkles.fill", L10n.t("duas"), "") { adhkar("duas") }
                     feature("location.north.fill", L10n.t("qiblaWord"), L10n.t("kaabaDirection")) { showQibla = true }
-                    feature("moon.stars.fill", "رمضان", RamadanInfo.daysLabel) { showRamadan = true }
+                    feature("moon.stars.fill", L10n.t("ramadanWord"), RamadanInfo.daysLabel) { showRamadan = true }
                     feature("calendar", L10n.t("calendar"), Fmt.hijri(Date())) { showCalendar = true }
                     feature("moon.stars.fill", L10n.t("whiteDays"), "") { showCalendar = true }
-                    feature("book.closed.fill", L10n.t("dailyWird"), "\(HomeData.wirdPages) / 4") { go(2) }
+                    feature("book.closed.fill", L10n.t("dailyWird"), "\(L10n.num(HomeData.wirdPages)) / \(L10n.num(HomeData.wirdGoal))") { go(2) }
                     feature("heart.fill", L10n.t("salawat"), "") { adhkar("salawat") }
                     feature("headphones", L10n.t("recitations"), L10n.t("recitationsSubtitle")) { settingsDest("recitations") }
                     feature("speaker.wave.2.fill", L10n.t("adhanSounds"), L10n.t("adhanSubtitle")) { settingsDest("adhan") }
                     feature("building.columns.fill", L10n.t("nearbyMosques"), CityNames.display(Prefs.city.name)) { showMosques = true }
-                    feature("square.grid.2x2.fill", L10n.t("widgetSection"), L10n.t("widgetSubtitle")) { settings(L10n.t("widgetSection")) }
-                    feature("wand.and.stars", L10n.t("motionSection"), L10n.t("motionSubtitle")) { settings(L10n.t("motionSection")) }
-                    feature("rectangle.3.group.fill", L10n.t("interface"), "") { settings(L10n.t("interface")) }
-                    feature("person.crop.circle.fill", L10n.t("perksTitle"), L10n.t("optionalSignIn")) { settings(L10n.t("accountCard")) }
+                    feature("square.grid.2x2.fill", L10n.t("widgetSection"), L10n.t("widgetSubtitle")) { settings("widget") }
+                    feature("wand.and.stars", L10n.t("motionSection"), L10n.t("motionSubtitle")) { settings("motions") }
+                    feature("rectangle.3.group.fill", L10n.t("interface"), "") { settings("interface") }
+                    feature("person.crop.circle.fill", L10n.t("perksTitle"), L10n.t("optionalSignIn")) { settings("perks") }
                     feature("gearshape.fill", L10n.t("settings"), L10n.t("interface")) { go(4) }
                 }
                 .padding(16)
@@ -220,7 +233,7 @@ struct LearnPrayerSheet: View {
                             Text(entry.prayer.name).font(.headline)
                             Spacer()
                             Text(Fmt.time(entry.time)).font(.headline.monospacedDigit())
-                                .foregroundStyle(Theme.emerald)
+                                .foregroundStyle(Theme.emeraldText(scheme))
                         }
                         .padding(14).background(Theme.card(scheme))
                         .clipShape(RoundedRectangle(cornerRadius: 16))

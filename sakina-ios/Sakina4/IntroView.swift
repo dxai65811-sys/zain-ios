@@ -15,6 +15,7 @@ struct IntroView: View {
     @State private var iconIn = false
     @State private var nameIn = false
     @State private var tagIn = false
+    @State private var progress: CGFloat = 0.08
     @State private var finished = false
     private func finishOnce() {
         guard !finished else { return }
@@ -133,11 +134,10 @@ struct IntroView: View {
                         ZStack(alignment: .leading) {
                             Capsule().fill(Color.white.opacity(0.25))
                             Capsule().fill(goldGrad)
-                                .frame(width: bar.size.width * (tagIn ? 1 : 0.08))
+                                .frame(width: bar.size.width * progress)
                         }
                     }
                     .frame(width: geo.size.width * 0.34, height: 3)
-                    .animation(.linear(duration: 1.9), value: tagIn)
                     .padding(.bottom, 44)
                 }
                 .frame(width: geo.size.width, height: geo.size.height,
@@ -160,7 +160,12 @@ struct IntroView: View {
         .onAppear {
             if MotionPrefs.reduceAll {
                 crescent = 1; dawn = true; iconIn = true; nameIn = true; tagIn = true
+                progress = 1
             } else {
+                // Progress runs the intro's real length and reaches
+                // full before finish (was tied to tagIn at 1.45s +
+                // 1.9s, so it stopped near half when intro ended).
+                withAnimation(.linear(duration: 1.85).delay(0.1)) { progress = 1 }
                 withAnimation(.timingCurve(0.22, 0.8, 0.3, 1, duration: 2.1)) { dawn = true }
                 withAnimation(.timingCurve(0.6, 0.05, 0.3, 1, duration: 1.25).delay(0.15)) {
                     crescent = 1
