@@ -269,17 +269,23 @@ struct WidgetPage: View {
         // (86). Lightweight static preview cards only — no
         // TimelineView, no sun-arc stage, nothing mounts on entry.
         VStack(alignment: .leading, spacing: 12) {
+            if screenTab == "lock" {
+                Text(setText("شاشة القفل — عدّاد الصلاة القادمة", "widgetSection"))
+                    .font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .background(SetPal.hex(0x03, 0x21, 0x17)).clipShape(Capsule())
+            }
             HStack(spacing: 12) {
                 lightWidgetCard(title: setText("الصلاة القادمة", "widgetSection"),
-                                symbol: "moon.stars.fill", dark: face == "strong")
+                                symbol: "moon.stars.fill", dark: previewScheme == .dark || face == "strong")
                 lightWidgetCard(title: setText("أذكار اليوم", "widgetSection"),
-                                symbol: "sparkles", dark: face == "strong")
+                                symbol: "sparkles", dark: previewScheme == .dark || face == "strong")
             }
             HStack(spacing: 12) {
                 lightWidgetCard(title: setText("القبلة", "widgetSection"),
-                                symbol: "location.north.fill", dark: face == "strong")
+                                symbol: "location.north.fill", dark: previewScheme == .dark || face == "strong")
                 lightWidgetCard(title: setText("التاريخ الهجري", "widgetSection"),
-                                symbol: "calendar", dark: face == "strong")
+                                symbol: "calendar", dark: previewScheme == .dark || face == "strong")
             }
         }
     }
@@ -296,7 +302,7 @@ struct WidgetPage: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(dark ? SetPal.hex(0x03, 0x21, 0x17) : Color.white)
+        .background(dark ? (style == "blackGold" ? Color.black : style == "glass" ? SetPal.hex(0x14, 0x3d, 0x33) : SetPal.hex(0x03, 0x21, 0x17)) : Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20)
             .stroke(SetPal.gold.opacity(0.35), lineWidth: 1))
