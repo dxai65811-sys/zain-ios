@@ -48,7 +48,8 @@ struct RootView: View {
         // ran permanently, and pushing the widget section stacked its
         // heavy stage on top of all of them. That load persisted in
         // Release (84), so the pages themselves are now unmounted.
-        Group {
+        ZStack {
+            Group {
             switch tab {
             case 1: PrayerView()
             case 2: MushafView()
@@ -56,12 +57,19 @@ struct RootView: View {
             case 4: SettingsView()
             default: HomeView(tab: tabBinding)
             }
+            }
         }
         .pageActivation(activations[tab])
         .environment(\.pageIsActive, true)
         .id(tab)
         .transition(MotionPrefs.page
-            ? .opacity.combined(with: .offset(x: tab >= previousTab ? -24 : 24))
+            ? .asymmetric(
+                insertion: .opacity.combined(with: .offset(
+                    x: tab >= previousTab ? -64 : 64))
+                    .combined(with: .scale(scale: 0.985)),
+                removal: .opacity.combined(with: .offset(
+                    x: tab >= previousTab ? 42 : -42))
+                    .combined(with: .scale(scale: 0.99)))
             : .identity)
         .animation(MotionPrefs.page ? MotionPrefs.pageCurve : nil, value: tab)
         .fontWeight(fontFamily == "heavy" ? .heavy : nil)
