@@ -392,10 +392,6 @@ struct WidgetPage: View {
     // MARK: Stage (live phone preview)
 
     private var stage: some View {
-
-    // MARK: Stage (live phone preview)
-
-    private var stage: some View {
         Group {
             if previewTab == "compare" {
                 HStack(alignment: .top, spacing: 12) {
