@@ -140,14 +140,23 @@ struct MushafView: View {
         (29,46),(33,31),(36,28),(39,32),(41,47),(46,1),(51,31),(58,1),(67,1),(78,1)
     ]
 
+    /// Search result cache (build 95): `filtered` is read several
+    /// times per body pass and re-ran Arabic normalisation over
+    /// 114 names each time.
+    private static var filteredCache: [String: [Surah]] = [:]
     var filtered: [Surah] {
         if debouncedQuery.isEmpty { return surahs }
         let q = debouncedQuery
-        return surahs.filter {
+        let key = "\(q)|\(surahs.count)|\(L10n.lang)"
+        if let cached = Self.filteredCache[key] { return cached }
+        let result = surahs.filter {
             ArabicSearch.matches($0.name, q)
                 || $0.en.lowercased().contains(q.lowercased())
                 || "\($0.n)" == q || L10n.num($0.n) == q
         }
+        if Self.filteredCache.count > 32 { Self.filteredCache.removeAll() }
+        Self.filteredCache[key] = result
+        return result
     }
     var bookmarkSet: Set<String> { Set(bookmarksRaw.split(separator: ",").map(String.init)) }
     var bookmarkedSurahs: [Surah] {
@@ -345,7 +354,7 @@ struct MushafView: View {
         Button { MotionPrefs.perform("motionPage", .easeInOut(duration: 0.2)) { segment = tag } } label: {
             Text(title).font(AppFont.ui(size: 14, weight: .semibold))
                 .foregroundStyle(segment == tag ? .white : SetPal.muted(scheme))
-                .frame(maxWidth: .infinity).padding(.vertical, 9)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(segment == tag ? SetPal.emerald : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 11))
         }
@@ -372,7 +381,10 @@ struct MushafView: View {
                     Button { query = "" } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(SetPal.muted(scheme))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(PressVariantStyle(scale: 0.9, duration: 0.15))
                     .accessibilityLabel(biText("مسح البحث", "Clear search"))
                 }
             }
@@ -543,8 +555,11 @@ extension MushafView {
     }
 }
 
-/// Chunk frames in the reader's scroll space, for estimating the
-/// exact ayah at the top of a 10-ayah page-mode chunk.
+/// Per-ayah frames in the reader's scroll space (build 95):
+/// page mode renders each ayah as its own Text inside the chunk
+/// card, so continue-reading saves the EXACT ayah crossing the
+/// top — not a proportional estimate inside a 10-ayah group,
+/// which was wrong whenever ayah lengths differed.
 private struct ChunkFrameKey: PreferenceKey {
     static var defaultValue: [Int: CGRect] = [:]
     static func reduce(value: inout [Int: CGRect],
@@ -598,6 +613,42 @@ struct SurahReader: View {
     @State private var estimatedAyah: Int? = nil
     @State private var bottomVisible = false
     @State private var lastWirdCreditAt = Date()
+    /// Ayahs credited in THIS reader entry (build 95 cap) and
+    /// today's persisted per-surah high-water mark, so leaving
+    /// and re-entering at an earlier ayah cannot re-credit ayahs
+    /// already counted today.
+    @State private var entryCreditedAyahs = 0
+    static let wirdEntryCapAyahs = 200
+    static let wirdStopCapAyahs = 40
+    static func wirdCreditedMaxToday(surah: Int) -> Int {
+        let defaults = UserDefaults.standard
+        guard defaults.string(forKey: "wirdCreditDate") == HomeData.todayKey
+        else { return 0 }
+        for part in (defaults.string(forKey: "wirdCreditMax") ?? "").split(separator: ",") {
+            let bits = part.split(separator: ":")
+            if bits.count == 2, Int(bits[0]) == surah {
+                return Int(bits[1]) ?? 0
+            }
+        }
+        return 0
+    }
+    static func recordWirdCreditedMax(surah: Int, ayah: Int) {
+        let defaults = UserDefaults.standard
+        var map: [Int: Int] = [:]
+        if defaults.string(forKey: "wirdCreditDate") == HomeData.todayKey {
+            for part in (defaults.string(forKey: "wirdCreditMax") ?? "").split(separator: ",") {
+                let bits = part.split(separator: ":")
+                if bits.count == 2, let s = Int(bits[0]), let a = Int(bits[1]) {
+                    map[s] = a
+                }
+            }
+        }
+        map[surah] = max(map[surah] ?? 0, ayah)
+        defaults.set(HomeData.todayKey, forKey: "wirdCreditDate")
+        defaults.set(map.sorted { $0.key < $1.key }
+                        .map { "\($0.key):\($0.value)" }.joined(separator: ","),
+                     forKey: "wirdCreditMax")
+    }
     private var currentCandidate: Int? {
         pageMode ? estimatedAyah : visibleID
     }
@@ -625,10 +676,20 @@ struct SurahReader: View {
                     }
                     if pageMode {
                         ForEach(pageChunks, id: \.0) { chunk in
-                            Text(chunk.1)
-                                .font(AppFont.quranExact(size: fontSize)).lineSpacing(10)
-                                .multilineTextAlignment(.trailing)
-                                .frame(maxWidth: .infinity, alignment: .trailing)
+                            VStack(alignment: .trailing, spacing: 10) {
+                                ForEach(chunk.1, id: \.self) { ayahNumber in
+                                    Text("\(surah.displayAyah(at: ayahNumber - 1)) ﴿\(L10n.num(ayahNumber))﴾")
+                                        .font(AppFont.quranExact(size: fontSize)).lineSpacing(10)
+                                        .multilineTextAlignment(.trailing)
+                                        .frame(maxWidth: .infinity, alignment: .trailing)
+                                        .background(GeometryReader { geo in
+                                            Color.clear.preference(
+                                                key: ChunkFrameKey.self,
+                                                value: [ayahNumber: geo.frame(
+                                                    in: .named("surahReaderScroll"))])
+                                        })
+                                }
+                            }
                                 .padding(18)
                                 .background(scheme == .dark
                                             ? SetPal.hex(0x10, 0x24, 0x1c)
@@ -641,12 +702,6 @@ struct SurahReader: View {
                                     .stroke(SetPal.gold, lineWidth: 2))
                                 .padding(.bottom, 12)
                                 .id(chunk.0)
-                                .background(GeometryReader { geo in
-                                    Color.clear.preference(
-                                        key: ChunkFrameKey.self,
-                                        value: [chunk.0: geo.frame(
-                                            in: .named("surahReaderScroll"))])
-                                })
                         }
                     } else {
                         ForEach(Array(surah.ayahs.enumerated()), id: \.offset) { idx, _ in
@@ -668,12 +723,14 @@ struct SurahReader: View {
                                             .frame(width: 44, height: 44)
                                             .contentShape(Rectangle())
                                     }
+                                    .buttonStyle(PressVariantStyle(scale: 0.9, duration: 0.15))
                                     .accessibilityLabel(L10n.t("copyWord"))
                                     ShareLink(item: "\(ayah) — \(surah.displayName) \(L10n.num(idx + 1))") {
                                         Image(systemName: "square.and.arrow.up")
                                             .frame(width: 44, height: 44)
                                             .contentShape(Rectangle())
                                     }
+                                    .buttonStyle(PressVariantStyle(scale: 0.9, duration: 0.15))
                                     .accessibilityLabel(L10n.t("shareWord"))
                                 }
                             }
@@ -718,26 +775,28 @@ struct SurahReader: View {
             .scrollPosition(id: $visibleID, anchor: .top)
             .coordinateSpace(name: "surahReaderScroll")
             .onPreferenceChange(ChunkFrameKey.self) { frames in
-                guard pageMode else { return }
-                // The chunk crossing the top edge, and how far
-                // through it the top sits, gives the exact ayah
-                // (proportionally inside the chunk).
-                let top = frames
-                    .filter { $0.value.minY <= 0 && $0.value.maxY > 0 }
-                    .max { $0.value.minY < $1.value.minY }
-                    ?? frames.min { abs($0.value.minY) < abs($1.value.minY) }
-                guard let top, top.value.height > 0 else { return }
-                let inChunk = min(10, surah.ayahs.count - top.key + 1)
-                guard inChunk > 0 else { return }
-                let fraction = min(1, max(0, -top.value.minY / top.value.height))
-                let ayah = top.key
-                    + Int((fraction * Double(inChunk - 1)).rounded())
-                if estimatedAyah != ayah { estimatedAyah = ayah }
+                guard pageMode, !frames.isEmpty else { return }
+                // Exact ayah: the first ayah whose frame still
+                // extends below the top edge is the ayah at the
+                // top of the screen. Lazy rows above the viewport
+                // are unbuilt, so the smallest such ayah reported
+                // is the topmost visible one.
+                let ayah = frames
+                    .filter { $0.value.maxY > 0 }
+                    .map(\.key).min()
+                    ?? frames.map(\.key).max()
+                guard let ayah else { return }
+                let clamped = min(max(1, ayah), max(1, surah.ayahs.count))
+                if estimatedAyah != clamped { estimatedAyah = clamped }
             }
             .background(SetPal.bg(scheme))
             .onAppear {
                 lastSavedAyah = min(max(1, startAyah), max(1, surah.ayahs.count))
-                sessionMaxAyah = lastSavedAyah
+                // No re-credit on re-entry: today's credited
+                // high-water for this surah is the floor.
+                sessionMaxAyah = max(lastSavedAyah,
+                                     Self.wirdCreditedMaxToday(surah: surah.n))
+                entryCreditedAyahs = 0
                 estimatedAyah = lastSavedAyah
                 lastWirdCreditAt = Date()
                 hasMoved = false
@@ -819,7 +878,10 @@ struct SurahReader: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { pageMode.toggle() } label: {
                     Image(systemName: pageMode ? "list.bullet" : "book.pages")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(PressVariantStyle(scale: 0.9, duration: 0.15))
                 .accessibilityLabel(pageMode ? L10n.t("listMode") : L10n.t("pageMode"))
             }
         }
@@ -836,21 +898,28 @@ struct SurahReader: View {
     func advanceSmartWird(to candidate: Int) {
         guard candidate > sessionMaxAyah else { return }
         let delta = candidate - sessionMaxAyah
-        // Real progress only (build 95 audit #9): jumping to ayah
-        // 200 and pausing 1s used to count ~19 pages read. A leap
-        // far beyond what the elapsed time could have read is
-        // repositioning, not reading — it moves the baseline
-        // without credit. Allowance: 30 ayahs per stop plus
-        // ~10 ayahs/minute of elapsed reading time.
+        // Capped credit (build 95): a jump is repositioning, not
+        // reading. Credit per stop is capped by elapsed reading
+        // time AND a hard per-stop cap (a long idle then a jump
+        // used to earn unbounded allowance), and total credit
+        // per reader entry is capped. The baseline and today's
+        // persisted high-water still move to the candidate, so
+        // the uncredited jump cannot be re-credited by scrolling
+        // back/forth or by leaving and re-entering today.
         let elapsed = Date().timeIntervalSince(lastWirdCreditAt)
-        let allowed = 30 + Int(max(0, elapsed) / 6)
+        let allowed = min(Self.wirdStopCapAyahs,
+                          20 + Int(max(0, elapsed) / 6))
+        let credited = min(delta, allowed,
+                           max(0, Self.wirdEntryCapAyahs - entryCreditedAyahs))
         sessionMaxAyah = candidate
         lastWirdCreditAt = Date()
-        guard delta <= allowed else { return }
+        Self.recordWirdCreditedMax(surah: surah.n, ayah: candidate)
+        guard credited > 0 else { return }
+        entryCreditedAyahs += credited
         let defaults = UserDefaults.standard
         let carry = defaults.integer(forKey: "wirdAyahCarry")
-        let pages = (carry + delta) / 10
-        defaults.set((carry + delta) % 10, forKey: "wirdAyahCarry")
+        let pages = (carry + credited) / 10
+        defaults.set((carry + credited) % 10, forKey: "wirdAyahCarry")
         guard pages > 0 else { return }
         let todayPages = defaults.string(forKey: "khatmaWirdDate") == HomeData.todayKey
             ? defaults.integer(forKey: "khatmaWirdToday") : 0
@@ -936,28 +1005,26 @@ struct SurahReader: View {
                 .stroke(SetPal.line(scheme), lineWidth: 1))
     }
 
-    /// Ayahs grouped in tens, computed once per surah+language
-    /// (joining Al-Baqarah's text on every body pass was wasteful).
-    var pageChunks: [(Int, String)] {
-        let key = "\(surah.n)|\(L10n.lang)"
-        if let cached = Self.chunkCache[key] { return cached }
+    /// Ayah numbers grouped in tens (chunk start + its ayahs),
+    /// computed once per surah. Each ayah renders as its own
+    /// Text so its frame — and the saved continue position —
+    /// is exact (build 95).
+    var pageChunks: [(Int, [Int])] {
+        if let cached = Self.chunkCache[surah.n] { return cached }
         let chunks = stride(from: 0, to: surah.ayahs.count, by: 10).map { start in
-            let slice = surah.ayahs[start..<min(start + 10, surah.ayahs.count)]
-            return (start + 1, slice.enumerated()
-                .map { "\(surah.displayAyah(at: start + $0.offset)) ﴿\(L10n.num(start + $0.offset + 1))﴾" }
-                .joined(separator: " "))
+            (start + 1, Array((start + 1)...min(start + 10, surah.ayahs.count)))
         }
-        Self.chunkCache[key] = chunks
+        Self.chunkCache[surah.n] = chunks
         return chunks
     }
-    private static var chunkCache: [String: [(Int, String)]] = [:]
+    private static var chunkCache: [Int: [(Int, [Int])]] = [:]
     func chunkStart(for ayah: Int) -> Int { ((max(1, ayah) - 1) / 10) * 10 + 1 }
     /// One basmala rule everywhere (MED-app15): a copied ayah never
     /// carries the basmala prefix (displayAyah); a copied surah
     /// carries it once as a header — except Al-Fatiha, where it IS
     /// ayah 1, and At-Tawba, which has none.
     var surahCopyText: String {
-        var lines = ["\(L10n.t("surah")) \(surah.name)"]
+        var lines = ["\(L10n.t("surah")) \(surah.displayName)"]
         if surah.n != 1 && surah.n != 9 {
             lines.append("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ")
         }

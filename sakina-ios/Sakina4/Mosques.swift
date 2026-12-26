@@ -42,6 +42,8 @@ struct MosquesSheet: View {
                         Text(failed ? L10n.t("loadFailed") : L10n.t("noResults")).foregroundStyle(.secondary)
                         Button(L10n.t("nearbyMosques")) { openInMaps() }
                             .font(.subheadline.bold()).foregroundStyle(Theme.emeraldText(scheme))
+                            .frame(minHeight: 44)
+                            .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                     }
                     .padding()
                 } else {
@@ -62,6 +64,7 @@ struct MosquesSheet: View {
                                     .foregroundStyle(Theme.emeraldText(scheme))
                             }
                         }
+                        .buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.15))
                         .accessibilityLabel(
                             "\(item.name ?? L10n.t("mosque")) — \(distanceLabel(item))")
                     }
@@ -79,7 +82,7 @@ struct MosquesSheet: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(L10n.t("doneWord")) { dismiss() }
+                    Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } }
                 }
             }
             .task { await search() }

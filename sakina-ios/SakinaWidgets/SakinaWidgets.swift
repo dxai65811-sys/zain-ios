@@ -65,13 +65,32 @@ enum WidgetStore {
             ?? start.addingTimeInterval(24 * 3600)
     }
     /// True when signing actually grants the App Group container;
-    /// without it every read below is a default, honestly labelled
-    /// by the Cairo city name the widget then displays.
+    /// without it every read below is a default, and the widget
+    /// says so in its own UI (dataNote) instead of silently
+    /// presenting Cairo defaults as the user's data.
     static var isShared: Bool {
         FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: appGroup) != nil
     }
     static var todayKey: String { todayKey() }
+    /// Visible data-state note for widget UI: default data when
+    /// the App Group never delivered the user's city, stale data
+    /// when the last sync stamp is over 3 days old at the entry's
+    /// date. Nil when synced and fresh. A missing stamp on an
+    /// older sync is not labelled (city/counters did arrive);
+    /// the next app sync stamps it.
+    static func dataNote(at date: Date) -> String? {
+        guard isShared,
+              defaults?.string(forKey: "sakina.cityName") != nil else {
+            return L10n.t("widgetDefaultNote")
+        }
+        if let synced = defaults?.object(forKey: "sakina.syncedAt")
+            as? Double, synced > 0,
+           date.timeIntervalSince1970 - synced > 3 * 86_400 {
+            return L10n.t("widgetStaleNote")
+        }
+        return nil
+    }
     /// Completed adhkar sections today (ALL sections: the app syncs
     /// sakina.adhkarDoneTotal incl. waking/home/mosque/travel; the
     /// 6-section key is only a fallback for older syncs). A count
@@ -210,6 +229,7 @@ struct SakinaEntry: TimelineEntry {
     let today: DayPrayerTimes
     let face: String
     let style: String
+    let dataNote: String?
 }
 
 struct SakinaProvider: TimelineProvider {
@@ -249,7 +269,8 @@ struct SakinaProvider: TimelineProvider {
         return SakinaEntry(date: date, cityName: WidgetStore.cityDisplayName,
                            nextPrayer: next.0, nextTime: next.1, previousTime: previous?.1,
                            today: calculator.times(on: date),
-                           face: WidgetStore.face, style: WidgetStore.style)
+                           face: WidgetStore.face, style: WidgetStore.style,
+                           dataNote: WidgetStore.dataNote(at: date))
     }
 }
 
@@ -427,7 +448,7 @@ struct SakinaWidgetView: View {
     var body: some View {
         content
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(L10n.t("nextPrayer")): \(entry.nextPrayer.localizedName), \(WFmt.time(entry.nextTime)), \(entry.cityName)")
+            .accessibilityLabel("\(L10n.t("nextPrayer")): \(entry.nextPrayer.localizedName), \(WFmt.time(entry.nextTime)), \(entry.cityName)\(entry.dataNote.map { ". " + $0 } ?? "")")
             .environment(\.layoutDirection, WidgetStore.layoutDirection)
             .containerBackground(for: .widget) {
                 WTheme.background(style: entry.style, scheme: scheme, face: entry.face)
@@ -465,11 +486,14 @@ struct SakinaWidgetView: View {
                     Spacer()
                     Image(systemName: "moon.fill").foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: entry.face))
                 }
-                Text(entry.nextPrayer.localizedName).font(.title.bold()).foregroundStyle(fg).lineLimit(1).minimumScaleFactor(0.7)
+                Text(entry.nextPrayer.localizedName).font(.title.bold()).foregroundStyle(fg).lineLimit(1).minimumScaleFactor(0.85)
                 Text(WFmt.time(entry.nextTime)).font(.headline).foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: entry.face))
                 CountdownText(entry: entry, size: 20).foregroundStyle(fg)
                 Spacer(minLength: 0)
                 Text(WFmt.hijriShort(entry.date)).font(.caption2).foregroundStyle(sub).lineLimit(1)
+                if let note = entry.dataNote {
+                    Text(note).font(.caption2).foregroundStyle(sub).lineLimit(2)
+                }
             }
             .padding(4)
         case .systemMedium:
@@ -495,11 +519,14 @@ struct SakinaWidgetView: View {
             header
             SunArc(entry: entry).frame(height: 52)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(entry.nextPrayer.localizedName).font(.title.bold()).foregroundStyle(fg).lineLimit(1).minimumScaleFactor(0.7)
+                Text(entry.nextPrayer.localizedName).font(.title.bold()).foregroundStyle(fg).lineLimit(1).minimumScaleFactor(0.85)
                 CountdownText(entry: entry, size: 26).foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: entry.face))
                 Text(L10n.t("remainingWord")).font(.caption).foregroundStyle(sub)
             }
             PrayerRow(entry: entry, fg: fg)
+            if let note = entry.dataNote {
+                Text(note).font(.caption2).foregroundStyle(sub).lineLimit(1)
+            }
         }
         .padding(4)
     }
@@ -520,6 +547,9 @@ struct SakinaWidgetView: View {
                 Text(WFmt.verseOfDay(at: entry.date).1).font(.caption).foregroundStyle(WTheme.accent(style: entry.style, scheme: scheme, face: entry.face))
             }
             Text(WFmt.hijri(entry.date)).font(.caption).foregroundStyle(sub).lineLimit(1)
+            if let note = entry.dataNote {
+                Text(note).font(.caption2).foregroundStyle(sub).lineLimit(2)
+            }
         }
         .padding(6)
     }
@@ -536,6 +566,9 @@ struct SakinaWidgetView: View {
                 CountdownText(entry: entry, size: 24).foregroundStyle(fg)
             }
             Text(WFmt.hijri(entry.date)).font(.caption).foregroundStyle(sub).lineLimit(1)
+            if let note = entry.dataNote {
+                Text(note).font(.caption2).foregroundStyle(sub).lineLimit(1)
+            }
         }
         .padding(6)
     }
@@ -570,6 +603,9 @@ struct SakinaWidgetView: View {
             Text(WFmt.verseOfDay(at: entry.date).0).font(.subheadline).foregroundStyle(fg).lineLimit(2)
             Text("\(WFmt.hijriShort(entry.date)) • \(L10n.t("dhikrOfDayW")): \(WFmt.dhikrOfDay(at: entry.date))")
                 .font(.caption).foregroundStyle(sub).lineLimit(1)
+            if let note = entry.dataNote {
+                Text(note).font(.caption2).foregroundStyle(sub).lineLimit(2)
+            }
         }
         .padding(6)
     }
@@ -579,23 +615,24 @@ struct VerseEntry: TimelineEntry {
     let date: Date
     let style: String
     let face: String
+    let dataNote: String?
 }
 
 struct VerseProvider: TimelineProvider {
-    func placeholder(in context: Context) -> VerseEntry { VerseEntry(date: Date(), style: WidgetStore.style,
-                          face: WidgetStore.face) }
+    func placeholder(in context: Context) -> VerseEntry { makeEntry(at: Date()) }
     func getSnapshot(in context: Context, completion: @escaping (VerseEntry) -> Void) {
-        completion(VerseEntry(date: Date(), style: WidgetStore.style,
-                          face: WidgetStore.face))
+        completion(makeEntry(at: Date()))
+    }
+    private func makeEntry(at date: Date) -> VerseEntry {
+        VerseEntry(date: date, style: WidgetStore.style,
+                   face: WidgetStore.face,
+                   dataNote: WidgetStore.dataNote(at: date))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<VerseEntry>) -> Void) {
         let now = Date()
         let midnight = WidgetStore.nextMidnight(after: now)
-        completion(Timeline(entries: [VerseEntry(date: now, style: WidgetStore.style,
-                                                 face: WidgetStore.face),
-                                      VerseEntry(date: midnight.addingTimeInterval(60),
-                                                 style: WidgetStore.style,
-                                                 face: WidgetStore.face)],
+        completion(Timeline(entries: [makeEntry(at: now),
+                                      makeEntry(at: midnight.addingTimeInterval(60))],
                             policy: .after(midnight.addingTimeInterval(120))))
     }
 }
@@ -628,10 +665,14 @@ struct VerseWidgetView: View {
                     .background(WTheme.goldLight).foregroundStyle(.black).clipShape(Capsule())
                 Spacer(minLength: 0)
             }
+            if let note = entry.dataNote {
+                Text(note).font(.caption2).foregroundStyle(sub)
+                    .multilineTextAlignment(.center).lineLimit(2)
+            }
         }
         .padding(6)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(L10n.t("verseOfDayW")): \(WFmt.verseOfDay(at: entry.date).0) \(WFmt.verseOfDay(at: entry.date).1)")
+        .accessibilityLabel("\(L10n.t("verseOfDayW")): \(WFmt.verseOfDay(at: entry.date).0) \(WFmt.verseOfDay(at: entry.date).1)\(entry.dataNote.map { ". " + $0 } ?? "")")
         .environment(\.layoutDirection, WidgetStore.layoutDirection)
         .containerBackground(for: .widget) {
             WTheme.background(style: entry.style, scheme: scheme, face: entry.face)
@@ -680,6 +721,7 @@ struct SimpleEntry: TimelineEntry {
     let adhkarTotal: Int
     let salawat: Int
     let khatmaPages: Int
+    let dataNote: String?
     static func make(at date: Date) -> SimpleEntry {
         let defaults = WidgetStore.defaults
         let sections = defaults?.integer(
@@ -695,7 +737,8 @@ struct SimpleEntry: TimelineEntry {
             adhkarTotal: sections > 0 ? sections : 10,
             salawat: WidgetStore.salawatCount(at: date),
             khatmaPages: max(0, defaults?.integer(
-                forKey: "sakina.khatmaPages") ?? 0))
+                forKey: "sakina.khatmaPages") ?? 0),
+            dataNote: WidgetStore.dataNote(at: date))
     }
     /// Ring fraction: exactly at the goal the ring is FULL, not
     /// empty (count % goal == 0 previously drew 0).
@@ -736,11 +779,13 @@ struct TasbeehWidgetView: View {
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 0) {
                     Text(L10n.num(count)).font(.headline.bold()).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .lineLimit(1).minimumScaleFactor(0.75)
                     Text(L10n.t("tasbeehW")).font(.caption2)
                 }
             }
             .padding(2)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(L10n.t("tasbeeh")): \(L10n.num(count)), \(L10n.t("totalWord")) \(L10n.num(entry.tasbeehTotal))\(entry.dataNote.map { ". " + $0 } ?? "")")
             .containerBackground(for: .widget) { Color.clear })
         }
         return AnyView(tasbeehBody)
@@ -769,9 +814,15 @@ struct TasbeehWidgetView: View {
             }
             .frame(width: 74, height: 74)
             Text("\(L10n.t("totalWord")) \(L10n.num(total))").font(.caption2).foregroundStyle(sub)
+            if let note = entry.dataNote {
+                Text(note).font(.caption2).foregroundStyle(sub)
+                    .multilineTextAlignment(.center).lineLimit(2)
+            }
             Spacer(minLength: 0)
         }
         .padding(6)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(L10n.t("tasbeeh")): \(L10n.num(count)), \(L10n.t("totalWord")) \(L10n.num(total))\(entry.dataNote.map { ". " + $0 } ?? "")")
         .environment(\.layoutDirection, WidgetStore.layoutDirection)
         .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme, face: entry.face) }
     }
@@ -816,9 +867,15 @@ struct WhiteDaysWidgetView: View {
             Text(inside ? "\(L10n.t("whiteDaysW")) 🌕" : "\(L10n.t("remainingWord")) \(L10n.num(left)) \(L10n.t("daysWord"))")
                 .font(.subheadline.bold()).foregroundStyle(fg)
             Text(WFmt.hijriShort(entry.date)).font(.caption2).foregroundStyle(sub)
+            if let note = entry.dataNote {
+                Text(note).font(.caption2).foregroundStyle(sub)
+                    .multilineTextAlignment(.center).lineLimit(2)
+            }
             Spacer(minLength: 0)
         }
         .padding(6)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(L10n.t("whiteDaysW")): \(inside ? L10n.t("whiteDaysW") : "\(L10n.t("remainingWord")) \(L10n.num(left)) \(L10n.t("daysWord"))"), \(WFmt.hijriShort(entry.date))\(entry.dataNote.map { ". " + $0 } ?? "")")
         .environment(\.layoutDirection, WidgetStore.layoutDirection)
         .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme, face: entry.face) }
     }
@@ -845,6 +902,8 @@ struct HijriWidgetView: View {
                 Text("\(L10n.num(year)) \(L10n.t("hijriShortW"))").font(.caption).foregroundStyle(sub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(L10n.t("hijriCalendar")): \(WFmt.hijriShort(entry.date))\(entry.dataNote.map { ". " + $0 } ?? "")")
             .environment(\.layoutDirection, WidgetStore.layoutDirection)
             .containerBackground(for: .widget) { Color.clear })
         }
@@ -864,9 +923,15 @@ struct HijriWidgetView: View {
             if family != .systemSmall {
                 Text(WFmt.hijri(entry.date)).font(.caption).foregroundStyle(sub).lineLimit(1)
             }
+            if let note = entry.dataNote {
+                Text(note).font(.caption2).foregroundStyle(sub)
+                    .multilineTextAlignment(.center).lineLimit(2)
+            }
             Spacer(minLength: 0)
         }
         .padding(6)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(L10n.t("hijriCalendar")): \(WFmt.hijri(entry.date))\(entry.dataNote.map { ". " + $0 } ?? "")")
         .environment(\.layoutDirection, WidgetStore.layoutDirection)
         .containerBackground(for: .widget) { WTheme.background(style: entry.style, scheme: scheme, face: entry.face) })
     }
@@ -948,12 +1013,17 @@ struct CounterWidgetView: View {
                 Text(L10n.num(shownValue)).font(.system(size: family == .accessoryCircular ? 20 : 34, weight: .bold, design: .rounded))
                     .monospacedDigit()
             }
-            if !suffix.isEmpty { Text(suffix).font(.caption2).opacity(0.8).lineLimit(2) }
+            if !suffix.isEmpty { Text(suffix).font(.caption2).opacity(0.8).lineLimit(3) }
+            if let note = entry.dataNote,
+               family != .accessoryCircular,
+               family != .accessoryRectangular {
+                Text(note).font(.caption2).opacity(0.8).lineLimit(2)
+            }
             Spacer(minLength: 0)
         }
         .padding(6)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title): \(L10n.num(shownValue)) \(suffix)")
+        .accessibilityLabel("\(title): \(L10n.num(shownValue)) \(suffix)\(entry.dataNote.map { ". " + $0 } ?? "")")
         .foregroundStyle(calm && scheme != .dark ? WTheme.emeraldDeep
                          : WTheme.foreground(style: entry.style, scheme: scheme, face: entry.face))
         .environment(\.layoutDirection, WidgetStore.layoutDirection)
@@ -1025,9 +1095,15 @@ struct DhikrWidgetView: View {
                 .multilineTextAlignment(.center).lineLimit(2)
             Text("\(L10n.t("sectionsDoneToday")): \(L10n.num(done))/\(L10n.num(entry.adhkarTotal))")
                 .font(.caption2).foregroundStyle(sub)
+            if let note = entry.dataNote {
+                Text(note).font(.caption2).foregroundStyle(sub)
+                    .multilineTextAlignment(.center).lineLimit(2)
+            }
             Spacer(minLength: 0)
         }
         .padding(6)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(L10n.t("dhikrOfDayW")): \(WFmt.dhikrOfDay(at: entry.date)), \(L10n.t("sectionsDoneToday")) \(L10n.num(done))/\(L10n.num(entry.adhkarTotal))\(entry.dataNote.map { ". " + $0 } ?? "")")
         .environment(\.layoutDirection, WidgetStore.layoutDirection)
         .containerBackground(for: .widget) {
             WTheme.background(style: entry.style, scheme: scheme, face: entry.face)

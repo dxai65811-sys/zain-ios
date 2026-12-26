@@ -696,8 +696,9 @@ struct SavedDuasCard: View {
                     Text(editing == nil ? L10n.t("saveWord")
                          : biText("حفظ التعديل", "Save edit"))
                         .font(AppFont.ui(size: 14, weight: .bold))
-                        .padding(.horizontal, 16).padding(.vertical, 11)
+                        .padding(.horizontal, 16).frame(minHeight: 44)
                         .background(Theme.emerald2).foregroundStyle(.white)
+                        .contentShape(RoundedRectangle(cornerRadius: 12))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
                 .buttonStyle(PressStyle())
@@ -721,6 +722,8 @@ struct SavedDuasCard: View {
                     Text(L10n.t("cancel"))
                         .font(AppFont.ui(size: 13, weight: .bold))
                         .foregroundStyle(.red)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -749,7 +752,7 @@ struct SavedDuasCard: View {
                             }
                             iconButton("square.and.arrow.up", L10n.t("shareWord")) {
                                 shareItems = [dua.text]
-                                showShare = true
+                                MotionPrefs.presentSheet { showShare = true }
                             }
                             iconButton("trash", L10n.t("deleteWord")) {
                                 delete(dua)

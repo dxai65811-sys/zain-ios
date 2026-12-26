@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sakina unsigned-IPA build (build 95).
+# Sakina unsigned-IPA build (build 96).
 # Source layout: sakina-ios/project.yml references L10n.swift,
 # quran.json, Shared/Prayer*.swift and the .lproj folders in place,
 # so CI no longer copies them into Sakina4. The only generated
@@ -23,7 +23,7 @@ xcodegen --version || true
 python3 - <<'PY' || { echo "CONSISTENCY CHECK FAILED - ABORT"; exit 1; }
 import pathlib, re, collections, sys
 proj = pathlib.Path('sakina-ios/project.yml').read_text()
-assert 'CURRENT_PROJECT_VERSION: "95"' in proj, 'build number is not 95'
+assert 'CURRENT_PROJECT_VERSION: "96"' in proj, 'build number is not 96'
 for f in ['sakina-ios/Sakina/Sakina.entitlements',
           'sakina-ios/SakinaWidgets/SakinaWidgets.entitlements']:
     assert 'group.com.dx.sakina' in pathlib.Path(f).read_text(), f
@@ -32,7 +32,7 @@ l10n = pathlib.Path('sakina-ios/Sakina/L10n.swift').read_text()
 ks = re.findall(r'^\s*"([A-Za-z0-9_]+)":\[', l10n, re.M)
 dups = [k for k, c in collections.Counter(ks).items() if c > 1]
 assert not dups, f'L10n duplicate keys: {dups}'
-print(f'consistency ok: build 95, App Group in both entitlements, {len(ks)} L10n keys, no duplicates')
+print(f'consistency ok: build 96, App Group in both entitlements, {len(ks)} L10n keys, no duplicates')
 PY
 
 # --- Icons ---
@@ -157,7 +157,7 @@ car = (app / 'Assets.car').read_bytes()
 for i in range(1, 13):
     assert f'AltIcon{i}'.encode() in car, f'AltIcon{i} missing from Assets.car'
     assert (app / f'AltIconPreview{i}.png').exists(), f'preview {i} missing'
-print(f'verified: build 95, appex + privacy manifests, quran.json, '
+print(f'verified: build 96, appex + privacy manifests, quran.json, '
       f'12 alternate icons + previews, Assets.car {len(car) / 1048576:.2f} MB')
 PY
 
@@ -166,4 +166,4 @@ cp -R "$APP" Payload/
 zip -r Sakina-unsigned.ipa Payload
 rm -rf Payload
 ls -lh Sakina-unsigned.ipa
-gh release create "ipa-$(date +%Y%m%d%H%M%S)" Sakina-unsigned.ipa --title "Sakina 4.0 IPA" --notes "Unsigned IPA (build 95). Sign with AltStore, SideStore, or Xcode before installing. Widget data sharing needs the signer to preserve the group.com.dx.sakina App Group entitlement in both the app and the widget extension; without it widgets use Cairo/Egyptian defaults."
+gh release create "ipa-$(date +%Y%m%d%H%M%S)" Sakina-unsigned.ipa --title "Sakina 4.0 IPA" --notes "Unsigned IPA (build 96). Sign with AltStore, SideStore, or Xcode before installing. Widget data sharing needs the signer to preserve the group.com.dx.sakina App Group entitlement in both the app and the widget extension; without it widgets use Cairo/Egyptian defaults."

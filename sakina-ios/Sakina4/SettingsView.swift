@@ -742,12 +742,21 @@ struct SettingsView: View {
                 toastCenterOpt?.show(L10n.t("alertOff"), icon: "heart.fill")
                 return
             }
-            // Enabled message only after a real grant.
+            // Enabled message only after a real grant. The epoch
+            // token drops the completion entirely if a reset /
+            // restore landed while permission was pending, so a
+            // late grant can never re-add alerts after the reset
+            // removed them; a toggle-off meanwhile also wins.
+            let epoch = NotificationScheduler.epoch
             NotifPermission.request { granted in
+                guard epoch == NotificationScheduler.epoch, salawatOn
+                else { return }
                 if granted {
                     SalawatReminder.setEnabled(true)
                     toastCenterOpt?.show(L10n.t("reminderOn"), icon: "heart.fill")
                 } else {
+                    // Denial is surfaced, never silent: flip back
+                    // and say why.
                     suppressSalawatToast = true
                     salawatOn = false
                     toastCenterOpt?.show(biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
@@ -786,20 +795,42 @@ struct SettingsView: View {
                 SetDivider()
                 Button {
                     reminder10.toggle()
-                    NotificationHelper.setReminder10(reminder10)
                     if reminder10 && notifOn {
+                        // Permission FIRST, reschedule only on a
+                        // grant: rescheduling while denied made
+                        // the scheduler turn the master prayer
+                        // switch (and salawat/Ramadan) off, so a
+                        // denied 10-minute reminder killed alerts
+                        // the user never touched. Denial reverts
+                        // only this reminder and is surfaced.
+                        let epoch = NotificationScheduler.epoch
                         NotifPermission.request { granted in
-                            toastCenterOpt?.show(granted
-                                ? setText("تم تفعيل التذكير قبل الصلاة بعشر دقائق", "earlyReminderOn")
-                                : biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
+                            guard epoch == NotificationScheduler.epoch,
+                                  reminder10 else { return }
+                            if granted {
+                                NotificationHelper.setReminder10(true)
+                                toastCenterOpt?.show(
+                                    setText("تم تفعيل التذكير قبل الصلاة بعشر دقائق", "earlyReminderOn"),
+                                    icon: "bell.fill")
+                            } else {
+                                reminder10 = false
+                                toastCenterOpt?.show(biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
                                          "Notifications are blocked in iOS Settings — enable them there first"),
-                                icon: granted ? "bell.fill" : "bell.slash.fill")
+                                    icon: "bell.slash.fill")
+                            }
                         }
+                    } else if !reminder10 {
+                        NotificationHelper.setReminder10(false)
+                        toastCenterOpt?.show(
+                            setText("تم إيقاف التذكير المبكر", "earlyReminderOff"),
+                            icon: "bell.fill")
                     } else {
-                        toastCenterOpt?.show(!reminder10
-                                ? setText("تم إيقاف التذكير المبكر", "earlyReminderOff")
-                                : setText("التذكير المبكر جاهز — فعّل التنبيهات الرئيسية ليعمل", "earlyReminderNeedsMain"),
-                                icon: "bell.fill")
+                        // Master off: keep the preference only.
+                        // No reschedule — it could only cancel
+                        // other alerts or turn their switches off.
+                        toastCenterOpt?.show(
+                            setText("التذكير المبكر جاهز — فعّل التنبيهات الرئيسية ليعمل", "earlyReminderNeedsMain"),
+                            icon: "bell.fill")
                     }
                 } label: {
                     HStack(spacing: 13) {
@@ -826,8 +857,13 @@ struct SettingsView: View {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { refreshNotifStatus() }
                         toastCenterOpt?.show(L10n.t("notifOff"), icon: "bell.fill")
                     } else {
-                        // "On" only after permission grants.
+                        // "On" only after permission grants, and
+                        // never after a reset/restore that landed
+                        // while permission was pending (epoch).
+                        let epoch = NotificationScheduler.epoch
                         NotifPermission.request { granted in
+                            guard epoch == NotificationScheduler.epoch
+                            else { return }
                             if granted {
                                 notifOn = true
                                 NotificationScheduler.rescheduleAll()
@@ -1070,7 +1106,8 @@ struct IconsPage: View {
                                                     .offset(x: 5, y: -5)
                                             }
                                         }
-                                    Text(names[i]).font(.caption).lineLimit(1)
+                                    Text(names[i]).font(.caption).lineLimit(2)
+                                        .multilineTextAlignment(.center)
                                 }
                             }.buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.12))
                         }
@@ -1366,7 +1403,7 @@ struct InterfacePage: View {
                             .lineLimit(1).minimumScaleFactor(0.75)
                     }
                         .foregroundStyle(appearance == item.0 ? .white : SetPal.muted(scheme))
-                        .frame(maxWidth: .infinity).padding(.vertical, 9)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background(appearance == item.0 ? SetPal.emerald : Color.clear)
                         .clipShape(RoundedRectangle(cornerRadius: 11))
                         .contentShape(Rectangle())
@@ -1428,7 +1465,7 @@ struct InterfacePage: View {
                         .frame(height: 184)
                     VStack(alignment: .leading, spacing: 8) {
                         Text(dark ? HomeData.greeting : L10n.t("homeTab"))
-                            .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                            .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.85)
                             .padding(.trailing, 34)
                             .foregroundStyle(dark ? .white : SetPal.emerald)
                         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -1450,11 +1487,11 @@ struct InterfacePage: View {
                                             .foregroundStyle(.white.opacity(0.8))
                                         Text(next.0.localizedName)
                                             .font(.headline.bold()).foregroundStyle(.white)
-                                            .lineLimit(1).minimumScaleFactor(0.7)
+                                            .lineLimit(1).minimumScaleFactor(0.85)
                                         Text("\(Fmt.time(next.1)) · \(setText("متبقي", "remaining")) \(Fmt.countdown(next.1.timeIntervalSince(context.date)))")
                                             .font(.caption.bold()).foregroundStyle(SetPal.gold2)
                                             .monospacedDigit().lineLimit(1)
-                                            .minimumScaleFactor(0.65)
+                                            .minimumScaleFactor(0.8)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 10)
@@ -1631,7 +1668,7 @@ struct AppearancePage: View {
         } label: {
             Text(label).font(.subheadline.weight(appearance == key ? .bold : .regular))
                 .foregroundStyle(appearance == key ? .white : SetPal.muted(scheme))
-                .frame(maxWidth: .infinity).padding(.vertical, 9)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(appearance == key ? SetPal.emerald : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 11))
                 .contentShape(Rectangle())
@@ -1925,7 +1962,10 @@ struct AlarmPage: View {
                                 toastCenterOpt?.show(L10n.t("notifOff"), icon: "bell.fill")
                                 return
                             }
+                            let epoch = NotificationScheduler.epoch
                             NotifPermission.request { granted in
+                                guard epoch == NotificationScheduler.epoch,
+                                      notifOn else { return }
                                 if granted {
                                     NotificationScheduler.rescheduleAll()
                                     toastCenterOpt?.show(L10n.t("notifOn"), icon: "bell.fill")
@@ -1979,20 +2019,29 @@ struct AlarmPage: View {
                     set: { newValue in
                         UserDefaults.standard.set(newValue, forKey: key)
                         refresh += 1
-                        NotificationScheduler.rescheduleAll()
                         if newValue {
+                            // Permission before any reschedule:
+                            // rescheduling while denied turned
+                            // the master switch off. Denial
+                            // reverts only this bell, surfaced.
+                            let epoch = NotificationScheduler.epoch
                             NotifPermission.request { granted in
+                                guard epoch == NotificationScheduler.epoch
+                                else { return }
                                 if granted {
                                     NotificationScheduler.rescheduleAll()
                                     toastCenterOpt?.show(setTextFmt("تنبيه \(prayer.localizedName) مفعّل عند الأذان", "alertEnabledAtAdhan", "\(prayer.localizedName)"),
                                                 icon: "bell.fill")
                                 } else {
+                                    UserDefaults.standard.set(false, forKey: key)
+                                    refresh += 1
                                     toastCenterOpt?.show(biText("الإشعارات مقفولة من إعدادات iOS — فعّلها من هناك الأول",
                                                        "Notifications are blocked in iOS Settings — enable them there first"),
                                                 icon: "bell.slash.fill")
                                 }
                             }
                         } else {
+                            NotificationScheduler.rescheduleAll()
                             toastCenterOpt?.show(setTextFmt("تم إيقاف تنبيه \(prayer.localizedName)", "alertTurnedOffFmt", "\(prayer.localizedName)"),
                                         icon: "bell.fill")
                         }

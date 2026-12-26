@@ -24,9 +24,6 @@ struct HomeView: View {
     @AppStorage("interface") private var interface = "simple"
     @AppStorage("homeOrder") private var orderRaw = "next,grid,white,ramadan,quick,salawat,wird,verse,moment,progress"
     @AppStorage("homeOrderSimple") private var simpleOrderRaw = "m-prayer,m-circles,m-rows,m-steps,m-salawat"
-    @AppStorage("motionCarousel") private var carouselMotion = true
-    @AppStorage("motionReduceAll") private var reduceAll = false
-    @Environment(\.accessibilityReduceMotion) private var systemReduce
     @AppStorage("salawatOn") private var salawatOn = false
     @Environment(\.toastCenter) private var toastCenterOpt
     @State private var showCalendar = false
@@ -39,12 +36,7 @@ struct HomeView: View {
     @State private var arranging = false
     @State private var showArrange = false
     @State private var arrangeSimple = false
-    @State private var carouselIndex: Int? = 0
     @State private var dhikrIndex = HomeData.dhikrDayIndex
-    @State private var salawatLocal: Int? = nil
-    @State private var carouselDragging = false
-    @State private var carouselVisible = false
-    @State private var carouselReset = 0
     @State private var verseImageCache: [String: UIImage] = [:]
     @State private var shareItems: [Any] = []
     @State private var showShare = false
@@ -119,23 +111,9 @@ struct HomeView: View {
                          pageIsActive && !(showCalendar || showSearch || showRamadan || showQibla
                            || showFeatures || showLearn || showMosques
                            || showArrange || showShare))
-            .task(id: salawatLocal) {
-                guard let value = salawatLocal else { return }
-                try? await Task.sleep(nanoseconds: 800_000_000)
-                if Task.isCancelled { return }
-                UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
-                UserDefaults.standard.set(value, forKey: "salawatCount")
-                WidgetSync.sync()
-            }
             // No pageMotionTransaction here: it would kill
             // press/icon/carousel motion when only the page
             // switch is off (see SettingsView note).
-            .onDisappear {
-                if let value = salawatLocal {
-                    UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
-                    UserDefaults.standard.set(value, forKey: "salawatCount")
-                }
-            }
         }
     }
 
@@ -259,18 +237,6 @@ struct HomeView: View {
                             icon: "bell.slash.fill")
             }
         }
-    }
-
-    var salawatToday: Int {
-        if let salawatLocal { return salawatLocal }
-        return UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
-            ? UserDefaults.standard.integer(forKey: "salawatCount") : 0
-    }
-    func bumpSalawat() {
-        // Local first; persist + widget sync coalesced by the
-        // .task(id: salawatLocal) below instead of a defaults write,
-        // a whole-carousel rebuild (.id(refresh)) and a sync per tap.
-        salawatLocal = salawatToday + 1
     }
 
     /// Present a sheet with the website .32 curve (instant
@@ -439,6 +405,8 @@ struct HomeView: View {
                 })
             .clipShape(RoundedRectangle(cornerRadius: 26))
             .onTapGesture { tab = 1 }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(L10n.t("prayerTimes"))
             .task(id: next.1) {
                 // Rebuild the static card once when the prayer passes.
                 let wait = next.1.timeIntervalSinceNow + 1
@@ -718,7 +686,7 @@ struct HomeView: View {
 
     func shareVerseImage() {
         let verse = HomeData.verseOfDay
-        let key = verse.0 + "|" + verse.1
+        let key = verse.0 + "|" + verse.1 + "|" + L10n.lang
         if let cached = verseImageCache[key] {
             shareItems = [cached]
             present { showShare = true }
@@ -760,7 +728,7 @@ struct HomeView: View {
                 string.draw(in: CGRect(x: 48, y: y, width: size.width - 96, height: height),
                             withAttributes: attrs)
             }
-            draw("سكينة", font: .boldSystemFont(ofSize: 44), color: gold, y: 72, height: 60)
+            draw(biText("سكينة", "Sakina"), font: .boldSystemFont(ofSize: 44), color: gold, y: 72, height: 60)
             draw(text, font: .boldSystemFont(ofSize: 52), color: .white, y: 220, height: 300)
             draw(ref, font: .systemFont(ofSize: 34),
                  color: UIColor.white.withAlphaComponent(0.85), y: 560, height: 50)
@@ -844,162 +812,18 @@ struct HomeView: View {
     }
 
     // MARK: - Carousel «بطاقات اليوم» (website slides, both interfaces)
-
+    // Isolated subview (build 95): carousel index/dragging and the
+    // prophet-salawat counter are @State inside TodayCarousel, so
+    // auto-advance and salawat taps redraw only the carousel, not
+    // the whole home page.
     var todayCarousel: some View {
-        let slides: [(cap: String, big: String, sub: String, btn: String, colors: [Color], act: () -> Void)] = [
-            ("\(L10n.t("verseOfDay")) — \(HomeData.verseOfDay.1)", HomeData.verseOfDay.0,
-             L10n.t("ayahSlideSub"), L10n.t("copyAyah"),
-             [Theme.emerald2, Theme.emeraldDeep],
-             { UIPasteboard.general.string = "\(HomeData.verseOfDay.0) — \(HomeData.verseOfDay.1)"
-               toastCenterOpt?.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill") }),
-            (L10n.t("momentDhikr"), HomeData.dhikrOfDay,
-             L10n.t("dhikrSlideSub"), L10n.t("startCounting"),
-             [Theme.hex(0x6a, 0x5a, 0xe0), Theme.hex(0x46, 0x36, 0xa8)],
-             { openAdhkar("tasbeeh") }),
-            (L10n.t("wirdToday"), L10n.t("khatma"),
-             "\(L10n.t("wirdDoneToday")) \(L10n.num(HomeData.wirdPages)) \(L10n.t("ofWord")) \(L10n.num(HomeData.wirdGoal)) \(L10n.t("pagesWord"))",
-             L10n.t("openKhatma"),
-             [Theme.hex(0x1b, 0x7f, 0x9e), Theme.hex(0x0d, 0x4a, 0x63)],
-             { openAdhkar("khatma") }),
-            (L10n.t("salawat"), L10n.num(salawatToday),
-             L10n.t("salawatSlideSub"), L10n.t("prayOnHim"),
-             [Theme.gold, Theme.hex(0x8a, 0x64, 0x14)],
-             { bumpSalawat() })
-        ]
-        return VStack(spacing: 4) {
-            HStack {
-                Text(L10n.t("todayCards")).font(AppFont.ui(size: 18, weight: .semibold)).foregroundStyle(ink)
-                Spacer()
-                carouselArrow(L10n.isRTL ? "chevron.right" : "chevron.left", L10n.t("prevWord")) {
-                    carouselReset += 1
-                    if MotionPrefs.on("motionCarousel") {
-                        withAnimation(.easeInOut(duration: 0.45)) { carouselIndex = max(0, (carouselIndex ?? 0) - 1) }
-                    } else { carouselIndex = max(0, (carouselIndex ?? 0) - 1) }
-                }
-                carouselArrow(L10n.isRTL ? "chevron.left" : "chevron.right", L10n.t("nextWord")) {
-                    carouselReset += 1
-                    if MotionPrefs.on("motionCarousel") {
-                        withAnimation(.easeInOut(duration: 0.45)) { carouselIndex = min(slides.count - 1, (carouselIndex ?? 0) + 1) }
-                    } else { carouselIndex = min(slides.count - 1, (carouselIndex ?? 0) + 1) }
-                }
-            }
-            .padding(.bottom, 6)
-            GeometryReader { geo in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        ForEach(Array(slides.enumerated()), id: \.offset) { idx, slide in
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text(slide.cap).font(AppFont.ui(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.82))
-                                Text(slide.big).font(AppFont.quran(size: 24))
-                                    .contentTransition(MotionPrefs.rolling
-                                                       ? .numericText() : .identity)
-                                    .animation(MotionPrefs.rolling
-                                               ? .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.32)
-                                               : nil, value: slide.big)
-                                    .foregroundStyle(.white).lineLimit(2)
-                                    .minimumScaleFactor(0.75)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .padding(.top, 8).padding(.bottom, 4)
-                                Text(slide.sub).font(AppFont.ui(size: 13.5))
-                                    .foregroundStyle(.white.opacity(0.85)).lineLimit(2)
-                                    .minimumScaleFactor(0.8)
-                                Spacer(minLength: 8)
-                                Button(action: slide.act) {
-                                    Text(slide.btn).font(AppFont.ui(size: 13.5, weight: .bold))
-                                        .padding(.horizontal, 20).padding(.vertical, 9)
-                                        .background(.white.opacity(0.92))
-                                        .foregroundStyle(Theme.emeraldDeep)
-                                        .clipShape(Capsule())
-                                }
-                                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
-                            }
-                            .padding(18)
-                            .frame(width: geo.size.width * 0.86, height: 178, alignment: .leading)
-                            .background(
-                                ZStack(alignment: .bottomTrailing) {
-                                    LinearGradient(colors: slide.colors,
-                                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                                    Circle().stroke(.white.opacity(0.12), lineWidth: 20)
-                                        .frame(width: 120, height: 120).offset(x: 34, y: 44)
-                                })
-                            .clipShape(RoundedRectangle(cornerRadius: 24))
-                            .id(idx)
-                        }
-                    }
-                    .scrollTargetLayout()
-                    .padding(.horizontal, 2).padding(.vertical, 2)
-                }
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: $carouselIndex)
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 12)
-                        .onChanged { _ in
-                            if !carouselDragging { carouselDragging = true }
-                        }
-                        .onEnded { _ in
-                            carouselDragging = false
-                            carouselReset += 1
-                        })
-            }
-            .frame(height: 186)
-            .clipped()
-            HStack(spacing: 6) {
-                ForEach(0..<slides.count, id: \.self) { i in
-                    Button {
-                        carouselReset += 1
-                        if MotionPrefs.on("motionCarousel") {
-                            withAnimation(.easeInOut(duration: 0.45)) { carouselIndex = i }
-                        } else { carouselIndex = i }
-                    } label: {
-                        Capsule().fill(i == (carouselIndex ?? 0) ? Theme.gold : Theme.line(scheme))
-                            .frame(width: i == (carouselIndex ?? 0) ? 22 : 7, height: 7)
-                    }
-                    .accessibilityLabel("\(L10n.t("cardWord")) \(L10n.num(i + 1))")
-                }
-            }
-            .padding(.top, 4)
-            .animation(MotionPrefs.on("motionCarousel") ? .easeInOut(duration: 0.25) : nil, value: carouselIndex)
-        }
-        .scrollVisibilityGate($carouselVisible)
-        // Auto-advance pauses offscreen, while dragging, under a
-        // sheet/intro, and the timer restarts after any manual
-        // interaction (arrows, dots, swipe). No .id(refresh):
-        // salawat taps used to rebuild the whole carousel.
-        .task(id: "\(pageActivation)-\(pageIsActive)-\(carouselVisible)-\(carouselDragging)-\(carouselReset)-\(carouselMotion)-\(reduceAll)-\(systemReduce)") {
-            guard pageIsActive, carouselVisible, !carouselDragging,
-                  MotionPrefs.on("motionCarousel") else { return }
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 6_500_000_000)
-                if Task.isCancelled { break }
-                // Re-check every cycle: Reduce Motion / switch
-                // may have turned on mid-session.
-                guard MotionPrefs.on("motionCarousel") else { return }
-                if MotionPrefs.presentedDepth > 0 {
-                    // Covered: wait for the sheet, then restart
-                    // the full interval instead of advancing the
-                    // instant it closes.
-                    await MotionPrefs.waitWhileSheetPresented(ownDepth: 0)
-                    continue
-                }
-                withAnimation(.easeInOut(duration: 0.45)) {
-                    carouselIndex = ((carouselIndex ?? 0) + 1) % slides.count
-                }
-            }
-        }
-    }
-
-    func carouselArrow(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(AppFont.ui(size: 14, weight: .semibold))
-                .foregroundStyle(dark ? Theme.emeraldText(.dark) : Theme.emerald2)
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-                .background(Theme.card(scheme)).clipShape(Circle())
-                .overlay(Circle().stroke(Theme.line(scheme), lineWidth: 1))
-        }
-        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
-        .accessibilityLabel(label)
+        TodayCarousel(
+            onCopyVerse: {
+                UIPasteboard.general.string = "\(HomeData.verseOfDay.0) — \(HomeData.verseOfDay.1)"
+                toastCenterOpt?.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
+            },
+            onTasbeeh: { openAdhkar("tasbeeh") },
+            onKhatma: { openAdhkar("khatma") })
     }
 
     // MARK: - «البسيط» designModern
@@ -1045,7 +869,7 @@ struct HomeView: View {
     func tabButton(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(AppFont.ui(size: 14.5, weight: .bold))
-                .frame(maxWidth: .infinity).padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(on ? (dark ? Theme.emerald2 : Theme.card(scheme)) : Color.clear)
                 .foregroundStyle(on ? (dark ? .white : ink) : muted)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -1112,7 +936,7 @@ struct HomeView: View {
                     Spacer()
                     HStack(spacing: 6) {
                         Text(L10n.t("afterWord")).font(AppFont.ui(size: 14, weight: .semibold))
-                        CountdownText(target: next.1, size: 14)
+                        GatedCountdown(target: next.1, size: 14)
                     }
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .overlay(Capsule().stroke(.white.opacity(0.35), lineWidth: 1))
@@ -1147,6 +971,8 @@ struct HomeView: View {
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .shadow(color: Theme.emerald.opacity(0.28), radius: 18, y: 8)
             .onTapGesture { tab = 1 }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(L10n.t("prayerTimes"))
             .task(id: next.1) {
                 let wait = next.1.timeIntervalSinceNow + 1
                 guard wait > 0, wait < 12 * 3600 else { return }
@@ -1484,7 +1310,7 @@ struct HomeView: View {
         Button(action: action) {
             Image(systemName: symbol).font(AppFont.ui(size: 14, weight: .bold))
                 .foregroundStyle(Theme.goldText(scheme))
-                .frame(width: 40, height: 40)
+                .frame(width: 44, height: 44)
                 .background(Theme.hex(0xf3, 0xe9, 0xd2).opacity(scheme == .dark ? 0.18 : 1))
                 .clipShape(RoundedRectangle(cornerRadius: 11))
                 .contentShape(Rectangle())
@@ -1534,5 +1360,229 @@ struct HomeView: View {
         toastCenterOpt?.show(L10n.t("homeReordered"), icon: "arrow.up.arrow.down", undo: {
             if simple { simpleOrderRaw = before } else { orderRaw = before }
         })
+    }
+}
+
+/// «بطاقات اليوم» carousel as an isolated leaf (build 95).
+/// Forward-only wrap: a duplicate of the first slide sits after
+/// the last, auto-advance/manual-next scroll FORWARD onto it,
+/// then the position snaps back to the real first slide with
+/// animations disabled — it never scrolls backwards through
+/// every slide. Dots/arrows use the logical index.
+struct TodayCarousel: View {
+    let onCopyVerse: () -> Void
+    let onTasbeeh: () -> Void
+    let onKhatma: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.pageIsActive) private var pageIsActive
+    @Environment(\.pageActivation) private var pageActivation
+    @Environment(\.accessibilityReduceMotion) private var systemReduce
+    @AppStorage("motionCarousel") private var carouselMotion = true
+    @AppStorage("motionReduceAll") private var reduceAll = false
+    @State private var carouselIndex: Int? = 0
+    @State private var carouselDragging = false
+    @State private var carouselVisible = false
+    @State private var carouselReset = 0
+    @State private var salawatLocal: Int? = nil
+
+    private var ink: Color { Theme.ink(scheme) }
+    private var dark: Bool { scheme == .dark }
+    private var salawatToday: Int {
+        if let salawatLocal { return salawatLocal }
+        return UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
+            ? UserDefaults.standard.integer(forKey: "salawatCount") : 0
+    }
+    private typealias Slide = (cap: String, big: String, sub: String,
+                               btn: String, colors: [Color], act: () -> Void)
+    private var slides: [Slide] {
+        [
+            ("\(L10n.t("verseOfDay")) — \(HomeData.verseOfDay.1)", HomeData.verseOfDay.0,
+             L10n.t("ayahSlideSub"), L10n.t("copyAyah"),
+             [Theme.emerald2, Theme.emeraldDeep], onCopyVerse),
+            (L10n.t("momentDhikr"), HomeData.dhikrOfDay,
+             L10n.t("dhikrSlideSub"), L10n.t("startCounting"),
+             [Theme.hex(0x6a, 0x5a, 0xe0), Theme.hex(0x46, 0x36, 0xa8)],
+             onTasbeeh),
+            (L10n.t("wirdToday"), L10n.t("khatma"),
+             "\(L10n.t("wirdDoneToday")) \(L10n.num(HomeData.wirdPages)) \(L10n.t("ofWord")) \(L10n.num(HomeData.wirdGoal)) \(L10n.t("pagesWord"))",
+             L10n.t("openKhatma"),
+             [Theme.hex(0x1b, 0x7f, 0x9e), Theme.hex(0x0d, 0x4a, 0x63)],
+             onKhatma),
+            (L10n.t("salawat"), L10n.num(salawatToday),
+             L10n.t("salawatSlideSub"), L10n.t("prayOnHim"),
+             [Theme.gold, Theme.hex(0x8a, 0x64, 0x14)],
+             { salawatLocal = salawatToday + 1 })
+        ]
+    }
+    private var logicalIndex: Int {
+        let count = slides.count
+        return count > 0 ? ((carouselIndex ?? 0) % count + count) % count : 0
+    }
+    private func go(to target: Int) {
+        carouselReset += 1
+        if MotionPrefs.on("motionCarousel") {
+            withAnimation(.easeInOut(duration: 0.45)) { carouselIndex = target }
+        } else { carouselIndex = target }
+    }
+    /// One step forward, onto the duplicate first slide at the
+    /// wrap; the onChange snap then resets without animation.
+    private func advanceForward() {
+        let count = slides.count
+        guard count > 1 else { return }
+        let current = carouselIndex ?? 0
+        go(to: current >= count ? 1 : current + 1)
+    }
+
+    var body: some View {
+        let slides = self.slides
+        let displayed = slides + Array(slides.prefix(1))
+        return VStack(spacing: 4) {
+            HStack {
+                Text(L10n.t("todayCards")).font(AppFont.ui(size: 18, weight: .semibold)).foregroundStyle(ink)
+                Spacer()
+                carouselArrow(L10n.isRTL ? "chevron.right" : "chevron.left", L10n.t("prevWord")) {
+                    go(to: max(0, (carouselIndex ?? 0) - 1))
+                }
+                carouselArrow(L10n.isRTL ? "chevron.left" : "chevron.right", L10n.t("nextWord")) {
+                    advanceForward()
+                }
+            }
+            .padding(.bottom, 6)
+            GeometryReader { geo in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(Array(displayed.enumerated()), id: \.offset) { idx, slide in
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(slide.cap).font(AppFont.ui(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.82))
+                                Text(slide.big).font(AppFont.quran(size: 24))
+                                    .contentTransition(MotionPrefs.rolling
+                                                       ? .numericText() : .identity)
+                                    .animation(MotionPrefs.rolling
+                                               ? .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.32)
+                                               : nil, value: slide.big)
+                                    .foregroundStyle(.white).lineLimit(2)
+                                    .minimumScaleFactor(0.75)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.top, 8).padding(.bottom, 4)
+                                Text(slide.sub).font(AppFont.ui(size: 13.5))
+                                    .foregroundStyle(.white.opacity(0.85)).lineLimit(2)
+                                    .minimumScaleFactor(0.8)
+                                Spacer(minLength: 8)
+                                Button(action: slide.act) {
+                                    Text(slide.btn).font(AppFont.ui(size: 13.5, weight: .bold))
+                                        .padding(.horizontal, 20)
+                                        .frame(minHeight: 44)
+                                        .background(.white.opacity(0.92))
+                                        .foregroundStyle(Theme.emeraldDeep)
+                                        .clipShape(Capsule())
+                                        .contentShape(Capsule())
+                                }
+                                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+                            }
+                            .padding(18)
+                            .frame(width: geo.size.width * 0.86, height: 178, alignment: .leading)
+                            .background(
+                                ZStack(alignment: .bottomTrailing) {
+                                    LinearGradient(colors: slide.colors,
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                                    Circle().stroke(.white.opacity(0.12), lineWidth: 20)
+                                        .frame(width: 120, height: 120).offset(x: 34, y: 44)
+                                })
+                            .clipShape(RoundedRectangle(cornerRadius: 24))
+                            .id(idx)
+                            // The duplicate wrap slide is visual only
+                            // for VoiceOver (same content as slide 1).
+                            .accessibilityHidden(idx >= slides.count)
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .padding(.horizontal, 2).padding(.vertical, 2)
+                }
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: $carouselIndex)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 12)
+                        .onChanged { _ in
+                            if !carouselDragging { carouselDragging = true }
+                        }
+                        .onEnded { _ in
+                            carouselDragging = false
+                            carouselReset += 1
+                        })
+            }
+            .frame(height: 186)
+            .clipped()
+            HStack(spacing: 0) {
+                ForEach(0..<slides.count, id: \.self) { i in
+                    Button { go(to: i) } label: {
+                        Capsule().fill(i == logicalIndex ? Theme.gold : Theme.line(scheme))
+                            .frame(width: i == logicalIndex ? 22 : 7, height: 7)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressVariantStyle(scale: 0.9, duration: 0.18))
+                    .accessibilityLabel("\(L10n.t("cardWord")) \(L10n.num(i + 1))")
+                    .accessibilityAddTraits(i == logicalIndex ? [.isSelected] : [])
+                }
+            }
+            .animation(MotionPrefs.on("motionCarousel") ? .easeInOut(duration: 0.25) : nil, value: logicalIndex)
+        }
+        .scrollVisibilityGate($carouselVisible)
+        .onChange(of: carouselIndex) { _, value in
+            // Landed on the duplicate first slide: snap to the
+            // real one with no animation once the forward scroll
+            // settles (never a backwards sweep).
+            guard value == slides.count else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+                guard carouselIndex == slides.count, !carouselDragging else { return }
+                var t = Transaction(); t.disablesAnimations = true
+                withTransaction(t) { carouselIndex = 0 }
+            }
+        }
+        .task(id: salawatLocal) {
+            guard let value = salawatLocal else { return }
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            if Task.isCancelled { return }
+            UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
+            UserDefaults.standard.set(value, forKey: "salawatCount")
+            WidgetSync.sync()
+        }
+        .onDisappear {
+            if let value = salawatLocal {
+                UserDefaults.standard.set(HomeData.todayKey, forKey: "salawatDate")
+                UserDefaults.standard.set(value, forKey: "salawatCount")
+            }
+        }
+        // Auto-advance pauses offscreen, while dragging, under a
+        // sheet/intro, and the timer restarts after any manual
+        // interaction (arrows, dots, swipe).
+        .task(id: "\(pageActivation)-\(pageIsActive)-\(carouselVisible)-\(carouselDragging)-\(carouselReset)-\(carouselMotion)-\(reduceAll)-\(systemReduce)") {
+            guard pageIsActive, carouselVisible, !carouselDragging,
+                  MotionPrefs.on("motionCarousel") else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 6_500_000_000)
+                if Task.isCancelled { break }
+                guard MotionPrefs.on("motionCarousel") else { return }
+                if MotionPrefs.presentedDepth > 0 {
+                    await MotionPrefs.waitWhileSheetPresented(ownDepth: 0)
+                    continue
+                }
+                advanceForward()
+            }
+        }
+    }
+
+    private func carouselArrow(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(AppFont.ui(size: 14, weight: .semibold))
+                .foregroundStyle(dark ? Theme.emeraldText(.dark) : Theme.emerald2)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .background(Theme.card(scheme)).clipShape(Circle())
+                .overlay(Circle().stroke(Theme.line(scheme), lineWidth: 1))
+        }
+        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+        .accessibilityLabel(label)
     }
 }

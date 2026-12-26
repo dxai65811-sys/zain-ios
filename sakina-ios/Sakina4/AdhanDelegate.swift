@@ -9,10 +9,8 @@ import UserNotifications
 /// Tapping the prayer notification opens the app and plays the
 /// chosen muezzin's full recording in-app instead.
 ///
-/// Wiring (one line, owned by whoever edits SakinaApp.swift):
-/// add `init() { AdhanNotificationDelegate.install() }` inside
-/// `struct SakinaApp: App`. Installing from RootView.onAppear also
-/// works, but App init is earlier and safer for cold-launch taps.
+/// Wiring: installed from `SakinaApp.init` (earliest point, so
+/// cold-launch notification taps are routed too).
 final class AdhanNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     static let shared = AdhanNotificationDelegate()
 

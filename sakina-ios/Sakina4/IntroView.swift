@@ -6,10 +6,11 @@ import SwiftUI
 /// moon glyph box 76/132 of the disc, name 10.3% of width,
 /// tagline, «هلال الفجر» pill, skip pill. Motion: fajrRise
 /// 1.6s cubic(.32,.9,.3,1) from y46 scale .82 opacity 0; name
-/// fajrFade 1.1s delay .35 y12; tagline delay .55; close at
-/// 1.7s with the .45s exit fade in RootView — or promptly
-/// (0.7s) under Reduce Motion / both intro switches off,
-/// instead of holding a static frame for the full 1.7s.
+/// fajrFade 1.1s delay .35 y12; tagline delay .55; finished
+/// frame forced at 1.65s, held, close at 2.05s with the .45s
+/// exit fade in RootView — or promptly (0.7s) under Reduce
+/// Motion / both intro switches off, instead of holding a
+/// static frame for the full duration.
 /// Stars at the website's five positions. Dark in both
 /// themes, like the website. No app icon in the disc.
 /// Build 95 (Dx: «الانترو مش كامل» — screenshot showed the
@@ -26,6 +27,7 @@ import SwiftUI
 /// reschedule) is deferred until after the intro in RootView.
 struct IntroView: View {
     let finish: () -> Void
+    @Environment(\.scenePhase) private var scenePhase
     @State private var discIn = false
     @State private var nameIn = false
     @State private var tagIn = false
@@ -128,11 +130,13 @@ struct IntroView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .accessibilityAddTraits(.isHeader)
+                        .accessibilityHidden(!(nameIn || !textMotion))
                     Text(L10n.t("calmTagline"))
                         .font(AppFont.ui(size: 15, weight: .semibold))
                         .foregroundStyle(Theme.hex(0xcf, 0xe3, 0xd6))
                         .opacity(tagIn || !textMotion ? 1 : 0)
                         .offset(y: tagIn || !textMotion ? 0 : 12)
+                        .accessibilityHidden(!(tagIn || !textMotion))
                     Text(L10n.t("fajrCrescentName"))
                         .font(AppFont.ui(size: 13, weight: .semibold))
                         .foregroundStyle(Color(red: 1, green: 233 / 255,
@@ -144,6 +148,7 @@ struct IntroView: View {
                         .padding(.top, 4)
                         .opacity(tagIn || !textMotion ? 1 : 0)
                         .offset(y: tagIn || !textMotion ? 0 : 12)
+                        .accessibilityHidden(!(tagIn || !textMotion))
                     Button(L10n.t("skip")) { finishOnce() }
                         .buttonStyle(PressMotionStyle())
                         .accessibilityLabel(L10n.t("skip"))
@@ -155,6 +160,10 @@ struct IntroView: View {
                             Color.white.opacity(0.4), lineWidth: 1))
                         .padding(.top, 26)
                         .opacity(tagIn || !textMotion ? 1 : 0)
+                        // Invisible skip must not be tappable or
+                        // VoiceOver-reachable before it fades in.
+                        .allowsHitTesting(tagIn || !textMotion)
+                        .accessibilityHidden(!(tagIn || !textMotion))
                     Spacer()
                 }
                 .padding(.horizontal, 24)
@@ -196,6 +205,18 @@ struct IntroView: View {
                 try? await Task.sleep(nanoseconds: 700_000_000)
             }
             if !Task.isCancelled { finishOnce() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Backgrounded mid-intro: land on the finished frame
+            // so the return never shows a half-faded intro (and
+            // RootView keeps deferring its heavy reschedule
+            // until the intro actually finishes).
+            guard phase != .active else { return }
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) {
+                discIn = true; nameIn = true; tagIn = true
+            }
         }
         .onTapGesture { finishOnce() }
     }

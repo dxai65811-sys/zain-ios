@@ -246,7 +246,7 @@ struct LocationPage: View {
         } label: {
             Text(label).font(.subheadline.weight(madhab == key ? .bold : .regular))
                 .foregroundStyle(madhab == key ? .primary : Theme.muted(scheme))
-                .frame(maxWidth: .infinity).padding(.vertical, 9)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(madhab == key ? Theme.card(scheme) : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 11))
                 .contentShape(Rectangle())
@@ -432,7 +432,7 @@ struct StoragePage: View {
         }
         .navigationTitle(setText("التخزين والنسخ الاحتياطي", "storageAndBackup"))
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showShare) { ShareSheet(items: [backupText]) }
+        .sheet(isPresented: $showShare) { ShareSheet(items: [backupText]).presentedSheetContent() }
         .confirmationDialog(
             setText("استعادة النسخة هتستبدل إعداداتك وتقدّمك الحاليين. أكمل؟", "restoreReplaceConfirm"),
             isPresented: $confirmRestore, titleVisibility: .visible) {
@@ -558,6 +558,12 @@ struct StoragePage: View {
     /// Full reset (build 92): notifications, standard + App Group
     /// defaults, downloaded audio, caches, alternate icon.
     private func resetAllAppData() {
+        // Motion migration flags survive the wipe: clearing them
+        // re-ran the one-time migration on next launch and forced
+        // every motion switch back on, undoing switches the user
+        // turned off after the reset in the same session.
+        let motionFlags = ["motionDefaultsV94", "motionDefaultsV95"]
+            .filter { UserDefaults.standard.bool(forKey: $0) }
         // Epoch first: any notification work already in flight
         // (scheduler/focus/preview) is dropped, never re-added
         // after the reset removes everything (audit #5).
@@ -580,6 +586,9 @@ struct StoragePage: View {
                 group.removeObject(forKey: key)
             }
         }
+        for flag in motionFlags {
+            UserDefaults.standard.set(true, forKey: flag)
+        }
         deleteAudioDownloads()
         clearTemporaryFiles()
         if UIApplication.shared.supportsAlternateIcons,
@@ -587,6 +596,30 @@ struct StoragePage: View {
             UIApplication.shared.setAlternateIconName(nil) { _ in }
         }
         WidgetSync.sync()
+        // Delayed sweep: a scheduler pass already inside its add
+        // loop when the reset landed can have center.add calls
+        // processed after removeAllPending above, resurrecting
+        // alerts. Sweep the scheduler prefixes once more, only
+        // while this reset is still the latest epoch and every
+        // alert toggle is still off (a re-enable meanwhile wins).
+        let resetEpoch = NotificationScheduler.epoch
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            guard resetEpoch == NotificationScheduler.epoch,
+                  !["notifOn", "salawatOn", "ramadanAlerts"].contains(
+                    where: { UserDefaults.standard.bool(forKey: $0) })
+            else { return }
+            let center = UNUserNotificationCenter.current()
+            center.getPendingNotificationRequests { pending in
+                guard resetEpoch == NotificationScheduler.epoch
+                else { return }
+                center.removePendingNotificationRequests(
+                    withIdentifiers: pending.map(\.identifier).filter {
+                        id in NotificationScheduler.prefixes.contains {
+                            id.hasPrefix($0)
+                        }
+                    })
+            }
+        }
         sizeTick += 1
         toastCenterOpt?.show(L10n.t("doneWord"), icon: "arrow.counterclockwise")
     }
@@ -629,7 +662,8 @@ struct StoragePage: View {
                     "adhanVibrate", "adhanFajrSpecial", "prayerTblTab", "settingsPath",
                     "prayerTracking", "qadaCounts", "savedDuaDraft",
                     "focusMinutes", "focusCount", "motionCompass",
-                    "motionAyahFollow", "methodManual", "wirdAyahCarry"]
+                    "motionAyahFollow", "methodManual", "wirdAyahCarry",
+                    "motionDefaultsV94", "motionDefaultsV95"]
         var dict: [String: Any] = [:]
         for k in keys {
             if let v = UserDefaults.standard.object(forKey: k) { dict[k] = v }
@@ -666,7 +700,7 @@ struct StoragePage: View {
         if let data = try? JSONSerialization.data(withJSONObject: dict),
            let text = String(data: data, encoding: .utf8) {
             backupText = text
-            showShare = true
+            MotionPrefs.presentSheet { showShare = true }
             toastCenterOpt?.show(setText("تم تصدير النسخة الاحتياطية", "backupExported"), icon: "doc.on.doc.fill")
         }
     }
@@ -721,6 +755,7 @@ struct StoragePage: View {
             "motionFloating", "motionToasts", "motionPress", "motionAudio",
             "motionReveal", "motionBarHide", "motionCompass",
             "motionAyahFollow", "methodManual",
+            "motionDefaultsV94", "motionDefaultsV95",
             "bell-fajr", "bell-dhuhr", "bell-asr", "bell-maghrib", "bell-isha"]
         let enumValues: [String: Set<String>] = [
             "interface": ["simple", "distinctive"],
@@ -963,8 +998,12 @@ struct StoragePage: View {
     }
 
     /// Every key a backup may carry (export list). Restore is a
-    /// true replace (build 92): keys absent from the backup are
-    /// cleared, not left over from the current install.
+    /// true replace: keys absent from the backup are cleared, not
+    /// left over from the current install. Sole exception below:
+    /// motion migration flags absent from an old backup are set,
+    /// because restored switches are post-migration values and
+    /// clearing the flags would let the migration overwrite them
+    /// on next launch.
     private static let backupKeys: [String] = [
         "interface", "language", "languageExplicit", "appearance",
         "accentTheme", "cityName", "method", "madhab", "minuteAdjust",
@@ -990,6 +1029,7 @@ struct StoragePage: View {
         "settingsPath", "prayerTracking", "qadaCounts", "savedDuasB64",
         "savedDuaDraft", "focusMinutes", "focusCount", "motionCompass",
         "motionAyahFollow", "methodManual", "wirdAyahCarry",
+        "motionDefaultsV94", "motionDefaultsV95",
         "bell-fajr", "bell-dhuhr", "bell-asr", "bell-maghrib", "bell-isha",
         "adhanFor_fajr", "adhanFor_dhuhr", "adhanFor_asr",
         "adhanFor_maghrib", "adhanFor_isha"]
@@ -1023,6 +1063,10 @@ struct StoragePage: View {
         for (k, v) in validated
         where k != "savedDuasB64" && k != "alternateIconName" {
             UserDefaults.standard.set(v, forKey: k)
+        }
+        for flag in ["motionDefaultsV94", "motionDefaultsV95"]
+        where validated[flag] == nil {
+            UserDefaults.standard.set(true, forKey: flag)
         }
         // Chosen alternate icon (absent in old backups = keep the
         // current one; present = apply, "" = primary icon).
@@ -1272,7 +1316,7 @@ struct MotionsInline: View {
         Button { pageStyle = key; demo = "page"; demoTick += 1 } label: {
             Text(label).font(.subheadline.weight(pageStyle == key ? .bold : .regular))
                 .foregroundStyle(pageStyle == key ? .primary : Theme.muted(scheme))
-                .frame(maxWidth: .infinity).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(pageStyle == key ? Theme.card(scheme) : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 11))
                 .contentShape(Rectangle())
@@ -1294,6 +1338,8 @@ struct MotionsInline: View {
                 }
                 .font(.caption.bold())
                 .foregroundStyle(binding.wrappedValue && (alwaysEnabled || (!reduceAll && !systemReduce)) ? SetPal.emerald2 : Theme.muted(scheme))
+                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
             }
             Spacer()
             Toggle("", isOn: binding).labelsHidden().tint(SetPal.emerald2)
@@ -1524,7 +1570,7 @@ struct PerksPage: View {
                     Text(setText("مزايا حقيقية شغالة على جهازك من غير أي حساب.",
                                  "realPerksNoAccount"))
                         .font(.subheadline).foregroundStyle(.white.opacity(0.85))
-                    if verified && !name.isEmpty {
+                    if !name.isEmpty {
                         Text("\(L10n.t("hello")) \(name)").font(.headline)
                             .foregroundStyle(SetPal.gold2)
                     }
@@ -1749,7 +1795,7 @@ struct AboutPage: View {
         .background(Theme.bg(scheme))
         .navigationTitle(L10n.t("aboutSakina"))
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showShare) { ShareSheet(items: [shareText]) }
+        .sheet(isPresented: $showShare) { ShareSheet(items: [shareText]).presentedSheetContent() }
     }
 
     private func statCard(_ value: String, _ label: String) -> some View {

@@ -1254,7 +1254,8 @@ struct KhatmaSheet: View {
                     }
                     .font(AppFont.ui(size: 14, weight: .semibold))
                     .foregroundStyle(.red)
-                    .frame(minHeight: 40)
+                    .frame(minHeight: 44)
+                    .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 }
             }
         }

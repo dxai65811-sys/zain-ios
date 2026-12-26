@@ -447,13 +447,19 @@ struct TripleCrescent: View {
     @Environment(\.sheetDepth) private var sheetDepth
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var sheets = SheetMonitor.shared
+    @AppStorage("motionCrescent") private var crescentOn = true
+    @AppStorage("motionReduceAll") private var reduceAll = false
     @State private var angle: Double = 0
     @State private var retained = false
     private var covered: Bool { sheets.depth > sheetDepth }
-    private var active: Bool {
-        MotionPrefs.crescent && envActive && !covered
+    /// Everything except sheet coverage: while false this view
+    /// does not retain the sheet monitor at all (no poll for a
+    /// crescent that cannot move).
+    private var baseEnabled: Bool {
+        crescentOn && !reduceAll && !systemReduce && envActive
             && scenePhase == .active
     }
+    private var active: Bool { baseEnabled && !covered }
     var body: some View {
         ZStack {
             ForEach(0..<3, id: \.self) { i in
@@ -474,13 +480,15 @@ struct TripleCrescent: View {
         )
         .shadow(color: Theme.gold.opacity(0.45), radius: 6)
         .accessibilityHidden(true)
-        .onAppear {
-            if !retained { retained = true; sheets.retain() }
-        }
         .onDisappear {
             if retained { retained = false; sheets.release() }
         }
-        .task(id: "\(active)-\(systemReduce)") {
+        .task(id: "\(active)-\(baseEnabled)") {
+            if baseEnabled && !retained {
+                retained = true; sheets.retain()
+            } else if !baseEnabled && retained {
+                retained = false; sheets.release()
+            }
             angle = 0
             guard active else { return }
             while !Task.isCancelled {
@@ -545,8 +553,15 @@ struct CountdownText: View {
                 label(Fmt.countdown(target.timeIntervalSinceNow))
             }
         }
-        .onAppear {
-            if !retained { retained = true; sheets.retain() }
+        // Retain the sheet monitor only while this leaf could
+        // be live; an inactive page's countdown starts no poll.
+        .task(id: "\(pageIsActive)-\(scenePhase == .active)") {
+            let needed = pageIsActive && scenePhase == .active
+            if needed && !retained {
+                retained = true; sheets.retain()
+            } else if !needed && retained {
+                retained = false; sheets.release()
+            }
         }
         .onDisappear {
             if retained { retained = false; sheets.release() }
@@ -584,8 +599,15 @@ struct PrayerCountdownText: View {
                 label(at: Date())
             }
         }
-        .onAppear {
-            if !retained { retained = true; sheets.retain() }
+        // Retain the sheet monitor only while this leaf could
+        // be live; an inactive page's countdown starts no poll.
+        .task(id: "\(pageIsActive)-\(scenePhase == .active)") {
+            let needed = pageIsActive && scenePhase == .active
+            if needed && !retained {
+                retained = true; sheets.retain()
+            } else if !needed && retained {
+                retained = false; sheets.release()
+            }
         }
         .onDisappear {
             if retained { retained = false; sheets.release() }
@@ -602,7 +624,6 @@ struct PrayerCountdownText: View {
 final class ToastCenter: ObservableObject {
     struct Toast: Identifiable { let id = UUID(); let text: String; let icon: String; let undo: (() -> Void)? }
     @Published var stack: [Toast] = []
-    var current: Toast? { stack.last }
     func show(_ text: String, icon: String = "checkmark.circle.fill", undo: (() -> Void)? = nil) {
         let toast = Toast(text: text, icon: icon, undo: undo)
         let animate = MotionPrefs.on("motionToasts")
@@ -631,7 +652,10 @@ final class ToastCenter: ObservableObject {
 }
 
 /// Sonner-style stack: newest at the bottom, older items scaled
-/// .96/step behind it, rise 16pt in .24s (toastCurve).
+/// .96/step behind it, rise 16pt in .34s (toastCurve, website
+/// enter), exit .27s — asymmetric transition so the exit keeps
+/// .27 even when a toast is trimmed by a newer one arriving
+/// under the .34 enter animation.
 struct ToastOverlay: View {
     @ObservedObject var toasts: ToastCenter
     var body: some View {
@@ -661,7 +685,15 @@ struct ToastOverlay: View {
                 .scaleEffect(1 - CGFloat(depth) * 0.04)
                 .opacity(depth == 0 ? 1 : 0.88)
                 .transition(MotionPrefs.on("motionToasts")
-                            ? .offset(y: 16).combined(with: .opacity) : .identity)
+                            ? .asymmetric(
+                                insertion: .offset(y: 16)
+                                    .combined(with: .opacity)
+                                    .animation(MotionPrefs.toastCurve),
+                                removal: .offset(y: 16)
+                                    .combined(with: .opacity)
+                                    .animation(.timingCurve(
+                                        0.32, 0.9, 0.3, 1, duration: 0.27)))
+                            : .identity)
             }
         }
         .padding(.horizontal, 14).padding(.bottom, 96)

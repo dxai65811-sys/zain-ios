@@ -489,7 +489,12 @@ final class AudioEngine: NSObject, ObservableObject {
               let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
               reason == .oldDeviceUnavailable else { return }
         DispatchQueue.main.async { [weak self] in
-            if self?.isPlaying == true { self?.pause() }
+            // Unplug during load/seek counts too: wantsPlayback is
+            // true while isPlaying is still false, and the pending
+            // begin() would otherwise start on the loudspeaker.
+            guard let self, self.isPlaying || self.wantsPlayback
+            else { return }
+            self.pause()
         }
     }
 
@@ -505,7 +510,13 @@ final class AudioEngine: NSObject, ObservableObject {
         }
         center.togglePlayPauseCommand.addTarget { [weak self] _ in
             guard let self else { return .commandFailed }
-            if self.isPlaying { self.pause() } else { self.resume() }
+            // Loading/seeking toward playback counts as playing:
+            // the lock-screen button then pauses the pending
+            // begin() instead of "resuming" it (same rule as
+            // toggleIfCurrent).
+            if self.isPlaying || self.wantsPlayback {
+                self.pause()
+            } else { self.resume() }
             return .success
         }
         center.changePlaybackPositionCommand.addTarget { [weak self] event in

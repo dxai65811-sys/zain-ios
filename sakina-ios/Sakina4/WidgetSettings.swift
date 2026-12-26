@@ -87,6 +87,9 @@ enum WidgetSync {
         group.set(DhikrCounts.allCategories.count,
                   forKey: "sakina.adhkarSectionsTotal")
         group.set(today, forKey: "sakina.adhkarDoneTotalDate")
+        // Sync stamp: widgets surface a stale-data note instead
+        // of silently showing old counters/city forever.
+        group.set(Date().timeIntervalSince1970, forKey: "sakina.syncedAt")
         WidgetCenter.shared.reloadAllTimelines()
     }
 }
@@ -580,11 +583,11 @@ struct WidgetPage: View {
                 .foregroundStyle(dark ? SetPal.gold2 : SetPal.emerald2)
             Text(value).font(AppFont.ui(size: 12, weight: .bold))
                 .foregroundStyle(dark ? .white : Theme.ink(.light))
-                .lineLimit(1).minimumScaleFactor(0.6)
+                .lineLimit(1).minimumScaleFactor(0.75)
             Text(label).font(AppFont.ui(size: 10))
                 .foregroundStyle(dark ? Color.white.opacity(0.7)
                                  : SetPal.muted(.light))
-                .lineLimit(1)
+                .lineLimit(2).multilineTextAlignment(.center)
         }
         .frame(width: 86, height: 86)
         .background(dark ? Color.white.opacity(0.10)
@@ -602,7 +605,7 @@ struct WidgetPage: View {
                     .foregroundStyle(dark ? SetPal.gold2 : SetPal.hex(0x0e, 0x6b, 0x4f))
                 Text(title).font(AppFont.ui(size: 13, weight: .bold))
                     .foregroundStyle(dark ? .white.opacity(0.85) : SetPal.muted(previewScheme))
-                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .lineLimit(1).minimumScaleFactor(0.85)
             }
             Text(value).font(AppFont.ui(size: 16, weight: .bold))
                 .foregroundStyle(dark ? .white : Theme.ink(.light))
@@ -781,7 +784,7 @@ struct WidgetPage: View {
                     .foregroundStyle(Theme.goldText(scheme))
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(SetPal.gold.opacity(0.14)).clipShape(Capsule())
-                    .lineLimit(1).fixedSize()
+                    .lineLimit(2).multilineTextAlignment(.trailing)
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             .background(SetPal.card(scheme))
@@ -851,7 +854,7 @@ extension View {
 }
 
 /// Sun arc for the widget preview hero: Fajr (right, RTL) to Isha
-/// (left), gold progress, six prayer dots, sun/crescent marker.
+/// (left), gold progress, five prayer dots, sun/crescent marker.
 struct SunArcPreview: View {
     let today: DayPrayerTimes
     let now: Date

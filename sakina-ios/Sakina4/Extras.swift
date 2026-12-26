@@ -31,7 +31,7 @@ struct CalendarSheet: View {
             .background(Theme.bg(scheme, distinctive: false))
             .navigationTitle(L10n.t("hijriCalendar"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } } } }
         }
         .presentedSheetContent()
     }
@@ -121,14 +121,23 @@ struct CalendarSheet: View {
 
     /// Cells with leading blanks so day 1 sits under its real weekday
     /// (grid starts Sunday, like the website).
+    /// Month cells cached (build 95): `cells` was recomputed on
+    /// every render (and read again by the grid), rebuilding ~42
+    /// calendar dates each time.
+    private static var cellsCache: [String: [Date?]] = [:]
     var cells: [Date?] {
+        let key = "\(hijriMode)|\(monthOffset)|\(CityDay.key())|\(CityDay.timeZone.identifier)"
+        if let cached = Self.cellsCache[key] { return cached }
         var comps = cal.dateComponents([.year, .month], from: baseDate)
         comps.day = 1
         guard let first = cal.date(from: comps) else { return [] }
         let blanks = CityDay.gregorian.component(.weekday, from: first) - 1
         let days = cal.range(of: .day, in: .month, for: baseDate)?.count ?? 30
         let dates = (0..<days).map { cal.date(byAdding: .day, value: $0, to: first) }
-        return Array(repeating: nil, count: blanks) + dates
+        let result = Array(repeating: nil, count: blanks) + dates
+        if Self.cellsCache.count > 24 { Self.cellsCache.removeAll() }
+        Self.cellsCache[key] = result
+        return result
     }
 
     var grid: some View {
@@ -209,10 +218,22 @@ struct CalendarSheet: View {
             f.dateFormat = "MMMM yyyy"
             Self.monthFormatterCache[key] = f
         }
-        return f.string(from: baseDate)
+        let titleKey = key + "|\(monthOffset)|\(CityDay.key())"
+        if let cached = Self.monthTitleCache[titleKey] { return cached }
+        let title = f.string(from: baseDate)
+        if Self.monthTitleCache.count > 24 { Self.monthTitleCache.removeAll() }
+        Self.monthTitleCache[titleKey] = title
+        return title
     }
+    private static var monthTitleCache: [String: String] = [:]
+    private static var whiteDayCache: [String: Bool] = [:]
     func isWhiteDay(_ date: Date) -> Bool {
-        [13, 14, 15].contains(CityDay.hijri.component(.day, from: date))
+        let key = CityDay.key(date) + "|" + CityDay.timeZone.identifier
+        if let cached = Self.whiteDayCache[key] { return cached }
+        let result = [13, 14, 15].contains(CityDay.hijri.component(.day, from: date))
+        if Self.whiteDayCache.count > 128 { Self.whiteDayCache.removeAll() }
+        Self.whiteDayCache[key] = result
+        return result
     }
 }
 
@@ -341,18 +362,33 @@ struct QuickSearchSheet: View {
          (L10n.t("allFeatures"), "square.grid.2x2.fill", 0), (L10n.t("dailyWird"), "book.closed.fill", 2),
          (L10n.t("whiteDays"), "moon.stars.fill", -2), (L10n.t("nearbyMosques"), "building.columns.fill", 0)]
     }
+    /// Filtered results cached by query+language (build 95):
+    /// both were recomputed several times per body pass
+    /// (nothingFound + each section), re-normalising per render.
+    private static var sectionCache: [String: [(String, String, Int)]] = [:]
+    private static var surahCache: [String: [Surah]] = [:]
     var filteredSections: [(String, String, Int)] {
-        debouncedQuery.isEmpty ? sections
-            : sections.filter { ArabicSearch.matches($0.0, debouncedQuery) }
+        if debouncedQuery.isEmpty { return sections }
+        let key = debouncedQuery + "|" + L10n.lang
+        if let cached = Self.sectionCache[key] { return cached }
+        let result = sections.filter { ArabicSearch.matches($0.0, debouncedQuery) }
+        if Self.sectionCache.count > 32 { Self.sectionCache.removeAll() }
+        Self.sectionCache[key] = result
+        return result
     }
     var filteredSurahs: [Surah] {
         let q = debouncedQuery.trimmingCharacters(in: .whitespaces)
         if q.isEmpty { return [] }
+        let key = "\(q)|\(L10n.lang)|\(surahs.count)|\(index == nil)"
+        if let cached = Self.surahCache[key] { return cached }
         let normQ = QuickSearchIndex.norm(q)
-        return surahs.filter {
+        let result = surahs.filter {
             index?.surahNorm[$0.n]?.contains(normQ)
                 ?? ArabicSearch.matches($0.name, q)
         }
+        if Self.surahCache.count > 32 { Self.surahCache.removeAll() }
+        Self.surahCache[key] = result
+        return result
     }
     private var nothingFound: Bool {
         !debouncedQuery.trimmingCharacters(in: .whitespaces).isEmpty
@@ -437,23 +473,24 @@ struct QuickSearchSheet: View {
                     Text(L10n.t("noResults")).foregroundStyle(.secondary)
                 }
             }
+            .buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.15))
             .scrollContentBackground(.hidden)
             .background(SetPal.bg(scheme))
             .tint(Theme.gold)
             .searchable(text: $query, prompt: L10n.t("quickSearch"))
             .navigationTitle(L10n.t("quickSearch"))
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } } } }
             // Destinations presented over search: closing them
             // (their «تم») closes search too, instead of leaving the
             // user on a search sheet they must dismiss a second time.
-            .sheet(isPresented: $showRamadan, onDismiss: { dismiss() }) { RamadanView().presentedSheetContent() }
-            .sheet(isPresented: $showCalendar, onDismiss: { dismiss() }) { CalendarSheet().presentedSheetContent() }
-            .sheet(isPresented: $showMosques, onDismiss: { dismiss() }) { MosquesSheet().presentedSheetContent() }
+            .sheet(isPresented: $showRamadan, onDismiss: { MotionPrefs.presentSheet { dismiss() } }) { RamadanView().presentedSheetContent() }
+            .sheet(isPresented: $showCalendar, onDismiss: { MotionPrefs.presentSheet { dismiss() } }) { CalendarSheet().presentedSheetContent() }
+            .sheet(isPresented: $showMosques, onDismiss: { MotionPrefs.presentSheet { dismiss() } }) { MosquesSheet().presentedSheetContent() }
             // onNavigate dismisses this search sheet as well, so a
             // destination chosen inside «كل المميزات» is not left
             // covered by the search sheet underneath it.
-            .sheet(isPresented: $showFeatures, onDismiss: { dismiss() }) {
-                FeaturesSheet(tab: $tab, onNavigate: { dismiss() })
+            .sheet(isPresented: $showFeatures, onDismiss: { MotionPrefs.presentSheet { dismiss() } }) {
+                FeaturesSheet(tab: $tab, onNavigate: { MotionPrefs.presentSheet { dismiss() } })
                     .presentedSheetContent()
             }
             .task(id: query) {
@@ -493,7 +530,7 @@ struct QuickSearchSheet: View {
     private func openSurah(_ surah: Int, ayah: Int) {
         UserDefaults.standard.set(surah, forKey: "pendingSurah")
         UserDefaults.standard.set(ayah, forKey: "pendingAyah")
-        tab = 2; dismiss()
+        tab = 2; MotionPrefs.presentSheet { dismiss() }
     }
     private func openDhikr(_ hit: QuickSearchIndex.DhikrHit) {
         // adhkarCategory is the existing hook AdhkarView consumes;
@@ -501,7 +538,7 @@ struct QuickSearchSheet: View {
         // scroll/highlight hook in AdhkarCategorySheet.
         UserDefaults.standard.set(hit.itemID, forKey: "pendingDhikrID")
         UserDefaults.standard.set(hit.category, forKey: "adhkarCategory")
-        tab = 3; dismiss()
+        tab = 3; MotionPrefs.presentSheet { dismiss() }
     }
     /// Results land on the exact destination, not the tab root.
     func openSection(_ title: String, _ target: Int) {
@@ -513,13 +550,13 @@ struct QuickSearchSheet: View {
             L10n.t("travelAdhkar"): "travel",
             L10n.t("tasbeeh"): "tasbeeh", L10n.t("salawat"): "salawat"]
         if let cat = adhkarCats[title] {
-            UserDefaults.standard.set(cat, forKey: "adhkarCategory"); tab = 3; dismiss(); return
+            UserDefaults.standard.set(cat, forKey: "adhkarCategory"); tab = 3; MotionPrefs.presentSheet { dismiss() }; return
         }
         if title == L10n.t("qiblaWord") {
-            UserDefaults.standard.set(true, forKey: "pendingQibla"); tab = 1; dismiss(); return
+            UserDefaults.standard.set(true, forKey: "pendingQibla"); tab = 1; MotionPrefs.presentSheet { dismiss() }; return
         }
-        if title == L10n.t("nearbyMosques") { showMosques = true; return }
-        if title == L10n.t("allFeatures") { showFeatures = true; return }
+        if title == L10n.t("nearbyMosques") { MotionPrefs.presentSheet { showMosques = true }; return }
+        if title == L10n.t("allFeatures") { MotionPrefs.presentSheet { showFeatures = true }; return }
         let settingsDests: [String: String] = [
             L10n.t("interface"): "interface", L10n.t("widgetSection"): "widget",
             L10n.t("about"): "about", L10n.t("motionSection"): "motions",
@@ -529,10 +566,10 @@ struct QuickSearchSheet: View {
             L10n.t("adhanSounds"): "adhan", L10n.t("recitations"): "recitations",
             L10n.t("iconsSection"): "icons"]
         if let key = settingsDests[title] {
-            UserDefaults.standard.set(key, forKey: "settingsDest"); tab = 4; dismiss(); return
+            UserDefaults.standard.set(key, forKey: "settingsDest"); tab = 4; MotionPrefs.presentSheet { dismiss() }; return
         }
-        if target == -1 { showRamadan = true }
-        else if target == -2 { showCalendar = true }
-        else { tab = target; dismiss() }
+        if target == -1 { MotionPrefs.presentSheet { showRamadan = true } }
+        else if target == -2 { MotionPrefs.presentSheet { showCalendar = true } }
+        else { tab = target; MotionPrefs.presentSheet { dismiss() } }
     }
 }

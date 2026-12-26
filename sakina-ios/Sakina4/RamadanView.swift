@@ -57,7 +57,7 @@ struct RamadanView: View {
             NavigationStack {
                 content
                     .navigationTitle(L10n.t("ramadanWord"))
-                            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { dismiss() } } }
+                            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } } } }
             }
         }
     }
@@ -240,6 +240,8 @@ struct RamadanView: View {
             }
             Button(showAllImsakia ? L10n.t("showLess") : "\(L10n.t("showFullMonth")) (\(L10n.num(ramadanLength)) \(L10n.t("daysWord")))") { showAllImsakia.toggle() }
                 .font(.subheadline.bold()).foregroundStyle(Theme.emeraldText(scheme))
+                .frame(minHeight: 44)
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         }
         .padding(16).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
     }
@@ -327,12 +329,13 @@ struct RamadanView: View {
                         toasts.show("\(L10n.t("dayWird")) \(L10n.num(day))", icon: "book.fill") { doneRaw = before }
                     } label: {
                         Text(L10n.num(day)).font(.subheadline.bold())
-                            .frame(width: 42, height: 42)
+                            .frame(width: 44, height: 44)
                             .background(done.contains(day) ? Theme.emerald : Theme.gold.opacity(0.15))
                             .foregroundStyle(done.contains(day) ? .white : .primary)
                             .opacity(day > todayRamadanDay && !done.contains(day) ? 0.4 : 1)
                             .clipShape(Circle())
                     }
+                    .buttonStyle(PressVariantStyle(scale: 0.9, duration: 0.15))
                     .disabled(day > todayRamadanDay && !done.contains(day))
                     .accessibilityLabel(
                         "\(L10n.t("dayWird")) \(L10n.num(day))"

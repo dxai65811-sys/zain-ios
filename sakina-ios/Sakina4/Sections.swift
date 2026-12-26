@@ -175,7 +175,7 @@ struct WaveformBars: View {
                              with: fill)
             }
         }
-        .frame(width: geo.size.width, height: height)
+        .frame(width: geo.size.width, height: geo.size.height)
         .scaleEffect(y: active && MotionPrefs.audio && envActive
                      ? (phase ? 1.12 : 0.82) : 1)
         .animation(active && MotionPrefs.audio && envActive
@@ -186,9 +186,22 @@ struct WaveformBars: View {
             onSeek(min(1, max(0, value.location.x / geo.size.width)))
         })
         }
-        .frame(height: height)
+        // Touch target at least 44pt tall even when the bars
+        // themselves are drawn shorter (build 95).
+        .frame(height: max(height, 44))
         .environment(\.layoutDirection, .leftToRight)
-        .accessibilityLabel(L10n.t("seekBarWord"))
+        .accessibilityLabel(peaks == nil
+            ? "\(L10n.t("seekBarWord")) — \(biText("شكل موجة تقريبي — بث أو تسجيل طويل", "Approximate waveform shape — streaming or long recording"))"
+            : L10n.t("seekBarWord"))
+        .accessibilityValue(pctLabel(progress))
+        .accessibilityAdjustableAction { direction in
+            guard let onSeek else { return }
+            switch direction {
+            case .increment: onSeek(min(1, progress + 0.05))
+            case .decrement: onSeek(max(0, progress - 0.05))
+            @unknown default: break
+            }
+        }
         .task(id: "\(active)-\(envActive)-\(MotionPrefs.audio)") {
             phase = false
             guard active, envActive, MotionPrefs.audio else { return }
@@ -230,9 +243,14 @@ struct AudioSeekRow: View {
     let onTap: (Double) -> Void
     @ObservedObject private var engine = AudioEngine.shared
     @State private var peaks: [Double]? = nil
+    /// Visible honesty label (build 95): decorative bars for a
+    /// stream or a long recording whose peaks were not decoded
+    /// must say so, not pass as a real waveform.
+    @State private var shapeNote: String? = nil
     var body: some View {
         // Only the current track's row observes the 4x/sec clock;
         // every other row is static and does not redraw on ticks.
+        VStack(spacing: 2) {
         Group {
             if engine.trackID == trackID {
                 LiveAudioSeekRow(active: active, bars: bars, seed: seed,
@@ -244,14 +262,34 @@ struct AudioSeekRow: View {
                         loading: false)
             }
         }
+        if let shapeNote {
+            Text(shapeNote)
+                .font(AppFont.ui(size: 10.5))
+                .foregroundStyle(timeColor)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        }
         .task(id: trackID) {
             // Real peaks only from a downloaded file on disk.
             peaks = nil
+            shapeNote = nil
             guard let url = AudioDownloads.shared.localURL(for: trackID)
-            else { return }
+            else {
+                shapeNote = biText("شكل موجة تقريبي — بث أو تسجيل طويل",
+                                   "Approximate waveform shape — streaming or long recording")
+                return
+            }
             let loaded = await WaveformPeaks.load(id: trackID, url: url,
                                                   bars: bars)
-            if !Task.isCancelled { peaks = loaded }
+            if !Task.isCancelled {
+                peaks = loaded
+                // Downloaded but too long to decode peaks for:
+                // the seeded shape is still approximate.
+                shapeNote = loaded == nil
+                    ? biText("شكل موجة تقريبي — بث أو تسجيل طويل",
+                             "Approximate waveform shape — streaming or long recording")
+                    : nil
+            }
         }
     }
     fileprivate func seekRow(progress: Double, current: String,
@@ -490,8 +528,9 @@ struct AdhanPage: View {
             } label: {
                 Image(systemName: scheme == .dark ? "sun.max.fill" : "moon.fill")
                     .font(AppFont.ui(size: 18)).foregroundStyle(Theme.emeraldText(scheme))
-                    .frame(width: 42, height: 42)
+                    .frame(width: 44, height: 44)
                     .background(Theme.card(scheme)).clipShape(Circle())
+                    .contentShape(Circle())
                     .overlay(Circle().stroke(Theme.line(scheme), lineWidth: 1))
             }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         }
@@ -559,6 +598,7 @@ struct AdhanPage: View {
                     .clipShape(Circle())
                     .shadow(color: Theme.gold.opacity(0.45), radius: 10, y: 5)
                 }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+                .accessibilityLabel("\(isPlaying(chosen) ? biText("إيقاف مؤقت", "Pause") : biText("تشغيل", "Play")) — \(nameOf(chosen))")
                 Text(setText("اضغط تشغيل لسماع الأذان الحقيقي، واضغط على أي مؤذن بالأسفل لاختياره.",
                              "adhanPlayNote"))
                     .font(AppFont.ui(size: 12.5)).foregroundStyle(Theme.onAccentSoft)
@@ -663,6 +703,8 @@ struct AdhanPage: View {
                         }
                     }
                     .frame(width: 26, height: 26)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
                     .scaleEffect(selected ? 1 : 0.9)
                     .animation(MotionPrefs.anim("motionPress", .timingCurve(0.34, 2, 0.64, 1, duration: 0.4)), value: selected)
                 }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
@@ -681,6 +723,7 @@ struct AdhanPage: View {
                     .background(SetPal.emerald2).clipShape(Circle())
                     .shadow(color: SetPal.emerald2.opacity(0.35), radius: 6, y: 3)
                 }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+                .accessibilityLabel("\(isPlaying(m) ? biText("إيقاف مؤقت", "Pause") : biText("تشغيل", "Play")) — \(nameOf(m))")
                 AudioSeekRow(trackID: track(m), active: isPlaying(m),
                              bars: 40, seed: m.seed, height: 30,
                              timeColor: Theme.muted(scheme), timeSize: 11) { fraction in
@@ -805,7 +848,7 @@ struct AdhanPage: View {
                         }
                         .foregroundStyle(.primary)
                         .padding(.horizontal, 10).padding(.vertical, 9)
-                        .frame(minHeight: 42)
+                        .frame(minHeight: 44)
                         .background(Theme.line(scheme).opacity(0.35))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12)
@@ -920,7 +963,7 @@ struct AdhanPage: View {
                         Button("\(L10n.num(Int(s))) \(setText("ث", "secondShort"))") { fade = s }
                             .font(AppFont.ui(size: 12.5, weight: fade == s ? .bold : .regular))
                             .foregroundStyle(fade == s ? .white : Theme.muted(scheme))
-                            .padding(.horizontal, 12).frame(minHeight: 36)
+                            .padding(.horizontal, 12).frame(minHeight: 44)
                             .background(fade == s ? SetPal.emerald2 : Color.clear)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                     }
@@ -1149,7 +1192,7 @@ struct AdhanPage: View {
                 } label: {
                     Text(item.1).font(AppFont.ui(size: 13, weight: .semibold))
                         .foregroundStyle(navSection == item.0 ? .white : Theme.muted(scheme))
-                        .padding(.horizontal, 15).frame(minHeight: 40)
+                        .padding(.horizontal, 15).frame(minHeight: 44)
                         .background(navSection == item.0
                                     ? AnyShapeStyle(LinearGradient(
                                         colors: [SetPal.emerald2, SetPal.emerald],
@@ -1181,8 +1224,8 @@ struct RecitationsPage: View {
     @State private var current: Int? = nil
     @AppStorage("recitSpeed") private var speed = 1.0
     @AppStorage("recitRepeatMode") private var repeatMode = 0 // 0 off, 1 all, 2 one
-    @State private var sleepEnds: Date? = nil
-    @State private var sleepWork: DispatchWorkItem? = nil
+    @ObservedObject private var sleepTimer = SleepTimerStore.shared
+    private var sleepEnds: Date? { sleepTimer.ends }
     @State private var miniVisible = false
     @AppStorage("recitFavourites") private var favRaw = ""
     @AppStorage("recitLastSurah") private var lastSurah = 0  // 0 = never listened
@@ -1254,6 +1297,10 @@ struct RecitationsPage: View {
                                      hint: setText("٥ قرّاء", "fiveReaders"))
                         .padding(.top, 24).padding(.bottom, 12)
                     readersGrid.scrollReveal(102)
+                    Text(biText("التبديل بين القرّاء بيكمل من نفس الآية تقريبًا",
+                                "Switching reciter keeps the same ayah approximately"))
+                        .font(AppFont.ui(size: 12)).foregroundStyle(Theme.muted(scheme))
+                        .padding(.top, 8)
                     AudioSectionHead(
                         title: setText("السور", "searchSurahs"),
                         hint: "\(L10n.num(filtered.count)) \(setText("سورة", "surah")) · \(RecitationCatalog.byID(reader).shortName)")
@@ -1302,6 +1349,9 @@ struct RecitationsPage: View {
             .onAppear {
                 favSet = Set(favRaw.split(separator: ",").compactMap { Int($0) })
                 refreshDownloaded()
+                // Re-entering the page shows (and can cancel) a
+                // sleep timer armed before leaving it.
+                sleepTimer.restore(toasts: toastCenterOpt)
             }
             .onChange(of: downloads.states) { _, _ in refreshDownloaded() }
             .onChange(of: lastReader) { _, _ in refreshDownloaded() }
@@ -1310,6 +1360,18 @@ struct RecitationsPage: View {
                 if !Task.isCancelled { debouncedQuery = query }
             }
             .onReceive(engine.clock.$currentTime) { t in
+                // Remember each reciter's duration per surah so a
+                // reciter switch can land on the same ayah
+                // (fraction of the new recording), not the same
+                // second of a differently-paced recording.
+                if lastSurah > 0, engine.trackID == track(lastSurah),
+                   engine.duration > 0 {
+                    let key = "recitDur-\(lastReader)-\(lastSurah)"
+                    if abs(UserDefaults.standard.double(forKey: key)
+                           - engine.duration) > 1 {
+                        UserDefaults.standard.set(engine.duration, forKey: key)
+                    }
+                }
                 // Save at most once per 5s bucket, only for the
                 // exact saved track (reader included): after a
                 // rapid surah/reader switch a late tick from the
@@ -1449,6 +1511,7 @@ struct RecitationsPage: View {
                     .background(Theme.card(scheme)).clipShape(Circle())
                     .overlay(Circle().stroke(Theme.line(scheme), lineWidth: 1))
             }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+            .accessibilityLabel(L10n.t("motionSection"))
             Button { appearance = scheme == .dark ? "light" : "dark" } label: {
                 Image(systemName: scheme == .dark ? "sun.max.fill" : "moon.fill")
                     .font(AppFont.ui(size: 18)).foregroundStyle(Theme.emeraldText(scheme))
@@ -1551,10 +1614,19 @@ struct RecitationsPage: View {
                     if let c = loadedSurah, engine.trackID != track(c, reader: r.id) {
                         // Same surah, new reader — playing OR paused:
                         // reload under the new reciter at the same
-                        // (approximate) place, preserving pause.
-                        // Paused used to keep the old reciter's
-                        // track/position under the new name.
-                        play(c, reader: r.id, startAt: resumeAt,
+                        // AYAH (build 95): the elapsed fraction of
+                        // the old recording applied to the new
+                        // reciter's known duration for this surah.
+                        // Without a known duration it falls back to
+                        // the same second — approximate either way,
+                        // and the note under the readers grid says so.
+                        let fraction = engine.duration > 0
+                            ? min(1, max(0, resumeAt / engine.duration)) : 0
+                        let knownDuration = UserDefaults.standard
+                            .double(forKey: "recitDur-\(r.id)-\(c)")
+                        let startAt = knownDuration > 0 && fraction > 0
+                            ? fraction * knownDuration : resumeAt
+                        play(c, reader: r.id, startAt: startAt,
                              restart: true, autoplay: wasPlaying)
                     } else if r.id != lastReader {
                         // No loaded track: a saved position belongs
@@ -1622,7 +1694,11 @@ struct RecitationsPage: View {
                 Button { query = "" } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(Theme.muted(scheme))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(PressVariantStyle(scale: 0.9, duration: 0.15))
+                .accessibilityLabel(biText("مسح البحث", "Clear search"))
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 13)
@@ -1638,7 +1714,7 @@ struct RecitationsPage: View {
                 Button { filter = item.0 } label: {
                     Text(item.1).font(AppFont.ui(size: 13.5, weight: .bold))
                         .foregroundStyle(filter == item.0 ? .white : Theme.muted(scheme))
-                        .padding(.horizontal, 17).padding(.vertical, 8)
+                        .padding(.horizontal, 17).frame(minHeight: 44)
                         .background(filter == item.0 ? SetPal.emerald2 : Theme.card(scheme))
                         .clipShape(Capsule())
                         .overlay(Capsule().stroke(
@@ -1710,6 +1786,7 @@ struct RecitationsPage: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+            .accessibilityLabel("\(L10n.t("favouritesWord")) — \(L10n.t("surah")) \(s.name)")
             Button { downloadTap(s, state: state) } label: {
                 Group {
                     switch state {
@@ -1729,6 +1806,7 @@ struct RecitationsPage: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
             }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+            .accessibilityLabel("\(L10n.t("downloadWord")) — \(L10n.t("surah")) \(s.name)")
         }
         .padding(.horizontal, 15).padding(.vertical, 13)
         .background(isCur
@@ -1744,6 +1822,11 @@ struct RecitationsPage: View {
             play(s.n)
             toastCenterOpt?.show("\(L10n.t("surah")) \(s.name) · \(RecitationCatalog.byID(reader).shortName)",
                         icon: "play.fill")
+        }
+        // VoiceOver: the tap-to-play row is reachable as an action
+        // (the row itself contains fav/download buttons).
+        .accessibilityAction(named: "\(isPlaying(s.n) ? biText("إيقاف مؤقت", "Pause") : biText("تشغيل", "Play")) — \(L10n.t("surah")) \(s.name)") {
+            play(s.n)
         }
     }
     private func downloadSuffix(_ state: AudioDownloads.State) -> String {
@@ -1821,6 +1904,7 @@ struct RecitationsPage: View {
                     .overlay(Circle().stroke(Theme.goldLight.opacity(0.55), lineWidth: 2))
                     .shadow(color: SetPal.emerald.opacity(0.45), radius: 12, y: 6)
                 }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+                .accessibilityLabel("\(isPlaying(n) ? biText("إيقاف مؤقت", "Pause") : biText("تشغيل", "Play")) — \(s.map { "\(L10n.t("surah")) \($0.name)" } ?? "")")
                 transportButton(icon: "backward.end.fill", size: 52) { step(-1) }
                 Spacer()
             }
@@ -1869,27 +1953,15 @@ struct RecitationsPage: View {
         let options = [0, 5, 10, 15, 30]
         let currentMin = sleepEnds.map { max(0, Int(ceil($0.timeIntervalSinceNow / 60))) } ?? 0
         let next = options.first { $0 > currentMin } ?? 0
-        sleepWork?.cancel(); sleepWork = nil
         if next == 0 {
-            sleepEnds = nil
+            sleepTimer.cancel()
             toastCenterOpt?.show(setText("أُلغي مؤقّت النوم", "sleepTimerCancelled"), icon: "moon.zzz.fill")
         } else {
-            sleepEnds = Date().addingTimeInterval(Double(next) * 60)
-            // Scoped to the track playing when armed: switching
-            // to an adhan (or another surah) later must not be
-            // stopped by a timer set for earlier audio.
-            let armedTrack = engine.trackID
-            let work = DispatchWorkItem {
-                sleepEnds = nil
-                guard let armedTrack,
-                      AudioEngine.shared.trackID == armedTrack,
-                      AudioEngine.shared.isPlaying else { return }
-                AudioEngine.shared.pause()
-                toastCenterOpt?.show(setText("انتهى مؤقّت النوم — توقّف التشغيل", "sleepTimerEnded"),
-                            icon: "moon.zzz.fill")
-            }
-            sleepWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(next) * 60, execute: work)
+            // Shared store (build 95): the timer survives leaving
+            // this page, can be cancelled on re-entry, and stops
+            // whatever is playing when it fires — including
+            // playback started after it was armed.
+            sleepTimer.arm(minutes: next, toasts: toastCenterOpt)
             toastCenterOpt?.show(setTextFmt("النوم بعد \(L10n.num(next)) دقيقة", "sleepAfterMinutes", "\(L10n.num(next))"),
                         icon: "moon.zzz.fill")
         }
@@ -1914,6 +1986,8 @@ struct RecitationsPage: View {
                 .background(Theme.line(scheme).opacity(0.35)).clipShape(Circle())
                 .overlay(Circle().stroke(Theme.line(scheme), lineWidth: 1))
         }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+        .accessibilityLabel(icon == "forward.end.fill" ? L10n.t("nextSurah")
+                            : icon == "backward.end.fill" ? L10n.t("prevSurah") : icon)
     }
     private func toolButton(icon: String, label: String, active: Bool,
                             activeColor: Color? = nil,
@@ -1972,6 +2046,7 @@ struct RecitationsPage: View {
                                                    startPoint: .topLeading, endPoint: .bottomTrailing))
                         .clipShape(Circle())
                     }.buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+                    .accessibilityLabel("\(isPlaying(s.n) ? biText("إيقاف مؤقت", "Pause") : biText("تشغيل", "Play")) — \(L10n.t("surah")) \(s.name)")
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
             }
@@ -1986,9 +2061,75 @@ struct RecitationsPage: View {
                     proxy.scrollTo("player", anchor: .center)
                 }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("\(L10n.t("surah")) \(s.name) — \(RecitationCatalog.byID(reader).displayName)")
+            .accessibilityAction(named: biText("فتح المشغّل", "Open player")) {
+                MotionPrefs.perform("motionScroll", .easeInOut(duration: 0.5)) {
+                    proxy.scrollTo("player", anchor: .center)
+                }
+            }
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .animation(MotionPrefs.anim("motionEntrance", .timingCurve(0.22, 1, 0.36, 1, duration: 0.5)), value: miniVisible)
         }
+    }
+}
+
+/// Sleep timer as a shared store (build 95): page-local @State
+/// meant leaving the recitations page lost the ability to see
+/// or cancel it, and the armed-track guard meant later playback
+/// was never stopped. The store persists the end time, survives
+/// page dismissal (and relaunch, via restore), and pauses
+/// whatever is playing when it fires.
+final class SleepTimerStore: ObservableObject {
+    static let shared = SleepTimerStore()
+    @Published private(set) var ends: Date? = nil
+    private var work: DispatchWorkItem? = nil
+    private weak var toasts: ToastCenter? = nil
+    private init() {
+        let stored = UserDefaults.standard.double(forKey: "recitSleepEnds")
+        if stored > Date().timeIntervalSince1970 {
+            ends = Date(timeIntervalSince1970: stored)
+            schedule()
+        } else if stored > 0 {
+            UserDefaults.standard.removeObject(forKey: "recitSleepEnds")
+        }
+    }
+    func restore(toasts: ToastCenter?) {
+        if let toasts { self.toasts = toasts }
+        if let ends, ends <= Date() { cancel(); return }
+        if ends != nil, work == nil { schedule() }
+    }
+    func arm(minutes: Int, toasts: ToastCenter?) {
+        if let toasts { self.toasts = toasts }
+        ends = Date().addingTimeInterval(Double(minutes) * 60)
+        UserDefaults.standard.set(ends!.timeIntervalSince1970,
+                                  forKey: "recitSleepEnds")
+        schedule()
+    }
+    func cancel() {
+        work?.cancel(); work = nil
+        ends = nil
+        UserDefaults.standard.removeObject(forKey: "recitSleepEnds")
+    }
+    private func schedule() {
+        work?.cancel()
+        guard let ends else { return }
+        let delay = max(0, ends.timeIntervalSinceNow)
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.work = nil
+            self.ends = nil
+            UserDefaults.standard.removeObject(forKey: "recitSleepEnds")
+            // Applies to later playback too: pause whatever the
+            // engine is playing now, not only the armed track.
+            if AudioEngine.shared.isPlaying {
+                AudioEngine.shared.pause()
+                self.toasts?.show(setText("انتهى مؤقّت النوم — توقّف التشغيل", "sleepTimerEnded"),
+                                  icon: "moon.zzz.fill")
+            }
+        }
+        work = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 }
 
@@ -2073,7 +2214,7 @@ var body: some View {
         LazyVStack(spacing: 8) {
             ForEach(window, id: \.self) { i in
                 if let s {
-                    Text("\(s.ayahs[i]) ﴿\(L10n.num(i + 1))﴾")
+                    Text("\(s.displayAyah(at: i)) ﴿\(L10n.num(i + 1))﴾")
                         .font(AppFont.quran(size: 19))
                         .lineSpacing(10)
                         .multilineTextAlignment(.center)
@@ -2118,9 +2259,17 @@ extension AyahFollowCard {
         if let cached = fractionCache[surah.n] {
             fractions = cached
         } else {
-            let weights = surah.ayahs.map { Double(max(1, $0.count)) }
-            let total = max(1, weights.reduce(0, +))
-            var running = 0.0
+            // displayAyah strips the basmala prefix from ayah 1
+            // (build 95: follow card repeated it inside ayah 1);
+            // the spoken basmala still takes time, so it counts
+            // as pre-roll weight before ayah 1 for every surah
+            // except Al-Fatiha (it IS ayah 1) and At-Tawba.
+            let weights = surah.ayahs.indices.map {
+                Double(max(1, surah.displayAyah(at: $0).count))
+            }
+            let basmalaWeight = (surah.n != 1 && surah.n != 9) ? 38.0 : 0.0
+            let total = max(1, basmalaWeight + weights.reduce(0, +))
+            var running = basmalaWeight
             fractions = weights.map { running += $0; return running / total }
             fractionCache[surah.n] = fractions
         }

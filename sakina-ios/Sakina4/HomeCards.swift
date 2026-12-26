@@ -216,6 +216,22 @@ private let biTextTable: [String: [String: String]] = [
         "ur": "آپ کی ڈیوائس پر کام کرنے والی خصوصیات",
         "id": "Fitur yang bekerja di perangkat Anda",
         "ms": "Ciri yang berfungsi pada peranti anda"],
+    "Play": ["tr": "Oynat", "fr": "Lecture", "ur": "چلائیں",
+             "id": "Putar", "ms": "Main"],
+    "Pause": ["tr": "Duraklat", "fr": "Pause", "ur": "روکیں",
+              "id": "Jeda", "ms": "Jeda"],
+    "Approximate waveform shape — streaming or long recording": [
+        "tr": "Yaklaşık dalga şekli — akış veya uzun kayıt",
+        "fr": "Forme d'onde approximative — streaming ou long enregistrement",
+        "ur": "تقریبی ویو شکل — اسٹریمنگ یا طویل ریکارڈنگ",
+        "id": "Bentuk gelombang perkiraan — streaming atau rekaman panjang",
+        "ms": "Bentuk gelombang anggaran — penstriman atau rakaman panjang"],
+    "Switching reciter keeps the same ayah approximately": [
+        "tr": "Kâri değişince yaklaşık aynı ayetten devam eder",
+        "fr": "Changer de récitateur reprend approximativement au même verset",
+        "ur": "قاری بدلنے پر تقریباً وہی آیت جاری رہتی ہے",
+        "id": "Berganti qari melanjutkan kira-kira dari ayat yang sama",
+        "ms": "Menukar qari menyambung kira-kira dari ayat yang sama"],
     "Note: this backup contains your precise current-location coordinates — only share it with people you trust": [
         "tr": "Not: bu yedek tam konum koordinatlarınızı içerir — yalnızca güvendiğiniz kişilerle paylaşın",
         "fr": "Note : cette sauvegarde contient vos coordonnées précises — ne la partagez qu'avec des personnes de confiance",
@@ -374,19 +390,26 @@ struct ActiveTicker<Content: View>: View {
     @ObservedObject private var sheets = SheetMonitor.shared
     @State private var now = Date()
     @State private var visible = false
+    /// Scroll visibility (build 95): onAppear alone kept ticking
+    /// countdowns that had scrolled offscreen inside a lazy stack.
+    /// Starts true so non-scroll hosts still run; the gate reports
+    /// false once the leaf leaves the viewport (iOS 18) and falls
+    /// back to appear/disappear on iOS 17.
+    @State private var scrollVisible = true
     @State private var retained = false
 
     /// Live on the active page, or inside the topmost sheet
     /// (sheetDepth > 0) even though the covered page reports
     /// pageIsActive == false; paused under a sheet/intro/offscreen.
     private var running: Bool {
-        visible && scenePhase == .active
+        visible && scrollVisible && scenePhase == .active
             && sheets.depth <= sheetDepth
             && (pageIsActive || sheetDepth > 0)
     }
 
     var body: some View {
         content(now)
+            .scrollVisibilityGate($scrollVisible)
             .onAppear {
                 visible = true; now = Date()
                 if !retained { retained = true; sheets.retain() }
@@ -416,6 +439,28 @@ func localCountdown(_ seconds: TimeInterval) -> String {
     return "\(L10n.num(s / 3600)):\(two((s % 3600) / 60)):\(two(s % 60))"
 }
 
+/// CountdownText (Theme.swift) with a scroll-visibility gate:
+/// offscreen it renders one static label instead of a 1s
+/// TimelineView (build 95 offscreen-countdown item). State is
+/// local to this leaf, so gating never redraws the host card.
+struct GatedCountdown: View {
+    let target: Date
+    var size: CGFloat = 14
+    @State private var visible = true
+    var body: some View {
+        Group {
+            if visible {
+                CountdownText(target: target, size: size)
+            } else {
+                Text(localCountdown(target.timeIntervalSinceNow))
+                    .font(AppFont.ui(size: size, weight: .bold))
+                    .monospacedDigit()
+            }
+        }
+        .scrollVisibilityGate($visible)
+    }
+}
+
 /// Text that scales with Dynamic Type (capped so card layouts hold),
 /// for headings/labels that used fixed AppFont sizes (BIG15).
 struct DynText: View {
@@ -441,9 +486,19 @@ struct DynText: View {
 enum HomeData {
     static var greeting: String {
         let h = CityDay.gregorian.component(.hour, from: Date())
-        if h < 12 { return L10n.t("goodMorning") }
-        if h < 18 { return L10n.t("goodDay") }
-        return L10n.t("goodEvening")
+        let base = h < 12 ? L10n.t("goodMorning")
+            : h < 18 ? L10n.t("goodDay") : L10n.t("goodEvening")
+        // Verified-account greeting, wired (build 95): a restored
+        // backup can carry accountName + accountVerified; when both
+        // are present the home greeting uses the name instead of
+        // the perks-page greeting being unreachable dead code.
+        let name = (UserDefaults.standard.string(forKey: "accountName") ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        if UserDefaults.standard.bool(forKey: "accountVerified"),
+           !name.isEmpty {
+            return "\(base)، \(name)"
+        }
+        return base
     }
 
     /// Duha (sunrise + 20 min), Islamic midnight and last third of the night,
@@ -639,15 +694,15 @@ struct FeaturesSheet: View {
                     feature("sparkles", L10n.t("adhkar"), L10n.t("morningAdhkar")) { adhkar("morning") }
                     feature("circle.grid.cross.fill", L10n.t("tasbeeh"), "") { adhkar("tasbeeh") }
                     feature("hands.sparkles.fill", L10n.t("duas"), "") { adhkar("duas") }
-                    feature("location.north.fill", L10n.t("qiblaWord"), L10n.t("kaabaDirection")) { showQibla = true }
-                    feature("moon.stars.fill", L10n.t("ramadanWord"), RamadanInfo.daysLabel) { showRamadan = true }
-                    feature("calendar", L10n.t("calendar"), Fmt.hijri(Date())) { showCalendar = true }
-                    feature("moon.stars.fill", L10n.t("whiteDays"), "") { showCalendar = true }
+                    feature("location.north.fill", L10n.t("qiblaWord"), L10n.t("kaabaDirection")) { MotionPrefs.presentSheet { showQibla = true } }
+                    feature("moon.stars.fill", L10n.t("ramadanWord"), RamadanInfo.daysLabel) { MotionPrefs.presentSheet { showRamadan = true } }
+                    feature("calendar", L10n.t("calendar"), Fmt.hijri(Date())) { MotionPrefs.presentSheet { showCalendar = true } }
+                    feature("moon.stars.fill", L10n.t("whiteDays"), "") { MotionPrefs.presentSheet { showCalendar = true } }
                     feature("book.closed.fill", L10n.t("dailyWird"), "\(L10n.num(HomeData.wirdPages)) / \(L10n.num(HomeData.wirdGoal))") { go(2) }
                     feature("heart.fill", L10n.t("salawat"), "") { adhkar("salawat") }
                     feature("headphones", L10n.t("recitations"), L10n.t("recitationsSubtitle")) { settingsDest("recitations") }
                     feature("speaker.wave.2.fill", L10n.t("adhanSounds"), L10n.t("adhanSubtitle")) { settingsDest("adhan") }
-                    feature("building.columns.fill", L10n.t("nearbyMosques"), CityNames.display(Prefs.city.name)) { showMosques = true }
+                    feature("building.columns.fill", L10n.t("nearbyMosques"), CityNames.display(Prefs.city.name)) { MotionPrefs.presentSheet { showMosques = true } }
                     feature("square.grid.2x2.fill", L10n.t("widgetSection"), L10n.t("widgetSubtitle")) { settings("widget") }
                     feature("wand.and.stars", L10n.t("motionSection"), L10n.t("motionSubtitle")) { settings("motions") }
                     feature("rectangle.3.group.fill", L10n.t("interface"), "") { settings("interface") }
@@ -657,7 +712,7 @@ struct FeaturesSheet: View {
             }
             .background(Theme.bg(scheme, distinctive: false))
             .navigationTitle(L10n.t("allFeatures"))
-            .toolbar { Button(L10n.t("doneWord")) { dismiss() } }
+            .toolbar { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } } }
             .sheet(isPresented: $showRamadan) { RamadanView().presentedSheetContent() }
             .sheet(isPresented: $showCalendar) { CalendarSheet().presentedSheetContent() }
             .sheet(isPresented: $showQibla) { QiblaSheet().presentedSheetContent() }
@@ -665,7 +720,10 @@ struct FeaturesSheet: View {
         }
     }
     func leave() {
-        if let onNavigate { onNavigate() } else { dismiss() }
+        // Dismissal goes through the sheet motion system too.
+        MotionPrefs.presentSheet {
+            if let onNavigate { onNavigate() } else { dismiss() }
+        }
     }
     func go(_ target: Int) { tab = target; leave() }
     func settingsDest(_ dest: String) {
@@ -732,7 +790,7 @@ struct LearnPrayerSheet: View {
             }
             .background(Theme.bg(scheme, distinctive: false))
             .navigationTitle(L10n.t("learnPrayer"))
-            .toolbar { Button(L10n.t("doneWord")) { dismiss() } }
+            .toolbar { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } } }
         }
     }
 }

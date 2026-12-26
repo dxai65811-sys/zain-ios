@@ -100,8 +100,9 @@ struct PrayerView: View {
                     Text(CityNames.display(Prefs.city.name))
                         .font(AppFont.ui(size: 13.5, weight: .semibold))
                 }
-                .padding(.horizontal, 13).padding(.vertical, 8)
+                .padding(.horizontal, 13).frame(minHeight: 44)
                 .background(Theme.card(scheme)).clipShape(Capsule())
+                .contentShape(Capsule())
                 .overlay(Capsule().stroke(Theme.line(scheme), lineWidth: 1))
             }
             .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
@@ -155,7 +156,7 @@ struct PrayerView: View {
                 HStack(spacing: 6) {
                     Text("\(L10n.t("countdownWord")):")
                         .font(AppFont.ui(size: 14)).foregroundStyle(Theme.onAccentSoft)
-                    CountdownText(target: next.1, size: 14)
+                    GatedCountdown(target: next.1, size: 14)
                         .foregroundStyle(.white)
                 }
             }
@@ -447,6 +448,8 @@ struct PrayerView: View {
                 }
             }
             .foregroundStyle(Theme.muted(scheme))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.12))
     }
@@ -469,7 +472,10 @@ struct PrayerView: View {
                     Button { tblQuery = "" } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(Theme.muted(scheme))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(PressVariantStyle(scale: 0.9, duration: 0.15))
                     .accessibilityLabel(biText("مسح البحث", "Clear search"))
                 }
             }
@@ -584,7 +590,7 @@ struct PrayerView: View {
         } label: {
             Text(title).font(AppFont.ui(size: 14, weight: .semibold))
                 .foregroundStyle(tblTab == tag ? .white : Theme.muted(scheme))
-                .frame(maxWidth: .infinity).padding(.vertical, 9)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(tblTab == tag ? SetPal.emerald : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 11))
         }
@@ -783,6 +789,12 @@ enum NotificationScheduler {
             @discardableResult
             func add(_ id: String, _ body: String, _ fire: Date, repeats: Bool = false,
                      userInfo: [String: Any] = [:]) -> Bool {
+                // Big2 epoch guard before EACH add: the getPending
+                // completion check alone left a window where a
+                // reset/restore bumped the epoch mid-loop (while
+                // prayer times were being computed) and the stale
+                // schedule kept adding alerts after the reset.
+                guard epoch == Self.epoch else { return false }
                 guard budget > 0 else { return false }
                 let content = UNMutableNotificationContent()
                 content.title = L10n.lang == "ar" ? "سكينة" : "Sakina"
@@ -810,6 +822,7 @@ enum NotificationScheduler {
                     comps.timeZone = calc.timeZone
                     trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
                 }
+                guard epoch == Self.epoch else { return false }
                 center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
                 budget -= 1
                 return true
