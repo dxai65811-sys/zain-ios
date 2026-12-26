@@ -97,7 +97,6 @@ struct MosquesSheet: View {
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = L10n.lang == "ar" || L10n.lang == "ur" ? "مسجد" : "mosque"
         request.resultTypes = .pointOfInterest
-        request.pointOfInterestFilter = MKPointOfInterestFilter(including: [.mosque])
         request.region = MKCoordinateRegion(center: center,
                                             latitudinalMeters: 15000, longitudinalMeters: 15000)
         do {

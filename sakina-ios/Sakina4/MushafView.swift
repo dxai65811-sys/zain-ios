@@ -435,7 +435,7 @@ struct SurahReader: View {
     @AppStorage("bookmarks") private var bookmarksRaw = ""
     @EnvironmentObject var toasts: ToastCenter
 
-    var bookmarked: Bool { bookmarkSet.contains("\(surah.n)") }
+    var bookmarked: Bool { Set(bookmarksRaw.split(separator: ",").map(String.init)).contains("\(surah.n)") }
     var prevSurah: Surah? { allSurahs.first(where: { $0.n == surah.n - 1 }) }
     var nextSurah: Surah? { allSurahs.first(where: { $0.n == surah.n + 1 }) }
 
