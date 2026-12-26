@@ -231,25 +231,26 @@ struct RootView: View {
     @AppStorage("accentTheme") private var accentTheme = "emerald"
     @StateObject private var toasts = ToastCenter()
     @State private var tab = 0
-    /// Build 104: page switching is INSTANT and opaque —
-    /// one page at a time, no .52s slide/scale/cube/fade,
-    /// no hit-test lock, no pending queue (the old engine
-    /// ghosted/overlapped pages and ate taps in Dx's
-    /// video). The website feel comes from the bar
-    /// indicator slide + tooltip and the incoming page's
-    /// card entrance stagger, which starts immediately.
+    /// Build 105: website directional page transition —
+    /// browsing pages slides left/right by tab order
+    /// (Dx: «نظام حركه بيودي يمين و شمال»), .52s pageCurve,
+    /// opaque transform-only (incoming 64pt + scale .985,
+    /// outgoing 42pt + scale .99, mirrored in RTL), one
+    /// page slot over the opaque ground, outgoing page
+    /// hit-test disabled, cards settled (no transparent
+    /// re-entry flash). Styles slide/fade/stack/cube match
+    /// the «جرّبها» demo exactly; page switch off = instant.
     @State private var tooltipTask: Task<Void, Never>? = nil
     @State private var entranceForCurrent = true
+    @State private var tabDirection = 1
     @AppStorage("interface") private var interface = "simple"
     @AppStorage("motionPage") private var pageMotion = true
+    @AppStorage("motionPageStyle") private var pageStyle = "slide"
     @State private var activations = [0, 0, 0, 0, 0]
     @State private var activationSeq = 0
     @State private var showIntro = true
     @State private var barHidden = false
     @State private var barTip = false
-    /// Tabs whose tooltip already showed this session: tooltip
-    /// once per tab, not on every tap.
-    @State private var barTipShown: Set<Int> = []
     /// MED5 warning signature already shown this session, so
     /// the banner/sound warning does not toast on every
     /// foregrounding.
@@ -278,16 +279,22 @@ struct RootView: View {
         barHidden = false
         barScroll.lastY = 0
         activationSeq += 1; activations[newTab] = activationSeq
-        entranceForCurrent = true
+        // Cards settled on tab switch: the directional page
+        // slide carries the motion (no transparent flash).
+        entranceForCurrent = false
+        tabDirection = newTab > tab ? 1 : -1
         ScrollActivity.shared.reset()
         tooltipTask?.cancel()
         barTip = false
-        // Instant opaque swap; entrance plays right away.
-        tab = newTab
-        if MotionPrefs.page, !barTipShown.contains(newTab) {
-            barTipShown.insert(newTab)
+        if MotionPrefs.page {
+            withAnimation(MotionPrefs.pageCurve) { tab = newTab }
+        } else {
+            tab = newTab
+        }
+        // Website tooltip on EVERY tab switch, promptly.
+        if MotionPrefs.page {
             tooltipTask = Task {
-                try? await Task.sleep(nanoseconds: 580_000_000)
+                try? await Task.sleep(nanoseconds: 120_000_000)
                 guard !Task.isCancelled, MotionPrefs.page,
                       !barHidden else { return }
                 withAnimation(.easeOut(duration: 0.18)) { barTip = true }
@@ -295,6 +302,55 @@ struct RootView: View {
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.18)) { barTip = false }
             }
+        }
+    }
+
+    /// Directional website page transition, mirrored in
+    /// RTL and reversed when browsing back, identical
+    /// poses to PageTransitionDemo («جرّبها» tells truth).
+    private var pageTransition: AnyTransition {
+        let dir: CGFloat = (L10n.isRTL ? 1 : -1)
+            * CGFloat(tabDirection)
+        switch pageStyle {
+        case "fade":
+            return .asymmetric(
+                insertion: .modifier(
+                    active: PageSlideModifier(x: 0, scale: 0.99, opacity: 0),
+                    identity: PageSlideModifier(x: 0, scale: 1, opacity: 1)),
+                removal: .modifier(
+                    active: PageSlideModifier(x: 0, scale: 1, opacity: 1),
+                    identity: PageSlideModifier(x: 0, scale: 1, opacity: 1)))
+        case "stack":
+            return .asymmetric(
+                insertion: .modifier(
+                    active: PageSlideModifier(x: -96 * dir, scale: 1, opacity: 1),
+                    identity: PageSlideModifier(x: 0, scale: 1, opacity: 1)),
+                removal: .modifier(
+                    active: PageSlideModifier(x: 0, scale: 0.94, opacity: 1,
+                                              brightness: -0.1),
+                    identity: PageSlideModifier(x: 0, scale: 1, opacity: 1)))
+        case "cube":
+            return .asymmetric(
+                insertion: .modifier(
+                    active: PageCubeModifier(
+                        angle: 28 * dir,
+                        anchor: dir > 0 ? .trailing : .leading),
+                    identity: PageCubeModifier(
+                        angle: 0, anchor: dir > 0 ? .trailing : .leading)),
+                removal: .modifier(
+                    active: PageCubeModifier(
+                        angle: -28 * dir,
+                        anchor: dir > 0 ? .leading : .trailing),
+                    identity: PageCubeModifier(
+                        angle: 0, anchor: dir > 0 ? .leading : .trailing)))
+        default:
+            return .asymmetric(
+                insertion: .modifier(
+                    active: PageSlideModifier(x: -64 * dir, scale: 0.985, opacity: 1),
+                    identity: PageSlideModifier(x: 0, scale: 1, opacity: 1)),
+                removal: .modifier(
+                    active: PageSlideModifier(x: 42 * dir, scale: 0.99, opacity: 1),
+                    identity: PageSlideModifier(x: 0, scale: 1, opacity: 1)))
         }
     }
 
@@ -420,20 +476,15 @@ struct RootView: View {
     @ViewBuilder
     private var mainContent: some View {
         let _ = dynamicTypeSize
-        // Only the selected page exists, ever (build 98
-        // video ghosting fix): the old page unmounts at
-        // transition start, the new page inserts opaque
-        // over the ground. The transition is scoped to the
-        // page slot only, so the bar, its indicator
-        // namespace and the toast/intro overlays are never
-        // recreated mid-transition.
+        // Build 105 page slot: directional .52s transition
+        // scoped here only (bar/indicator/toast untouched).
+        // Both pages are opaque over the opaque ground,
+        // transform-only, so no ghosting/overlap; the
+        // outgoing page is hit-test disabled and unmounts
+        // when the slide ends.
         ZStack {
             pageGround.ignoresSafeArea()
             ForEach(0..<5, id: \.self) { t in
-                // Old intro system (restored build 101, Dx:
-                // «رجع الانترو القديم»): page mounts under the
-                // intro exactly as build 97, pageIsActive false
-                // until it lifts.
                 if t == tab {
                     pageView(t)
                         .pageActivation(activations[t])
@@ -442,11 +493,9 @@ struct RootView: View {
                         .environment(\.pageIsActive, true)
                         .environment(\.entranceEnabled,
                                      entranceForCurrent)
-                        // Opaque ground behind the page at all
-                        // times, in the page's own ground
-                        // colour, so no frame ever composites
-                        // the page over anything translucent.
                         .background(pageGround)
+                        .allowsHitTesting(t == tab)
+                        .transition(pageTransition)
                 }
             }
         }
@@ -472,7 +521,6 @@ struct RootView: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
-        // Build 104: no page transition animation.
         .fontWeight(fontFamily == "heavy" ? .heavy : nil)
         .fontDesign(AppFont.design)
         .tint(Theme.emerald)
@@ -518,13 +566,17 @@ struct RootView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.bottom, 12)
+                // Website bar hide: opacity .35, slide .45,
+                // separate curves (build 105).
                 .opacity(barHidden ? 0 : 1)
+                .animation(MotionPrefs.barHide
+                           ? .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.35)
+                           : nil, value: barHidden)
                 .offset(y: barHidden ? 120 : 0)
-                .allowsHitTesting(!barHidden)
-                .accessibilityHidden(barHidden)
-                // Build 104: ONE bar hide/show animation.
                 .animation(MotionPrefs.barHide ? MotionPrefs.barCurve : nil,
                            value: barHidden)
+                .allowsHitTesting(!barHidden)
+                .accessibilityHidden(barHidden)
         }
         // ToastOverlay receives the center explicitly: overlay content is not a
         // descendant of the environmentObject modifier above, and reading a
@@ -941,11 +993,13 @@ extension Notification.Name {
 }
 
 extension View {
-    /// Reports this ScrollView's real content offset for the
-    /// website bar hide/show system (iOS 18; iOS 17 uses
-    /// ScrollReporter17). Attach to the ScrollView itself.
-    /// Quantized to 4pt, silent while the bar-hide switch or
-    /// Reduce Motion is off/on respectively.
+    /// ONE merged scroll observer per tab page (build
+    /// 105): a single onScrollGeometryChange feeds both
+    /// bar hide/show and the gold progress fraction,
+    /// ending the dual tracking. Bar posts are sparse —
+    /// only threshold/direction changes reach RootView;
+    /// progress posts only on .002 bucket changes.
+    /// Silent while both switches are off / Reduce Motion.
     func barScrollTracking(tab: Int) -> some View {
         modifier(BarScrollTracking(tab: tab))
     }
@@ -953,28 +1007,55 @@ extension View {
 struct BarScrollTracking: ViewModifier {
     let tab: Int
     @AppStorage("motionBarHide") private var barHideOn = true
+    @AppStorage("motionScroll") private var scrollOn = true
     @AppStorage("motionReduceAll") private var reduceAll = false
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @State private var lastY: CGFloat = -100
-    private var tracking: Bool { barHideOn && !reduceAll && !systemReduce }
+    @State private var lastFraction: CGFloat = -1
+    @State private var lastDirection = 0
+    @State private var wasNearTop = true
+    @State private var wasPastHide = false
+    private var tracking: Bool {
+        (barHideOn || scrollOn) && !reduceAll && !systemReduce
+    }
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
-            content.onScrollGeometryChange(for: CGFloat.self) { geo in
-                // Constant while off: no action, no notification,
-                // no root updates. Quantized to 4pt in the
-                // transform so the action fires on bucket
-                // changes, not every scroll frame.
-                guard tracking else { return 0 }
+            content.onScrollGeometryChange(for: CGPoint.self) { geo in
+                guard tracking else { return .zero }
                 let y = geo.contentOffset.y + geo.contentInsets.top
-                return (y / 4).rounded() * 4
-            } action: { _, y in
+                let maxY = max(1, geo.contentSize.height
+                               - geo.containerSize.height)
+                let f = max(0, min(1, y / maxY))
+                return CGPoint(x: (f / 0.002).rounded() * 0.002,
+                               y: (y / 4).rounded() * 4)
+            } action: { _, point in
                 guard tracking else { return }
-                ScrollActivity.shared.note(y: y)
-                guard abs(y - lastY) >= 4 else { return }
+                ScrollActivity.shared.note(y: point.y)
+                if scrollOn, abs(point.x - lastFraction) > 0.002 {
+                    lastFraction = point.x
+                    NotificationCenter.default.post(
+                        name: .scrollProgress, object: nil,
+                        userInfo: ["f": point.x, "page": tab])
+                }
+                guard barHideOn else { lastY = point.y; return }
+                let y = point.y
+                let direction = y > lastY + 1 ? 1
+                    : y < lastY - 1 ? -1 : lastDirection
+                let nearTop = y < 70
+                // Post only when RootView's decision can
+                // change: entering/leaving the top zone, or
+                // direction flip past the 150 hide threshold.
+                if nearTop != wasNearTop
+                    || (y > 150) != wasPastHide
+                    || (y > 150 && direction != lastDirection) {
+                    NotificationCenter.default.post(
+                        name: .barScrollOffset, object: nil,
+                        userInfo: ["tab": tab, "y": y])
+                }
+                wasNearTop = nearTop
+                wasPastHide = y > 150
+                lastDirection = direction
                 lastY = y
-                NotificationCenter.default.post(
-                    name: .barScrollOffset, object: nil,
-                    userInfo: ["tab": tab, "y": y])
             }
         } else {
             content

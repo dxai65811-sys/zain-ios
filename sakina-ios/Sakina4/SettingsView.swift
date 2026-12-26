@@ -95,8 +95,9 @@ struct SetIcon: View {
     @State private var burstStage = 0
     @State private var burstToken = 0
     @State private var poppedFor: String? = nil
-    /// Real on-screen visibility from the row's single gate
-    /// (build 99, BIG5 — was this tile's own extra gate).
+    /// Real on-screen visibility from the row entry
+    /// (build 105): only visible tiles pop/idle/shine and
+    /// retain the sheet monitor.
     @Environment(\.rowVisible) private var visible
     @State private var sheetsRetained = false
 
@@ -107,7 +108,7 @@ struct SetIcon: View {
         self.text = text
         self.motionIndex = motionIndex
         self.popReplay = popReplay
-        _popStage = State(initialValue: motionIndex == nil ? 3 : 0)
+        _popStage = State(initialValue: (motionIndex ?? 99) <= 5 ? 0 : 3)
     }
 
     private var popOn: Bool {
@@ -174,6 +175,7 @@ struct SetIcon: View {
             // run (icons off / Reduce Motion / inactive
             // page / background) — build 98 smoothness.
             .onAppear { syncSheets() }
+            .onChange(of: visible) { _, _ in syncSheets() }
             .onDisappear {
                 burstStage = 0
                 if sheetsRetained {
@@ -182,7 +184,7 @@ struct SetIcon: View {
                 }
             }
             .onChange(of: popOn) { _, _ in syncSheets() }
-            .task(id: "pop-\(popOn)-\(popSession)") { await playPop() }
+            .task(id: "pop-\(popOn)-\(visible)-\(popSession)") { await playPop() }
             .task(id: "burst-\(burstToken)") { await playBurst() }
             .onReceive(NotificationCenter.default.publisher(
                 for: .sakinaIconBurst)) { note in
@@ -193,26 +195,28 @@ struct SetIcon: View {
             }
     }
     private func syncSheets() {
-        if popOn && !sheetsRetained {
+        if popOn && visible && !sheetsRetained {
             sheetsRetained = true
             sheets.retain()
-        } else if !popOn && sheetsRetained {
+        } else if (!popOn || !visible) && sheetsRetained {
             sheetsRetained = false
             sheets.release()
         }
     }
     private func playPop() async {
-        // Build 104: simple delayed pop, no EntranceGate /
-        // viewport / sheet gating — a tile can never sit
-        // at opacity 0 waiting for a gate. Delay capped
-        // like the card stagger; cancellation settles it.
+        // Build 105: pop only when the row is really
+        // visible; delay only for first-screen rows
+        // (index <= 5, max .275s), scroll arrivals pop
+        // immediately — no blank tile waiting ~.44s.
         guard popOn else { popStage = 3; return }
+        guard visible else { return } // reruns when visible
         guard poppedFor != popSession else { return }
         poppedFor = popSession
         var t = Transaction()
         t.disablesAnimations = true
         withTransaction(t) { popStage = 0 }
-        let delay = Double(min(max(motionIndex ?? 0, 0), 8)) * 0.055
+        let idx = motionIndex ?? 0
+        let delay = idx <= 5 ? Double(max(idx, 0)) * 0.055 : 0
         if delay > 0 {
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled else { popStage = 3; return }
@@ -317,10 +321,7 @@ private struct LiveAnimatedTextIcon: View {
         Text(text).font(AppFont.ui(size: 15, weight: .bold)).foregroundStyle(.white)
             .scaleEffect(x: 1, y: pose.0)
             .offset(y: pose.1)
-            // Real viewport visibility, not onAppear (build
-            // 98, matching AnimatedSymbol): lazy rows built
-            // ahead of the fold no longer run the idle loop.
-            // Gate off while the idle cannot run anyway.
+            // Build 105: real row visibility gates the idle.
             .onDisappear {
                 IconMotionClock.shared.unregister(channel)
                 if sheetsRetained {
@@ -402,7 +403,7 @@ struct SetSectionHead: View {
             Text(side).font(.caption).foregroundStyle(SetPal.muted(scheme))
         }
         .padding(.top, 22).padding(.bottom, 10)
-        .revealOnAppear(0, key: "head-\(title)")
+        .settingsRowEntry(0, key: "head-\(title)")
     }
 }
 
@@ -1226,10 +1227,10 @@ enum SetSheetKind: String, Identifiable {
     var id: String { rawValue }
 }
 
-/// Pushed-page entry: website vtEnter for ordinary sections.
-/// Widget + interface pages run their own staggered entry, so the
-/// whole-page transform is skipped there — it duplicated the header
-/// and cards during the push and animated one huge layer.
+/// Pushed-page entry: website .52s page settle for
+/// ordinary sections. Widget + interface pages run their
+/// own staggered entry, so the whole-page transform is
+/// skipped there to avoid a double animation.
 struct DestinationEntry: ViewModifier {
     let dest: String
     func body(content: Content) -> some View {
@@ -1607,7 +1608,8 @@ extension View {
             .accessibilityHidden(!appeared && enabled)
             .animation(enabled
                        ? MotionPrefs.entranceCurve
-                           .delay(Double(min(max(index, 0), 8)) * 0.055)
+                           .delay(index <= 5
+                                  ? Double(max(index, 0)) * 0.055 : 0)
                        : nil,
                        value: appeared)
     }
