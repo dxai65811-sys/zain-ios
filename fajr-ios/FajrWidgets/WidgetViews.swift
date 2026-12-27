@@ -144,23 +144,22 @@ struct FajrWidgetView: View {
         }
     }
 
-    @ViewBuilder
     private var content: some View {
         switch kind {
-        case .times: timesContent
-        case .next: nextContent
-        case .noor: noorContent
-        case .ayah: ayahContent
-        case .dua: duaContent
-        case .tasbeeh: tasbeehContent
-        case .qibla: qiblaContent
-        case .adhkar: adhkarContent
-        case .ward: wardContent
-        case .hijri: hijriContent
-        case .salawat: salawatContent
-        case .tracking: trackingContent
-        case .sun: sunContent
-        case .ramadan: ramadanContent
+        case .times: AnyView(timesContent)
+        case .next: AnyView(nextContent)
+        case .noor: AnyView(noorContent)
+        case .ayah: AnyView(ayahContent)
+        case .dua: AnyView(duaContent)
+        case .tasbeeh: AnyView(tasbeehContent)
+        case .qibla: AnyView(qiblaContent)
+        case .adhkar: AnyView(adhkarContent)
+        case .ward: AnyView(wardContent)
+        case .hijri: AnyView(hijriContent)
+        case .salawat: AnyView(salawatContent)
+        case .tracking: AnyView(trackingContent)
+        case .sun: AnyView(sunContent)
+        case .ramadan: AnyView(ramadanContent)
         }
     }
 
@@ -168,30 +167,32 @@ struct FajrWidgetView: View {
         s.times.ordered.filter { $0.prayer.isPrayer || $0.prayer == .sunrise }
     }
 
+    private func prayerRow(_ prayer: Prayer, _ time: Date) -> some View {
+        let isNext = prayer == s.nextPrayer
+        let small = family == .systemSmall
+        return HStack(spacing: 8) {
+            Image(systemName: prayer.systemImage)
+                .font(.system(size: 12))
+                .foregroundColor(isNext ? accent : secondaryText)
+                .frame(width: 18)
+            Text(prayer.name)
+                .font(.system(size: small ? 13 : 15, weight: isNext ? .bold : .medium))
+                .foregroundColor(primaryText)
+            Spacer()
+            Text(s.timeString(time))
+                .font(.system(size: small ? 13 : 15, weight: .semibold, design: .rounded))
+                .foregroundColor(isNext ? accent : primaryText)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .background(RoundedRectangle(cornerRadius: 9)
+            .fill(isNext ? accent.opacity(scheme == .dark ? 0.28 : 0.16) : Color.clear))
+    }
+
     private var timesContent: some View {
         VStack(spacing: family == .systemSmall ? 4 : 6) {
             ForEach(Array(prayerRows.prefix(family == .systemSmall ? 3 : 6).enumerated()),
                     id: \.offset) { _, row in
-                HStack(spacing: 8) {
-                    Image(systemName: row.prayer.systemImage)
-                        .font(.system(size: 12))
-                        .foregroundColor(row.prayer == s.nextPrayer ? accent : secondaryText)
-                        .frame(width: 18)
-                    Text(row.prayer.name)
-                        .font(.system(size: family == .systemSmall ? 13 : 15,
-                                      weight: row.prayer == s.nextPrayer ? .bold : .medium))
-                        .foregroundColor(primaryText)
-                    Spacer()
-                    Text(s.timeString(row.time))
-                        .font(.system(size: family == .systemSmall ? 13 : 15,
-                                      weight: .semibold, design: .rounded))
-                        .foregroundColor(row.prayer == s.nextPrayer ? accent : primaryText)
-                }
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(RoundedRectangle(cornerRadius: 9)
-                    .fill(row.prayer == s.nextPrayer
-                          ? accent.opacity(scheme == .dark ? 0.28 : 0.16)
-                          : Color.clear))
+                prayerRow(row.prayer, row.time)
             }
             if family == .systemLarge || family == .systemExtraLarge {
                 countdownLine
