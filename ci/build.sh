@@ -3,6 +3,9 @@
 if [ -f ci/BUILD_TARGET ] && grep -qx zain ci/BUILD_TARGET; then
   exec bash zain-expressive-ios/ci/build-zain.sh
 fi
+if [ -f ci/BUILD_TARGET ] && grep -qx fajr ci/BUILD_TARGET; then
+  exec bash fajr-ios/ci/build-fajr.sh
+fi
 # Sakina unsigned-IPA build (build 106).
 # Source layout: sakina-ios/project.yml references L10n.swift,
 # quran.json, Shared/Prayer*.swift and the .lproj folders in place,
