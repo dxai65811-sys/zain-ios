@@ -190,9 +190,9 @@ struct FajrWidgetView: View {
 
     private var timesContent: some View {
         VStack(spacing: family == .systemSmall ? 4 : 6) {
-            ForEach(Array(prayerRows.prefix(family == .systemSmall ? 3 : 6).enumerated()),
-                    id: \.offset) { _, row in
-                prayerRow(row.prayer, row.time)
+            ForEach(0..<min(prayerRows.count, family == .systemSmall ? 3 : 6),
+                    id: \.self) { i in
+                prayerRow(prayerRows[i].0, prayerRows[i].1)
             }
             if family == .systemLarge || family == .systemExtraLarge {
                 countdownLine
