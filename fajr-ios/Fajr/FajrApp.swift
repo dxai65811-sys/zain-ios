@@ -103,6 +103,7 @@ final class Store: ObservableObject {
     @AppStorage("fajr.widget.liveActivity") var widgetLiveActivity = false
 
     @Published var tab = 0
+    @Published var innerPageCount = 0
     @Published var showIntro = true
     @Published var toast: String? = nil
     @Published var openSettingsPage: String? = nil
@@ -428,7 +429,7 @@ struct RootView: View {
         ZStack {
             TabView(selection: $store.tab) {
                 HomeView()
-                    .tabItem { Label(store.t("home"), systemImage: "house.fill") }
+                    .tabItem { Label(store.t("home"), systemImage: "sunrise.fill") }
                     .toolbar(.hidden, for: .tabBar)
                     .tag(0)
                 PrayerTimesView()
@@ -448,13 +449,15 @@ struct RootView: View {
                     .toolbar(.hidden, for: .tabBar)
                     .tag(4)
             }
-            .onChange(of: store.tab) { _ in if store.mBar { store.haptic() } }
-            VStack {
-                Spacer()
-                FajrTabBar()
-                    .padding(.bottom, 8)
+            if store.innerPageCount == 0 {
+                VStack {
+                    Spacer()
+                    FajrTabBar()
+                        .padding(.bottom, 8)
+                }
+                .ignoresSafeArea(.keyboard)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            .ignoresSafeArea(.keyboard)
             if let toast = store.toast {
                 VStack {
                     Spacer()

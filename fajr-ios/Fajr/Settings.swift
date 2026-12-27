@@ -144,7 +144,7 @@ struct SettingsView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(store.t("settings"))
             .navigationDestination(for: String.self) { id in
-                SettingsPage(id: id)
+                SettingsPage(id: id).hideFajrBar()
             }
             .onChange(of: store.openSettingsPage) { page in
                 if let page = page {

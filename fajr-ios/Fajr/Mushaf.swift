@@ -54,7 +54,7 @@ struct MushafView: View {
                         .padding(.top, 60)
                     } else {
                         ForEach(Array(filtered.enumerated()), id: \.element.id) { index, surah in
-                            NavigationLink { SurahReader(surah: surah) } label: {
+                            NavigationLink { SurahReader(surah: surah).hideFajrBar() } label: {
                                 HStack(spacing: 14) {
                                     ZStack {
                                         Image(systemName: "diamond")
@@ -101,7 +101,7 @@ struct MushafView: View {
     private var continueCard: some View {
         Group {
             if let surah = quran.surahs.first(where: { $0.n == store.bookmarkSurah }) {
-                NavigationLink { SurahReader(surah: surah, startAyah: store.bookmarkAyah) } label: {
+                NavigationLink { SurahReader(surah: surah, startAyah: store.bookmarkAyah).hideFajrBar() } label: {
                     HStack(spacing: 14) {
                         Image(systemName: "bookmark.fill")
                             .font(.system(size: 26)).foregroundColor(.white)

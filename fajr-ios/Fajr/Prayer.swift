@@ -126,7 +126,7 @@ struct PrayerTimesView: View {
 
     private var tools: some View {
         VStack(spacing: 0) {
-            NavigationLink { QiblaView() } label: {
+            NavigationLink { QiblaView().hideFajrBar() } label: {
                 toolRow(icon: "location.north.fill", color: hexColor(0xC75146),
                         title: "اتجاه القبلة",
                         value: "\(Int(store.calculator.qiblaBearing.rounded()))° من الشمال")
