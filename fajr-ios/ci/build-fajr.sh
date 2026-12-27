@@ -19,16 +19,17 @@ if ! command -v xcodegen >/dev/null 2>&1; then
     && export PATH="/tmp/xcodegen-bin/xcodegen/bin:$PATH" || brew install xcodegen || true
 fi
 python3 - <<'PY'
-import base64, json, pathlib
+import base64, gzip, json, pathlib
 dst = pathlib.Path('fajr-ios/Fajr/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png')
 dst.write_bytes(base64.b64decode(pathlib.Path('fajr-ios/ci/AppIcon-1024.png.b64').read_text()))
 assert dst.stat().st_size > 5000, 'icon too small'
 # Full mushaf from Noor (114 surahs / 6236 ayahs), copied in at build time.
-quran_src = pathlib.Path('noor-ios/Noor/quran.json')
-data = json.loads(quran_src.read_text())
+raw = gzip.decompress(base64.b64decode(
+    pathlib.Path('fajr-ios/ci/quran.json.gz.b64').read_text()))
+data = json.loads(raw)
 assert len(data) == 114, len(data)
 assert sum(len(s['ayahs']) for s in data) == 6236
-pathlib.Path('fajr-ios/Fajr/quran.json').write_bytes(quran_src.read_bytes())
+pathlib.Path('fajr-ios/Fajr/quran.json').write_bytes(raw)
 print('icon decoded', dst.stat().st_size, '| quran.json 114 surahs 6236 ayahs')
 PY
 STATUS=0
