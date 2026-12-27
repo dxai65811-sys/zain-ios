@@ -1,0 +1,51 @@
+#!/bin/bash
+set -euo pipefail
+: > zain-build.log
+exec > >(tee -a zain-build.log) 2>&1
+publish_log() {
+  local rc=$?
+  if [ "$rc" -ne 0 ]; then
+    sleep 2
+    gh release create "log-zain-$(date +%Y%m%d%H%M%S)-$RANDOM" zain-build.log --title "Zain build log" --notes "Build log (rc=$rc)" || true
+  fi
+  exit "$rc"
+}
+trap publish_log EXIT
+if ! command -v xcodegen >/dev/null 2>&1; then
+  curl -sL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip && unzip -q -o /tmp/xcodegen.zip -d /tmp/xcodegen-bin && export PATH="/tmp/xcodegen-bin/xcodegen/bin:$PATH" || brew install xcodegen || true
+fi
+python3 - <<'PY'
+import base64, pathlib
+dst = pathlib.Path('zain-expressive-ios/Zain/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png')
+dst.write_bytes(base64.b64decode(pathlib.Path('zain-expressive-ios/ci/AppIcon-1024.png.b64').read_text()))
+print('icon decoded', dst.stat().st_size)
+PY
+STATUS=0
+(cd zain-expressive-ios && xcodegen generate && xcodebuild -project Zain.xcodeproj -scheme Zain -configuration Release SWIFT_OPTIMIZATION_LEVEL=-Osize SWIFT_COMPILATION_MODE=incremental -destination 'generic/platform=iOS' -archivePath build/Zain.xcarchive archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO) > zain-xcode.log 2>&1 || STATUS=$?
+tail -n 100 zain-xcode.log
+cat zain-xcode.log >> zain-build.log
+if [ "$STATUS" -ne 0 ]; then echo "XCODEBUILD FAILED $STATUS"; exit "$STATUS"; fi
+APP=zain-expressive-ios/build/Zain.xcarchive/Products/Applications/Zain.app
+ls -R "$APP/PlugIns"
+python3 - "$APP" <<'PY'
+import pathlib, plistlib, sys
+app = pathlib.Path(sys.argv[1])
+info = plistlib.load(open(app/'Info.plist','rb'))
+assert info['CFBundleIdentifier'] == 'com.dx.zain', info
+assert info['CFBundleDisplayName'] == 'زين', info
+assert str(info['CFBundleShortVersionString']) == '3.0'
+assert (app/'AppIcon60x60@2x.png').exists(), 'icon missing'
+appex = app/'PlugIns/ZainWidgets.appex'
+assert appex.is_dir(), 'widget missing'
+w = plistlib.load(open(appex/'Info.plist','rb'))
+assert w['CFBundleIdentifier'] == 'com.dx.zain.widgets'
+assert w['NSExtension']['NSExtensionPointIdentifier'] == 'com.apple.widgetkit-extension'
+binary = (app/info.get('CFBundleExecutable','Zain')).read_bytes()
+assert 'علاء عبد السلام'.encode() in binary, 'credit missing'
+print('verified Zain 3.0 icon widget credit')
+PY
+codesign --force --sign - --entitlements zain-expressive-ios/ZainWidgets/ZainWidgets.entitlements "$APP/PlugIns/ZainWidgets.appex" || true
+codesign --force --sign - --entitlements zain-expressive-ios/Zain/Zain.entitlements "$APP" || true
+mkdir -p Payload && cp -R "$APP" Payload/ && zip -qr Zain-unsigned.ipa Payload && rm -rf Payload
+ls -lh Zain-unsigned.ipa
+gh release create "zain-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa --title "Zain 3.0 ExpressiveUI IPA" --notes "Unsigned Zain 3.0 (ExpressiveUI design + Sakina motion). Sign with AltStore, SideStore, or Xcode."

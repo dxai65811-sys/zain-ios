@@ -1,4 +1,8 @@
 #!/bin/bash
+# Build-target dispatch: ci/BUILD_TARGET selects the app; default Sakina.
+if [ -f ci/BUILD_TARGET ] && grep -qx zain ci/BUILD_TARGET; then
+  exec bash zain-expressive-ios/ci/build-zain.sh
+fi
 # Sakina unsigned-IPA build (build 106).
 # Source layout: sakina-ios/project.yml references L10n.swift,
 # quran.json, Shared/Prayer*.swift and the .lproj folders in place,
