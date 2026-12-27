@@ -177,7 +177,7 @@ struct HomeView: View {
 
     func bellOn(_ prayer: Prayer) -> Bool {
         _ = bellTick
-        return UserDefaults.standard.object(forKey: "bell-\(prayer.rawValue)") as? Bool ?? true
+        return DefaultsCache.bool("bell-\(prayer.rawValue)", default: true)
     }
     func toggleBell(_ prayer: Prayer) {
         let nowOn = !bellOn(prayer)
@@ -1183,7 +1183,7 @@ struct HomeView: View {
     func stepRow(_ id: String, _ title: String, _ detail: String,
                  reveal: Int = 11) -> some View {
         let key = "step-\(HomeData.todayKey)-\(id)"
-        let done = UserDefaults.standard.bool(forKey: key)
+        let done = DefaultsCache.bool(key)
         return Button {
             UserDefaults.standard.set(!done, forKey: key)
             refresh += 1; WidgetSync.sync()
@@ -1441,8 +1441,8 @@ struct TodayCarousel: View {
     private var ink: Color { Theme.ink(scheme) }
     private var dark: Bool { scheme == .dark }
     private var storedSalawat: Int {
-        UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
-            ? UserDefaults.standard.integer(forKey: "salawatCount") : 0
+        DefaultsCache.string("salawatDate") == HomeData.todayKey
+            ? DefaultsCache.int("salawatCount") : 0
     }
     /// Fresh count (build 98): the local value only ever
     /// raises the stored one — a count advanced elsewhere

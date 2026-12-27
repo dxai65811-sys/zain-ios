@@ -189,7 +189,7 @@ struct PrayerView: View {
 
     func bellOn(_ prayer: Prayer) -> Bool {
         _ = bellTick
-        return UserDefaults.standard.object(forKey: "bell-\(prayer.rawValue)") as? Bool ?? true
+        return DefaultsCache.bool("bell-\(prayer.rawValue)", default: true)
     }
     func toggleBell(_ prayer: Prayer) {
         let nowOn = !bellOn(prayer)
@@ -442,14 +442,14 @@ struct PrayerView: View {
             TblStat(name: L10n.t("dailyWird"), done: HomeData.wirdPages, max: planPages),
             TblStat(name: L10n.t("adhkarWord"), done: adhkar.done, max: adhkar.total),
             TblStat(name: L10n.t("tasbeeh"),
-                    done: UserDefaults.standard.integer(forKey: "tasbeehCount"),
+                    done: DefaultsCache.int("tasbeehCount"),
                     max: max(1, UserDefaults.standard.object(forKey: "tasbeehTarget") as? Int ?? 33)),
             TblStat(name: L10n.t("salawat"),
-                    done: UserDefaults.standard.string(forKey: "salawatDate") == HomeData.todayKey
-                        ? UserDefaults.standard.integer(forKey: "salawatCount") : 0,
+                    done: DefaultsCache.string("salawatDate") == HomeData.todayKey
+                        ? DefaultsCache.int("salawatCount") : 0,
                     max: max(1, UserDefaults.standard.object(forKey: "salawatTarget") as? Int ?? 100)),
             TblStat(name: "\(L10n.t("khatma")) (\(L10n.t("pagesWord")))",
-                    done: min(604, UserDefaults.standard.integer(forKey: "khatmaPagesTotal")), max: 604),
+                    done: min(604, DefaultsCache.int("khatmaPagesTotal")), max: 604),
         ]
         if !tblDebounced.isEmpty {
             rows = rows.filter { ArabicSearch.matches($0.name, tblDebounced) }

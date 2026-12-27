@@ -57,6 +57,26 @@ enum DefaultsCache {
         generic[key] = value
         return value
     }
+    /// Build 107: bool/double joins int/string so body-path
+    /// reads (bells, done flags, counters) share the one
+    /// cache instead of hitting UserDefaults per row.
+    static func bool(_ key: String, default fallback: Bool = false) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        ensureObserver()
+        if let hit = generic[key] as? Bool { return hit }
+        let value = UserDefaults.standard.object(forKey: key) as? Bool
+            ?? fallback
+        generic[key] = value
+        return value
+    }
+    static func double(_ key: String) -> Double {
+        lock.lock(); defer { lock.unlock() }
+        ensureObserver()
+        if let hit = generic[key] as? Double { return hit }
+        let value = UserDefaults.standard.double(forKey: key)
+        generic[key] = value
+        return value
+    }
     static func string(_ key: String) -> String? {
         lock.lock(); defer { lock.unlock() }
         ensureObserver()

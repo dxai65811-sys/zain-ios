@@ -1215,19 +1215,35 @@ struct IconsPage: View {
     /// setAlternateIconName) and a loose AltIconPreviewN.png
     /// resource (for this preview). Exact-name lookup only —
     /// a prefix scan would match AltIcon10/11/12 for AltIcon1.
+    /// Build 107: decoded previews are cached. This ran
+    /// UIImage(contentsOfFile:) inside body, so every
+    /// render of the carousel/grid re-read and re-decoded
+    /// PNGs from disk (12 icons x every state change).
+    private static let previewCache = NSCache<NSNumber, UIImage>()
     private func iconUIImage(_ i: Int) -> UIImage? {
+        if let hit = Self.previewCache.object(
+            forKey: NSNumber(value: i)) { return hit }
         let preview = "AltIconPreview\(i + 1)"
+        var found: UIImage?
         if let path = Bundle.main.path(forResource: preview, ofType: "png"),
-           let ui = UIImage(contentsOfFile: path) { return ui }
-        if let ui = UIImage(named: preview) { return ui }
-        // Fallback: actool's loose alternate-icon files
-        // (INCLUDE_ALL_APPICON_ASSETS), exact base name only.
-        let base = "AltIcon\(i + 1)"
-        for suffix in ["@3x", "@2x", ""] {
-            let path = Bundle.main.bundlePath + "/" + base + suffix + ".png"
-            if let ui = UIImage(contentsOfFile: path) { return ui }
+           let ui = UIImage(contentsOfFile: path) { found = ui }
+        else if let ui = UIImage(named: preview) { found = ui }
+        else {
+            // Fallback: actool's loose alternate-icon files
+            // (INCLUDE_ALL_APPICON_ASSETS), exact base name only.
+            let base = "AltIcon\(i + 1)"
+            for suffix in ["@3x", "@2x", ""] {
+                let path = Bundle.main.bundlePath + "/" + base + suffix + ".png"
+                if let ui = UIImage(contentsOfFile: path) {
+                    found = ui; break
+                }
+            }
         }
-        return nil
+        if let found {
+            Self.previewCache.setObject(found,
+                                        forKey: NSNumber(value: i))
+        }
+        return found
     }
     @ViewBuilder private func iconImage(_ i: Int) -> some View {
         if let ui = iconUIImage(i) {

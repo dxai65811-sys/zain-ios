@@ -556,7 +556,17 @@ struct RootView: View {
             // as a row it grew the stack and shoved the bar up
             // 36pt, then dropped it back — visible bar jump on
             // every tap, on top of covering content for ~2s.
-            WebsiteTabBar(tab: tabBinding, visible: !barHidden, motionActive: !barHidden)
+            // Build 107: Google Nav Bar (GNav pattern) in
+            // «المميز» only, approved from preview
+            // skyn-m-yn-google-nav-bar. «البسيط» keeps the
+            // website bar below unchanged.
+            Group {
+                if interface == "distinctive" {
+                    GoogleNavBar(tab: tabBinding)
+                } else {
+                    WebsiteTabBar(tab: tabBinding, visible: !barHidden, motionActive: !barHidden)
+                }
+            }
                 .overlay(alignment: .top) {
                     if barTip && !barHidden {
                         // Five equal slots matching the bar buttons;
@@ -1033,6 +1043,99 @@ struct WebsiteTabBar: View {
     }
 }
 
+
+/// Google Nav Bar (GNav) for «المميز» only (build 107,
+/// preview skyn-m-yn-google-nav-bar): the selected tab
+/// expands into a coloured pill with icon + label, the
+/// rest are icon-only. Native SwiftUI recreation, kept
+/// deliberately light for the build-107 performance fix:
+/// no per-button timers, no idle icon clock, one
+/// matched-geometry pill animated only on selection,
+/// Reduce Motion / bar switch respected, light haptic
+/// via PressMotionStyle. Sakina colours, light/dark.
+struct GoogleNavBar: View {
+    @Binding var tab: Int
+    @Environment(\.colorScheme) private var scheme
+    @Namespace private var pillNS
+    private struct Item {
+        let tag: Int
+        let title: String
+        let symbol: String
+        let color: Color
+    }
+    private var items: [Item] {
+        [Item(tag: 0, title: L10n.t("homeTab"), symbol: "house.fill",
+              color: Theme.emerald2),
+         Item(tag: 1, title: L10n.t("prayerTimes"), symbol: "clock.fill",
+              color: Theme.gold),
+         Item(tag: 2, title: L10n.t("mushaf"), symbol: "book.fill",
+              color: Theme.violet),
+         Item(tag: 3, title: L10n.t("adhkar"), symbol: "moon.fill",
+              color: Theme.hex(0x0e, 0x7a, 0x8a)),
+         Item(tag: 4, title: L10n.t("settings"), symbol: "gearshape.fill",
+              color: Theme.hex(0xb8, 0x5a, 0x2e))]
+    }
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(items, id: \.tag) { item in
+                button(item)
+            }
+        }
+        .padding(6)
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: 28)
+                    .fill(.ultraThinMaterial)
+                RoundedRectangle(cornerRadius: 28)
+                    .fill(Theme.card(scheme).opacity(0.88))
+            }
+        )
+        .overlay(RoundedRectangle(cornerRadius: 28)
+            .stroke(Theme.line(scheme), lineWidth: 1))
+        .shadow(color: Theme.hex(0x04, 0x1e, 0x14).opacity(0.18),
+                radius: 8, y: 5)
+        // GNav expansion: one spring on selection only.
+        .animation(MotionPrefs.bar
+                   ? .spring(response: 0.38, dampingFraction: 0.82)
+                   : nil, value: tab)
+    }
+    private func button(_ item: Item) -> some View {
+        let selected = tab == item.tag
+        return Button {
+            tab = item.tag
+        } label: {
+            HStack(spacing: selected ? 6 : 0) {
+                Image(systemName: item.symbol)
+                    .font(AppFont.ui(size: 20, weight: .semibold))
+                if selected {
+                    Text(item.title)
+                        .font(AppFont.ui(size: 13, weight: .bold))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .transition(.opacity.combined(
+                            with: .move(edge: .trailing)))
+                }
+            }
+            .foregroundStyle(selected ? item.color
+                             : Theme.muted(scheme))
+            .padding(.horizontal, selected ? 16 : 12)
+            .frame(height: 50)
+            .background {
+                if selected {
+                    Capsule()
+                        .fill(item.color.opacity(
+                            scheme == .dark ? 0.28 : 0.16))
+                        .matchedGeometryEffect(id: "gnavPill",
+                                               in: pillNS)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressMotionStyle())
+        .accessibilityLabel(item.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
 
 extension Notification.Name {
     static let barScrollOffset = Notification.Name("barScrollOffset")
