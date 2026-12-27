@@ -429,21 +429,32 @@ struct RootView: View {
             TabView(selection: $store.tab) {
                 HomeView()
                     .tabItem { Label(store.t("home"), systemImage: "house.fill") }
+                    .toolbar(.hidden, for: .tabBar)
                     .tag(0)
                 PrayerTimesView()
                     .tabItem { Label(store.t("times"), systemImage: "clock.fill") }
+                    .toolbar(.hidden, for: .tabBar)
                     .tag(1)
                 MushafView()
                     .tabItem { Label(store.t("mushaf"), systemImage: "book.fill") }
+                    .toolbar(.hidden, for: .tabBar)
                     .tag(2)
                 AdhkarView()
                     .tabItem { Label(store.t("adhkar"), systemImage: "hands.sparkles.fill") }
+                    .toolbar(.hidden, for: .tabBar)
                     .tag(3)
                 SettingsView()
                     .tabItem { Label(store.t("settings"), systemImage: "gearshape.fill") }
+                    .toolbar(.hidden, for: .tabBar)
                     .tag(4)
             }
             .onChange(of: store.tab) { _ in if store.mBar { store.haptic() } }
+            VStack {
+                Spacer()
+                FajrTabBar()
+                    .padding(.bottom, 8)
+            }
+            .ignoresSafeArea(.keyboard)
             if let toast = store.toast {
                 VStack {
                     Spacer()
@@ -453,7 +464,7 @@ struct RootView: View {
                         .padding(.horizontal, 18).padding(.vertical, 12)
                         .background(Capsule().fill(store.palette.primary))
                         .shadow(radius: 10, y: 4)
-                        .padding(.bottom, 96)
+                        .padding(.bottom, 108)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .allowsHitTesting(false)

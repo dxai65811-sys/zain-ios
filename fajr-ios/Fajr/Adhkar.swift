@@ -42,7 +42,7 @@ struct AdhkarView: View {
                     }
                     tasbeehEntry.cardMotion(9)
                 }
-                .padding(.horizontal, 18).padding(.vertical, 14)
+                .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 104)
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(store.t("adhkar"))

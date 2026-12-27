@@ -139,7 +139,7 @@ struct SettingsView: View {
                     Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
                         .font(store.font(12)).foregroundColor(.secondary)
                 }
-                .padding(.horizontal, 18).padding(.vertical, 14)
+                .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 104)
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(store.t("settings"))
@@ -259,7 +259,7 @@ struct PageShell<Content: View>: View {
                 .padding(16).fajrCard(store).cardMotion(0)
                 content
             }
-            .padding(.horizontal, 18).padding(.vertical, 14)
+            .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 104)
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
