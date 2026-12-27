@@ -468,9 +468,16 @@ struct IntroView: View {
     @EnvironmentObject var store: Store
     var onDone: () -> Void
     @State private var phase = 0
-    private let stars: [(CGFloat, CGFloat, CGFloat)] = (0..<70).map { i in
-        (CGFloat((i * 137) % 100) / 100, CGFloat((i * 89) % 45) / 100, CGFloat(1 + (i % 3)))
-    }
+    private let stars: [(CGFloat, CGFloat, CGFloat)] = {
+        var result: [(CGFloat, CGFloat, CGFloat)] = []
+        for i in 0..<70 {
+            let x = CGFloat((i * 137) % 100) / 100
+            let y = CGFloat((i * 89) % 45) / 100
+            let r = CGFloat(1 + (i % 3))
+            result.append((x, y, r))
+        }
+        return result
+    }()
     var body: some View {
         GeometryReader { geo in
             ZStack {
