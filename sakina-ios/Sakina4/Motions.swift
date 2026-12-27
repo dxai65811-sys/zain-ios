@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// arrivals animate, first screen settled), no safety-timer
 /// reveal (actual visibility only), entrance switch = first
 /// screen / reveal switch = scroll arrival on tab pages,
-/// gold progress strip removed, settings rows opaque on
+/// gold progress strip removed (106), settings rows opaque on
 /// scroll arrival. Build 105 (18 build-104 audit problems):
 /// page transition .52s opaque transform-only in RootView;
 /// card entrance/reveal triggered by REAL scroll visibility
