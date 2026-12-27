@@ -22,6 +22,8 @@ struct SettingsView: View {
                                 color: hexColor(0x9B5DE5), group: "التخصيص"),
             SettingsSectionInfo(id: "fonts", title: "الخطوط", icon: "textformat",
                                 color: hexColor(0x0B5CAD), group: "التخصيص"),
+            SettingsSectionInfo(id: "widgets", title: "الويدجت", icon: "square.grid.2x2.fill",
+                                color: hexColor(0xF28C3C), group: "التخصيص"),
             SettingsSectionInfo(id: "location", title: "الموقع والمواقيت", icon: "location.fill",
                                 color: hexColor(0x0E8A6D), group: "المواقيت والتنبيهات"),
             SettingsSectionInfo(id: "alarm", title: "منبه الصلاة", icon: "bell.fill",
@@ -42,6 +44,8 @@ struct SettingsView: View {
             return store.motionOn ? "مفعّلة • \(motionStyleName) • \(motionSpeedName)" : "متوقفة"
         case "fonts":
             return "\(uiFontLabel) • \(Int(store.fontScale * 100))٪"
+        case "widgets":
+            return "١٤ ويدجت • \(store.widgetStyle == "glass" ? "زجاجي" : "مصمت")"
         case "location":
             return store.cityName
         case "alarm":
@@ -51,7 +55,7 @@ struct SettingsView: View {
         case "language":
             return languageName(store.lang)
         default:
-            return "فجر 1.0"
+            return "فجر 1.1"
         }
     }
     var appearanceName: String {
@@ -166,7 +170,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("فجر").font(store.font(26, .bold))
                     Text("مواقيت • مصحف • أذكار").font(store.font(14)).foregroundColor(.secondary)
-                    Text("الإصدار 1.0").font(store.font(12)).foregroundColor(.secondary)
+                    Text("الإصدار 1.1").font(store.font(12)).foregroundColor(.secondary)
                 }
                 Spacer()
             }
@@ -219,6 +223,7 @@ struct SettingsPage: View {
             case "appearance": AppearancePage()
             case "motion": MotionPage()
             case "fonts": FontsPage()
+            case "widgets": WidgetsPage()
             case "location": LocationPage()
             case "alarm": AlarmPage()
             case "salawat": SalawatPage()
@@ -801,13 +806,13 @@ struct AboutPage: View {
     @State private var showReset = false
     var body: some View {
         PageShell(title: "حول", icon: "info.circle.fill", color: hexColor(0x5B6B7C),
-                  summary: "فجر 1.0") {
+                  summary: "فجر 1.1") {
             VStack(alignment: .leading, spacing: 12) {
                 Text("عن فجر").font(store.font(18, .bold))
                 Text("تطبيق مواقيت ومصحف وأذكار بهوية شروق هادئة: مواقيت محسوبة فلكيًا على جهازك، مصحف كامل ١١٤ سورة، أذكار بعدّادات، قبلة حقيقية، ومنبهات صلاة.")
                     .font(store.font(15)).foregroundColor(.secondary)
                 Divider()
-                infoRow("الإصدار", "1.0 (1)")
+                infoRow("الإصدار", "1.1 (2)")
                 infoRow("المدينة الحالية", store.cityName)
                 infoRow("طريقة الحساب", store.method.name)
             }
@@ -877,9 +882,106 @@ struct AboutPage: View {
         store.iqamaOn = false; store.iqamaMinutes = 15
         store.fajrWake = false; store.qiyamAlarm = false; store.bellOffRaw = ""
         store.salawatOn = true; store.salawatGoal = 100; store.salawatRepeat = "hourly"
+        store.widgetShowCountdown = true; store.widgetShowHijri = true
+        store.widgetStyle = "solid"; store.widgetLiveActivity = false
+        FajrLiveActivity.stop()
         store.lang = "ar"; store.arabicNumerals = false
         store.dateFormat = "hijriGregorian"; store.notifLang = "ar"
         Notifications.reschedule(store: store)
         store.showToast("أُعيد تعيين الإعدادات")
+    }
+}
+
+
+struct WidgetsPage: View {
+    @EnvironmentObject var store: Store
+    private let catalog: [(String, String, String)] = [
+        ("مواقيت اليوم", "clock.fill", "صغير • متوسط • كبير • قفل"),
+        ("الصلاة القادمة", "sunrise.fill", "عدّاد حي • دائري • جزيرة ديناميكية"),
+        ("نور اليوم", "sparkles", "ملخص صلاة وذكر وورد"),
+        ("آية اليوم", "book.fill", "آية تتجدد كل يوم"),
+        ("دعاء اليوم", "hands.sparkles.fill", "دعاء يتجدد كل يوم"),
+        ("السبحة", "circle.dotted", "سبّح من الشاشة الرئيسية"),
+        ("القبلة", "location.north.line.fill", "اتجاه القبلة بالدرجات"),
+        ("الأذكار", "sun.max.fill", "تقدم أذكارك اليوم"),
+        ("الورد", "bookmark.fill", "أكمل القراءة من موضعك"),
+        ("التاريخ الهجري", "moon.stars.fill", "هجري اليوم وعدّاد رمضان"),
+        ("الصلاة على النبي ﷺ", "heart.fill", "عدّاد وهدف يومي تفاعلي"),
+        ("متابعة الصلوات", "checkmark.circle.fill", "سجّل صلواتك الخمس"),
+        ("مسار الشمس", "sun.max.fill", "بين الشروق والمغرب"),
+        ("رمضان", "moon.fill", "عدّاد وإمساك وإفطار")
+    ]
+    var body: some View {
+        PageShell(title: "الويدجت", icon: "square.grid.2x2.fill",
+                  color: hexColor(0xF28C3C),
+                  summary: "١٤ ويدجت • \(store.cityName)") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("معاينة الويدجتات").font(store.font(16, .semibold))
+                Text("معاينات خفيفة للشكل فقط؛ الويدجت الحقيقي يظهر في معرض ويدجت الجهاز بعد التثبيت والتوقيع.")
+                    .font(store.font(13)).foregroundColor(.secondary)
+                LazyVStack(spacing: 10) {
+                    ForEach(Array(catalog.enumerated()), id: \.offset) { _, item in
+                        HStack(spacing: 12) {
+                            Image(systemName: item.1)
+                                .font(.system(size: 18)).foregroundColor(.white)
+                                .frame(width: 46, height: 46)
+                                .background(RoundedRectangle(cornerRadius: 14)
+                                    .fill(LinearGradient(
+                                        colors: [hexColor(0x101840), hexColor(0xF28C3C)],
+                                        startPoint: .topLeading, endPoint: .bottomTrailing)))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.0).font(store.font(15, .semibold))
+                                Text(item.2).font(store.font(12)).foregroundColor(.secondary)
+                            }
+                            Spacer()
+                        }
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: 16)
+                            .fill(Color(uiColor: .tertiarySystemGroupedBackground)))
+                    }
+                }
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .fajrCard(store).cardMotion(1)
+            ChoiceRow(title: "مظهر الويدجت",
+                      options: [("solid", "مصمت"), ("glass", "زجاجي")],
+                      selection: $store.widgetStyle,
+                      onChange: { store.syncWidgets() }).cardMotion(2)
+            ToggleRow(title: "إظهار العدّاد", subtitle: "الوقت الباقي على الصلاة القادمة",
+                      isOn: $store.widgetShowCountdown,
+                      onChange: { store.syncWidgets() }).cardMotion(3)
+            ToggleRow(title: "إظهار التاريخ الهجري", subtitle: "أسفل الويدجتات الكبيرة",
+                      isOn: $store.widgetShowHijri,
+                      onChange: { store.syncWidgets() }).cardMotion(4)
+            ToggleRow(title: "النشاط المباشر", subtitle: "الصلاة القادمة على شاشة القفل والجزيرة الديناميكية",
+                      isOn: $store.widgetLiveActivity,
+                      onChange: {
+                          store.syncWidgets()
+                          if store.widgetLiveActivity { FajrLiveActivity.start(store: store) }
+                          else { FajrLiveActivity.stop() }
+                      }).cardMotion(5)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("طريقة الإضافة").font(store.font(16, .semibold))
+                Text("١. اضغط مطولًا على الشاشة الرئيسية أو شاشة القفل.\n٢. اختر «تعديل» ثم «إضافة ويدجت».\n٣. ابحث عن «فجر» واختر الويدجت والمقاس.\n٤. اضغط مطولًا على الويدجت بعد إضافته لتخصيص المدينة والعدّاد والهجري والمظهر.\n٥. مركز التحكم: عدّل عناصره وأضف «الصلاة على النبي ﷺ» من فجر (iOS 18+).")
+                    .font(store.font(14)).foregroundColor(.secondary)
+                Text("المدينة الحالية للويدجت: \(store.cityName) — تتغير من «الموقع والمواقيت» أو من تخصيص كل ويدجت.")
+                    .font(store.font(13)).foregroundColor(.secondary)
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .fajrCard(store).cardMotion(6)
+            Button {
+                store.syncWidgets()
+                store.showToast("تم تحديث بيانات الويدجت")
+            } label: {
+                Label("تحديث الويدجتات الآن", systemImage: "arrow.clockwise")
+                    .font(store.font(15, .bold)).foregroundColor(.white)
+                    .frame(maxWidth: .infinity).padding(.vertical, 13)
+                    .background(Capsule().fill(store.palette.primary))
+            }
+            .buttonStyle(PressStyle()).cardMotion(7)
+            Text("حدود صريحة: iOS يحدد مواعيد تحديث الويدجت بنفسه، فلا يتجدد كل ثانية إلا العدّاد الحي. ومشاركة بيانات التطبيق مع الويدجت تعتمد على بقاء مجموعة التطبيق (App Group) بعد التوقيع؛ إن أسقطها التوقيع المجاني يعمل الويدجت بمدينة القاهرة وعدّاداته الخاصة بدل أن ينهار.")
+                .font(store.font(13)).foregroundColor(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading).cardMotion(8)
+        }
     }
 }

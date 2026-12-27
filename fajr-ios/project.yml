@@ -6,8 +6,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.1"
+    CURRENT_PROJECT_VERSION: "2"
 targets:
   Fajr:
     type: application
@@ -15,6 +15,14 @@ targets:
     sources:
       - path: Fajr
       - path: Shared
+    dependencies:
+      - target: FajrWidgets
+        embed: true
+    entitlements:
+      path: Fajr/Fajr.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.dx.fajr
     info:
       path: Fajr/Info.plist
       properties:
@@ -22,6 +30,11 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSLocationWhenInUseUsageDescription: يستخدم فجر موقعك لحساب مواقيت الصلاة واتجاه القبلة بدقة.
+        NSSupportsLiveActivities: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.dx.fajr
+            CFBundleURLSchemes:
+              - fajr
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -33,11 +46,39 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dx.fajr
         PRODUCT_NAME: Fajr
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         DEVELOPMENT_TEAM: ""
         CODE_SIGN_STYLE: Automatic
+  FajrWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: FajrWidgets
+      - path: Shared
+    entitlements:
+      path: FajrWidgets/FajrWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.dx.fajr
+    info:
+      path: FajrWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: فجر
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dx.fajr.widgets
+        PRODUCT_NAME: FajrWidgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: true
 schemes:
   Fajr:
     build:

@@ -96,6 +96,11 @@ final class Store: ObservableObject {
     @AppStorage("fajr.tasbeehPhrase") var tasbeehPhrase = 0
     @AppStorage("fajr.tasbeehTarget") var tasbeehTarget = 33
     @AppStorage("fajr.tasbeehTotal") var tasbeehTotal = 0
+    // Widgets (1.1)
+    @AppStorage("fajr.widget.showCountdown") var widgetShowCountdown = true
+    @AppStorage("fajr.widget.showHijri") var widgetShowHijri = true
+    @AppStorage("fajr.widget.style") var widgetStyle = "solid"
+    @AppStorage("fajr.widget.liveActivity") var widgetLiveActivity = false
 
     @Published var tab = 0
     @Published var showIntro = true
@@ -172,12 +177,14 @@ final class Store: ObservableObject {
         if set.contains(p.rawValue) { set.remove(p.rawValue) } else { set.insert(p.rawValue) }
         prayedRaw = set.sorted().joined(separator: ",")
         haptic()
+        syncWidgets()
     }
     func salawatToday() -> Int { salawatDay == todayKey() ? salawatCount : 0 }
     func addSalawat() {
         if salawatDay != todayKey() { salawatDay = todayKey(); salawatCount = 0 }
         salawatCount += 1
         haptic()
+        syncWidgets()
         if salawatCount == salawatGoal { showToast("أتممت هدف الصلاة على النبي ﷺ اليوم") }
     }
     func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
@@ -416,6 +423,7 @@ struct FajrApp: App {
 
 struct RootView: View {
     @EnvironmentObject var store: Store
+    @Environment(\.scenePhase) private var scenePhase
     var body: some View {
         ZStack {
             TabView(selection: $store.tab) {
@@ -458,6 +466,20 @@ struct RootView: View {
         }
         .onChange(of: store.showIntro) { showing in
             if !showing { Notifications.requestAndReschedule(store: store) }
+        }
+        .onAppear { store.syncWidgets() }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { store.syncWidgets() }
+        }
+        .onOpenURL { url in
+            switch url.host {
+            case "times": store.tab = 1
+            case "mushaf": store.tab = 2
+            case "adhkar": store.tab = 3
+            case "settings": store.tab = 4
+            default: store.tab = 0
+            }
+            store.showIntro = false
         }
     }
 }

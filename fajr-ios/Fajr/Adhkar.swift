@@ -13,6 +13,8 @@ struct AdhkarView: View {
     }
     private func setCount(_ value: Int, for item: Dhikr) {
         counts["\(category.id)-\(item.text.prefix(24))"] = value
+        let done = category.items.filter { count(for: $0) >= $0.count }.count
+        store.recordAdhkarProgress(done: done, total: category.items.count)
     }
     private var doneItems: Int { category.items.filter { count(for: $0) >= $0.count }.count }
     private var totalRepeats: Int { category.items.reduce(0) { $0 + $1.count } }
@@ -272,6 +274,7 @@ struct TasbeehSheet: View {
                 Button {
                     count += 1
                     store.tasbeehTotal += 1
+                    store.syncWidgets()
                     if count >= store.tasbeehTarget {
                         store.haptic(.heavy)
                         store.showToast("أتممت \(store.tasbeehTarget) من «\(FajrData.tasbeehPhrases[store.tasbeehPhrase])»")
