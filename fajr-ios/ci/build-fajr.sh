@@ -23,6 +23,9 @@ import base64, gzip, json, pathlib
 dst = pathlib.Path('fajr-ios/Fajr/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png')
 dst.write_bytes(base64.b64decode(pathlib.Path('fajr-ios/ci/AppIcon-1024.png.b64').read_text()))
 assert dst.stat().st_size > 5000, 'icon too small'
+dark = dst.parent / 'AppIcon-dark-1024.png'
+dark.write_bytes(base64.b64decode(pathlib.Path('fajr-ios/ci/AppIcon-dark-1024.png.b64').read_text()))
+assert dark.stat().st_size > 5000 and dark.read_bytes() != dst.read_bytes(), 'dark icon bad'
 # Full mushaf from Noor (114 surahs / 6236 ayahs), copied in at build time.
 raw = gzip.decompress(base64.b64decode(
     pathlib.Path('fajr-ios/ci/quran.json.gz.b64').read_text()))
@@ -50,6 +53,7 @@ assert info['CFBundleDisplayName'] == 'فجر', info
 assert str(info['CFBundleShortVersionString']) == '1.0'
 assert str(info['CFBundleVersion']) == '1'
 assert (app/'AppIcon60x60@2x.png').exists(), 'icon missing'
+assert (app/'AppIcon60x60@2x-dark.png').exists() or b'AppIcon-dark' in (app/'Assets.car').read_bytes(), 'dark icon missing'
 assert (app/'Assets.car').exists(), 'Assets.car missing'
 quran = json.loads((app/'quran.json').read_text())
 assert len(quran) == 114 and sum(len(s['ayahs']) for s in quran) == 6236
