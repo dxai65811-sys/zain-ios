@@ -37,17 +37,20 @@ struct PrayerView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     BarScrollReporter(tab: 1).id("pageTop")
-                    header.staggeredEntry(0, key: "prayer-header")
-                    hero.prayerScrub().staggeredEntry(1, key: "prayer-hero")
-                    SunArcCard().padding(.top, 14).staggeredEntry(2, key: "prayer-sunarc")
-                    timesSection.staggeredEntry(3, key: "prayer-timesSection")
-                    PrayerTrackingCard().padding(.top, 14).staggeredEntry(4, key: "prayer-tracking")
-                    FocusModeCard().padding(.top, 14).staggeredEntry(5, key: "prayer-focus")
-                    QadaCard().padding(.top, 14).staggeredEntry(6, key: "prayer-qada")
-                    nightMarks.staggeredEntry(7, key: "prayer-nightMarks")
-                    infoCard.staggeredEntry(8, key: "prayer-infoCard")
-                    tableSection.staggeredEntry(9, key: "prayer-tableSection")
-                    alertsCard.staggeredEntry(10, key: "prayer-alertsCard")
+                    header.scrollReveal(0, key: "prayer-header")
+                    hero.prayerScrub().scrollReveal(1, key: "prayer-hero")
+                    timesSection
+                    nightMarks
+                    infoCard.scrollReveal(12, key: "prayer-infoCard")
+                    alertsCard.scrollReveal(13, key: "prayer-alertsCard")
+                    // Additions below the website sections, not
+                    // cutting between them (build 106). The old
+                    // sortable table repeated timesSection and
+                    // is no longer shown.
+                    SunArcCard().padding(.top, 14).scrollReveal(14, key: "prayer-sunarc")
+                    PrayerTrackingCard().padding(.top, 14).scrollReveal(15, key: "prayer-tracking")
+                    FocusModeCard().padding(.top, 14).scrollReveal(16, key: "prayer-focus")
+                    QadaCard().padding(.top, 14).scrollReveal(17, key: "prayer-qada")
                 }
                 .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 124)
                 .scrollReporter17(tab: 1, page: 1)
@@ -241,10 +244,12 @@ struct PrayerView: View {
                     .foregroundStyle(Theme.muted(scheme))
             }
             .padding(.horizontal, 2).padding(.top, 24).padding(.bottom, 12)
+            .scrollReveal(2, key: "prayer-timesHead")
             SetCard {
                 ForEach(Array(today.ordered.enumerated()), id: \.element.prayer) { index, entry in
                     if index > 0 { SetDivider() }
                     timeRow(entry.prayer, entry.time, isNext: entry.prayer == nextPrayer)
+                        .scrollReveal(index + 3, key: "prayer-row-\(entry.prayer.rawValue)")
                 }
             }
             if PrayerDayCache.polarFallbackToday
@@ -265,10 +270,10 @@ struct PrayerView: View {
 
     func timeRow(_ prayer: Prayer, _ time: Date, isNext: Bool) -> some View {
         HStack(spacing: 13) {
-            SetIcon(symbol: prayer == .sunrise ? "sun.max.fill" : "moon.fill",
+            SetIcon(symbol: prayer.systemImage,
                     colors: isNext
                         ? [Theme.goldLight, SetPal.hex(0xa8, 0x7c, 0x1e)]
-                        : [Theme.emerald2, Theme.emeraldDeep])
+                        : prayerColors(prayer))
             VStack(alignment: .leading, spacing: 2) {
                 Text(prayer.localizedName)
                     .font(AppFont.ui(size: 15.5, weight: .semibold)).foregroundStyle(.primary)
@@ -299,21 +304,35 @@ struct PrayerView: View {
         .contentShape(Rectangle())
     }
 
+    /// Distinct colour per prayer so rows don't all read as
+    /// the same crescent (build 106).
+    func prayerColors(_ prayer: Prayer) -> [Color] {
+        switch prayer {
+        case .fajr: return [SetPal.hex(0x5b, 0x4b, 0xc4), SetPal.hex(0x3a, 0x2e, 0x8a)]
+        case .sunrise: return [SetPal.hex(0xf6, 0xb7, 0x3c), SetPal.hex(0xe0, 0x7f, 0x13)]
+        case .dhuhr: return [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)]
+        case .asr: return [SetPal.hex(0x14, 0xb8, 0xa6), SetPal.hex(0x0d, 0x7a, 0x6e)]
+        case .maghrib: return [SetPal.hex(0xc0, 0x45, 0x3a), SetPal.hex(0x8a, 0x2a, 0x20)]
+        case .isha: return [SetPal.hex(0x1b, 0x24, 0x40), SetPal.hex(0x0d, 0x14, 0x28)]
+        }
+    }
+
     // MARK: Duha / midnight / last third
 
     var nightMarks: some View {
         let marks = HomeData.nightMarks()
         return HStack(spacing: 10) {
             markCard(L10n.t("duha"), marks.duha, "sun.max.fill",
-                     [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)])
+                     [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)], reveal: 9)
             markCard(L10n.t("midnight"), marks.midnight, "moon.fill",
-                     [SetPal.hex(0x5b, 0x4b, 0xc4), SetPal.hex(0x3a, 0x2e, 0x8a)])
+                     [SetPal.hex(0x5b, 0x4b, 0xc4), SetPal.hex(0x3a, 0x2e, 0x8a)], reveal: 10)
             markCard(L10n.t("lastThird"), marks.lastThird, "sparkles",
-                     [Theme.emeraldDeep, Theme.emeraldDeep])
+                     [Theme.emeraldDeep, Theme.emeraldDeep], reveal: 11)
         }
         .padding(.top, 14)
     }
-    func markCard(_ title: String, _ time: Date, _ symbol: String, _ colors: [Color]) -> some View {
+    func markCard(_ title: String, _ time: Date, _ symbol: String, _ colors: [Color],
+                  reveal: Int = 9) -> some View {
         VStack(spacing: 5) {
             SetIcon(symbol: symbol, colors: colors)
             Text(title).font(AppFont.ui(size: 12.5, weight: .semibold))
@@ -325,6 +344,7 @@ struct PrayerView: View {
         .frame(maxWidth: .infinity).padding(.vertical, 13)
         .background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line(scheme), lineWidth: 1))
+        .scrollReveal(reveal, key: "mark-\(title)")
     }
 
     // MARK: City / method / calendar
@@ -360,7 +380,7 @@ struct PrayerView: View {
                         .font(AppFont.ui(size: 14, weight: .semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 11)
                         .background(SetPal.emerald).foregroundStyle(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 13))
+                        .clipShape(Capsule())
                 }
                 .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                 Button { MotionPrefs.presentSheet { showQibla = true } } label: {
@@ -368,7 +388,7 @@ struct PrayerView: View {
                         .font(AppFont.ui(size: 14, weight: .semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 11)
                         .background(SetPal.gold).foregroundStyle(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 13))
+                        .clipShape(Capsule())
                 }
                 .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
             }
@@ -492,8 +512,8 @@ struct PrayerView: View {
             }
             .padding(.horizontal, 15).padding(.vertical, 13)
             .background(Theme.card(scheme))
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line(scheme), lineWidth: 1))
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(Theme.line(scheme), lineWidth: 1))
             .task(id: tblQuery) {
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 if !Task.isCancelled { tblDebounced = tblQuery }
@@ -504,7 +524,7 @@ struct PrayerView: View {
             }
             .padding(4)
             .background(Theme.line(scheme).opacity(0.45))
-            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .clipShape(Capsule())
             .padding(.top, 10).padding(.bottom, 12)
             SetCard {
                 if tblTab == 0 {
@@ -603,7 +623,7 @@ struct PrayerView: View {
                 .foregroundStyle(tblTab == tag ? .white : Theme.muted(scheme))
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(tblTab == tag ? SetPal.emerald : Color.clear)
-                .clipShape(RoundedRectangle(cornerRadius: 11))
+                .clipShape(Capsule())
         }
         .buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.12))
     }

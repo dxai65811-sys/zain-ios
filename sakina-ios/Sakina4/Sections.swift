@@ -421,7 +421,7 @@ struct AdhanPage: View {
     @AppStorage("adhanFadeOn") private var fadeOn = true
     @AppStorage("adhanVibrate") private var vibrate = true
     @AppStorage("adhanFajrSpecial") private var fajrSpecial = true
-    @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("appearance") private var appearance = "light"
     @AppStorage("motionAudio") private var motionOn = true
     @State private var perPrayer: [String: String] = [:]
     @State private var navSection = "muezzins"
@@ -456,26 +456,32 @@ struct AdhanPage: View {
                                      hint: setText("٦ أصوات", "sixSounds"))
                         .padding(.top, 26).padding(.bottom, 12)
                         .id("muezzins")
-                    muezzinCard
+                        .scrollReveal(3, key: "adhan-muezzins-head")
+                    muezzinCard.scrollReveal(4, key: "adhan-muezzins")
                     AudioSectionHead(title: L10n.t("soundPerPrayer"),
                                      hint: setText("اختيار مستقل", "independentChoice"))
                         .padding(.top, 26).padding(.bottom, 12)
                         .id("prayers")
-                    perPrayerCard
+                        .scrollReveal(5, key: "adhan-perprayer-head")
+                    perPrayerCard.scrollReveal(6, key: "adhan-perprayer")
                     Text(setText("الصوت المختار لكل صلاة بيشتغل كاملًا داخل التطبيق لما تضغط على إشعار الصلاة. صوت الإشعار نفسه هو صوت نظام iOS الافتراضي، لأن iOS لا يسمح ببث أذان كامل كصوت إشعار مجدول.",
                                  "notifSoundLimitLong"))
                         .font(AppFont.ui(size: 12)).foregroundStyle(Theme.muted(scheme))
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 10)
                     applyAllButton.padding(.top, 12)
+                        .scrollReveal(7, key: "adhan-apply-all")
                     AudioSectionHead(title: setText("إعدادات التشغيل", "playbackSettings"))
                         .padding(.top, 26).padding(.bottom, 12)
                         .id("settings")
-                    controlsCard
+                        .scrollReveal(8, key: "adhan-controls-head")
+                    controlsCard.scrollReveal(9, key: "adhan-controls")
                     AudioSectionHead(title: setText("التحميل للاستخدام دون إنترنت", "downloadOfflineTitle"))
                         .padding(.top, 26).padding(.bottom, 12)
-                    offlineCard
+                        .scrollReveal(10, key: "adhan-offline-head")
+                    offlineCard.scrollReveal(11, key: "adhan-offline")
                     notificationSection.id("notify").padding(.top, 26)
+                        .scrollReveal(12, key: "adhan-notify")
                     Text(setText("سكينة ◆ أصوات الأذان — تسجيلات حقيقية", "adhanRealRecordings"))
                         .font(AppFont.ui(size: 12)).foregroundStyle(Theme.muted(scheme))
                         .frame(maxWidth: .infinity).padding(.top, 30)
@@ -1288,7 +1294,7 @@ struct RecitationsPage: View {
     @AppStorage("recitLastReader") private var lastReader = "mishary"
     @AppStorage("recitLastPosition") private var lastPosition = 0.0
     @AppStorage("recitLastDuration") private var lastDuration = 0.0
-    @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("appearance") private var appearance = "light"
     @AppStorage("motionAudio") private var motionOn = true
     /// Precomputed once when the mushaf loads: normalised
     /// name+transliteration per surah. `filtered` used to re-run
@@ -1352,6 +1358,7 @@ struct RecitationsPage: View {
                     AudioSectionHead(title: setText("القرّاء", "readersWord"),
                                      hint: setText("٥ قرّاء", "fiveReaders"))
                         .padding(.top, 24).padding(.bottom, 12)
+                        .scrollReveal(103, key: "recit-readers-head")
                     readersGrid.scrollReveal(102, key: "recit-readers")
                     Text(biText("التبديل بين القرّاء بيكمل من نفس الآية تقريبًا",
                                 "Switching reciter keeps the same ayah approximately"))
@@ -1361,8 +1368,10 @@ struct RecitationsPage: View {
                         title: setText("السور", "searchSurahs"),
                         hint: "\(L10n.num(filtered.count)) \(setText("سورة", "surah")) · \(RecitationCatalog.byID(reader).shortName)")
                         .padding(.top, 24).padding(.bottom, 12)
-                    searchBar
+                        .scrollReveal(104, key: "recit-surahs-head")
+                    searchBar.scrollReveal(105, key: "recit-search")
                     filterChips.padding(.top, 12).padding(.bottom, 4)
+                        .scrollReveal(106, key: "recit-filters")
                     // Rows are direct children of the outer
                     // LazyVStack: a nested LazyVStack is one lazy
                     // item, so all 114 rows built at once.
@@ -1374,7 +1383,9 @@ struct RecitationsPage: View {
                         }
                     }
                     playerCard.id("player").padding(.top, 22)
+                        .scrollReveal(107, key: "recit-player")
                     ayahCard.padding(.top, 18)
+                        .scrollReveal(108, key: "recit-ayah")
                     Text(setText("◆ سكينة — التلاوات", "sakinaRecitations"))
                         .font(AppFont.ui(size: 12)).foregroundStyle(Theme.muted(scheme))
                         .frame(maxWidth: .infinity).padding(.top, 26)

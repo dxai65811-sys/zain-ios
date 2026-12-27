@@ -279,11 +279,12 @@ struct WidgetPage: View {
                     // Build 86 (Dx verdict 85: page opened, no widgets
                     // visible): the widget list is FIRST and always
                     // visible; preview below it auto-mounts.
-                    allWidgetsHeader
+                    allWidgetsHeader.scrollReveal(2, key: "widget-list-head")
                     widgetRows(proxy)
-                    stageControls
+                    stageControls.scrollReveal(3, key: "widget-stage-controls")
                     stageArea.id("widgetStage")
-                    addSteps
+                        .scrollReveal(4, key: "widget-stage")
+                    addSteps.scrollReveal(5, key: "widget-steps")
                 }
                 .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 124)
                 .scrollReporter17()

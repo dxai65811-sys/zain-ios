@@ -197,8 +197,12 @@ struct MushafView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     BarScrollReporter(tab: 2).id("pageTop")
-                    header.staggeredEntry(0, key: "mushaf-header")
-                    recitationsEntry.staggeredEntry(1, key: "mushaf-recit")
+                    header.scrollReveal(0, key: "mushaf-header")
+                    // Search pinned at the top, visible on every
+                    // tab (build 106) — was buried inside the
+                    // surahs section only.
+                    searchField.scrollReveal(1, key: "mushaf-search")
+                    segmentPills.scrollReveal(2, key: "mushaf-segments")
                     if !loaded {
                         VStack(spacing: 12) {
                             ProgressView()
@@ -209,22 +213,16 @@ struct MushafView: View {
                         Text(L10n.t("loadFailed")).foregroundStyle(SetPal.muted(scheme))
                             .frame(maxWidth: .infinity).padding(.top, 60)
                     } else {
-                        continueCard.staggeredEntry(2, key: "mushaf-continue")
-                        SmartWirdCard {
-                            if let surah = continueSurah {
-                                pendingAyah = lastSurah > 0 ? max(1, lastAyah) : 1
-                                pendingReader = surah
-                            }
-                        }
-                        .padding(.top, 12).staggeredEntry(3, key: "mushaf-search")
-                        segmentPills.staggeredEntry(4, key: "mushaf-segments")
-                        if segment == 1 {
-                            ajzaList
-                        } else if segment == 2 {
-                            bookmarksList
-                        } else {
+                        if segment == 0 {
+                            continueCard.scrollReveal(3, key: "mushaf-continue")
+                                .padding(.top, 16)
                             surahsSection
+                        } else if segment == 1 {
+                            ajzaList
+                        } else {
+                            bookmarksList
                         }
+                        recitationsEntry.scrollReveal(8, key: "mushaf-recit")
                         Text(L10n.t("tapSurahReader"))
                             .font(AppFont.ui(size: 12.5)).foregroundStyle(SetPal.muted(scheme))
                             .frame(maxWidth: .infinity).padding(.top, 16)
@@ -311,6 +309,31 @@ struct MushafView: View {
                     .presentedSheetContent()
         }
     }
+    /// Capsule search, always at the top (all tabs).
+    var searchField: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "magnifyingglass")
+                .font(AppFont.ui(size: 16)).foregroundStyle(SetPal.muted(scheme))
+            TextField(L10n.t("searchSurahHint"), text: $query)
+                .font(AppFont.ui(size: 15)).autocorrectionDisabled()
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(SetPal.muted(scheme))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressVariantStyle(scale: 0.9, duration: 0.15))
+                .accessibilityLabel(biText("مسح البحث", "Clear search"))
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 6)
+        .background(SetPal.card(scheme))
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(SetPal.line(scheme), lineWidth: 1))
+        .padding(.bottom, 4)
+    }
+
     var header: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
@@ -339,18 +362,18 @@ struct MushafView: View {
                              : "\(L10n.t("surah")) \(surah.displayName) — \(L10n.num(surah.ayahs.count)) \(L10n.t("ayahs"))")
                             .font(AppFont.ui(size: 13.5)).foregroundStyle(.white.opacity(0.82))
                             .padding(.top, 4)
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Color.white.opacity(0.22))
-                                Capsule().fill(SetPal.gold2)
-                                    .frame(width: geo.size.width
-                                           * CGFloat(lastSurah > 0
-                                                     ? ReadingProgress.fraction(surah: lastSurah,
-                                                                                ayah: lastAyah)
-                                                     : 0))
+                        if lastSurah > 0 {
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(Color.white.opacity(0.22))
+                                    Capsule().fill(SetPal.gold2)
+                                        .frame(width: geo.size.width
+                                               * CGFloat(ReadingProgress.fraction(surah: lastSurah,
+                                                                                  ayah: lastAyah)))
+                                }
                             }
+                            .frame(height: 6).padding(.top, 14)
                         }
-                        .frame(height: 6).padding(.top, 14)
                     }
                     .padding(18)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -371,8 +394,8 @@ struct MushafView: View {
         }
         .padding(4)
         .background(SetPal.line(scheme).opacity(0.45))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .padding(.top, 16)
+        .clipShape(Capsule())
+        .padding(.top, 10)
     }
     func pill(_ tag: Int, _ title: String) -> some View {
         Button { MotionPrefs.perform("motionPage", .easeInOut(duration: 0.2)) { segment = tag } } label: {
@@ -380,7 +403,7 @@ struct MushafView: View {
                 .foregroundStyle(segment == tag ? .white : SetPal.muted(scheme))
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(segment == tag ? SetPal.emerald : Color.clear)
-                .clipShape(RoundedRectangle(cornerRadius: 11))
+                .clipShape(Capsule())
         }
         .buttonStyle(PressVariantStyle(scale: 0.98, duration: 0.12))
     }
@@ -396,42 +419,46 @@ struct MushafView: View {
                     .foregroundStyle(SetPal.muted(scheme))
             }
             .padding(.horizontal, 2).padding(.top, 24).padding(.bottom, 12)
-            HStack(spacing: 9) {
-                Image(systemName: "magnifyingglass")
-                    .font(AppFont.ui(size: 16)).foregroundStyle(SetPal.muted(scheme))
-                TextField(L10n.t("searchSurahHint"), text: $query)
-                    .font(AppFont.ui(size: 15)).autocorrectionDisabled()
-                if !query.isEmpty {
-                    Button { query = "" } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(SetPal.muted(scheme))
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(PressVariantStyle(scale: 0.9, duration: 0.15))
-                    .accessibilityLabel(biText("مسح البحث", "Clear search"))
-                }
-            }
-            .padding(.horizontal, 15).padding(.vertical, 13)
-            .background(SetPal.card(scheme))
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(SetPal.line(scheme), lineWidth: 1))
-            .padding(.bottom, 12)
+            .scrollReveal(4, key: "mushaf-surahsHead")
             if filtered.isEmpty {
                 Text(L10n.t("noSurahFound")).font(AppFont.ui(size: 14))
                     .foregroundStyle(SetPal.muted(scheme))
                     .frame(maxWidth: .infinity).padding(.vertical, 28)
             } else {
-                ForEach(filtered) { surah in
-                    surahRow(surah)
-                        .background(SetPal.card(scheme))
-                        .clipShape(RoundedRectangle(cornerRadius: 18))
-                        .overlay(RoundedRectangle(cornerRadius: 18)
-                            .stroke(SetPal.line(scheme), lineWidth: 1))
-                        .padding(.bottom, 8)
+                // Grouped-list style (build 106): one joined
+                // card, dividers between rows, rounded only at
+                // the group ends. Rows stay LazyVStack children.
+                ForEach(Array(filtered.enumerated()), id: \.element.id) { index, surah in
+                    groupedRow(index: index, count: filtered.count) {
+                        surahRow(surah)
+                    }
+                    .scrollReveal(index + 5, key: "surah-\(surah.n)")
                 }
             }
         }
+    }
+
+    /// Grouped-list chrome for one row of a joined card.
+    func groupedRow<Content: View>(index: Int, count: Int,
+                                   @ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 0) {
+            content()
+            if index < count - 1 {
+                SetDivider()
+            }
+        }
+        .background(SetPal.card(scheme))
+        .clipShape(UnevenRoundedRectangle(
+            topLeadingRadius: index == 0 ? 18 : 0,
+            bottomLeadingRadius: index == count - 1 ? 18 : 0,
+            bottomTrailingRadius: index == count - 1 ? 18 : 0,
+            topTrailingRadius: index == 0 ? 18 : 0))
+        .overlay(UnevenRoundedRectangle(
+            topLeadingRadius: index == 0 ? 18 : 0,
+            bottomLeadingRadius: index == count - 1 ? 18 : 0,
+            bottomTrailingRadius: index == count - 1 ? 18 : 0,
+            topTrailingRadius: index == 0 ? 18 : 0)
+            .stroke(SetPal.line(scheme), lineWidth: 1))
     }
 
     func surahRow(_ surah: Surah) -> some View {
@@ -463,62 +490,95 @@ struct MushafView: View {
         .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
 
+    /// Ajza entries matching the top search (juz number or surah).
+    var ajzaEntries: [(Int, (Int, Int), Surah)] {
+        Self.ajza.enumerated().compactMap { idx, start in
+            guard let surah = surahs.first(where: { $0.n == start.0 }) else { return nil }
+            if !debouncedQuery.isEmpty,
+               !ArabicSearch.matches(surah.name, debouncedQuery),
+               !surah.en.lowercased().contains(debouncedQuery.lowercased()),
+               "\(idx + 1)" != debouncedQuery, L10n.num(idx + 1) != debouncedQuery {
+                return nil
+            }
+            return (idx, start, surah)
+        }
+    }
+
     var ajzaList: some View {
         Group {
-            ForEach(Array(Self.ajza.enumerated()), id: \.offset) { idx, start in
-                if let surah = surahs.first(where: { $0.n == start.0 }) {
-                    NavigationLink {
-                        SurahReader(surah: surah, startAyah: start.1, allSurahs: surahs)
-                    } label: {
-                        HStack(spacing: 13) {
-                            SurahNumberBadge(text: L10n.num(idx + 1),
-                                             colors: [SetPal.gold2, SetPal.gold])
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(L10n.t("juzWord")) \(L10n.num(idx + 1))")
-                                    .font(AppFont.ui(size: 15.5, weight: .semibold))
-                                    .foregroundStyle(.primary)
-                                Text("\(L10n.t("surah")) \(surah.displayName) • \(L10n.t("ayah")) \(L10n.num(start.1))")
-                                    .font(AppFont.ui(size: 12.5))
+            if ajzaEntries.isEmpty {
+                Text(L10n.t("noSurahFound")).font(AppFont.ui(size: 14))
+                    .foregroundStyle(SetPal.muted(scheme))
+                    .frame(maxWidth: .infinity).padding(.vertical, 28)
+            } else {
+                ForEach(Array(ajzaEntries.enumerated()), id: \.element.0) { row, entry in
+                    groupedRow(index: row, count: ajzaEntries.count) {
+                        NavigationLink {
+                            SurahReader(surah: entry.2, startAyah: entry.1.1, allSurahs: surahs)
+                        } label: {
+                            HStack(spacing: 13) {
+                                SurahNumberBadge(text: L10n.num(entry.0 + 1),
+                                                 colors: [SetPal.gold2, SetPal.gold])
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(L10n.t("juzWord")) \(L10n.num(entry.0 + 1))")
+                                        .font(AppFont.ui(size: 15.5, weight: .semibold))
+                                        .foregroundStyle(.primary)
+                                    Text("\(L10n.t("surah")) \(entry.2.displayName) • \(L10n.t("ayah")) \(L10n.num(entry.1.1))")
+                                        .font(AppFont.ui(size: 12.5))
+                                        .foregroundStyle(SetPal.muted(scheme))
+                                }
+                                Spacer()
+                                Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
+                                    .font(AppFont.ui(size: 13, weight: .semibold))
                                     .foregroundStyle(SetPal.muted(scheme))
                             }
-                            Spacer()
-                            Image(systemName: L10n.isRTL ? "chevron.left" : "chevron.right")
-                                .font(AppFont.ui(size: 13, weight: .semibold))
-                                .foregroundStyle(SetPal.muted(scheme))
+                            .padding(.horizontal, 16).padding(.vertical, 14)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.horizontal, 16).padding(.vertical, 14)
-                        .contentShape(Rectangle())
+                        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                     }
-                    .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
-                    .background(SetPal.card(scheme))
-                    .clipShape(RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18)
-                        .stroke(SetPal.line(scheme), lineWidth: 1))
-                    .padding(.bottom, 8)
+                    .scrollReveal(row + 5, key: "juz-\(entry.0)")
                 }
             }
         }
         .padding(.top, 16)
     }
 
+    var filteredBookmarkedSurahs: [Surah] {
+        guard !debouncedQuery.isEmpty else { return bookmarkedSurahs }
+        return bookmarkedSurahs.filter {
+            ArabicSearch.matches($0.name, debouncedQuery)
+                || $0.en.lowercased().contains(debouncedQuery.lowercased())
+                || "\($0.n)" == debouncedQuery || L10n.num($0.n) == debouncedQuery
+        }
+    }
+    var filteredAyahBookmarks: [(Int, Int)] {
+        guard !debouncedQuery.isEmpty else { return ayahBookmarkPairs }
+        return ayahBookmarkPairs.filter { pair in
+            guard let surah = surahs.first(where: { $0.n == pair.0 }) else { return false }
+            return ArabicSearch.matches(surah.name, debouncedQuery)
+                || surah.en.lowercased().contains(debouncedQuery.lowercased())
+                || "\(pair.0)" == debouncedQuery || L10n.num(pair.0) == debouncedQuery
+        }
+    }
+
     var bookmarksList: some View {
         Group {
-            if bookmarkedSurahs.isEmpty && ayahBookmarksRaw.isEmpty {
-                Text(L10n.t("noBookmarks")).font(AppFont.ui(size: 14))
+            if filteredBookmarkedSurahs.isEmpty && filteredAyahBookmarks.isEmpty {
+                Text(debouncedQuery.isEmpty ? L10n.t("noBookmarks") : L10n.t("noSurahFound"))
+                    .font(AppFont.ui(size: 14))
                     .foregroundStyle(SetPal.muted(scheme))
                     .frame(maxWidth: .infinity).padding(.vertical, 28)
             } else {
-                Group {
-                    ForEach(bookmarkedSurahs) { surah in
+                ForEach(Array(filteredBookmarkedSurahs.enumerated()), id: \.element.id) { index, surah in
+                    groupedRow(index: index, count: filteredBookmarkedSurahs.count) {
                         surahRow(surah)
-                            .background(SetPal.card(scheme))
-                            .clipShape(RoundedRectangle(cornerRadius: 18))
-                            .overlay(RoundedRectangle(cornerRadius: 18)
-                                .stroke(SetPal.line(scheme), lineWidth: 1))
-                            .padding(.bottom, 8)
                     }
-                    ForEach(Array(ayahBookmarkPairs.enumerated()), id: \.offset) { index, pair in
-                        if let surah = surahs.first(where: { $0.n == pair.0 }) {
+                    .scrollReveal(index + 5, key: "bm-surah-\(surah.n)")
+                }
+                ForEach(Array(filteredAyahBookmarks.enumerated()), id: \.offset) { index, pair in
+                    if let surah = surahs.first(where: { $0.n == pair.0 }) {
+                        groupedRow(index: index, count: filteredAyahBookmarks.count) {
                             NavigationLink {
                                 SurahReader(surah: surah, startAyah: pair.1, allSurahs: surahs)
                             } label: {
@@ -542,12 +602,9 @@ struct MushafView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
-                            .background(SetPal.card(scheme))
-                            .clipShape(RoundedRectangle(cornerRadius: 18))
-                            .overlay(RoundedRectangle(cornerRadius: 18)
-                                .stroke(SetPal.line(scheme), lineWidth: 1))
-                            .padding(.bottom, 8)
                         }
+                        .padding(.top, index == 0 && !filteredBookmarkedSurahs.isEmpty ? 12 : 0)
+                        .scrollReveal(index + 5, key: "bm-ayah-\(pair.0)-\(pair.1)")
                     }
                 }
             }

@@ -10,6 +10,13 @@ import SwiftUI
 /// launch work can block its close timer.
 struct IntroView: View {
     let finish: () -> Void
+    init(finish: @escaping () -> Void) {
+        self.finish = finish
+        // Build 106 repair before the first frame decides
+        // motion/appearance (also hooked into DefaultsCache;
+        // idempotent, flag check only after the first run).
+        SettingsRepair106.runOnce()
+    }
     @Environment(\.colorScheme) private var scheme
     @State private var in_ = false
     @State private var finished = false
@@ -23,13 +30,17 @@ struct IntroView: View {
     }
     var body: some View {
         ZStack {
+            // Sakina green dawn (build 106): the dark ground
+            // was navy #071A2E at the top, which read as a
+            // different app. Deep emerald -> dark green ->
+            // warm gold, same glass card/tap-to-skip design.
             LinearGradient(
                 colors: scheme == .dark
-                    ? [Theme.hex(0x07, 0x1a, 0x2e),
-                       Theme.hex(0x0b, 0x3d, 0x2e),
+                    ? [Theme.hex(0x05, 0x44, 0x33),
+                       Theme.hex(0x07, 0x1a, 0x13),
                        Theme.hex(0x7a, 0x4d, 0x16)]
                     : [Theme.hex(0xe8, 0xf3, 0xec),
-                       Theme.hex(0xf7, 0xf1, 0xdf),
+                       Theme.hex(0xfa, 0xf6, 0xec),
                        Theme.hex(0xf3, 0xd9, 0xa8)],
                 startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()

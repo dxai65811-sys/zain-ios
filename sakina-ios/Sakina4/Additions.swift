@@ -142,8 +142,8 @@ struct AdditionCard<Content: View>: View {
         }
         .padding(16)
         .background(SetPal.card(scheme))
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-        .overlay(RoundedRectangle(cornerRadius: 22)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius)
             .stroke(SetPal.line(scheme), lineWidth: 1))
     }
 }

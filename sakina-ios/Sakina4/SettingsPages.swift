@@ -564,7 +564,8 @@ struct StoragePage: View {
         // re-ran the one-time migration on next launch and forced
         // every motion switch back on, undoing switches the user
         // turned off after the reset in the same session.
-        let motionFlags = ["motionDefaultsV94", "motionDefaultsV95"]
+        let motionFlags = ["motionDefaultsV94", "motionDefaultsV95",
+                           SettingsRepair106.flagKey]
             .filter { UserDefaults.standard.bool(forKey: $0) }
         // Epoch first: any notification work already in flight
         // (scheduler/focus/preview) is dropped, never re-added
@@ -712,7 +713,8 @@ struct StoragePage: View {
                     "focusMinutes", "focusCount", "motionCompass",
                     "motionAyahFollow", "methodManual", "wirdAyahCarry",
                     "wirdCreditDate", "wirdCreditMax", "wirdCarryDate",
-                    "recitSleepEnds", "motionDefaultsV94", "motionDefaultsV95"]
+                    "recitSleepEnds", "motionDefaultsV94", "motionDefaultsV95",
+                    SettingsRepair106.flagKey]
         var dict: [String: Any] = [:]
         for k in keys {
             if let v = UserDefaults.standard.object(forKey: k) { dict[k] = v }
@@ -811,7 +813,7 @@ struct StoragePage: View {
             "motionFloating", "motionToasts", "motionPress", "motionAudio",
             "motionReveal", "motionBarHide", "motionCompass",
             "motionAyahFollow", "methodManual",
-            "motionDefaultsV94", "motionDefaultsV95",
+            "motionDefaultsV94", "motionDefaultsV95", "settingsRepairV106",
             "bell-fajr", "bell-dhuhr", "bell-asr", "bell-maghrib", "bell-isha"]
         let enumValues: [String: Set<String>] = [
             "interface": ["simple", "distinctive"],
@@ -1104,6 +1106,7 @@ struct StoragePage: View {
         "motionAyahFollow", "methodManual", "wirdAyahCarry",
         "wirdCreditDate", "wirdCreditMax", "wirdCarryDate",
         "recitSleepEnds", "motionDefaultsV94", "motionDefaultsV95",
+        "settingsRepairV106",
         "bell-fajr", "bell-dhuhr", "bell-asr", "bell-maghrib", "bell-isha",
         "adhanFor_fajr", "adhanFor_dhuhr", "adhanFor_asr",
         "adhanFor_maghrib", "adhanFor_isha"]
@@ -1158,7 +1161,8 @@ struct StoragePage: View {
         // switches are post-migration values, and a false flag
         // re-ran the one-time repair on next launch, force-
         // enabling motion the user had turned off.
-        for flag in ["motionDefaultsV94", "motionDefaultsV95"] {
+        for flag in ["motionDefaultsV94", "motionDefaultsV95",
+                     SettingsRepair106.flagKey] {
             UserDefaults.standard.set(true, forKey: flag)
         }
         SakinaApp.verifyMigrationMarker()
@@ -1282,11 +1286,13 @@ struct MotionsInline: View {
         ScrollViewReader { proxy in
         VStack(alignment: .leading, spacing: 0) {
             SetSectionHead(title: L10n.t("motionSection"),
-                           side: setText("كلها اختيارية", "allOptional"))
+                           side: setText("كلها اختيارية", "allOptional"),
+                           index: 0)
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
                     SetIcon(symbol: "sparkles",
-                            colors: [SetPal.gold2, SetPal.gold])
+                            colors: [SetPal.gold2, SetPal.gold],
+                            motionIndex: 0)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(L10n.t("reduceMotion")).font(AppFont.ui(size: 16.5, weight: .bold))
                             .foregroundStyle(.white)
@@ -1311,107 +1317,107 @@ struct MotionsInline: View {
                               colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)],
                               title: setText("حركة التنقّل بين الصفحات", "pageTransitionMotion"),
                               desc: setText("الصفحة تنزلق باتجاه التبويب عند التنقل", "pageSlidesDesc"),
-                              binding: $pageOn) { demo = "page"; demoTick += 1 }
+                              binding: $pageOn, index: 1) { demo = "page"; demoTick += 1 }
                     styleSegment
                     SetDivider()
                     motionRow(symbol: "arrow.up.arrow.down",
                               colors: [SetPal.hex(0x14, 0xb8, 0xa6), SetPal.hex(0x0d, 0x7a, 0x6e)],
                               title: setText("حركات التمرير", "motionScroll"),
                               desc: setText("شريط ذهبي يبيّن تقدّمك وانت نازل", "goldProgressBar"),
-                              binding: $scrollOn) { demo = "scroll"; demoTick += 1 }
+                              binding: $scrollOn, index: 2) { demo = "scroll"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "square.3.layers.3d",
                               colors: [SetPal.hex(0x2f, 0x7f, 0xe0), SetPal.hex(0x15, 0x5b, 0xb5)],
                               title: setText("حركات دخول البطاقات", "motionEntrance"),
                               desc: setText("عناصر الصفحة تدخل ورا بعض بنعومة كل ما تفتح قسم",
                                             "entranceDesc2"),
-                              binding: $entranceOn) { demo = "entrance"; demoTick += 1 }
+                              binding: $entranceOn, index: 3) { demo = "entrance"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "star.fill",
                               colors: [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)],
                               title: setText("أيقونات الإعدادات المتحركة", "motionIcons"),
                               desc: setText("كل أيقونة في الإعدادات بتتحرك بحركتها — الجرس يرن والقلب ينبض والموقع يقفز",
                                             "iconsMotionDesc2"),
-                              binding: $iconsOn) { demo = "icons"; demoTick += 1 }
+                              binding: $iconsOn, index: 4) { demo = "icons"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "moon.fill",
                               colors: [SetPal.hex(0x3a, 0x4a, 0x8c), SetPal.hex(0x1b, 0x24, 0x40)],
                               title: setText("الهلال ثلاثي الأبعاد والميلان", "motionCrescent"),
                               desc: setText("الهلال الثلاثي يميل بهدوء في بطاقة الصلاة — إيقافه يخلّيه ثابت وأخف",
                                             "crescentMotionDesc2"),
-                              binding: $crescentOn) { demo = "crescent"; demoTick += 1 }
+                              binding: $crescentOn, index: 5) { demo = "crescent"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "number",
                               colors: [SetPal.hex(0x8b, 0x5c, 0xf6), SetPal.hex(0x63, 0x38, 0xc9)],
                               title: setText("العدّادات المتحركة", "animatedCounters"),
                               desc: setText("أرقام العدّ التنازلي والسبحة تتدحرج بدل ما تقفز",
                                             "rollingDesc2"),
-                              binding: $rollingOn) { demo = "rolling"; demoTick += 33 }
+                              binding: $rollingOn, index: 6) { demo = "rolling"; demoTick += 33 }
                     SetDivider()
                     motionRow(symbol: "hand.point.up.left.fill",
                               colors: [SetPal.hex(0x2f, 0x7f, 0xe0), SetPal.hex(0x15, 0x5b, 0xb5)],
                               title: L10n.t("motionPress"),
                               desc: L10n.t("motionPressDesc"),
-                              binding: $pressOn) { demo = "press"; demoTick += 1 }
+                              binding: $pressOn, index: 7) { demo = "press"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "hand.tap.fill",
                               colors: [SetPal.hex(0xe0, 0x55, 0x6b), SetPal.hex(0xb0, 0x2a, 0x44)],
                               title: setText("الاهتزاز عند اللمس", "hapticsOnTap"),
                               desc: setText("نبضة خفيفة مع كل ضغطة وعدّة سبحة، زي تطبيقات آيفون الأصلية",
                                             "hapticsDesc2"),
-                              binding: $hapticsOn, alwaysEnabled: true) { haptic(true) }
+                              binding: $hapticsOn, index: 8, alwaysEnabled: true) { haptic(true) }
                     SetDivider()
                     motionRow(symbol: "rectangle.stack.fill",
                               colors: [SetPal.hex(0x1a, 0x9d, 0xb5), SetPal.hex(0x0d, 0x6e, 0x80)],
                               title: L10n.t("motionCarousel"), desc: L10n.t("motionCarouselDesc"),
-                              binding: $carouselOn) { demo = "carousel"; demoTick += 1 }
+                              binding: $carouselOn, index: 9) { demo = "carousel"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "line.3.horizontal",
                               colors: [Theme.emerald2, Theme.emeraldDeep],
                               title: L10n.t("motionDrag"), desc: L10n.t("motionDragDesc"),
-                              binding: $dragOn) { demo = "drag"; demoTick += 1 }
+                              binding: $dragOn, index: 10) { demo = "drag"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "ellipsis.circle.fill",
                               colors: [SetPal.hex(0x5b, 0x4b, 0xc4), SetPal.hex(0x3a, 0x2d, 0x8f)],
                               title: L10n.t("motionFloating"), desc: L10n.t("motionFloatingDesc"),
-                              binding: $floatingOn) { demo = "floating"; demoTick += 1 }
+                              binding: $floatingOn, index: 11) { demo = "floating"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "bell.badge.fill",
                               colors: [Theme.goldLight, SetPal.hex(0xa8, 0x7c, 0x1e)],
                               title: L10n.t("motionToasts"), desc: L10n.t("motionToastsDesc"),
-                              binding: $toastsOn) {
+                              binding: $toastsOn, index: 12) {
                         toastCenterOpt?.show(L10n.t("toastTry"), icon: "sparkles")
                     }
                     SetDivider()
                     motionRow(symbol: "waveform",
                               colors: [Theme.emerald, Theme.emeraldDeep],
                               title: L10n.t("motionAudio"), desc: L10n.t("motionAudioDesc"),
-                              binding: $audioOn) { demo = "audio"; demoTick += 1 }
+                              binding: $audioOn, index: 13) { demo = "audio"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "eye.fill",
                               colors: [SetPal.hex(0x14, 0xb8, 0xa6), SetPal.hex(0x0d, 0x7a, 0x6e)],
                               title: L10n.t("motionReveal"), desc: L10n.t("motionRevealDesc"),
-                              binding: $revealOn) { demo = "reveal"; demoTick += 1 }
+                              binding: $revealOn, index: 14) { demo = "reveal"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "dock.rectangle",
                               colors: [SetPal.hex(0x3a, 0x4a, 0x8c), SetPal.hex(0x1b, 0x24, 0x40)],
                               title: L10n.t("motionBarHide"), desc: L10n.t("motionBarHideDesc"),
-                              binding: $barHideOn) { demo = "barhide"; demoTick += 1 }
+                              binding: $barHideOn, index: 15) { demo = "barhide"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "location.north.line.fill",
                               colors: [Theme.emerald, Theme.emeraldDeep],
                               title: L10n.t("motionCompass"), desc: L10n.t("motionCompassDesc"),
-                              binding: $compassOn) { demo = "compass"; demoTick += 1 }
+                              binding: $compassOn, index: 16) { demo = "compass"; demoTick += 1 }
                     SetDivider()
                     motionRow(symbol: "text.book.closed.fill",
                               colors: [SetPal.hex(0x8b, 0x5c, 0xf6), SetPal.hex(0x63, 0x38, 0xc9)],
                               title: L10n.t("motionAyahFollow"), desc: L10n.t("motionAyahFollowDesc"),
-                              binding: $ayahFollowOn) { demo = "ayah"; demoTick += 1 }
+                              binding: $ayahFollowOn, index: 17) { demo = "ayah"; demoTick += 1 }
                 }
                 .background(Theme.card(scheme))
             }
-            .clipShape(RoundedRectangle(cornerRadius: 22))
-            .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.line(scheme), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
+            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius).stroke(Theme.line(scheme), lineWidth: 1))
         }
         .id("motionsInline")
         .onChange(of: demoTick) { _, _ in
@@ -1440,7 +1446,7 @@ struct MotionsInline: View {
             .background(Theme.line(scheme).opacity(0.45))
             .clipShape(RoundedRectangle(cornerRadius: 14))
         }
-        .padding(.horizontal, 16).padding(.bottom, 124)
+        .padding(.horizontal, 16).padding(.bottom, 12)
     }
 
     private func styleButton(_ key: String, _ label: String) -> some View {
@@ -1456,10 +1462,11 @@ struct MotionsInline: View {
     }
 
     private func motionRow(symbol: String, colors: [Color], title: String, desc: String,
-                           binding: Binding<Bool>, alwaysEnabled: Bool = false,
+                           binding: Binding<Bool>, index: Int = 0,
+                           alwaysEnabled: Bool = false,
                            tryAction: @escaping () -> Void) -> some View {
         HStack(spacing: 13) {
-            SetIcon(symbol: symbol, colors: colors)
+            SetIcon(symbol: symbol, colors: colors, motionIndex: index)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(AppFont.ui(size: 15.5, weight: .semibold))
                 Text(desc).font(.caption).foregroundStyle(Theme.muted(scheme))

@@ -371,12 +371,12 @@ struct AdhkarView: View {
                 // scroll in and their entrance/reveal is seen.
                 LazyVStack(spacing: 0) {
                     BarScrollReporter(tab: 3).id("pageTop")
-                    header.staggeredEntry(0, key: "adhkar-header")
-                    categoryList.staggeredEntry(1, key: "adhkar-cats")
-                    counterCards.staggeredEntry(2, key: "adhkar-counters")
-                    SavedDuasCard().padding(.top, 14).staggeredEntry(3, key: "adhkar-duas")
-                    toolsHead.staggeredEntry(4, key: "adhkar-toolshead")
-                    toolsGrid.staggeredEntry(5, key: "adhkar-tools")
+                    header.scrollReveal(0, key: "adhkar-header")
+                    categoryList
+                    counterCards
+                    SavedDuasCard().padding(.top, 14).scrollReveal(9, key: "adhkar-duas")
+                    toolsHead.scrollReveal(10, key: "adhkar-toolshead")
+                    toolsGrid
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
@@ -443,6 +443,40 @@ struct AdhkarView: View {
         .padding(.bottom, 16)
     }
 
+    /// Morning in the morning, evening later (build 106).
+    var adhkarByTime: String {
+        let h = CityDay.gregorian.component(.hour, from: Date())
+        return (4..<15).contains(h) ? "morning" : "evening"
+    }
+    func categoryProgress(_ key: String) -> (done: Int, total: Int) {
+        let items = AdhkarData.items(for: key)
+        let counts = DhikrCounts.today
+        return (items.filter { (counts[$0.id] ?? 0) >= $0.target }.count, items.count)
+    }
+
+    func categoryProgressBar(_ key: String) -> some View {
+        let progress = categoryProgress(key)
+        return HStack(spacing: 8) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(SetPal.emerald.opacity(0.12))
+                    Capsule().fill(LinearGradient(
+                        colors: [SetPal.gold2, SetPal.gold],
+                        startPoint: .leading, endPoint: .trailing))
+                        .frame(width: geo.size.width
+                               * CGFloat(progress.done)
+                               / CGFloat(max(1, progress.total)))
+                }
+            }
+            .frame(height: 5)
+            Text("\(L10n.num(progress.done))/\(L10n.num(progress.total))")
+                .font(AppFont.ui(size: 11.5, weight: .bold))
+                .foregroundStyle(SetPal.muted(scheme))
+                .monospacedDigit()
+        }
+        .padding(.top, 4)
+    }
+
     var categoryList: some View {
         SetCard {
             ForEach(Array(AdhkarCats.list.enumerated()), id: \.element.id) { index, cat in
@@ -451,10 +485,23 @@ struct AdhkarView: View {
                     HStack(spacing: 13) {
                         SetIcon(symbol: cat.symbol, colors: cat.colors)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(cat.title).font(AppFont.ui(size: 15.5, weight: .semibold))
-                                .foregroundStyle(.primary)
+                            HStack(spacing: 6) {
+                                Text(cat.title).font(AppFont.ui(size: 15.5, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                if cat.key == adhkarByTime {
+                                    Text(biText("الآن", "Now"))
+                                        .font(AppFont.ui(size: 11, weight: .bold))
+                                        .foregroundStyle(Theme.emeraldText(scheme))
+                                        .padding(.horizontal, 8).padding(.vertical, 2)
+                                        .background(SetPal.emerald.opacity(0.12))
+                                        .clipShape(Capsule())
+                                }
+                            }
                             Text(cat.subtitle).font(AppFont.ui(size: 12.5))
                                 .foregroundStyle(SetPal.muted(scheme))
+                            // Progress on the page, not only in
+                            // the sheet (build 106).
+                            categoryProgressBar(cat.key)
                         }
                         Spacer()
                         if DhikrCounts.isComplete(cat.key) {
@@ -470,9 +517,13 @@ struct AdhkarView: View {
                             .foregroundStyle(SetPal.muted(scheme))
                     }
                     .padding(.horizontal, 16).padding(.vertical, 14)
+                    .background(cat.key == adhkarByTime
+                                ? SetPal.emerald.opacity(scheme == .dark ? 0.14 : 0.06)
+                                : Color.clear)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+                .scrollReveal(index + 1, key: "adhkar-cat-\(cat.key)")
             }
         }
         .id(refresh)
@@ -482,12 +533,14 @@ struct AdhkarView: View {
         HStack(spacing: 12) {
             bigCard(title: setText("السبحة", "tasbeeh"), subtitle: L10n.t("electronicCounter"),
                     symbol: "circle.grid.cross.fill",
-                    colors: [SetPal.hex(0x6a, 0x5a, 0xe0), SetPal.hex(0x46, 0x36, 0xa8)]) {
+                    colors: [SetPal.hex(0x6a, 0x5a, 0xe0), SetPal.hex(0x46, 0x36, 0xa8)],
+                    reveal: 7) {
                 MotionPrefs.presentSheet { sheet = .tasbeeh }
             }
             bigCard(title: setText("الصلاة على النبي ﷺ", "salawat"), subtitle: L10n.t("counterReminder"),
                     symbol: "heart.fill",
-                    colors: [SetPal.hex(0x0a, 0x6b, 0x50), SetPal.hex(0x05, 0x44, 0x33)]) {
+                    colors: [SetPal.hex(0x0a, 0x6b, 0x50), SetPal.hex(0x05, 0x44, 0x33)],
+                    reveal: 8) {
                 MotionPrefs.presentSheet { sheet = .salawat }
             }
         }
@@ -495,6 +548,7 @@ struct AdhkarView: View {
     }
 
     func bigCard(title: String, subtitle: String, symbol: String, colors: [Color],
+                 reveal: Int = 7,
                  action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
@@ -516,6 +570,7 @@ struct AdhkarView: View {
             .clipShape(RoundedRectangle(cornerRadius: 22))
         }
         .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+        .scrollReveal(reveal, key: "adhkar-big-\(title)")
     }
 
     var toolsHead: some View {
@@ -532,17 +587,18 @@ struct AdhkarView: View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
                   spacing: 12) {
             toolCard(title: setText("القبلة", "qiblaWord"), subtitle: L10n.t("liveCompassKaaba"),
-                     symbol: "location.north.circle.fill") { MotionPrefs.presentSheet { sheet = .qibla } }
+                     symbol: "location.north.circle.fill", reveal: 11) { MotionPrefs.presentSheet { sheet = .qibla } }
             toolCard(title: L10n.t("hijriCalendar"), subtitle: L10n.t("andWhiteDays"),
-                     symbol: "moon.fill") { MotionPrefs.presentSheet { sheet = .calendar } }
+                     symbol: "moon.fill", reveal: 12) { MotionPrefs.presentSheet { sheet = .calendar } }
             toolCard(title: setText("مساجد قريبة", "nearbyMosques"), subtitle: L10n.t("searchAround"),
-                     symbol: "building.columns.fill") { MotionPrefs.presentSheet { sheet = .mosques } }
+                     symbol: "building.columns.fill", reveal: 13) { MotionPrefs.presentSheet { sheet = .mosques } }
             toolCard(title: setText("الختمة", "khatma"), subtitle: L10n.t("khatmaSub"),
-                     symbol: "book.closed.fill") { MotionPrefs.presentSheet { sheet = .khatma } }
+                     symbol: "book.closed.fill", reveal: 14) { MotionPrefs.presentSheet { sheet = .khatma } }
         }
     }
 
     func toolCard(title: String, subtitle: String, symbol: String,
+                  reveal: Int = 11,
                   action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
@@ -564,6 +620,7 @@ struct AdhkarView: View {
             .overlay(RoundedRectangle(cornerRadius: 22).stroke(SetPal.line(scheme), lineWidth: 1))
         }
         .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+        .scrollReveal(reveal, key: "adhkar-tool-\(title)")
     }
 
     func applyPending() {
@@ -681,8 +738,9 @@ struct AdhkarCategorySheet: View {
                     }
                     .frame(height: 6)
                     .padding(.bottom, 6)
-                    ForEach(items) { item in
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         dhikrRow(item).id(item.id)
+                            .scrollReveal(index, key: "dhikr-\(item.id)")
                     }
                     HStack(spacing: 10) {
                         Button { resetSection() } label: {

@@ -566,23 +566,21 @@ enum HomeData {
         UserDefaults.standard.set(wirdPages + 1, forKey: "khatmaWirdToday")
     }
 
-    /// Morning + evening adhkar completion from the real tap counters.
+    /// Morning + evening adhkar completion from the real tap
+    /// counters, including taps not yet flushed to defaults
+    /// (build 106 — progress no longer lags the sheet).
     static func adhkarProgress() -> (done: Int, total: Int) {
-        // Counts belong to today only; yesterday's progress never carries over.
-        guard UserDefaults.standard.string(forKey: "dhikrCountsDate") == todayKey else {
-            let items = AdhkarData.items(for: "morning") + AdhkarData.items(for: "evening")
-            return (0, max(1, items.reduce(0) { $0 + $1.target }))
-        }
-        let raw = UserDefaults.standard.string(forKey: "dhikrCounts") ?? ""
-        var counts: [String: Int] = [:]
-        for part in raw.split(separator: ",") {
-            let pieces = part.split(separator: ":")
-            if pieces.count == 2, let v = Int(pieces[1]) { counts[String(pieces[0])] = v }
-        }
+        let counts = DhikrCounts.today
         let items = AdhkarData.items(for: "morning") + AdhkarData.items(for: "evening")
         let done = items.reduce(0) { $0 + min(counts[$1.id] ?? 0, $1.target) }
         let total = items.reduce(0) { $0 + $1.target }
         return (done, max(1, total))
+    }
+
+    /// Morning adhkar in the morning, evening later (build 106).
+    static var adhkarByTime: String {
+        let h = CityDay.gregorian.component(.hour, from: Date())
+        return (4..<15).contains(h) ? "morning" : "evening"
     }
 
     static func hijriDay(_ date: Date = Date()) -> Int {
@@ -766,7 +764,10 @@ struct FeaturesSheet: View {
                 LazyVStack(spacing: 10) {
                     feature("clock.fill", L10n.t("prayerTimes"), CityNames.display(Prefs.city.name)) { go(1) }
                     feature("book.fill", L10n.t("mushaf"), L10n.t("surahs114")) { go(2) }
-                    feature("sparkles", L10n.t("adhkar"), L10n.t("morningAdhkar")) { adhkar("morning") }
+                    feature("sparkles", L10n.t("adhkar"),
+                            L10n.t(HomeData.adhkarByTime == "morning" ? "morningAdhkar" : "eveningAdhkar")) {
+                        adhkar(HomeData.adhkarByTime)
+                    }
                     feature("circle.grid.cross.fill", L10n.t("tasbeeh"), "") { adhkar("tasbeeh") }
                     feature("hands.sparkles.fill", L10n.t("duas"), "") { adhkar("duas") }
                     feature("location.north.fill", L10n.t("qiblaWord"), L10n.t("kaabaDirection")) { MotionPrefs.presentSheet { showQibla = true } }
@@ -830,6 +831,7 @@ struct FeaturesSheet: View {
             .padding(14).background(Theme.card(scheme)).clipShape(RoundedRectangle(cornerRadius: 18))
         }
         .buttonStyle(PressStyle())
+        .scrollReveal(0, key: "feature-\(title)")
     }
 }
 
@@ -841,7 +843,8 @@ struct LearnPrayerSheet: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 10) {
-                    ForEach(PrayerDayCache.times(on: Date()).ordered, id: \.prayer) { entry in
+                    ForEach(Array(PrayerDayCache.times(on: Date()).ordered.enumerated()),
+                            id: \.element.prayer) { index, entry in
                         HStack(spacing: 12) {
                             GradientIcon(symbol: entry.prayer.systemImage,
                                          colors: [Theme.emerald, .teal], size: 40)
@@ -852,6 +855,7 @@ struct LearnPrayerSheet: View {
                         }
                         .padding(14).background(Theme.card(scheme))
                         .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .scrollReveal(index, key: "learn-\(entry.prayer.rawValue)")
                     }
                     Text("\(CityNames.display(Prefs.city.name)) • \(Fmt.hijri(Date()))")
                         .font(.subheadline).foregroundStyle(.secondary)

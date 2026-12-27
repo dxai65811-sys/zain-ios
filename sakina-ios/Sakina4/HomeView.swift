@@ -69,7 +69,7 @@ struct HomeView: View {
                     BarScrollReporter(tab: 0).id("pageTop")
                     if distinctive { distinctiveHome } else { simpleHome }
                 }
-                .padding(.horizontal, 16).padding(.bottom, 168) // clear of bar + quick-menu button
+                .padding(.horizontal, 16).padding(.bottom, 124) // clear of the floating bar
                 .scrollReporter17(tab: 0, page: 0)
             }
             .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { note in
@@ -84,15 +84,9 @@ struct HomeView: View {
             .barScrollTracking(tab: 0)
             .scrollProgressTracking(page: 0)
             .overlay(alignment: .top) { ScrollProgressOverlay(page: 0) }
-            .overlay(alignment: .bottomTrailing) {
-                FloatingQuickMenu(actions: [
-                    ("calendar", L10n.t("calendar"), { present { showCalendar = true } }),
-                    ("magnifyingglass", L10n.t("quickSearch"), { present { showSearch = true } }),
-                    ("location.north.fill", L10n.t("qiblaWord"), { present { showQibla = true } }),
-                    ("square.grid.2x2.fill", L10n.t("allSections"), { present { showFeatures = true } })
-                ])
-                .padding(.trailing, 16).padding(.bottom, 96)
-            }
+            // Build 106: no floating «+» quick menu — it covered
+            // home content; calendar/search/qibla/sections are
+            // reachable from the header, circles and search pill.
             // Theme.bg's flag is the modern ground: البسيط #F8F7F3/#0A100D,
             // المميز cream #FAF6EC / #071A13 — exactly the website.
             .background(Theme.bg(scheme, distinctive: !distinctive))
@@ -135,8 +129,8 @@ struct HomeView: View {
                 .foregroundStyle(dark ? Theme.emeraldText(.dark) : Theme.emerald2)
                 .frame(width: 44, height: 44)
                 .background(Theme.card(scheme))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line(scheme), lineWidth: 1))
+                .clipShape(Circle())
+                .overlay(Circle().stroke(Theme.line(scheme), lineWidth: 1))
         }
         .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
         .accessibilityLabel(label)
@@ -153,8 +147,8 @@ struct HomeView: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 13)
             .background(Theme.card(scheme))
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line(scheme), lineWidth: 1))
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(Theme.line(scheme), lineWidth: 1))
         }
         .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
@@ -257,21 +251,21 @@ struct HomeView: View {
 
     @ViewBuilder var distinctiveHome: some View {
         distinctiveHeader.staggeredEntry(0, key: "home-header")
-        searchPill.staggeredEntry(1, key: "home-search")
         ForEach(Array(order.enumerated()), id: \.element) { idx, card in
-            // Grouped cards (next/wird) stagger their sub-cards
-            // individually (build 99) instead of transforming
-            // one huge grouped layer.
+            // Grouped cards reveal their sub-cards individually
+            // (build 106 scrollReveal) instead of transforming
+            // one huge grouped layer; single cards reveal whole.
             distinctiveCard(card, idx: idx)
-                .modifier(GroupedCardEntry(grouped: card == "next" || card == "wird",
-                                          index: idx + 2, key: "home-\(card)"))
+                .modifier(HomeCardReveal(grouped: ["next", "wird", "grid", "quick"].contains(card),
+                                         index: idx + 1, key: "home-\(card)"))
                 .opacity(draggingCard == card ? 0.55 : 1)
                 .dragReorder(item: card, dragging: $draggingCard,
                              enabled: arranging) { from, to in
                     liveReorder(from: from, to: to, simple: false)
                 }
         }
-        customizeCard(simple: false).staggeredEntry(12, key: "home-customize")
+        searchPill.scrollReveal(11, key: "home-search")
+        customizeCard(simple: false).scrollReveal(12, key: "home-customize")
         Text(setText("سكينة — طمأنينة في كل لحظة", "sakinaTaglineFull"))
             .font(AppFont.ui(size: 13)).foregroundStyle(muted)
             .frame(maxWidth: .infinity).padding(.top, 4)
@@ -308,30 +302,20 @@ struct HomeView: View {
 
     @ViewBuilder func distinctiveCard(_ card: String, idx: Int = 0) -> some View {
         switch card {
-        case "next": VStack(spacing: 14) {
-            heroCard.staggeredEntry(idx + 2, key: "home-hero")
-            todayCarousel.staggeredEntry(idx + 3, key: "home-carousel")
-        }
+        // No «بطاقات اليوم» carousel here (build 106): its ayah/
+        // dhikr/wird/salawat slides repeated the cards below.
+        case "next": heroCard.scrollReveal(idx + 1, key: "home-hero")
         case "grid": adhkarGrid
         case "white": hijriCard
         case "ramadan": ramadanCard
         case "quick": quickAccess
         case "salawat": salawatWide
+        // No SmartWirdCard (build 106): it repeated the
+        // continue-reading card in wirdGrid.
         case "wird": VStack(spacing: 12) {
-            wirdGrid.staggeredEntry(idx + 2, key: "home-wirdgrid")
+            wirdGrid
             PrayerTrackingHomeRow { tab = 1 }
-                .staggeredEntry(idx + 3, key: "home-tracking")
-            SmartWirdCard {
-                let ls = UserDefaults.standard.integer(forKey: "lastSurah")
-                if ls > 0 {
-                    UserDefaults.standard.set(ls, forKey: "pendingSurah")
-                    UserDefaults.standard.set(
-                        max(1, UserDefaults.standard.integer(forKey: "lastAyah")),
-                        forKey: "pendingAyah")
-                }
-                tab = 2
-            }
-            .staggeredEntry(idx + 4, key: "home-smartwird")
+                .scrollReveal(idx + 3, key: "home-tracking")
         }
         case "verse": verseCard
         case "moment": momentDhikrCard
@@ -444,14 +428,15 @@ struct HomeView: View {
 
     var adhkarGrid: some View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-            gridCard("sunrise", L10n.t("morningAdhkar"), L10n.t("startYourDay"), green: true) { openAdhkar("morning") }
-            gridCard("moon", L10n.t("sleepAdhkar"), L10n.t("itsTime"), green: false) { openAdhkar("sleep") }
-            gridCard("location.north", L10n.t("qiblaWord"), L10n.t("kaabaDirection"), green: true) { present { showQibla = true } }
-            gridCard("building.columns", L10n.t("nearbyMosques"), L10n.t("searchAround"), green: false) { present { showMosques = true } }
+            gridCard("sunrise", L10n.t("morningAdhkar"), L10n.t("startYourDay"), green: true, reveal: 2) { openAdhkar("morning") }
+            gridCard("moon", L10n.t("sleepAdhkar"), L10n.t("itsTime"), green: false, reveal: 3) { openAdhkar("sleep") }
+            gridCard("location.north", L10n.t("qiblaWord"), L10n.t("kaabaDirection"), green: true, reveal: 4) { present { showQibla = true } }
+            gridCard("building.columns", L10n.t("nearbyMosques"), L10n.t("searchAround"), green: false, reveal: 5) { present { showMosques = true } }
         }
     }
 
     func gridCard(_ icon: String, _ title: String, _ sub: String, green: Bool,
+                  reveal: Int = 0,
                   action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
@@ -472,6 +457,7 @@ struct HomeView: View {
                 .stroke(green ? Color.clear : Theme.line(scheme), lineWidth: 1))
         }
         .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+        .scrollReveal(reveal, key: "grid-\(title)")
     }
 
     /// .hijri — navy card, gold moon disc, Hijri date, white-days line.
@@ -560,8 +546,11 @@ struct HomeView: View {
                 ForEach(Array(quickItems.enumerated()), id: \.element.0) { idx, item in
                     Button { trackQuick(item.0); item.3() } label: {
                         VStack(spacing: 8) {
-                            EmeraldGlassIcon(symbol: item.1, size: 52,
-                                             motionIndex: idx)
+                            Circle().fill(Theme.soft(scheme))
+                                .frame(width: 52, height: 52)
+                                .overlay(Image(systemName: item.1)
+                                    .font(AppFont.ui(size: 22, weight: .regular))
+                                    .foregroundStyle(dark ? Theme.emeraldText(.dark) : Theme.emerald2))
                             Text(item.2).font(AppFont.ui(size: 13, weight: .semibold))
                                 .foregroundStyle(ink).lineLimit(1)
                         }
@@ -571,6 +560,7 @@ struct HomeView: View {
                         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line(scheme), lineWidth: 1))
                     }
                     .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+                    .scrollReveal(idx + 2, key: "quick-\(item.0)")
                 }
             }
         }
@@ -635,8 +625,8 @@ struct HomeView: View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
             gridCard("book", L10n.t("dailyWird"),
                      "\(L10n.t("wirdToday")): \(L10n.num(HomeData.wirdPages)) \(L10n.t("ofWord")) \(L10n.num(HomeData.wirdGoal)) \(L10n.t("pagesWord"))",
-                     green: true) { openAdhkar("khatma") }
-            gridCard("star", continueTitle, continueSub, green: false) { tab = 2 }
+                     green: true, reveal: 6) { openAdhkar("khatma") }
+            gridCard("star", continueTitle, continueSub, green: false, reveal: 7) { tab = 2 }
         }
     }
 
@@ -644,7 +634,7 @@ struct HomeView: View {
     var continueTitle: String { lastSurah > 0 ? L10n.t("continueReading") : L10n.t("startReading") }
     var continueSub: String {
         lastSurah > 0 ? "\(L10n.t("surah")) \(L10n.num(lastSurah)) — \(L10n.t("ayah")) \(L10n.num(max(1, DefaultsCache.int("lastAyah"))))"
-                      : "\(L10n.t("surah")) \(L10n.t("fatihaName")) — \(L10n.num(7)) \(L10n.t("ayahs"))"
+                      : biText("ابدأ من الفاتحة", "Start with Al-Fatiha")
     }
     /// Real ayah-position progress, same as the Mushaf card.
     var continuePercent: Int {
@@ -698,7 +688,7 @@ struct HomeView: View {
             .frame(maxWidth: .infinity).padding(.vertical, 10)
             .background(dark ? .white.opacity(0.08) : .white.opacity(0.75))
             .foregroundStyle(dark ? Theme.hex(0xf2, 0xe6, 0xc4) : Theme.hex(0x3a, 0x2f, 0x12))
-            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .clipShape(Capsule())
         }
         .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
@@ -860,29 +850,38 @@ struct HomeView: View {
             iconButton("magnifyingglass", L10n.t("quickSearch")) { present { showSearch = true } }
         }
         .padding(.top, 8).staggeredEntry(0, key: "simple-header")
-        searchPill.staggeredEntry(1, key: "simple-search")
-        homeTabs.staggeredEntry(2, key: "simple-tabs")
-        ForEach(Array(simpleOrder.enumerated()), id: \.element) { idx, block in
-            simpleBlock(block)
-                .staggeredEntry(idx + 3, key: "simple-\(block)")
-                .opacity(draggingCard == block ? 0.55 : 1)
-                .dragReorder(item: block, dragging: $draggingCard,
-                             enabled: arranging) { from, to in
-                    liveReorder(from: from, to: to, simple: true)
-                }
-        }
-        reorderRow.staggeredEntry(8, key: "simple-reorder")
+        // Build 106 website order: hero prayer first, then the
+        // four shortcut circles, then the cards. Search, tabs,
+        // Ramadan and tracking sit BELOW the cards — never
+        // before the hero. No carousel / smart-wird here: they
+        // repeated the ayah, salawat and continue cards.
+        simplePrayerCard.scrollReveal(1, key: "simple-prayer")
+        prayerBtnRow.scrollReveal(2, key: "simple-prayerbtns")
+        circlesRow
+        continueRow.scrollReveal(7, key: "simple-continue")
+        adhkarTimeRow.scrollReveal(8, key: "simple-adhkar")
+        ayahRow.scrollReveal(9, key: "simple-ayah")
+        yourDaySteps
+        salawatRow.scrollReveal(14, key: "simple-salawat")
+        searchPill.scrollReveal(15, key: "simple-search")
+        homeTabs.scrollReveal(16, key: "simple-tabs")
+        ramadanCard.scrollReveal(17, key: "simple-ramadan")
+        PrayerTrackingHomeRow { tab = 1 }
+            .scrollReveal(18, key: "simple-tracking")
     }
 
     /// .home-tabs — اليوم stays, المواقيت/الأذكار navigate (website JS).
     var homeTabs: some View {
         HStack(spacing: 4) {
-            tabButton(L10n.t("todayWord"), on: true) { }
+            tabButton(L10n.t("todayWord"), on: true) {
+                NotificationCenter.default.post(
+                    name: .scrollToTop, object: nil, userInfo: ["tab": 0])
+            }
             tabButton(L10n.t("prayerTimes"), on: false) { tab = 1 }
             tabButton(L10n.t("adhkar"), on: false) { tab = 3 }
         }
         .padding(4).background(Theme.soft(scheme))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .clipShape(Capsule())
     }
 
     func tabButton(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
@@ -891,7 +890,7 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(on ? (dark ? Theme.emerald2 : Theme.card(scheme)) : Color.clear)
                 .foregroundStyle(on ? (dark ? .white : ink) : muted)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(Capsule())
         }
         .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
     }
@@ -899,21 +898,9 @@ struct HomeView: View {
     @ViewBuilder func simpleBlock(_ block: String) -> some View {
         switch block {
         case "m-prayer": VStack(spacing: 12) { simplePrayerCard; prayerBtnRow }
-        case "m-circles": VStack(spacing: 14) { circlesRow; todayCarousel }
+        case "m-circles": circlesRow
         case "m-rows": VStack(spacing: 14) {
-            ramadanCard; continueRow
-            PrayerTrackingHomeRow { tab = 1 }
-            SmartWirdCard {
-                let ls = UserDefaults.standard.integer(forKey: "lastSurah")
-                if ls > 0 {
-                    UserDefaults.standard.set(ls, forKey: "pendingSurah")
-                    UserDefaults.standard.set(
-                        max(1, UserDefaults.standard.integer(forKey: "lastAyah")),
-                        forKey: "pendingAyah")
-                }
-                tab = 2
-            }
-            eveningRow; ayahRow
+            continueRow; adhkarTimeRow; ayahRow; ramadanCard
         }
         case "m-steps": yourDaySteps
         default: salawatRow
@@ -1028,8 +1015,9 @@ struct HomeView: View {
     /// .m-circles — soft tinted rounded squares, line icons.
     var circlesRow: some View {
         HStack(spacing: 10) {
-            circleItem("moon", L10n.t("adhkar"), index: 0,
-                       bg: Theme.hex(0xe9, 0xe6, 0xfb), fg: Theme.violet) { openAdhkar("evening") }
+            circleItem(adhkarByTime == "morning" ? "sunrise" : "moon",
+                       L10n.t("adhkar"), index: 0,
+                       bg: Theme.hex(0xe9, 0xe6, 0xfb), fg: Theme.violet) { openAdhkar(adhkarByTime) }
             circleItem("location.north", L10n.t("qiblaWord"), index: 1,
                        bg: Theme.hex(0xfb, 0xf0, 0xd7), fg: Theme.hex(0xa8, 0x7c, 0x1e)) { present { showQibla = true } }
             circleItem("book", L10n.t("mushaf"), index: 2,
@@ -1045,16 +1033,26 @@ struct HomeView: View {
                     action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 9) {
-                // Emerald-glass quick icon with shine + idle
-                // motion; deterministic stagger by position
-                // (was abs(hashValue) % 4 — random every launch).
-                EmeraldGlassIcon(symbol: icon, size: 64,
-                                 motionIndex: index)
+                // Soft coloured circle (website .m-circles) —
+                // not an emerald square with a gold border.
+                Circle().fill(bg.opacity(dark ? 0.28 : 1))
+                    .frame(width: 64, height: 64)
+                    .overlay(Image(systemName: icon)
+                        .font(AppFont.ui(size: 26, weight: .regular))
+                        .foregroundStyle(fg))
                 Text(title).font(AppFont.ui(size: 14, weight: .semibold)).foregroundStyle(ink)
             }
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+        .scrollReveal(index + 3, key: "circle-\(index)")
+    }
+
+    /// Morning adhkar in the morning, evening adhkar later —
+    /// never always evening (build 106).
+    var adhkarByTime: String {
+        let h = CityDay.gregorian.component(.hour, from: Date())
+        return (4..<15).contains(h) ? "morning" : "evening"
     }
 
     /// .m-row with mini progress + badge.
@@ -1065,7 +1063,8 @@ struct HomeView: View {
                 softIcon(icon, size: 50)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(AppFont.ui(size: 17.5, weight: .semibold)).foregroundStyle(ink)
-                    Text(sub).font(AppFont.ui(size: 13.5)).foregroundStyle(muted).lineLimit(1)
+                    Text(sub).font(AppFont.ui(size: 13.5)).foregroundStyle(muted)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let fraction {
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
@@ -1079,9 +1078,11 @@ struct HomeView: View {
                     }
                 }
                 Spacer()
-                Text(badge).font(AppFont.ui(size: 12, weight: .bold))
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Theme.soft(scheme)).foregroundStyle(muted).clipShape(Capsule())
+                if !badge.isEmpty {
+                    Text(badge).font(AppFont.ui(size: 12, weight: .bold))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Theme.soft(scheme)).foregroundStyle(muted).clipShape(Capsule())
+                }
             }
             .padding(18).background(Theme.card(scheme))
             .clipShape(RoundedRectangle(cornerRadius: 24))
@@ -1091,61 +1092,74 @@ struct HomeView: View {
 
     var continueRow: some View {
         mRow(icon: "book", title: continueTitle, sub: continueSub,
-             fraction: Double(continuePercent) / 100,
-             badge: "\(L10n.num(continuePercent))٪") { tab = 2 }
+             fraction: lastSurah > 0 ? Double(continuePercent) / 100 : nil,
+             badge: lastSurah > 0 ? "\(L10n.num(continuePercent))٪" : "") { tab = 2 }
     }
 
-    /// Evening adhkar row: done items of total items, real counters.
-    var eveningStats: (done: Int, total: Int) {
-        let items = AdhkarData.items(for: "evening")
-        guard UserDefaults.standard.string(forKey: "dhikrCountsDate") == HomeData.todayKey else {
-            return (0, items.count)
-        }
-        var counts: [String: Int] = [:]
-        for part in (UserDefaults.standard.string(forKey: "dhikrCounts") ?? "").split(separator: ",") {
-            let pieces = part.split(separator: ":")
-            if pieces.count == 2, let v = Int(pieces[1]) { counts[String(pieces[0])] = v }
-        }
+    /// Morning/evening adhkar row by time of day, real counters.
+    var adhkarTimeStats: (done: Int, total: Int) {
+        let items = AdhkarData.items(for: adhkarByTime)
+        let counts = DhikrCounts.today
         return (items.filter { (counts[$0.id] ?? 0) >= $0.target }.count, items.count)
     }
 
-    var eveningRow: some View {
-        let stats = eveningStats
+    var adhkarTimeRow: some View {
+        let stats = adhkarTimeStats
         let percent = stats.total > 0 ? stats.done * 100 / stats.total : 0
-        return mRow(icon: "moon", title: L10n.t("eveningAdhkar"),
+        return mRow(icon: adhkarByTime == "morning" ? "sunrise" : "moon",
+                    title: L10n.t(adhkarByTime == "morning" ? "morningAdhkar" : "eveningAdhkar"),
                     sub: "\(L10n.num(stats.done)) \(L10n.t("ofWord")) \(L10n.num(stats.total)) \(L10n.t("adhkarWord"))",
                     fraction: Double(percent) / 100,
-                    badge: "\(L10n.num(percent))٪") { openAdhkar("evening") }
+                    badge: "\(L10n.num(percent))٪") { openAdhkar(adhkarByTime) }
     }
 
     var ayahRow: some View {
-        Button {
-            UIPasteboard.general.string = "\(HomeData.verseOfDay.0) — \(HomeData.verseOfDay.1)"
-            toastCenterOpt?.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
-        } label: {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
                 Circle().fill(Theme.soft(scheme)).frame(width: 50, height: 50)
                     .overlay(Image(systemName: "star").foregroundStyle(Theme.goldText(scheme)))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(L10n.t("verseOfDay")).font(AppFont.ui(size: 17.5, weight: .semibold)).foregroundStyle(ink)
-                    Text(HomeData.verseOfDay.0).font(AppFont.quran(size: 17))
-                        .foregroundStyle(ink).lineLimit(1)
-                }
+                Text(L10n.t("verseOfDay")).font(AppFont.ui(size: 17.5, weight: .semibold)).foregroundStyle(ink)
                 Spacer()
                 Text(HomeData.verseOfDay.1).font(AppFont.ui(size: 12, weight: .bold))
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(Theme.soft(scheme)).foregroundStyle(muted).clipShape(Capsule())
             }
-            .padding(18).background(Theme.card(scheme))
-            .clipShape(RoundedRectangle(cornerRadius: 24))
+            Text(HomeData.verseOfDay.0).font(AppFont.quran(size: 20))
+                .foregroundStyle(ink).lineSpacing(6)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button {
+                    UIPasteboard.general.string = "\(HomeData.verseOfDay.0) — \(HomeData.verseOfDay.1)"
+                    toastCenterOpt?.show(L10n.t("verseCopied"), icon: "doc.on.doc.fill")
+                } label: {
+                    Label(L10n.t("copyWord"), systemImage: "doc.on.doc")
+                        .font(AppFont.ui(size: 14, weight: .bold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 11)
+                        .background(Theme.soft(scheme)).foregroundStyle(ink)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+                Button {
+                    shareItems = ["\(HomeData.verseOfDay.0) — \(HomeData.verseOfDay.1)"]
+                    present { showShare = true }
+                } label: {
+                    Label(L10n.t("shareWord"), systemImage: "square.and.arrow.up")
+                        .font(AppFont.ui(size: 14, weight: .bold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 11)
+                        .background(Theme.emerald).foregroundStyle(.white)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+            }
         }
-        .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+        .padding(18).background(Theme.card(scheme))
+        .clipShape(RoundedRectangle(cornerRadius: 24))
     }
 
     /// يومك ببساطة — three tappable steps with check circles.
     var yourDaySteps: some View {
         let next = PrayerDayCache.nextAndPrevious(at: Date()).next
-        let stats = eveningStats
+        let stats = adhkarTimeStats
         return VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(L10n.t("yourDaySimple")).font(AppFont.ui(size: 23, weight: .bold)).foregroundStyle(ink)
@@ -1153,16 +1167,21 @@ struct HomeView: View {
             }
             .padding(.top, 16)
             stepRow("pray", "\(L10n.t("prayStep")) \(next.0.localizedName)",
-                    "\(remainText(next.1.timeIntervalSinceNow)) — \(bellOn(next.0) ? L10n.t("bellEnabled") : L10n.t("bellDisabled"))")
+                    "\(remainText(next.1.timeIntervalSinceNow)) — \(bellOn(next.0) ? L10n.t("bellEnabled") : L10n.t("bellDisabled"))",
+                    reveal: 11)
             stepRow("wird", L10n.t("readWird"),
-                    "\(L10n.t("wirdToday")): \(L10n.num(HomeData.wirdPages)) \(L10n.t("ofWord")) \(L10n.num(HomeData.wirdGoal)) \(L10n.t("pagesWord"))")
-            stepRow("adhkar", L10n.t("eveningAdhkar"),
-                    "\(L10n.num(stats.done)) \(L10n.t("ofWord")) \(L10n.num(stats.total)) \(L10n.t("adhkarWord"))")
+                    "\(L10n.t("wirdToday")): \(L10n.num(HomeData.wirdPages)) \(L10n.t("ofWord")) \(L10n.num(HomeData.wirdGoal)) \(L10n.t("pagesWord"))",
+                    reveal: 12)
+            stepRow("adhkar-\(adhkarByTime)",
+                    L10n.t(adhkarByTime == "morning" ? "morningAdhkar" : "eveningAdhkar"),
+                    "\(L10n.num(stats.done)) \(L10n.t("ofWord")) \(L10n.num(stats.total)) \(L10n.t("adhkarWord"))",
+                    reveal: 13)
         }
         .id(refresh)
     }
 
-    func stepRow(_ id: String, _ title: String, _ detail: String) -> some View {
+    func stepRow(_ id: String, _ title: String, _ detail: String,
+                 reveal: Int = 11) -> some View {
         let key = "step-\(HomeData.todayKey)-\(id)"
         let done = UserDefaults.standard.bool(forKey: key)
         return Button {
@@ -1188,6 +1207,7 @@ struct HomeView: View {
             .clipShape(RoundedRectangle(cornerRadius: 24))
         }
         .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+        .scrollReveal(reveal, key: "step-\(id)")
     }
 
     /// .m-salawat — emerald row, gold pill.
@@ -1518,8 +1538,7 @@ struct TodayCarousel: View {
                                     .animation(MotionPrefs.rolling
                                                ? .timingCurve(0.32, 0.9, 0.3, 1, duration: 0.32)
                                                : nil, value: slide.big)
-                                    .foregroundStyle(.white).lineLimit(2)
-                                    .minimumScaleFactor(0.75)
+                                    .foregroundStyle(.white)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .padding(.top, 8).padding(.bottom, 4)
                                 Text(slide.sub).font(AppFont.ui(size: 13.5))
@@ -1538,7 +1557,7 @@ struct TodayCarousel: View {
                                 .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
                             }
                             .padding(18)
-                            .frame(width: geo.size.width * 0.86, height: 178, alignment: .leading)
+                            .frame(width: geo.size.width * 0.86, height: 206, alignment: .leading)
                             .background(
                                 ZStack(alignment: .bottomTrailing) {
                                     LinearGradient(colors: slide.colors,
@@ -1570,7 +1589,7 @@ struct TodayCarousel: View {
                             carouselReset += 1
                         })
             }
-            .frame(height: 186)
+            .frame(height: 214)
             .clipped()
             HStack(spacing: 0) {
                 ForEach(0..<slides.count, id: \.self) { i in
@@ -1690,4 +1709,16 @@ struct TodayCarousel: View {
 /// its own gate; the crescent itself still renders at rest.
 private struct VisibleCrescent: View {
     var body: some View { TripleCrescent() }
+}
+
+/// Build 106: single home cards scroll-reveal whole; grouped
+/// cards (grids) reveal their sub-cards individually instead.
+struct HomeCardReveal: ViewModifier {
+    let grouped: Bool
+    let index: Int
+    let key: String
+    func body(content: Content) -> some View {
+        if grouped { content }
+        else { content.scrollReveal(index, key: key) }
+    }
 }

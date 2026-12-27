@@ -241,6 +241,7 @@ struct RootView: View {
     /// re-entry flash). Styles slide/fade/stack/cube match
     /// the «جرّبها» demo exactly; page switch off = instant.
     @State private var tooltipTask: Task<Void, Never>? = nil
+    @State private var entranceRestoreTask: Task<Void, Never>? = nil
     @State private var entranceForCurrent = true
     @State private var tabDirection = 1
     @AppStorage("interface") private var interface = "simple"
@@ -259,6 +260,12 @@ struct RootView: View {
     @State private var sheetsRetained = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage("motionBarHide") private var barHideMotion = true
+    @AppStorage("motionBar") private var barMotion = true
+    /// Indicator/tooltip motion: own bar switch (build
+    /// 106), never the page-motion or bar-hide switch.
+    private var barMotionOn: Bool {
+        barMotion && !reduceAll && !systemReduce
+    }
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @Environment(\.colorScheme) private var scheme
     @AppStorage("motionReduceAll") private var reduceAll = false
@@ -279,9 +286,15 @@ struct RootView: View {
         barHidden = false
         barScroll.lastY = 0
         activationSeq += 1; activations[newTab] = activationSeq
-        // Cards settled on tab switch: the directional page
-        // slide carries the motion (no transparent flash).
+        // First-screen cards settled during the directional
+        // page slide (no transparent flash), then entrance
+        // RE-ARMS once the slide lands (build 106: it was
+        // set false and never restored, killing all card
+        // scroll motion after the first tab switch).
+        // Below-fold cards stay pending meanwhile and
+        // animate when scrolled into view.
         entranceForCurrent = false
+        entranceRestoreTask?.cancel()
         tabDirection = newTab > tab ? 1 : -1
         ScrollActivity.shared.reset()
         tooltipTask?.cancel()
@@ -291,11 +304,19 @@ struct RootView: View {
         } else {
             tab = newTab
         }
+        let settleMs: UInt64 = (pageMotion && !reduceAll
+            && !systemReduce) ? 560 : 120
+        entranceRestoreTask = Task {
+            try? await Task.sleep(nanoseconds: settleMs * 1_000_000)
+            guard !Task.isCancelled, tab == newTab else { return }
+            entranceForCurrent = true
+        }
         // Website tooltip on EVERY tab switch, promptly.
-        if MotionPrefs.page {
+        // Gated by the bar switch, not page motion (106).
+        if barMotionOn {
             tooltipTask = Task {
                 try? await Task.sleep(nanoseconds: 120_000_000)
-                guard !Task.isCancelled, MotionPrefs.page,
+                guard !Task.isCancelled, barMotionOn,
                       !barHidden else { return }
                 withAnimation(.easeOut(duration: 0.18)) { barTip = true }
                 try? await Task.sleep(nanoseconds: 800_000_000)
@@ -499,12 +520,15 @@ struct RootView: View {
                 }
             }
         }
-        // Bottom clearance for the floating bar is each
-        // page's own bottom content padding (>=124pt, bar
-        // top sits ~109pt above the screen bottom; Home
-        // 168pt clears the + button too) so the last card
-        // can always scroll clear of the bar (build 98
-        // video: adhkar/mushaf cards clipped under it).
+        // Bottom clearance is each page's own content
+        // padding (124pt; Home 168pt for the + button).
+        // Bar top sits ~113pt above the screen bottom
+        // (34 safe area + 12 padding + ~67 bar), so 124
+        // is only ~11pt clear of the bar — not excessive
+        // while the bar is present. The build-105 huge
+        // blank gap was the bar hiding and never returning
+        // on scroll up (stale-lastY bug, fixed below),
+        // leaving that clearance empty.
         // Top mask (build 98 video: mushaf/home header and
         // search clipped under the status bar): page
         // NavigationStacks extend their scroll content
@@ -553,13 +577,18 @@ struct RootView: View {
                                                 .background(Theme.emerald)
                                                 .clipShape(Capsule())
                                                 .fixedSize()
-                                                .offset(y: barTip ? -18 : -14)
+                                                .offset(y: -18)
                                         }
                                     }
                             }
                         }
                         .frame(height: 28)
-                        .transition(.opacity)
+                        // Rise + fade in, sink + fade out (106).
+                        .transition(.asymmetric(
+                            insertion: .offset(y: 8)
+                                .combined(with: .opacity),
+                            removal: .offset(y: 4)
+                                .combined(with: .opacity)))
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                     }
@@ -672,13 +701,11 @@ struct RootView: View {
             if let target = note.userInfo?["tab"] as? Int { tabBinding.wrappedValue = target }
         }
         .onChange(of: barHideMotion) { _, on in
-            if !on {
-                barHidden = false
-                barTip = false
-                tooltipTask?.cancel()
-            }
+            // Bar-hide off = bar always visible. Tooltip /
+            // indicator keep their own bar switch (106).
+            if !on { barHidden = false }
         }
-        .onChange(of: pageMotion) { _, on in
+        .onChange(of: barMotion) { _, on in
             if !on {
                 tooltipTask?.cancel()
                 barTip = false
@@ -692,6 +719,7 @@ struct RootView: View {
         }
         .onDisappear {
             tooltipTask?.cancel()
+            entranceRestoreTask?.cancel()
             if sheetsRetained {
                 sheetsRetained = false
                 sheets.release()
@@ -707,10 +735,18 @@ struct RootView: View {
                   let info = note.userInfo,
                   let pageTab = info["tab"] as? Int, pageTab == tab,
                   let y = info["y"] as? CGFloat else { return }
-            // Website: hide scrolling down past 150, show on any
-            // scroll up or near the top (y < 70).
-            if y < 70 {
+            // Website (Dx, build 106): hide scrolling down
+            // past 150, show IMMEDIATELY on any scroll up
+            // or near the top (y < 70). Direction comes
+            // with the post: sparse posts left lastY stale
+            // (the hide point), so scroll-up at y=800 read
+            // as still below lastY=160 and the bar only
+            // returned at the page top.
+            let direction = info["direction"] as? Int
+            if y < 70 || direction == -1 {
                 if barHidden { barHidden = false }
+            } else if direction == 1 {
+                if y > 150 && !barHidden { barHidden = true }
             } else if y > 150 && y > barScroll.lastY + 1 {
                 if !barHidden { barHidden = true }
             } else if y < barScroll.lastY - 1 {
@@ -902,10 +938,14 @@ struct WebsiteTabBar: View {
     var visible: Bool = true
     var motionActive: Bool = true
     @AppStorage("motionIcons") private var iconsOn = true
+    @AppStorage("motionBar") private var barOn = true
     @AppStorage("motionReduceAll") private var reduceAll = false
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @Environment(\.colorScheme) private var scheme
     @Namespace private var indicatorNS
+    private var barMotionOn: Bool {
+        barOn && !reduceAll && !systemReduce
+    }
     @State private var selectionSeq = 0
 
     struct Item {
@@ -929,15 +969,22 @@ struct WebsiteTabBar: View {
         }
         .padding(6)
         .background(
-            // Build 99: near-opaque ground instead of live
-            // ultra-thin blur re-sampled every scroll frame.
-            RoundedRectangle(cornerRadius: 24)
-                .fill(Theme.card(scheme).opacity(1))
+            // Build 106 glass like the website: live blur
+            // material under an 88% card tint (was 100%
+            // opaque, no blur — Dx/audit). One bar-sized
+            // material layer, not per-card.
+            ZStack {
+                RoundedRectangle(cornerRadius: 24)
+                    .fill(.ultraThinMaterial)
+                RoundedRectangle(cornerRadius: 24)
+                    .fill(Theme.card(scheme).opacity(0.88))
+            }
         )
         .overlay(RoundedRectangle(cornerRadius: 24)
             .stroke(Theme.line(scheme), lineWidth: 1))
         .shadow(color: Theme.hex(0x04, 0x1e, 0x14).opacity(0.18), radius: 8, y: 5)
-        .animation(MotionPrefs.page ? MotionPrefs.indicatorCurve : nil, value: tab)
+        // Sliding indicator: bar switch, not page (106).
+        .animation(barMotionOn ? MotionPrefs.indicatorCurve : nil, value: tab)
         .onChange(of: tab) { _, _ in selectionSeq += 1 }
     }
 
@@ -993,13 +1040,15 @@ extension Notification.Name {
 }
 
 extension View {
-    /// ONE merged scroll observer per tab page (build
-    /// 105): a single onScrollGeometryChange feeds both
-    /// bar hide/show and the gold progress fraction,
-    /// ending the dual tracking. Bar posts are sparse —
-    /// only threshold/direction changes reach RootView;
-    /// progress posts only on .002 bucket changes.
-    /// Silent while both switches are off / Reduce Motion.
+    /// ONE merged scroll observer per tab page: a single
+    /// onScrollGeometryChange (iOS 18) feeds bar hide/show
+    /// + fast-scroll detection. Bar posts are sparse —
+    /// only threshold/direction changes reach RootView,
+    /// each carrying its direction so scroll-up always
+    /// brings the bar back (build 106). On iOS 17 this
+    /// is a no-op and ScrollReporter17 on the page's
+    /// content container is the bar-hide fallback (an
+    /// outer frame cannot measure scroll offset).
     func barScrollTracking(tab: Int) -> some View {
         modifier(BarScrollTracking(tab: tab))
     }
@@ -1011,7 +1060,6 @@ struct BarScrollTracking: ViewModifier {
     @AppStorage("motionReduceAll") private var reduceAll = false
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     @State private var lastY: CGFloat = -100
-    @State private var lastFraction: CGFloat = -1
     @State private var lastDirection = 0
     @State private var wasNearTop = true
     @State private var wasPastHide = false
@@ -1031,12 +1079,8 @@ struct BarScrollTracking: ViewModifier {
             } action: { _, point in
                 guard tracking else { return }
                 ScrollActivity.shared.note(y: point.y)
-                if scrollOn, abs(point.x - lastFraction) > 0.002 {
-                    lastFraction = point.x
-                    NotificationCenter.default.post(
-                        name: .scrollProgress, object: nil,
-                        userInfo: ["f": point.x, "page": tab])
-                }
+                // Gold progress strip removed (build 106):
+                // no progress fraction is posted.
                 guard barHideOn else { lastY = point.y; return }
                 let y = point.y
                 let direction = y > lastY + 1 ? 1
@@ -1050,7 +1094,8 @@ struct BarScrollTracking: ViewModifier {
                     || (y > 150 && direction != lastDirection) {
                     NotificationCenter.default.post(
                         name: .barScrollOffset, object: nil,
-                        userInfo: ["tab": tab, "y": y])
+                        userInfo: ["tab": tab, "y": y,
+                                   "direction": direction])
                 }
                 wasNearTop = nearTop
                 wasPastHide = y > 150

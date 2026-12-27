@@ -30,6 +30,12 @@ enum DefaultsCache {
     private static var observer: NSObjectProtocol?
     private static func ensureObserver() {
         guard observer == nil else { return }
+        // Build 106 settings repair, before the observer is
+        // registered so its defaults writes cannot re-enter
+        // this cache. First touch is the intro/RootView
+        // render, i.e. before any page reads the repaired
+        // switches for real. Idempotent; see below.
+        SettingsRepair106.runOnce()
         observer = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification,
             object: nil, queue: nil) { _ in
@@ -139,11 +145,24 @@ enum Theme {
         }
     }
     static let violet = hex(0x5b, 0x4b, 0xc4)
-    /// Page ground follows the chosen accent too (was always the
-    /// emerald cream/green, so black+gold and navy only recoloured
-    /// fills while every page ground stayed emerald-tinted).
-    static func bg(_ scheme: ColorScheme, distinctive: Bool = false) -> Color {
-        if distinctive {
+    /// Chosen interface (build 106): «البسيط» is the default
+    /// and its identity now applies APP-WIDE — every tab page,
+    /// sheet and settings page shares the same ground/card/
+    /// line/soft, not Home alone. Before 106 only Home (and
+    /// the RootView ground behind it) used the simple ground
+    /// while Prayer/Mushaf/Adhkar/Settings stayed on the
+    /// distinctive cream, so «البسيط» read as a Home-only skin.
+    static var isSimpleInterface: Bool {
+        (DefaultsCache.string("interface") ?? "simple") != "distinctive"
+    }
+    /// One corner radius for page cards across the app
+    /// (build 106 unification; rows/tiles keep their own).
+    static let cardRadius: CGFloat = 20
+    /// Page ground for an interface, named honestly:
+    /// simple = modern #F8F7F3 / #0A100D; distinctive =
+    /// website cream/green, following the accent theme.
+    static func pageGround(_ scheme: ColorScheme, simple: Bool) -> Color {
+        if simple {
             return scheme == .dark ? hex(0x0a, 0x10, 0x0d) : hex(0xf8, 0xf7, 0xf3)
         }
         switch accent {
@@ -155,7 +174,21 @@ enum Theme {
             return scheme == .dark ? hex(0x07, 0x1a, 0x13) : hex(0xfa, 0xf6, 0xec)
         }
     }
+    /// Legacy entry point kept for call sites outside this
+    /// file. WARNING, inverted name: the `distinctive:` flag
+    /// historically meant the SIMPLE (modern) ground — Home
+    /// passed `distinctive: !distinctive` and Ramadan passed
+    /// `true` for a simple-looking page. The flag is now
+    /// ignored: the ground always follows the interface the
+    /// user actually chose, on every page. New code should
+    /// call pageGround(_:simple:) or bg(_:) with no flag.
+    static func bg(_ scheme: ColorScheme, distinctive: Bool = false) -> Color {
+        pageGround(scheme, simple: isSimpleInterface)
+    }
     static func card(_ scheme: ColorScheme) -> Color {
+        if isSimpleInterface {
+            return scheme == .dark ? hex(0x15, 0x1d, 0x18) : Color.white
+        }
         switch accent {
         case "blackgold":
             return scheme == .dark ? hex(0x1c, 0x17, 0x0e) : Color.white
@@ -186,6 +219,9 @@ enum Theme {
         }
     }
     static func line(_ scheme: ColorScheme) -> Color {
+        if isSimpleInterface {
+            return scheme == .dark ? hex(0x22, 0x30, 0x2a) : hex(0xe6, 0xe4, 0xda)
+        }
         switch accent {
         case "blackgold":
             return scheme == .dark ? hex(0x38, 0x2e, 0x1a) : hex(0xe9, 0xdd, 0xc4)
@@ -196,6 +232,9 @@ enum Theme {
         }
     }
     static func soft(_ scheme: ColorScheme) -> Color {
+        if isSimpleInterface {
+            return scheme == .dark ? hex(0x12, 0x20, 0x19) : hex(0xef, 0xf3, 0xee)
+        }
         switch accent {
         case "blackgold":
             return scheme == .dark ? hex(0x24, 0x1d, 0x10) : hex(0xf3, 0xea, 0xd6)
@@ -256,6 +295,10 @@ enum AppFont {
         let weight: Font.Weight
         var width: UIFont.Width = .standard
         var quranDelta: CGFloat = 0
+        /// Qur'an/display designs when they differ from the
+        /// interface design (build 106 default below).
+        var quranDesign: Font.Design? = nil
+        var displayDesign: Font.Design? = nil
     }
     private static var spec: Spec {
         switch family {
@@ -268,7 +311,17 @@ enum AppFont {
         case "times": return Spec(design: .serif, weight: .regular, width: .condensed)
         case "courier": return Spec(design: .monospaced, weight: .regular)
         case "heavy": return Spec(design: .default, weight: .heavy)
-        default: return Spec(design: .serif, weight: .regular)
+        // Default (build 106): website-like — clean system
+        // sans for the interface (the site's Arabic is a
+        // geometric sans; no font is embedded, so this is
+        // the honest on-device equivalent), rounded for
+        // display headings/numerals, serif ONLY for Qur'an
+        // text. Before 106 the default was system serif
+        // everywhere, which matched neither the website
+        // nor its own Fonts-page description.
+        default: return Spec(design: .default, weight: .regular,
+                             quranDesign: .serif,
+                             displayDesign: .rounded)
         }
     }
     static var design: Font.Design { spec.design }
@@ -383,12 +436,12 @@ enum AppFont {
     /// least the table weight (caller bold is preserved).
     static func display(size: CGFloat, weight: Font.Weight = .bold) -> Font {
         scaled(size: size, weight: bumped(weight),
-               design: spec.design, width: spec.width)
+               design: spec.displayDesign ?? spec.design, width: spec.width)
     }
     /// Qur'an text: exact table weight/design/width, Georgia +2pt.
     static func quran(size: CGFloat) -> Font {
         scaled(size: size + spec.quranDelta, weight: spec.weight,
-               design: spec.design, width: spec.width)
+               design: spec.quranDesign ?? spec.design, width: spec.width)
     }
     /// Mushaf reader text at the user's chosen size EXACTLY: the
     /// reader's own 16-40pt control is its accessibility size, so
@@ -425,7 +478,7 @@ enum AppFont {
         var font = UIFont.systemFont(ofSize: size + spec.quranDelta,
                                      weight: uiWeight, width: spec.width)
         let uiDesign: UIFontDescriptor.SystemDesign?
-        switch spec.design {
+        switch spec.quranDesign ?? spec.design {
         case .rounded: uiDesign = .rounded
         case .serif: uiDesign = .serif
         case .monospaced: uiDesign = .monospaced
@@ -933,5 +986,83 @@ extension CalculationMethod {
     var localizedName: String {
         let v = L10n.t("method_\(rawValue)")
         return v.hasPrefix("method_") ? name : v
+    }
+}
+
+/// Settings repair migration (build 106), run exactly once
+/// on update. Dx's phone reached 105 with motion switches
+/// stored OFF (older builds / the v94 fill-missing-only
+/// migration never repaired stored-off values) and a dark/
+/// system appearance, while the website defaults are
+/// motion ON and light. This forces, once: every motion
+/// switch ON, reduce-all OFF, haptics ON, appearance
+/// light, and a valid interface value (a deliberate
+/// «المميز» choice is NOT reset — only missing/invalid
+/// values become «البسيط», the default). After this run
+/// every switch is the user's again. System Reduce Motion
+/// is still respected everywhere regardless.
+///
+/// Done-marker: defaults flag + marker files in Application
+/// Support and Documents (same pattern as the v95 repair),
+/// so a full data reset — which wipes defaults but neither
+/// directory — cannot re-arm the force-on. SettingsPages
+/// reset/restore also preserve the flag. Marker files are
+/// written off the launch path; the flag is set first, so
+/// even a kill before the file write cannot re-run the
+/// repair in this install (only a reset in that window
+/// could, and reset preserves the flag).
+enum SettingsRepair106 {
+    static let flagKey = "settingsRepairV106"
+    private static var markerURLs: [URL] {
+        [.applicationSupportDirectory, .documentDirectory].compactMap {
+            FileManager.default.urls(for: $0, in: .userDomainMask).first?
+                .appendingPathComponent("settingsRepairV106.done")
+        }
+    }
+    private static var done: Bool {
+        if UserDefaults.standard.bool(forKey: flagKey) { return true }
+        return markerURLs.contains {
+            FileManager.default.fileExists(atPath: $0.path)
+        }
+    }
+    static func runOnce() {
+        let defaults = UserDefaults.standard
+        guard !done else {
+            // Marker survived a reset that wiped the flag:
+            // restore the flag copy WITHOUT touching switches.
+            if !defaults.bool(forKey: flagKey) {
+                defaults.set(true, forKey: flagKey)
+            }
+            return
+        }
+        defaults.set(true, forKey: flagKey)
+        for key in ["motionPage", "motionScroll", "motionEntrance",
+                    "motionIcons", "motionCrescent", "motionRolling",
+                    "motionCarousel", "motionDrag", "motionFloating",
+                    "motionPress", "motionToasts", "motionAudio",
+                    "motionReveal", "motionBarHide", "motionCompass",
+                    "motionAyahFollow", "haptics"] {
+            defaults.set(true, forKey: key)
+        }
+        defaults.set(false, forKey: "motionReduceAll")
+        // Website default appearance is light; repair the
+        // old dark/system default once (re-pickable anytime
+        // in Settings > Appearance / Interface).
+        if defaults.string(forKey: "appearance") != "light" {
+            defaults.set("light", forKey: "appearance")
+        }
+        let interface = defaults.string(forKey: "interface")
+        if interface != "simple" && interface != "distinctive" {
+            defaults.set("simple", forKey: "interface")
+        }
+        let urls = markerURLs
+        DispatchQueue.global(qos: .utility).async {
+            for url in urls {
+                try? FileManager.default.createDirectory(
+                    at: url.deletingLastPathComponent(),
+                    withIntermediateDirectories: true)
+                try? Data("done".utf8).write(to: url, options: .atomic)
+            }
+        }
     }
 }

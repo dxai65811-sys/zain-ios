@@ -28,7 +28,7 @@ struct CalendarSheet: View {
                 }
                 .padding(16)
             }
-            .background(Theme.bg(scheme, distinctive: false))
+            .background(Theme.bg(scheme))
             .navigationTitle(L10n.t("hijriCalendar"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L10n.t("doneWord")) { MotionPrefs.presentSheet { dismiss() } }.buttonStyle(PressVariantStyle(scale: 0.94, duration: 0.15)) } }

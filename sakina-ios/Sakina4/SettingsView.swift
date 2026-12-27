@@ -355,8 +355,8 @@ struct SetCard<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) { content }
             .background(SetPal.card(scheme))
-            .clipShape(RoundedRectangle(cornerRadius: 22))
-            .overlay(RoundedRectangle(cornerRadius: 22).stroke(SetPal.line(scheme), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
+            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius).stroke(SetPal.line(scheme), lineWidth: 1))
     }
 }
 
@@ -396,14 +396,19 @@ struct SetSectionHead: View {
     @Environment(\.colorScheme) private var scheme
     let title: String
     let side: String
+    /// Sequential position in the page (build 106): heads
+    /// reveal in order instead of all sharing index 0.
+    var index: Int = 0
     var body: some View {
         HStack {
             Text(title).font(.headline)
             Spacer()
             Text(side).font(.caption).foregroundStyle(SetPal.muted(scheme))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 22).padding(.bottom, 10)
-        .settingsRowEntry(0, key: "head-\(title)")
+        .scrollReveal(index, key: "head-\(title)")
+        .background(SetPal.bg(scheme))
     }
 }
 
@@ -453,7 +458,7 @@ struct SetDoneButton: View {
 struct SettingsView: View {
     @AppStorage("interface") private var interface = "simple"
     @AppStorage("language") private var language = ""
-    @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("appearance") private var appearance = "light"
     @AppStorage("cityName") private var cityName = CityPreset.cairo.name
     @AppStorage("method") private var method = CalculationMethod.egyptian.rawValue
     @AppStorage("salawatOn") private var salawatOn = false
@@ -497,10 +502,11 @@ struct SettingsView: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         BarScrollReporter(tab: 4).id("pageTop")
                         header.settingsRowEntry(0, key: "set-header")
+                            .background(SetPal.bg(scheme))
                         perksCard.settingsRowEntry(1, key: "set-perks")
                         settingsRows(proxy)
-                        readingSection.settingsRowEntry(17, key: "set-reading")
-                        footer.settingsRowEntry(18, key: "set-footer")
+                        footer.scrollReveal(23, key: "set-footer")
+                            .background(SetPal.bg(scheme))
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 140)
@@ -648,72 +654,74 @@ struct SettingsView: View {
     // group made icons share pop/idle/shine phase and one tap
     // burst every icon with the same index.
     @ViewBuilder private func settingsRows(_ proxy: ScrollViewProxy) -> some View {
-            SetSectionHead(title: setText("التخصيص", "groupCustomize"), side: setText("الواجهة والمظهر", "groupCustomizeSide"))
+            SetSectionHead(title: setText("التخصيص", "groupCustomize"), side: setText("الواجهة والمظهر", "groupCustomizeSide"), index: 2)
             navRow(symbol: "square.grid.2x2.fill",
                    colors: [SetPal.hex(0x5b, 0x4b, 0xc4), SetPal.hex(0x3a, 0x2d, 0x8f)],
                    title: L10n.t("interface"),
                    subtitle: "\(interface == "distinctive" ? L10n.t("interfaceDistinctive") : L10n.t("interfaceSimple")) — \(setText("المستخدمة الآن", "usedNow"))",
-                   dest: "interface", index: 0)
+                   dest: "interface", index: 0, entry: 3)
             sheetRow(kind: .appearance, symbol: "moon.fill",
                      colors: [SetPal.hex(0x3a, 0x4a, 0x8c), SetPal.hex(0x1b, 0x24, 0x40)],
-                     title: L10n.t("appearance"), subtitle: appearanceLabel, index: 1)
+                     title: L10n.t("appearance"), subtitle: appearanceLabel, index: 1, entry: 4)
             navRow(symbol: "app.badge.fill",
                    colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0x0e, 0x6b, 0x4f)],
                    title: setText("الأيقونات", "iconsSection"),
                    subtitle: setText("أيقونة سكينة على شاشتك", "sakinaIconOnScreen"),
-                   dest: "icons", index: 2)
+                   dest: "icons", index: 2, entry: 5)
             sheetRow(kind: .fonts, symbol: "textformat",
                      colors: [SetPal.hex(0x3b, 0x82, 0xf6), SetPal.hex(0x1d, 0x4e, 0xd8)],
                      iconText: "Aa",
-                     title: L10n.t("fonts"), subtitle: L10n.t("fontSubtitle"), index: 3)
+                     title: L10n.t("fonts"), subtitle: L10n.t("fontSubtitle"), index: 3, entry: 6)
+            fontSizeCard
             navRow(symbol: "sparkles",
                    colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)],
                    title: L10n.t("motionSection"),
                    subtitle: setText("كل حركة اختيارية — شغّل أو وقّف لوحدها", "eachMotionOptional"),
-                   dest: "motions", index: 4)
+                   dest: "motions", index: 4, entry: 8)
             navRow(symbol: "square.on.square",
                    colors: [SetPal.hex(0x1a, 0x9d, 0xb5), SetPal.hex(0x0d, 0x6e, 0x80)],
                    title: L10n.t("widgetSection"),
                    subtitle: widgetFace == "calm"
                        ? setText("«الهدوء» مختارة — بدّل للأقوى", "calmChosenSwitch")
                        : setText("«الأقوى» مختارة، بدّل للهدوء", "strongChosenSwitch"),
-                   dest: "widget", index: 5)
-            SetSectionHead(title: setText("الصلاة والتنبيهات", "groupPrayerAlerts"), side: setText("المواقيت والأذان", "groupPrayerSide"))
+                   dest: "widget", index: 5, entry: 9)
+            SetSectionHead(title: setText("الصلاة والتنبيهات", "groupPrayerAlerts"), side: setText("المواقيت والأذان", "groupPrayerSide"), index: 10)
             sheetRow(kind: .location, symbol: "mappin.and.ellipse",
                      colors: [SetPal.hex(0xe0, 0x55, 0x6b), SetPal.hex(0xb0, 0x2a, 0x44)],
                      title: L10n.t("locationCity"),
-                     subtitle: "\(CityNames.display(Prefs.city.name)) — \(methodShort)", index: 6)
+                     subtitle: "\(CityNames.display(Prefs.city.name)) — \(methodShort)", index: 6, entry: 11)
             navRow(symbol: "speaker.wave.2.fill",
                    colors: [SetPal.hex(0x0a, 0x8a, 0x68), SetPal.hex(0x05, 0x44, 0x33)],
                    title: L10n.t("adhanSounds"), subtitle: L10n.t("adhanSubtitle"),
-                   dest: "adhan", index: 7)
+                   dest: "adhan", index: 7, entry: 12)
             sheetRow(kind: .alarm, symbol: "bell.fill",
                      colors: [SetPal.hex(0xf6, 0x8b, 0x3c), SetPal.hex(0xe0, 0x5e, 0x13)],
-                     title: setText("منبه الصلاة", "alarm"), subtitle: L10n.t("alarmSubtitle"), index: 8)
+                     title: setText("منبه الصلاة", "alarm"), subtitle: L10n.t("alarmSubtitle"), index: 8, entry: 13)
+            prayerAlertsCard
             salawatRow
-            SetSectionHead(title: setText("المحتوى", "groupContent"), side: setText("اللغة والتلاوات", "groupContentSide"))
+            SetSectionHead(title: setText("المحتوى", "groupContent"), side: setText("اللغة والتلاوات", "groupContentSide"), index: 16)
             sheetRow(kind: .language, symbol: "globe",
                      colors: [SetPal.hex(0x14, 0xb8, 0xa6), SetPal.hex(0x0d, 0x7a, 0x6e)],
-                     title: L10n.t("language"), subtitle: languageName, index: 10)
+                     title: L10n.t("language"), subtitle: languageName, index: 10, entry: 17)
             navRow(symbol: "headphones",
                    colors: [SetPal.hex(0x7a, 0x68, 0xe8), SetPal.hex(0x46, 0x36, 0xa8)],
                    title: L10n.t("recitations"), subtitle: L10n.t("recitationsSubtitle"),
-                   dest: "recitations", index: 11)
+                   dest: "recitations", index: 11, entry: 18)
             navRow(symbol: "moon.stars.fill",
                    colors: [SetPal.hex(0x1b, 0x24, 0x40), SetPal.hex(0x0d, 0x14, 0x28)],
                    title: L10n.t("ramadanWord"),
                    subtitle: "\(RamadanInfo.daysLabel) — \(setText("إمساكية وختمة", "imsakiaAndKhatma"))",
-                   dest: "ramadan", index: 12)
-            SetSectionHead(title: setText("عام", "groupGeneral"), side: setText("التخزين وحول", "groupGeneralSide"))
+                   dest: "ramadan", index: 12, entry: 19)
+            SetSectionHead(title: setText("عام", "groupGeneral"), side: setText("التخزين وحول", "groupGeneralSide"), index: 20)
             sheetRow(kind: .storage, symbol: "internaldrive.fill",
                      colors: [SetPal.hex(0x8b, 0x5c, 0xf6), SetPal.hex(0x63, 0x38, 0xc9)],
                      title: setText("التخزين والنسخ الاحتياطي", "storageAndBackup"),
-                     subtitle: L10n.t("storageSubtitle"), index: 13)
+                     subtitle: L10n.t("storageSubtitle"), index: 13, entry: 21)
             navRow(symbol: "info.circle.fill",
                    colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)],
                    title: L10n.t("aboutSakina"),
                    subtitle: setText("الشكل النهائي والمميزات", "finalLookFeatures"),
-                   dest: "about", index: 14)
+                   dest: "about", index: 14, entry: 22)
     }
 
     private var salawatRow: some View {
@@ -732,11 +740,11 @@ struct SettingsView: View {
                 .accessibilityLabel(setText("الصلاة على النبي ﷺ", "salawat"))
         }
         .padding(.horizontal, 16).padding(.vertical, 13)
+        .settingsRowEntry(15, key: "set-salawat")
         .background(SetPal.card(scheme))
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius).stroke(SetPal.line(scheme), lineWidth: 1))
         .padding(.bottom, 8)
-        .settingsRowEntry(11, key: "set-salawat")
         .onChange(of: salawatOn) { _, on in
             if suppressSalawatToast { suppressSalawatToast = false; return }
             guard on else {
@@ -769,11 +777,11 @@ struct SettingsView: View {
         }
     }
 
-    private var readingSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SetSectionHead(title: setText("القراءة والتنبيه", "readingAndAlert"),
-                           side: setText("حجم الخط والتذكير", "fontSizeAndReminder"))
-            SetCard {
+    /// Font size with Fonts in «التخصيص» (build 106
+    /// grouping; was a detached bottom «القراءة والتنبيه»
+    /// section splitting fonts and prayer alerts apart).
+    private var fontSizeCard: some View {
+        SetCard {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text(L10n.t("fontSize")).font(AppFont.ui(size: 15.5, weight: .semibold))
@@ -794,7 +802,17 @@ struct SettingsView: View {
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 14)
-                SetDivider()
+        }
+        .scrollReveal(7, key: "set-fontsize")
+        .background(SetPal.card(scheme),
+                    in: RoundedRectangle(cornerRadius: Theme.cardRadius))
+        .padding(.bottom, 8)
+    }
+
+    /// Prayer notifications with location/adhan/alarm in
+    /// «الصلاة والتنبيهات» (build 106 grouping).
+    private var prayerAlertsCard: some View {
+        SetCard {
                 Button {
                     reminder10.toggle()
                     if reminder10 && notifOn {
@@ -899,8 +917,11 @@ struct SettingsView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
-            }
         }
+        .scrollReveal(14, key: "set-prayer-alerts")
+        .background(SetPal.card(scheme),
+                    in: RoundedRectangle(cornerRadius: Theme.cardRadius))
+        .padding(.bottom, 8)
     }
 
     private var footer: some View {
@@ -937,7 +958,8 @@ struct SettingsView: View {
     }
 
     private func navRow(symbol: String, colors: [Color], title: String,
-                        subtitle: String, dest: String, index: Int = 0) -> some View {
+                        subtitle: String, dest: String, index: Int = 0,
+                        entry: Int = 0) -> some View {
         Button {
             touchNavigate(index: index) {
                 guard path.isEmpty, sheet == nil else { return }
@@ -950,17 +972,18 @@ struct SettingsView: View {
                    title: title, subtitle: subtitle)
         }
         .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+        .settingsRowEntry(entry, key: "set-nav-\(dest)")
         .background(SetPal.card(scheme))
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius).stroke(SetPal.line(scheme), lineWidth: 1))
         .padding(.bottom, 8)
-        .settingsRowEntry(index + 2, key: "set-nav-\(dest)")
         .accessibilityLabel("\(title). \(subtitle)")
     }
 
     private func sheetRow(kind: SetSheetKind, symbol: String, colors: [Color],
                           iconText: String? = nil,
-                          title: String, subtitle: String, index: Int = 0) -> some View {
+                          title: String, subtitle: String, index: Int = 0,
+                          entry: Int = 0) -> some View {
         Button {
             touchNavigate(index: index) {
                 guard path.isEmpty, sheet == nil else { return }
@@ -971,11 +994,11 @@ struct SettingsView: View {
                    motionIndex: index, title: title, subtitle: subtitle)
         }
         .buttonStyle(PressVariantStyle(scale: 0.97, duration: 0.18))
+        .settingsRowEntry(entry, key: "set-sheet-\(kind)")
         .background(SetPal.card(scheme))
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(SetPal.line(scheme), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius).stroke(SetPal.line(scheme), lineWidth: 1))
         .padding(.bottom, 8)
-        .settingsRowEntry(index + 2, key: "set-sheet-\(kind)")
         .accessibilityLabel("\(title). \(subtitle)")
     }
 
@@ -1251,7 +1274,7 @@ struct DestinationEntry: ViewModifier {
 
 struct InterfacePage: View {
     @AppStorage("interface") private var interface = "simple"
-    @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("appearance") private var appearance = "light"
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.toastCenter) private var toastCenterOpt
@@ -1262,18 +1285,22 @@ struct InterfacePage: View {
             VStack(alignment: .leading, spacing: 16) {
                 backRow.entryStep(0, appeared)
                 header.entryStep(1, appeared)
-                Text(setText("اختر شكل رئيسية سكينة المناسب ليك. التبديل فوري، وكل أقسام التطبيق وإعداداته شغالة في الواجهتين بنفس القوة.",
-                             "interfaceChooseLong"))
+                Text(biText("اختر واجهة سكينة المناسبة ليك. الواجهة بتتطبق على التطبيق كله — نفس الخلفية والهوية في كل الصفحات، وشكل الرئيسية بيختلف بين الواجهتين. التبديل فوري.",
+                             "Choose the Sakina interface that suits you. It applies across the whole app — the same ground and identity on every page, with a different Home layout in each. Switching is instant."))
                     .font(.subheadline).foregroundStyle(SetPal.muted(scheme))
                     .fixedSize(horizontal: false, vertical: true)
                     .entryStep(2, appeared)
                 HStack(alignment: .top, spacing: 12) {
                     ifaceCard(id: "simple", title: L10n.t("interfaceSimple"),
-                              desc: L10n.t("interfaceSimpleDesc"), dark: false)
+                              desc: L10n.t("interfaceSimpleDesc"), simple: true)
                         .entryStep(3, appeared)
+                        .background(SetPal.card(scheme),
+                                    in: RoundedRectangle(cornerRadius: Theme.cardRadius))
                     ifaceCard(id: "distinctive", title: L10n.t("interfaceDistinctive"),
-                              desc: L10n.t("interfaceDistinctiveDesc"), dark: true)
+                              desc: L10n.t("interfaceDistinctiveDesc"), simple: false)
                         .entryStep(4, appeared)
+                        .background(SetPal.card(scheme),
+                                    in: RoundedRectangle(cornerRadius: Theme.cardRadius))
                 }
                 tryButton.entryStep(5, appeared)
                 VStack(alignment: .leading, spacing: 8) {
@@ -1315,8 +1342,8 @@ struct InterfacePage: View {
                     diffRow(icon: "arrow.left.arrow.right",
                             colors: [SetPal.hex(0xe3, 0xb3, 0x4e), SetPal.hex(0xa8, 0x7c, 0x1e)],
                             title: setText("الاتنين", "bothWord"),
-                            desc: setText("نفس المواقيت والأذكار والمصحف والإعدادات والويدجت — الفرق في شكل الرئيسية بس، والتبديل فوري وتقدر ترجع في أي وقت.",
-                                          "sameFeaturesDesc"))
+                            desc: biText("نفس المواقيت والأذكار والمصحف والإعدادات والويدجت — الواجهة المختارة بتتطبق على كل الصفحات بنفس الخلفية والهوية، والفرق الأكبر في شكل الرئيسية. التبديل فوري وتقدر ترجع في أي وقت.",
+                                          "Same times, adhkar, Quran, settings and widgets — the chosen interface applies on every page with the same ground and identity, and the biggest difference is the Home layout. Switching is instant."))
                 }
                 .entryStep(8, appeared)
             }
@@ -1467,19 +1494,19 @@ struct InterfacePage: View {
         }
     }
 
-    private func ifaceCard(id: String, title: String, desc: String, dark: Bool) -> some View {
+    private func ifaceCard(id: String, title: String, desc: String, simple: Bool) -> some View {
         let selected = interface == id
         return Button { select(id, title: title) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 16)
-                        .fill(dark ? SetPal.hex(0x0b, 0x1a, 0x14) : SetPal.hex(0xfa, 0xf6, 0xec))
+                        .fill(Theme.pageGround(scheme, simple: simple))
                         .frame(height: 184)
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(dark ? HomeData.greeting : L10n.t("homeTab"))
+                        Text(simple ? L10n.t("homeTab") : HomeData.greeting)
                             .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.85)
                             .padding(.trailing, 34)
-                            .foregroundStyle(dark ? .white : SetPal.emerald)
+                            .foregroundStyle(scheme == .dark ? .white : SetPal.emerald)
                         TimelineView(.periodic(from: .now, by: 30)) { context in
                             let next = PrayerDayCache
                                 .nextAndPrevious(at: context.date).next
@@ -1509,19 +1536,23 @@ struct InterfacePage: View {
                                     .padding(.horizontal, 10)
                                 )
                         }
-                        if dark {
+                        if !simple {
                             HStack(spacing: 6) {
                                 ForEach(["sunrise.fill", "moon.fill", "location.north.fill",
                                          "building.columns.fill"], id: \.self) { s in
                                     RoundedRectangle(cornerRadius: 8)
-                                        .fill(Color.white.opacity(0.14)).frame(height: 30)
+                                        .fill(scheme == .dark
+                                              ? Color.white.opacity(0.14)
+                                              : SetPal.emerald.opacity(0.10)).frame(height: 30)
                                         .overlay(Image(systemName: s)
                                             .font(AppFont.ui(size: 14, weight: .semibold))
                                             .foregroundStyle(SetPal.gold2))
                                 }
                             }
                             RoundedRectangle(cornerRadius: 8)
-                                .fill(Color.white.opacity(0.07)).frame(height: 22)
+                                .fill(scheme == .dark
+                                      ? Color.white.opacity(0.07)
+                                      : Color.white).frame(height: 22)
                         } else {
                             HStack(spacing: 6) {
                                 ForEach(Array(zip(
@@ -1554,9 +1585,9 @@ struct InterfacePage: View {
                     }
                 }
                 HStack(spacing: 7) {
-                    Image(systemName: dark ? "sparkles" : "leaf.fill")
+                    Image(systemName: simple ? "leaf.fill" : "sparkles")
                         .font(AppFont.ui(size: 15, weight: .bold))
-                        .foregroundStyle(dark ? SetPal.hex(0x5b, 0x4b, 0xc4) : SetPal.emerald2)
+                        .foregroundStyle(simple ? SetPal.emerald2 : SetPal.hex(0x5b, 0x4b, 0xc4))
                     Text(title).font(.headline).foregroundStyle(.primary)
                 }
                 Text(desc).font(.caption).foregroundStyle(SetPal.muted(scheme))
@@ -1618,7 +1649,7 @@ extension View {
 // MARK: - المظهر (sheet: mode segment + colour themes)
 
 struct AppearancePage: View {
-    @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("appearance") private var appearance = "light"
     @AppStorage("accentTheme") private var accentTheme = "emerald"
     @Environment(\.colorScheme) private var scheme
     @Environment(\.toastCenter) private var toastCenterOpt
@@ -1834,7 +1865,8 @@ struct FontsPage: View {
     // (Theme.swift) must mirror this table — see build-92 report.
     private var fonts: [(String, String, String)] {
         [("default", setText("الكلاسيكي", "fontClassic"),
-          setText("سيريف المصحف مع واجهة نظام عادية", "fontDescClassic")),
+          biText("واجهة نظيفة زي الموقع، وسيريف للمصحف فقط",
+                 "Clean website-like interface, serif for the Quran only")),
          ("serif", setText("المزخرف", "fontDecorated"),
           setText("سيريف عريض واضح ومريح للقراءة الطويلة", "fontDescSerif")),
          ("rounded", setText("المستدير", "fontRoundedName"),
@@ -1884,7 +1916,17 @@ struct FontsPage: View {
                                     .font(previewFont(font.0))
                                     .foregroundStyle(.primary)
                                     .frame(maxWidth: .infinity, alignment: .center)
-                                    .padding(.vertical, 6)
+                                    .padding(.top, 6)
+                                // Interface sample too (build
+                                // 106): the basmala alone hid
+                                // that the default set the
+                                // whole UI in serif.
+                                Text(biText("سكينة — طمأنينة في كل لحظة",
+                                            "Sakina — calm in every moment"))
+                                    .font(previewUIFont(font.0))
+                                    .foregroundStyle(SetPal.muted(scheme))
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                                    .padding(.bottom, 6)
                             }
                             .padding(16)
                             .background(SetPal.card(scheme))
@@ -1912,6 +1954,23 @@ struct FontsPage: View {
     /// Exact applied combination per option (design/weight/width),
     /// so the preview is what the whole app gets — no custom Latin
     /// fonts, no silent Arabic fallback.
+    /// Interface-text sample per option: same design the
+    /// app UI actually gets (default = clean sans, build
+    /// 106; its serif is Qur'an-only, shown above).
+    private func previewUIFont(_ key: String) -> Font {
+        switch key {
+        case "serif", "georgia", "palatino", "times":
+            return .system(size: 15, weight: .semibold, design: .serif)
+        case "rounded":
+            return .system(size: 15, weight: .semibold, design: .rounded)
+        case "courier":
+            return .system(size: 15, weight: .semibold, design: .monospaced)
+        case "heavy":
+            return .system(size: 15, weight: .heavy, design: .default)
+        default:
+            return .system(size: 15, weight: .semibold, design: .default)
+        }
+    }
     private func previewFont(_ key: String) -> Font {
         switch key {
         case "serif":

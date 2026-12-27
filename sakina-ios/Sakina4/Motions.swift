@@ -3,7 +3,12 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// Website motion system (`lry-ysy-skyn`) ported natively.
-/// Build 105 (fixing all 18 build-104 audit problems):
+/// Build 106: entrance re-armed after tab switch (scroll
+/// arrivals animate, first screen settled), no safety-timer
+/// reveal (actual visibility only), entrance switch = first
+/// screen / reveal switch = scroll arrival on tab pages,
+/// gold progress strip removed, settings rows opaque on
+/// scroll arrival. Build 105 (18 build-104 audit problems):
 /// page transition .52s opaque transform-only in RootView;
 /// card entrance/reveal triggered by REAL scroll visibility
 /// (onScrollVisibilityChange on iOS 18, appear/disappear on
@@ -88,6 +93,13 @@ enum MotionPrefs {
     static var audio: Bool { on("motionAudio") }
     static var reveal: Bool { on("motionReveal") }
     static var barHide: Bool { on("motionBarHide") }
+    /// Bar indicator slide + tooltip (build 106): their OWN
+    /// switch, not the page-motion switch (page off must not
+    /// freeze the bar) and not bar-hide (bar always visible
+    /// must still slide). Default on; Reduce Motion gates it
+    /// like every switch. No settings row yet — key is ready
+    /// for one, and @AppStorage("motionBar") reads it live.
+    static var bar: Bool { on("motionBar") }
     /// Switch mapping: the qibla needle is a live sensor
     /// motion, not a card entrance, and the recitation ayah
     /// highlight is not a rolling counter. They get their own
@@ -602,7 +614,9 @@ final class ScrollActivity {
                 if delta > 2 {
                     scrollingUntil = now.addingTimeInterval(0.22)
                 }
-                if delta / CGFloat(dt) > 900 {
+                // Build 106: 900pt/s was an ordinary flick;
+                // only a real fling (~1800pt/s) settles cards.
+                if delta / CGFloat(dt) > 1800 {
                     fastUntil = now.addingTimeInterval(0.18)
                 }
             }
@@ -680,7 +694,8 @@ enum MotionMigration {
                         "motionIcons", "motionCrescent", "motionRolling",
                         "motionCarousel", "motionDrag", "motionFloating",
                         "motionPress", "motionToasts", "motionAudio",
-                        "motionReveal", "motionBarHide", "motionCompass",
+                        "motionReveal", "motionBarHide", "motionBar",
+                        "motionCompass",
                         "motionAyahFollow"] {
                 defaults.set(true, forKey: key)
             }
@@ -696,7 +711,8 @@ enum MotionMigration {
                     "motionIcons", "motionCrescent", "motionRolling",
                     "motionCarousel", "motionDrag", "motionFloating", "motionPress",
                     "motionToasts", "motionAudio", "motionReveal",
-                    "motionBarHide", "motionCompass", "motionAyahFollow",
+                    "motionBarHide", "motionBar", "motionCompass",
+                    "motionAyahFollow",
                     "haptics"] where defaults.object(forKey: key) == nil {
             defaults.set(true, forKey: key)
         }
@@ -859,39 +875,25 @@ extension EnvironmentValues {
     }
 }
 
-/// Real scroll-visibility gate (build 105): iOS 18
-/// onScrollVisibilityChange (system-tracked, no per-frame
-/// GeometryReader in SwiftUI), iOS 17 appear/disappear of
-/// the lazy row. `visible` starts true on appear so
-/// non-scroll contexts (sheet waveform) never stay dead;
-/// the visibility callback then drives it honestly, so
-/// off-screen loops pause instead of running unseen.
+/// Real visibility gate (build 106): actual on-screen
+/// visibility on every iOS version — iOS 18
+/// onScrollVisibilityChange plus a frame-intersection
+/// check, iOS 17 the frame check alone (onAppear alone
+/// fired for below-fold lazy/non-lazy rows, so loops ran
+/// unseen). Non-scroll contexts (sheet waveform) report
+/// visible from their real frame, no timer involved.
 struct ViewportVisibilityGate: ViewModifier {
     @Binding var visible: Bool
     var near: Binding<Bool>? = nil
     var active: Bool = true
     func body(content: Content) -> some View {
-        Group {
-            if #available(iOS 18.0, *) {
-                content.onScrollVisibilityChange(threshold: 0.05) { v in
-                    guard active else { return }
-                    if visible != v { visible = v }
-                    if let near, near.wrappedValue != v {
-                        near.wrappedValue = v
-                    }
-                }
-            } else {
-                content
+        content.modifier(VisibilityReporter { v in
+            guard active else { return }
+            if visible != v { visible = v }
+            if let near, near.wrappedValue != v {
+                near.wrappedValue = v
             }
-        }
-        .onAppear {
-            if !visible { visible = true }
-            if let near, !near.wrappedValue { near.wrappedValue = true }
-        }
-        .onDisappear {
-            if visible { visible = false }
-            if let near, near.wrappedValue { near.wrappedValue = false }
-        }
+        })
     }
 }
 extension View {
@@ -903,24 +905,37 @@ extension View {
     }
 }
 
-/// Build 105 entrance/reveal, one modifier behind every
+/// Build 106 entrance/reveal, one modifier behind every
 /// entrance API, matching the website templates:
 /// - Plays only when the card is REALLY visible
-///   (onScrollVisibilityChange iOS 18; lazy-row appear on
-///   iOS 17), never when a lazy row is merely built below
-///   the fold, so nothing animates unseen and nothing
-///   sits blank waiting for a gate/rescue timer.
+///   (VisibilityReporter: iOS 18 scroll-visibility +
+///   frame intersection, iOS 17 frame intersection).
+///   The build-105 900ms safety timer is GONE: it
+///   revealed below-fold cards unseen, killing their
+///   scroll motion. Non-scroll contexts report visible
+///   from their actual frame, so nothing stays blank.
+/// - Honest switches: a card first seen on page open is
+///   governed by `openEnabled` (entrance/page/reveal
+///   switch per API); a card first reported hidden and
+///   later scrolled into view is governed by
+///   `scrollEnabled` (the reveal switch on tab pages,
+///   whose cards use staggeredEntry — reveal was a dead
+///   switch there). Scroll arrivals use `scrollCurve`.
+/// - Disarmed at open (tab-switch slide,
+///   entranceEnabled false): visible cards settle
+///   instantly with no flash, below-fold cards stay
+///   pending and animate when scrolled to after the
+///   page re-arms — card scroll motion no longer dies
+///   after the first tab switch.
+/// - Re-arms on page open (pageActivation change, e.g.
+///   interface switch on Home) and when `rearmKey`
+///   (the APIs' previously-unused `key:`) changes.
 /// - Stagger delay for the first screen (index <= 5,
 ///   .055 each, max .275s); scroll arrivals cascade in
-///   small batches (.04 steps, max .12s) like the
-///   website video — the build-104 ~1.1s blank is gone.
-/// - Fast-scroll arrivals appear settled instead of
-///   rising under the finger.
-/// - Hit testing and VoiceOver return only once the
-///   animation actually starts (not during the stagger
-///   delay), so no invisible card is tappable.
-/// - Entrance pose is the website's: opacity 0, y-rise,
-///   scale .985 (reveal: y24, optional side slide).
+///   small batches (.04 steps, max .12s). Fast-scroll
+///   arrivals (real fling only) appear settled.
+/// - Hit testing / VoiceOver return when the animation
+///   actually starts, not during the stagger delay.
 /// Motion off / Reduce Motion shows the card settled.
 private struct SimpleEntrance: ViewModifier {
     let index: Int
@@ -928,103 +943,192 @@ private struct SimpleEntrance: ViewModifier {
     var side: Bool = false
     var scaleFrom: CGFloat = 0.985
     let curve: Animation
-    let enabled: Bool
+    var scrollCurve: Animation? = nil
+    let openEnabled: Bool
+    let scrollEnabled: Bool
     var replay: Int? = nil
+    var rearmKey: String? = nil
     /// Reports real visibility out (settings rows feed
     /// `rowVisible` so only visible icons animate).
     var visibility: Binding<Bool>? = nil
+    @Environment(\.pageActivation) private var pageActivation
     @State private var shown = false
     @State private var started = false
     @State private var isVisible = false
-    @State private var gotCallback = false
+    @State private var everHidden = false
+    /// 0 unknown, 1 first seen at open, 2 scroll arrival.
+    @State private var arrival = 0
     @State private var playToken = 0
 
+    private var animateEnabled: Bool {
+        arrival == 2 ? scrollEnabled : openEnabled
+    }
     private var delay: Double {
         if replay != nil { return Double(min(max(index, 0), 5)) * 0.055 }
+        if arrival == 2 {
+            return Double(max(index, 0) % 4) * 0.04
+        }
         if index <= 5 { return Double(max(index, 0)) * 0.055 }
-        // Scroll arrivals stagger in small batches like
-        // the website video (fade/rise cascade), capped
-        // at .12s so no card sits blank while scrolling.
         return Double(max(index, 0) % 4) * 0.04
     }
     private var xOffset: CGFloat {
-        guard side, !shown, enabled else { return 0 }
+        guard side, !shown, animateEnabled else { return 0 }
         return L10n.isRTL ? 24 : -24
     }
     func body(content: Content) -> some View {
         content
-            .opacity(shown || !enabled ? 1 : 0)
-            .scaleEffect(shown || !enabled ? 1 : scaleFrom)
+            .opacity(shown || !animateEnabled ? 1 : 0)
+            .scaleEffect(shown || !animateEnabled ? 1 : scaleFrom)
             .offset(x: xOffset,
-                    y: shown || !enabled ? 0 : rise)
-            .allowsHitTesting(started || !enabled)
-            .accessibilityHidden(!started && enabled)
+                    y: shown || !animateEnabled ? 0 : rise)
+            .allowsHitTesting(started || !animateEnabled)
+            .accessibilityHidden(!started && animateEnabled)
             .environment(\.insideEntrance, true)
-            .modifier(VisibilityReporter(
-                onChange: { v, callback in
-                    if callback { gotCallback = true }
-                    if isVisible != v { isVisible = v }
-                    if let visibility, visibility.wrappedValue != v {
-                        visibility.wrappedValue = v
-                    }
-                }))
-            .task(id: "\(isVisible)-\(playToken)-\(enabled)") {
+            .modifier(VisibilityReporter { v in
+                if !v {
+                    everHidden = true
+                } else if arrival == 0 {
+                    arrival = everHidden ? 2 : 1
+                }
+                if isVisible != v { isVisible = v }
+                if let visibility, visibility.wrappedValue != v {
+                    visibility.wrappedValue = v
+                }
+            })
+            .task(id: "\(isVisible)-\(playToken)-\(openEnabled)-\(scrollEnabled)-\(arrival)") {
                 await playIfVisible()
             }
-            .task {
-                // Safety: if the system never delivers an
-                // initial visibility callback (non-scroll
-                // context), reveal instead of staying blank.
-                // A delivered `false` callback disarms this,
-                // so below-fold cards still wait honestly.
-                try? await Task.sleep(nanoseconds: 900_000_000)
-                if !Task.isCancelled, !gotCallback, !shown, enabled {
-                    isVisible = true
-                    if let visibility { visibility.wrappedValue = true }
-                }
-            }
             .onChange(of: replay) { _, _ in
-                guard enabled else { shown = true; started = true; return }
-                var t = Transaction()
-                t.disablesAnimations = true
-                withTransaction(t) { shown = false; started = false }
-                isVisible = true
-                playToken += 1
+                rearm(forceVisible: true)
             }
-            .onChange(of: enabled) { _, on in
-                if !on { shown = true; started = true }
+            .onChange(of: pageActivation) { _, _ in
+                // Page re-opened in place (interface switch):
+                // replay visible cards, re-pend below-fold.
+                // Tab switches remount the page fresh, and
+                // subpages/sheets never see this change.
+                if replay == nil { rearm(forceVisible: false) }
+            }
+            .onChange(of: rearmKey) { _, _ in
+                if replay == nil { rearm(forceVisible: false) }
             }
     }
+    private func rearm(forceVisible: Bool) {
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { shown = false; started = false }
+        if forceVisible {
+            everHidden = false
+            arrival = 1
+            isVisible = true
+        } else {
+            everHidden = !isVisible
+            arrival = isVisible ? 1 : 0
+        }
+        playToken += 1
+    }
     private func playIfVisible() async {
-        guard enabled else { shown = true; started = true; return }
         guard isVisible, !shown else { return }
-        if replay == nil, ScrollActivity.shared.isFastScrolling {
+        guard animateEnabled else {
+            // Settled, no flash: first-screen card while
+            // disarmed / its switch off. Below-fold cards
+            // never reach here until actually visible.
+            shown = true; started = true; return
+        }
+        if arrival == 2, replay == nil,
+           ScrollActivity.shared.isFastScrolling {
             shown = true; started = true; return
         }
         if delay > 0 {
             try? await Task.sleep(
                 nanoseconds: UInt64(delay * 1_000_000_000))
-            guard !Task.isCancelled, !shown else { return }
+            guard !Task.isCancelled, !shown, isVisible else { return }
         }
         started = true
-        withAnimation(curve) { shown = true }
+        withAnimation(arrival == 2 ? (scrollCurve ?? curve) : curve) {
+            shown = true
+        }
     }
 }
 
-/// Shared real-visibility reporter (build 105).
-private struct VisibilityReporter: ViewModifier {
-    let onChange: (Bool, Bool) -> Void
+/// Shared actual-visibility reporter (build 106).
+/// Visible means: appeared, and (iOS 18 scroll-visibility
+/// once it reports, otherwise) the view's real frame
+/// intersects the screen by at least ~12% of its height.
+/// The frame check covers iOS 17, non-scroll contexts,
+/// and the initial below-fold state iOS 18 may never
+/// report — with no timer that could reveal unseen.
+struct VisibilityReporter: ViewModifier {
+    let onChange: (Bool) -> Void
+    @State private var appeared = false
+    @State private var scrollVisible: Bool? = nil
+    @State private var frameVisible: Bool? = nil
+
+    private func report(appeared: Bool, scroll: Bool?,
+                        frame: Bool?) {
+        // Unknown is not hidden: content onAppear can beat
+        // the geometry check, and reporting false then
+        // would misclassify a first-screen card as a
+        // scroll arrival. Only a real frame/scroll report
+        // (or disappearance) speaks.
+        guard let known = scroll ?? frame else {
+            if !appeared { onChange(false) }
+            return
+        }
+        onChange(appeared && known)
+    }
+    private func intersectsScreen(_ frame: CGRect) -> Bool {
+        let screen = UIScreen.main.bounds
+        let overlap = frame.intersection(screen)
+        guard frame.height > 0, overlap.width > 0 else { return false }
+        return overlap.height >= min(frame.height * 0.12, 24)
+    }
     func body(content: Content) -> some View {
         Group {
             if #available(iOS 18.0, *) {
                 content.onScrollVisibilityChange(threshold: 0.12) { v in
-                    onChange(v, true)
+                    scrollVisible = v
+                    report(appeared: appeared, scroll: v,
+                           frame: frameVisible)
                 }
             } else {
                 content
-                    .onAppear { onChange(true, true) }
-                    .onDisappear { onChange(false, true) }
             }
+        }
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear {
+                        let v = intersectsScreen(
+                            geo.frame(in: .global))
+                        frameVisible = v
+                        report(appeared: appeared,
+                               scroll: scrollVisible, frame: v)
+                    }
+                    .onChange(of: "\(Int((geo.frame(in: .global).minY / 24).rounded()))-\(Int((geo.frame(in: .global).maxY / 24).rounded()))") { _, _ in
+                        // iOS 18 scroll-visibility owns ongoing
+                        // reports once it has spoken; the frame
+                        // check owns iOS 17 and non-scroll.
+                        if #available(iOS 18.0, *),
+                           scrollVisible != nil { return }
+                        let v = intersectsScreen(
+                            geo.frame(in: .global))
+                        guard frameVisible != v else { return }
+                        frameVisible = v
+                        report(appeared: appeared,
+                               scroll: scrollVisible, frame: v)
+                    }
+            }
+        )
+        .onAppear {
+            appeared = true
+            report(appeared: true, scroll: scrollVisible,
+                   frame: frameVisible)
+        }
+        .onDisappear {
+            appeared = false
+            scrollVisible = nil
+            frameVisible = nil
+            report(appeared: false, scroll: nil, frame: nil)
         }
     }
 }
@@ -1036,10 +1140,11 @@ struct PageEntryOnce: ViewModifier {
     @AppStorage("motionReduceAll") private var reduceAll = false
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     func body(content: Content) -> some View {
+        let on = pageOn && !reduceAll && !systemReduce
         content.modifier(SimpleEntrance(
             index: 0, rise: 20, scaleFrom: 0.985,
             curve: MotionPrefs.pageCurve,
-            enabled: pageOn && !reduceAll && !systemReduce))
+            openEnabled: on, scrollEnabled: on))
     }
 }
 
@@ -1055,16 +1160,27 @@ struct StaggeredEntry: ViewModifier {
     @Environment(\.entranceEnabled) private var entranceEnabled
     @Environment(\.insideEntrance) private var insideEntrance
     @AppStorage("motionEntrance") private var entranceOn = true
+    @AppStorage("motionReveal") private var revealOn = true
     @AppStorage("motionReduceAll") private var reduceAll = false
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     func body(content: Content) -> some View {
+        // Tab-page cards: entrance switch governs the
+        // first screen, reveal switch governs cards
+        // scrolled into view (build 106 — reveal was
+        // dead on tab pages, entrance died after the
+        // first tab switch). entranceEnabled disarms
+        // only the open arrival (tab slide / subpage);
+        // scroll arrivals stay armed.
+        let base = !reduceAll && !systemReduce
+            && (!insideEntrance || replay != nil)
         content.modifier(SimpleEntrance(
             index: index, rise: 20, scaleFrom: 0.985,
             curve: MotionPrefs.entranceCurve,
-            enabled: entranceOn && !reduceAll && !systemReduce
-                && (entranceEnabled || replay != nil)
-                && (!insideEntrance || replay != nil),
-            replay: replay))
+            scrollCurve: MotionPrefs.revealCurve,
+            openEnabled: base && entranceOn
+                && (entranceEnabled || replay != nil),
+            scrollEnabled: base && revealOn,
+            replay: replay, rearmKey: key))
     }
 }
 /// Grouped home cards stagger sub-cards themselves; the
@@ -1098,13 +1214,14 @@ struct ScrollReveal: ViewModifier {
     @AppStorage("motionReduceAll") private var reduceAll = false
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     func body(content: Content) -> some View {
+        let on = revealOn && !reduceAll && !systemReduce
+            && (!insideEntrance || replay != nil)
         content.modifier(SimpleEntrance(
             index: index, rise: side ? 0 : 24, side: side,
             scaleFrom: 1,
             curve: MotionPrefs.revealCurve,
-            enabled: revealOn && !reduceAll && !systemReduce
-                && (!insideEntrance || replay != nil),
-            replay: replay))
+            openEnabled: on, scrollEnabled: on,
+            replay: replay, rearmKey: key))
     }
 }
 extension View {
@@ -1135,9 +1252,16 @@ struct SettingsRowEntry: ViewModifier {
             .modifier(SimpleEntrance(
                 index: index, rise: 14, scaleFrom: 1,
                 curve: MotionPrefs.settingsRowCurve,
-                enabled: entranceOn && entranceEnabled
+                // Build 106 (Dx video): rows scrolled into
+                // view settle OPAQUE with no fade/offset —
+                // fading, offset rows ghosted and overlapped
+                // neighbours during scroll. Entrance motion
+                // is first-screen only, entrance switch only.
+                openEnabled: entranceOn && entranceEnabled
                     && !insideEntrance
                     && !reduceAll && !systemReduce,
+                scrollEnabled: false,
+                rearmKey: key,
                 visibility: $rowVisible))
     }
 }
@@ -1153,12 +1277,13 @@ struct RevealOnAppear: ViewModifier {
     @AppStorage("motionReduceAll") private var reduceAll = false
     @Environment(\.accessibilityReduceMotion) private var systemReduce
     func body(content: Content) -> some View {
+        let on = revealOn && !reduceAll && !systemReduce
+            && (!insideEntrance || replay != nil)
         content.modifier(SimpleEntrance(
             index: index, rise: 24, scaleFrom: 1,
             curve: MotionPrefs.revealCurve,
-            enabled: revealOn && !reduceAll && !systemReduce
-                && (!insideEntrance || replay != nil),
-            replay: replay))
+            openEnabled: on, scrollEnabled: on,
+            replay: replay, rearmKey: key))
     }
 }
 extension View {
@@ -1171,38 +1296,17 @@ extension View {
     }
 }
 
-/// Scroll progress: 3.5pt gold bar tracking its own page's
-/// real scroll fraction, no ease lag, reports quantized to
-/// .002, ignored while the scroll switch is off.
+/// Scroll progress strip REMOVED (build 106, Dx:
+/// «ايه الشريط الي بالاصفر ده… مخلي التطبيق مش متناسق»).
+/// The overlay renders nothing; call sites keep compiling
+/// and scroll tracking below still feeds bar hide/show +
+/// fast-scroll detection, just no gold strip is drawn.
 struct ScrollProgressOverlay: View {
     var page: Int? = nil
-    @AppStorage("motionScroll") private var scrollOn = true
-    @State private var fraction: CGFloat = 0
     var body: some View {
-        Capsule()
-            .fill(LinearGradient(colors: [Theme.gold, Theme.goldLight],
-                                 startPoint: .trailing, endPoint: .leading))
-            .frame(maxWidth: .infinity)
-            .frame(height: 3.5)
-            .scaleEffect(x: max(0.0001, min(1, fraction)),
-                         y: 1,
-                         anchor: UnitPoint(x: L10n.isRTL ? 1 : 0, y: 0.5))
-            .opacity(scrollOn && MotionPrefs.scroll && fraction > 0.005 ? 1 : 0)
+        Color.clear.frame(height: 0)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .onChange(of: scrollOn) { _, on in
-                if !on { fraction = 0 }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .scrollProgress)) { n in
-                guard scrollOn, MotionPrefs.scroll,
-                      let info = n.userInfo, let v = info["f"] as? CGFloat,
-                      abs(v - fraction) > 0.002 || (v == 0) != (fraction == 0)
-                else { return }
-                if let page {
-                    guard let owner = info["page"] as? Int, owner == page else { return }
-                } else if info["page"] != nil { return }
-                fraction = v
-            }
     }
 }
 extension View {
@@ -1241,18 +1345,18 @@ struct ScrollProgressTracking: ViewModifier {
                                y: (y / 4).rounded() * 4)
             } action: { _, point in
                 guard tracking else { return }
+                // Fast-scroll detection only; the gold
+                // progress strip is removed (build 106).
                 ScrollActivity.shared.note(y: point.y)
-                guard abs(point.x - last) > 0.002 else { return }
                 last = point.x
-                var info: [String: Any] = ["f": point.x]
-                if let page { info["page"] = page }
-                NotificationCenter.default.post(name: .scrollProgress, object: nil,
-                                                userInfo: info)
             }
         } else { content }
     }
 }
-/// iOS 17 scroll reporter on the scroll CONTENT container:
+/// iOS 17 scroll reporter on the scroll CONTENT container
+/// (the bar-hide fallback on iOS 17 — BarScrollTracking's
+/// onScrollGeometryChange is iOS 18-only and an outer
+/// frame cannot measure scroll offset):
 /// one observer posts both bar offset and progress fraction
 /// (iOS 18 uses the merged BarScrollTracking instead).
 /// Detached when both switches are off / Reduce Motion on.
@@ -1296,20 +1400,19 @@ struct ScrollReporter17: ViewModifier {
         ScrollActivity.shared.note(y: y)
         // Quantized to 4pt: was two notifications per scroll frame.
         guard abs(y - lastY) >= 4 else { return }
+        // Direction travels with the post (build 106):
+        // RootView must not infer it from a stale lastY.
+        let direction = y > lastY ? 1 : -1
         lastY = y
         if let tab, barHideOn {
             NotificationCenter.default.post(
                 name: .barScrollOffset, object: nil,
-                userInfo: ["tab": tab, "y": y])
+                userInfo: ["tab": tab, "y": y,
+                           "direction": direction])
         }
-        guard scrollOn else { return }
-        let container = UIScreen.main.bounds.height
-            - MotionPrefs.topSafeInset - MotionPrefs.bottomSafeInset
-        let maxY = max(1, height - max(1, container))
-        var info: [String: Any] = ["f": max(0, min(1, y / maxY))]
-        if let page { info["page"] = page }
-        NotificationCenter.default.post(name: .scrollProgress,
-                                        object: nil, userInfo: info)
+        // Gold progress strip removed (build 106): no
+        // progress fraction is posted any more.
+        _ = height; _ = page
     }
 }
 extension View {
