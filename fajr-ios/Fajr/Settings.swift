@@ -12,7 +12,7 @@ struct SettingsView: View {
     var body: some View {
         let theme = Theme(scheme: scheme)
         ScreenScroll {
-            group(store.tr("المظهر"), theme) {
+            group(store.tr("المظهر"), "paintpalette.fill", hexColor(0x2A9D6E), hexColor(0x0A4A36), store.tr("٥ إعدادات"), theme) {
                 row("paintpalette.fill", DS.amber, store.tr("الوضع"), theme) {
                     Segmented2(options: [("auto", store.tr("الجهاز")), ("light", store.tr("فاتح")), ("dark", store.tr("داكن"))],
                                selection: $store.appearance)
@@ -48,7 +48,7 @@ struct SettingsView: View {
                           format: { store.tr("\(Int($0 * 100))٪") }, theme: theme)
             }.cardMotion(0)
 
-            group(store.tr("الحركة"), theme) {
+            group(store.tr("الحركة"), "waveform.path", hexColor(0xF0B04A), hexColor(0xC46A12), store.tr("٣ إعدادات"), theme) {
                 toggleRow("wand.and.stars", hexColor(0x5B5EA6),
                           store.tr("حركة القوالب والبطاقات"),
                           store.tr("دخول متدرج وانتقال بين الصفحات وأيقونات بار حية"),
@@ -92,7 +92,7 @@ struct SettingsView: View {
                 }
             }.cardMotion(1)
 
-            group(store.tr("اللغة"), theme) {
+            group(store.tr("اللغة"), "globe", hexColor(0x5B8FD6), hexColor(0x2B4F8F), store.tr("٤ لغات"), theme) {
                 rowLabel("globe", hexColor(0x1D5A6E), store.tr("لغة التطبيق"),
                          languageName, theme)
                 divider(theme)
@@ -107,7 +107,7 @@ struct SettingsView: View {
                         store.syncWidgets()
                     } label: {
                         HStack(spacing: 14) {
-                            IconTile(icon: "globe", color: hexColor(0x1D5A6E), size: 38)
+                            IconTile(icon: "globe", color: hexColor(0x1D5A6E), size: 40, pressMotion: true)
                             Text(name).font(store.font(16)).foregroundColor(theme.ink)
                             Spacer()
                             if store.lang == code {
@@ -137,7 +137,7 @@ struct SettingsView: View {
             }.cardMotion(1)
 
 
-            group(store.tr("الموقع والمواقيت"), theme) {
+            group(store.tr("الموقع والمواقيت"), "mappin.and.ellipse", hexColor(0x2F9E8F), hexColor(0x0E5A52), store.tr("٥ إعدادات"), theme) {
                 menuRow("location.fill", DS.green700, store.tr("المدينة"),
                         value: store.tr(store.cityName), theme: theme) {
                     ForEach(CityPreset.all) { city in
@@ -254,7 +254,7 @@ struct SettingsView: View {
                 }
             }.cardMotion(2)
 
-            group(store.tr("الصلاة على النبي ﷺ"), theme) {
+            group(store.tr("الصلاة على النبي ﷺ"), "heart.fill", hexColor(0xE88CA0), hexColor(0xB13A5E), store.tr("٣ إعدادات"), theme) {
                 toggleRow("heart.fill", hexColor(0xC75146), store.tr("تذكير الصلاة على النبي ﷺ"),
                           store.salawatText, isOn: $store.salawatOn, theme: theme) {
                     if store.salawatOn { Notifications.requestAndReschedule(store: store) }
@@ -284,7 +284,7 @@ struct SettingsView: View {
                 .padding(16)
             }.cardMotion(3)
 
-            group(store.tr("ويدجتات فجر"), theme) {
+            group(store.tr("ويدجتات فجر"), "square.grid.2x2.fill", hexColor(0x8B7CC4), hexColor(0x4A3F78), store.tr("٦ إعدادات"), theme) {
                 widgetPreviews(theme)
                 divider(theme)
                 toggleRow("rectangle.3.group.fill", DS.green700, store.tr("العدّاد في الويدجت"), "",
@@ -312,7 +312,13 @@ struct SettingsView: View {
                     .padding(.horizontal, 16).padding(.vertical, 14)
             }.cardMotion(4)
 
-            group(store.tr("حول فجر"), theme) {
+            group(store.tr("حول فجر"), "info.circle.fill", hexColor(0xF0B04A), hexColor(0xC46A12), store.tr("قسمان"), theme) {
+                Button { store.replayIntro = true } label: {
+                    rowLabel("play.rectangle.fill", DS.amber, store.tr("انترو حروف الفجر"),
+                             store.tr("إعادة تشغيل شاشة البداية"), theme)
+                }
+                .buttonStyle(.plain)
+                divider(theme)
                 Button { showAbout = true } label: {
                     rowLabel("info.circle.fill", DS.amber, store.tr("حول فجر"),
                              store.tr("مصادر التصميم والخصوصية"), theme)
@@ -365,11 +371,35 @@ struct SettingsView: View {
         ["ar": store.tr("العربية"), "en": "English", "tr": "Türkçe", "fr": "Français"][store.lang] ?? store.tr("العربية")
     }
 
-    private func group<Content: View>(_ title: String, _ theme: Theme,
+    private func group<Content: View>(_ title: String, _ icon: String,
+                                      _ gradientStart: Color, _ gradientEnd: Color,
+                                      _ count: String, _ theme: Theme,
                                       @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(store.font(14, .bold)).foregroundColor(theme.ink2)
-                .padding(.horizontal, 6)
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 11) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(LinearGradient(colors: [gradientStart, gradientEnd],
+                                             startPoint: .topLeading,
+                                             endPoint: .bottomTrailing))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(Color.white.opacity(0.35), lineWidth: 1))
+                        .shadow(color: gradientEnd.opacity(0.38), radius: 8, y: 4)
+                    Image(systemName: icon)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(.white)
+                }
+                .frame(width: 36, height: 36)
+                Text(title).font(store.font(15.5, .bold)).foregroundColor(theme.ink)
+                LinearGradient(colors: [theme.border, .clear],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(height: 1)
+                Text(count).font(store.font(11.5, .bold)).foregroundColor(theme.ink3)
+                    .padding(.horizontal, 10).padding(.vertical, 3)
+                    .background(Capsule().fill(theme.surface2)
+                        .overlay(Capsule().stroke(theme.border, lineWidth: 1)))
+            }
+            .padding(.horizontal, 2)
             VStack(spacing: 0) { content() }
                 .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                 .dsCard(theme, radius: 28)
@@ -381,7 +411,7 @@ struct SettingsView: View {
     private func rowLabel(_ icon: String, _ color: Color, _ title: String,
                           _ subtitle: String, _ theme: Theme) -> some View {
         HStack(spacing: 14) {
-            IconTile(icon: icon, color: color, size: 38)
+            IconTile(icon: icon, color: color, size: 40, pressMotion: true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(store.font(16)).foregroundColor(theme.ink)
                     .multilineTextAlignment(.leading)
@@ -399,7 +429,7 @@ struct SettingsView: View {
                                     _ theme: Theme,
                                     @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 14) {
-            IconTile(icon: icon, color: color, size: 38)
+            IconTile(icon: icon, color: color, size: 40, pressMotion: true)
             Text(title).font(store.font(16)).foregroundColor(theme.ink)
             Spacer()
             content()
@@ -410,7 +440,7 @@ struct SettingsView: View {
                            _ subtitle: String, isOn: Binding<Bool>, theme: Theme,
                            onChange: (() -> Void)? = nil) -> some View {
         HStack(spacing: 14) {
-            IconTile(icon: icon, color: color, size: 38)
+            IconTile(icon: icon, color: color, size: 40, pressMotion: true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(store.font(16)).foregroundColor(theme.ink)
                     .multilineTextAlignment(.leading)
@@ -435,7 +465,7 @@ struct SettingsView: View {
             content()
         } label: {
             HStack(spacing: 14) {
-                IconTile(icon: icon, color: color, size: 38)
+                IconTile(icon: icon, color: color, size: 40, pressMotion: true)
                 Text(title).font(store.font(16)).foregroundColor(theme.ink)
                 Spacer()
                 Text(value).font(store.font(14)).foregroundColor(theme.ink2).lineLimit(1)

@@ -235,16 +235,43 @@ struct DiamondNumber: View {
     }
 }
 
+/// Gradient icon tile (website settings icons): light top corner,
+/// deep base, soft shadow, and — in Settings rows — a light press
+/// motion where the tile shrinks and tilts while the glyph grows.
 struct IconTile: View {
+    @EnvironmentObject var store: Store
     let icon: String
     let color: Color
     var size: CGFloat = 38
+    var pressMotion = false
+    @State private var pressed = false
+
     var body: some View {
-        Image(systemName: icon)
-            .font(.system(size: size * 0.45, weight: .semibold))
-            .foregroundColor(.white)
-            .frame(width: size, height: size)
-            .background(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(color))
+        let active = pressed && pressMotion && store.motionActive
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+                .fill(LinearGradient(colors: [color.opacity(0.78), color],
+                                     startPoint: .topLeading,
+                                     endPoint: .bottomTrailing))
+                .overlay(RoundedRectangle(cornerRadius: size * 0.32,
+                                          style: .continuous)
+                    .stroke(Color.white.opacity(0.32), lineWidth: 1))
+                .shadow(color: color.opacity(0.34), radius: 7, y: 4)
+            Image(systemName: icon)
+                .font(.system(size: size * 0.47, weight: .semibold))
+                .foregroundColor(.white)
+                .scaleEffect(active ? 1.18 : 1)
+                .rotationEffect(.degrees(active ? 6 : 0))
+        }
+        .frame(width: size, height: size)
+        .scaleEffect(active ? 0.84 : 1)
+        .rotationEffect(.degrees(active ? -9 : 0))
+        .animation(.spring(response: 0.42, dampingFraction: 0.62), value: pressed)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in if pressMotion { pressed = true } }
+                .onEnded { _ in pressed = false }
+        )
     }
 }
 

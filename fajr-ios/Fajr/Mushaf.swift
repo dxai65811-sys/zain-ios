@@ -91,7 +91,7 @@ struct MushafView: View {
     @State private var selectedSurah = 112
     @State private var selectedAyah = 1
     @AppStorage("fajr.mushaf.fontSize") private var fontSize = 26.0
-    @AppStorage("fajr.mushaf.grid") private var gridMode = true
+    @AppStorage("fajr.mushaf.indexView") private var indexMode = true
 
     private var filtered: [Surah] {
         var list = quran.surahs
@@ -189,11 +189,11 @@ struct MushafView: View {
 
     private func viewToggle(_ theme: Theme) -> some View {
         HStack(spacing: 2) {
-            toggleButton(icon: "square.grid.2x2.fill", active: gridMode, theme: theme) {
-                gridMode = true
+            toggleButton(icon: "list.bullet.rectangle.fill", active: indexMode, theme: theme) {
+                indexMode = true
             }
-            toggleButton(icon: "list.bullet", active: !gridMode, theme: theme) {
-                gridMode = false
+            toggleButton(icon: "square.grid.2x2.fill", active: !indexMode, theme: theme) {
+                indexMode = false
             }
         }
         .padding(3)
@@ -293,23 +293,14 @@ struct MushafView: View {
                 .dsCard(theme, radius: 28)
         } else {
             VStack(spacing: 12) {
-                if gridMode {
+                if indexMode {
+                    indexBrowser(theme)
+                } else {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
                                         GridItem(.flexible(), spacing: 12)],
                               spacing: 12) {
                         ForEach(visible) { surah in surahCard(surah, theme) }
                     }
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(Array(visible.enumerated()), id: \.element.id) { index, surah in
-                            surahRow(surah, theme)
-                            if index < visible.count - 1 {
-                                Divider().background(theme.border).padding(.leading, 72)
-                            }
-                        }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                    .dsCard(theme, radius: 28)
                 }
                 if !expanded && search.isEmpty && chip == "all" && filtered.count > 12 {
                     Button {
@@ -334,77 +325,238 @@ struct MushafView: View {
         store.haptic()
     }
 
+    // Index view (website): surahs grouped under juz headings,
+    // wide card with a mihrab arch, watermark number and progress
+    // ring; the open surah sits on a deep-green card.
+    @ViewBuilder
+    private func indexBrowser(_ theme: Theme) -> some View {
+        let grouped = chip == "all" && search.isEmpty
+        if grouped {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(juzGroups, id: \.juz) { group in
+                    juzHead(group.juz, count: group.surahs.count, theme)
+                    ForEach(group.surahs) { surah in indexCard(surah, theme) }
+                }
+            }
+        } else {
+            VStack(spacing: 10) {
+                ForEach(visible) { surah in indexCard(surah, theme) }
+            }
+        }
+    }
+
+    private var juzGroups: [(juz: Int, surahs: [Surah])] {
+        var groups: [(juz: Int, surahs: [Surah])] = []
+        for surah in visible {
+            let juz = JuzMap.juz(ofSurah: surah.n)
+            if groups.last?.juz == juz {
+                groups[groups.count - 1].surahs.append(surah)
+            } else {
+                groups.append((juz, [surah]))
+            }
+        }
+        return groups
+    }
+
+    private func juzHead(_ juz: Int, count: Int, _ theme: Theme) -> some View {
+        HStack(spacing: 11) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(LinearGradient(colors: [DS.green700, DS.green950],
+                                         startPoint: .topLeading,
+                                         endPoint: .bottomTrailing))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(DS.amber.opacity(0.55), lineWidth: 1))
+                    .rotationEffect(.degrees(45))
+                Text("\(juz)").font(store.font(13.5, .bold))
+                    .foregroundColor(hexColor(0xFBE3AE))
+            }
+            .frame(width: 36, height: 36)
+            Text(store.tr("الجزء \(juz)")).font(store.font(16, .bold))
+                .foregroundColor(theme.ink)
+            LinearGradient(colors: [theme.border, .clear],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(height: 1)
+            Text(store.tr("\(count) سورة")).font(store.font(11.5, .semibold))
+                .foregroundColor(theme.ink3)
+        }
+        .padding(.top, 10)
+    }
+
+    private func archBadge(_ surah: Surah, selected: Bool,
+                           width: CGFloat = 57, height: CGFloat = 73) -> some View {
+        VStack(spacing: 0) {
+            Text(store.tr("سورة")).font(store.font(10, .semibold))
+                .foregroundColor(hexColor(0xCFE3D6))
+            Text("\(surah.n)").font(store.font(21, .bold))
+                .foregroundColor(hexColor(0xFBE3AE))
+        }
+        .frame(width: width, height: height)
+        .background(
+            UnevenRoundedRectangle(topLeadingRadius: 30, bottomLeadingRadius: 16,
+                                   bottomTrailingRadius: 16, topTrailingRadius: 30,
+                                   style: .continuous)
+                .fill(selected
+                      ? AnyShapeStyle(Color.white.opacity(0.1))
+                      : AnyShapeStyle(LinearGradient(
+                            colors: [DS.green700, DS.green950],
+                            startPoint: .top, endPoint: .bottom)))
+                .overlay(UnevenRoundedRectangle(
+                            topLeadingRadius: 30, bottomLeadingRadius: 16,
+                            bottomTrailingRadius: 16, topTrailingRadius: 30,
+                            style: .continuous)
+                    .stroke(DS.amber.opacity(selected ? 0.65 : 0.6), lineWidth: 1))
+                .overlay(UnevenRoundedRectangle(
+                            topLeadingRadius: 26, bottomLeadingRadius: 13,
+                            bottomTrailingRadius: 13, topTrailingRadius: 26,
+                            style: .continuous)
+                    .stroke(hexColor(0xFBE3AE).opacity(0.38), lineWidth: 1)
+                    .padding(4))
+        )
+    }
+
+    private func progressRing(_ surah: Surah, selected: Bool, _ theme: Theme) -> some View {
+        ZStack {
+            Circle().stroke(selected ? Color.white.opacity(0.22) : theme.surface2,
+                            lineWidth: 4)
+            Circle().trim(from: 0, to: max(progress(surah), 0.001))
+                .stroke(DS.amber, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Text("\(Int((progress(surah) * 100).rounded()))٪")
+                .font(store.font(10.5, .bold))
+                .foregroundColor(selected ? .white : theme.ink)
+        }
+        .frame(width: 42, height: 42)
+    }
+
+    private func metaLine(_ surah: Surah, selected: Bool, _ theme: Theme) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(surah.type == "Meccan" ? DS.green600 : DS.amber)
+                .frame(width: 7, height: 7)
+            Text("\(surah.ayahs.count) \(store.tr("آية")) · \(typeName(surah)) · \(store.tr("الجزء \(JuzMap.juz(ofSurah: surah.n))"))")
+                .font(store.font(12.5, .medium))
+                .foregroundColor(selected ? hexColor(0xCFE3D6) : theme.ink2)
+                .lineLimit(1)
+        }
+    }
+
+    private func indexCard(_ surah: Surah, _ theme: Theme) -> some View {
+        let selected = surah.n == selectedSurah
+        return ZStack(alignment: .trailing) {
+            Text("\(surah.n)")
+                .font(.system(size: 96, weight: .bold, design: .serif))
+                .foregroundColor(selected ? Color.white.opacity(0.08)
+                                 : (theme.dark ? DS.amberLight.opacity(0.09)
+                                               : DS.green800.opacity(0.055)))
+                .padding(.trailing, 52)
+                .allowsHitTesting(false)
+            HStack(spacing: 15) {
+                archBadge(surah, selected: selected)
+                Button { open(surah) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 9) {
+                            Text(surah.name)
+                                .font(store.ayahFont(28))
+                                .foregroundColor(selected ? .white : theme.ink)
+                                .lineLimit(1).minimumScaleFactor(0.75)
+                            if selected {
+                                Text(store.tr("الآن"))
+                                    .font(store.font(10.5, .bold))
+                                    .foregroundColor(hexColor(0x2A1C05))
+                                    .padding(.horizontal, 10).padding(.vertical, 3)
+                                    .background(Capsule().fill(DS.amber))
+                            }
+                        }
+                        if store.showSurahTransliteration {
+                            Text(SurahNames.localized(surah, lang: store.lang == "ar" ? "en" : store.lang))
+                                .font(store.font(11.5))
+                                .foregroundColor(selected ? hexColor(0xB9D2C2) : theme.ink3)
+                                .lineLimit(1)
+                        }
+                        metaLine(surah, selected: selected, theme)
+                            .padding(.top, 4)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                VStack(spacing: 9) {
+                    favButton(surah, theme)
+                    progressRing(surah, selected: selected, theme)
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 15)
+        }
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous)
+            .fill(selected
+                  ? AnyShapeStyle(LinearGradient(colors: [DS.green800, DS.green950],
+                                                 startPoint: .topLeading,
+                                                 endPoint: .bottomTrailing))
+                  : AnyShapeStyle(theme.surface))
+            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .stroke(selected ? Color.clear : theme.border, lineWidth: 1.5))
+            .shadow(color: selected ? DS.green950.opacity(0.34)
+                                    : Color.black.opacity(theme.dark ? 0.25 : 0.05),
+                    radius: selected ? 17 : 10, y: selected ? 8 : 4))
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
     private func surahCard(_ surah: Surah, _ theme: Theme) -> some View {
         let selected = surah.n == selectedSurah
-        return Button { open(surah) } label: {
-            VStack(alignment: .leading, spacing: 8) {
+        return ZStack(alignment: .bottom) {
+            VStack(spacing: 9) {
+                archBadge(surah, selected: selected, width: 53, height: 67)
+                Button { open(surah) } label: {
+                    VStack(spacing: 2) {
+                        Text(surah.name)
+                            .font(store.ayahFont(24))
+                            .foregroundColor(selected ? .white : theme.ink)
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                        if store.showSurahTransliteration {
+                            Text(SurahNames.localized(surah, lang: store.lang == "ar" ? "en" : store.lang))
+                                .font(store.font(11.5))
+                                .foregroundColor(selected ? hexColor(0xB9D2C2) : theme.ink3)
+                                .lineLimit(1)
+                        }
+                        metaLine(surah, selected: selected, theme)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 12).padding(.top, 19).padding(.bottom, 17)
+            .frame(maxWidth: .infinity)
+            VStack {
                 HStack {
-                    DiamondNumber(number: surah.n, filled: selected)
                     Spacer()
                     favButton(surah, theme)
                 }
-                Text(surah.name)
-                    .font(store.ayahFont(22)).foregroundColor(theme.ink)
-                    .lineLimit(1).minimumScaleFactor(0.75)
-                if store.showSurahTransliteration && store.lang != "ar" {
-                    Text(SurahNames.localized(surah, lang: store.lang))
-                        .font(store.font(13, .semibold)).foregroundColor(DS.green700)
-                        .lineLimit(1)
-                }
-                Text("\(surah.ayahs.count) \(store.tr("آية")) · \(typeName(surah)) · \(store.tr("الجزء \(JuzMap.juz(ofSurah: surah.n))"))")
-                    .font(store.font(12)).foregroundColor(theme.ink2).lineLimit(1)
-                if progress(surah) > 0 {
-                    DSProgress(value: progress(surah), color: DS.amber,
-                               track: theme.surface2, height: 5)
+                Spacer()
+            }
+            .padding(10)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(selected ? Color.white.opacity(0.22) : theme.surface2)
+                    Rectangle()
+                        .fill(LinearGradient(colors: [DS.amberLight, DS.green600],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(width: geo.size.width * progress(surah))
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(selected ? DS.amberPale.opacity(scheme == .dark ? 0.16 : 0.75)
-                               : theme.surface)
-                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(selected ? DS.amber : theme.border,
-                            lineWidth: selected ? 1.5 : 1))
-                .shadow(color: Color.black.opacity(theme.dark ? 0.25 : 0.05),
-                        radius: 10, y: 4))
-            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .frame(height: 4)
         }
-        .buttonStyle(PressStyle())
-    }
-
-    private func surahRow(_ surah: Surah, _ theme: Theme) -> some View {
-        HStack(spacing: 12) {
-            DiamondNumber(number: surah.n, filled: surah.n == selectedSurah)
-            Button { open(surah) } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 8) {
-                        Text(surah.name)
-                            .font(store.ayahFont(20)).foregroundColor(theme.ink)
-                        if store.showSurahTransliteration && store.lang != "ar" {
-                            Text(SurahNames.localized(surah, lang: store.lang))
-                                .font(store.font(13, .semibold)).foregroundColor(DS.green700)
-                                .lineLimit(1)
-                        }
-                    }
-                    Text("\(surah.ayahs.count) \(store.tr("آية")) · \(typeName(surah)) · \(store.tr("الجزء \(JuzMap.juz(ofSurah: surah.n))"))")
-                        .font(store.font(13)).foregroundColor(theme.ink2)
-                    if progress(surah) > 0 {
-                        DSProgress(value: progress(surah), color: DS.amber,
-                                   track: theme.surface2, height: 5)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            favButton(surah, theme)
-            Image(systemName: "chevron.left")
-                .font(.system(size: 13)).foregroundColor(theme.ink3)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 9)
-        .background(surah.n == selectedSurah
-                    ? DS.amberPale.opacity(scheme == .dark ? 0.14 : 0.6) : Color.clear)
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous)
+            .fill(selected
+                  ? AnyShapeStyle(LinearGradient(colors: [DS.green800, DS.green950],
+                                                 startPoint: .topLeading,
+                                                 endPoint: .bottomTrailing))
+                  : AnyShapeStyle(theme.surface))
+            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .stroke(selected ? Color.clear : theme.border, lineWidth: 1.5))
+            .shadow(color: Color.black.opacity(theme.dark ? 0.25 : 0.05),
+                    radius: 10, y: 4))
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
     private func favButton(_ surah: Surah, _ theme: Theme) -> some View {

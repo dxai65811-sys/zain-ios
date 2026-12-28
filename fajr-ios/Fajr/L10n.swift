@@ -44,6 +44,14 @@ enum L10n {
         .sorted { $0.0.count > $1.0.count }
 
     private static let rawPhrases: [(String, [String: String])] = [
+        ("انترو حروف الفجر", ["en": "Fajr Letters intro", "tr": "Fecr Harfleri açılışı", "fr": "Intro Lettres de Fajr"]),
+        ("إعادة تشغيل شاشة البداية", ["en": "Replay the start screen", "tr": "Açılış ekranını tekrar oynat", "fr": "Rejouer l'écran de démarrage"]),
+        ("اضغط للتخطي", ["en": "Tap to skip", "tr": "Atlamak için dokunun", "fr": "Touchez pour passer"]),
+        ("٥ إعدادات", ["en": "5 settings", "tr": "5 ayar", "fr": "5 réglages"]),
+        ("٣ إعدادات", ["en": "3 settings", "tr": "3 ayar", "fr": "3 réglages"]),
+        ("٦ إعدادات", ["en": "6 settings", "tr": "6 ayar", "fr": "6 réglages"]),
+        ("٤ لغات", ["en": "4 languages", "tr": "4 dil", "fr": "4 langues"]),
+        ("قسمان", ["en": "2 sections", "tr": "2 bölüm", "fr": "2 sections"]),
         ("طريقة عرض السور", ["en": "Surah display", "tr": "Sure görünümü", "fr": "Affichage des sourates"]),
         ("تقدم القراءة", ["en": "Reading progress", "tr": "Okuma ilerlemesi", "fr": "Progression de lecture"]),
         ("النص العربي هو الأساس، وترجمة معاني الآيات غير مضمّنة بعد.", ["en": "The Arabic text is the base; a translation of the meanings is not included yet.", "tr": "Arapça metin esastır; anlam çevirisi henüz dahil değildir.", "fr": "Le texte arabe est la base ; la traduction des sens n'est pas encore incluse."]),

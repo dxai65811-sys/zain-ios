@@ -123,6 +123,7 @@ final class Store: ObservableObject {
     @Published var toasts: [ToastItem] = []
     @Published var innerPageCount = 0
     @Published var openSettingsPage: String? = nil
+    @Published var replayIntro = false
 
     var palette: FajrPalette { FajrPalette.all[min(max(paletteID, 0), FajrPalette.all.count - 1)] }
     var method: CalculationMethod { CalculationMethod(rawValue: methodRaw) ?? .egyptian }
@@ -519,6 +520,7 @@ struct RootView: View {
     @EnvironmentObject var store: Store
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var scheme
+    @State private var showIntro = true
 
     private var titles: [(String, String)] {
         [(store.tr("صباح النور"), store.tr("\(store.cityName) · رفيقك من الفجر إلى العشاء")),
@@ -589,6 +591,14 @@ struct RootView: View {
                 AdhkarFocusView(categoryIndex: category).zIndex(30)
                     .transition(.opacity.combined(with: .scale(scale: 1.04)))
             }
+            if showIntro {
+                FajrIntroView {
+                    withAnimation(.easeOut(duration: 0.35)) { showIntro = false }
+                    Notifications.requestAndReschedule(store: store)
+                }
+                .zIndex(40)
+                .transition(.opacity)
+            }
         }
         .sheet(isPresented: $store.showSearch) { QuickSearchSheet() }
         .sheet(isPresented: $store.showAssistant) { AssistantSheet() }
@@ -599,7 +609,12 @@ struct RootView: View {
         }
         .onAppear {
             store.syncWidgets()
-            Notifications.requestAndReschedule(store: store)
+        }
+        .onChange(of: store.replayIntro) { replay in
+            if replay {
+                store.replayIntro = false
+                withAnimation(.easeIn(duration: 0.2)) { showIntro = true }
+            }
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active { store.syncWidgets() }
