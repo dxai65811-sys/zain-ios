@@ -10,19 +10,19 @@ struct HomeView: View {
         ScreenScroll {
             hero.cardMotion(0)
             VStack(alignment: .leading, spacing: 12) {
-                SectionHead(title: "نور يومك", actionTitle: "وِردي") { store.tab = 3 }
+                SectionHead(title: store.tr("نور يومك"), actionTitle: store.tr("وِردي")) { store.tab = 3 }
                 bento(theme)
             }.cardMotion(1)
             VStack(alignment: .leading, spacing: 12) {
-                SectionHead(title: "إنجاز اليوم", badge: "يُحسب مما تنجزه فعلًا")
+                SectionHead(title: store.tr("إنجاز اليوم"), badge: store.tr("يُحسب مما تنجزه فعلًا"))
                 AchievementCard()
             }.cardMotion(2)
             VStack(alignment: .leading, spacing: 12) {
-                SectionHead(title: "أدعية", badge: "اسحب للتنقل")
+                SectionHead(title: store.tr("أدعية"), badge: store.tr("اسحب للتنقل"))
                 duasCarousel
             }.cardMotion(3)
             VStack(alignment: .leading, spacing: 12) {
-                SectionHead(title: "وصول سريع")
+                SectionHead(title: store.tr("وصول سريع"))
                 quickAccess(theme)
             }.cardMotion(4)
             studioCard.cardMotion(5)
@@ -53,12 +53,12 @@ struct HomeView: View {
                             .font(store.font(13, .semibold)).foregroundColor(.white.opacity(0.85))
                             .lineLimit(1).minimumScaleFactor(0.8)
                         Spacer()
-                        Text(store.cityName)
+                        Text(store.tr(store.cityName))
                             .font(store.font(12, .bold)).foregroundColor(DS.amberPale)
                             .padding(.horizontal, 10).padding(.vertical, 5)
                             .background(Capsule().fill(Color.white.opacity(0.16)))
                     }
-                    Text("صلاة \(store.t(next.0.rawValue)) بعد")
+                    Text(store.tr("صلاة \(store.t(next.0.rawValue)) بعد"))
                         .font(store.font(15, .bold)).foregroundColor(DS.amberLight)
                     Text(String(format: "%d:%02d:%02d", remaining / 3600,
                                 (remaining % 3600) / 60, remaining % 60))
@@ -67,7 +67,7 @@ struct HomeView: View {
                         .monospacedDigit()
                         .contentTransition(store.mNumbers && store.motionActive
                                            ? .numericText() : .identity)
-                    Text("الأذان \(store.timeString(next.1)) · \(store.cityName)")
+                    Text(store.tr("الأذان \(store.timeString(next.1)) · \(store.cityName)"))
                         .font(store.font(14)).foregroundColor(.white.opacity(0.88))
                     DSProgress(value: progress, color: DS.amberLight,
                                track: Color.white.opacity(0.22))
@@ -79,8 +79,8 @@ struct HomeView: View {
                             .font(store.font(12, .bold)).foregroundColor(DS.amberLight)
                     }
                     HStack(spacing: 10) {
-                        FajrButton(title: "كل المواقيت", kind: .amber) { store.tab = 1 }
-                        FajrButton(title: "أذكار الصباح", kind: .glass) {
+                        FajrButton(title: store.tr("كل المواقيت"), kind: .amber) { store.tab = 1 }
+                        FajrButton(title: store.tr("أذكار الصباح"), kind: .glass) {
                             store.adhkarCategory = 0
                             store.tab = 3
                         }
@@ -95,7 +95,7 @@ struct HomeView: View {
     }
     private func previousLabel(times: DayPrayerTimes, now: Date) -> String {
         let previous = times.ordered.filter { $0.prayer.isPrayer && $0.time <= now }.last
-        return previous.map { store.t($0.prayer.rawValue) } ?? "العشاء"
+        return previous.map { store.t($0.prayer.rawValue) } ?? store.tr("العشاء")
     }
 
     private func bento(_ theme: Theme) -> some View {
@@ -109,7 +109,7 @@ struct HomeView: View {
                 store.showStudio = true
             } label: {
                 VStack(alignment: .leading, spacing: 10) {
-                    Label("آية اليوم", systemImage: "sparkles")
+                    Label(store.tr("آية اليوم"), systemImage: "sparkles")
                         .font(store.font(14, .bold)).foregroundColor(DS.amberLight)
                     Text(ayah.0)
                         .font(store.ayahFont(24)).lineSpacing(8)
@@ -117,7 +117,7 @@ struct HomeView: View {
                         .multilineTextAlignment(.leading)
                     Text(ayah.1).font(store.font(13)).foregroundColor(.white.opacity(0.8))
                     Spacer(minLength: 0)
-                    Label("اضغط لصنع فيديو منها", systemImage: "video.fill")
+                    Label(store.tr("اضغط لصنع فيديو منها"), systemImage: "video.fill")
                         .font(store.font(12, .semibold)).foregroundColor(DS.amberPale)
                 }
                 .padding(18)
@@ -132,13 +132,13 @@ struct HomeView: View {
             VStack(spacing: 12) {
                 Button { store.tab = 2 } label: {
                     VStack(alignment: .leading, spacing: 8) {
-                        Label("وِرد اليوم", systemImage: "book.fill")
+                        Label(store.tr("وِرد اليوم"), systemImage: "book.fill")
                             .font(store.font(14, .bold)).foregroundColor(DS.green700)
-                        Text("\(Int(store.wardToday() * 100))٪")
+                        Text(store.tr("\(Int(store.wardToday() * 100))٪"))
                             .font(store.font(28, .bold)).foregroundColor(theme.ink)
                             .contentTransition(store.mNumbers && store.motionActive
                                                ? .numericText() : .identity)
-                        Text("سورة \(bookmarkSurahName) · الآية \(store.bookmarkAyah)")
+                        Text(store.tr("سورة \(bookmarkSurahName) · الآية \(store.bookmarkAyah)"))
                             .font(store.font(12)).foregroundColor(theme.ink2)
                             .lineLimit(2).multilineTextAlignment(.leading)
                         DSProgress(value: store.wardToday(), color: DS.green600,
@@ -150,11 +150,11 @@ struct HomeView: View {
                 }
                 .buttonStyle(PressStyle()).dsCard(theme, radius: 28)
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("سلسلة الأيام", systemImage: "flame.fill")
+                    Label(store.tr("سلسلة الأيام"), systemImage: "flame.fill")
                         .font(store.font(14, .bold)).foregroundColor(DS.orange)
                     Text("\(store.streakCount) \(store.streakCount == 1 ? "يوم" : "أيام")")
                         .font(store.font(28, .bold)).foregroundColor(theme.ink)
-                    Text(store.streakCount > 0 ? "أذكار دون انقطاع" : "أكمل وِرد أذكار لتبدأ سلسلتك")
+                    Text(store.streakCount > 0 ? store.tr("أذكار دون انقطاع") : store.tr("أكمل وِرد أذكار لتبدأ سلسلتك"))
                         .font(store.font(12)).foregroundColor(theme.ink2)
                         .multilineTextAlignment(.leading)
                 }
@@ -166,7 +166,7 @@ struct HomeView: View {
         }
     }
     private var bookmarkSurahName: String {
-        QuranNames.names[safe: store.bookmarkSurah - 1] ?? "الكهف"
+        QuranNames.names[safe: store.bookmarkSurah - 1] ?? store.tr("الكهف")
     }
 
     private var duasCarousel: some View {
@@ -175,12 +175,12 @@ struct HomeView: View {
             TabView(selection: $duaPage) {
                 ForEach(Array(duas.enumerated()), id: \.offset) { index, dua in
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(dua.0).font(store.font(15, .bold)).foregroundColor(DS.amberLight)
+                        Text(store.tr(dua.0)).font(store.font(15, .bold)).foregroundColor(DS.amberLight)
                         Text(dua.1).font(store.ayahFont(23)).lineSpacing(8)
                             .foregroundColor(.white)
                             .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
-                        FajrButton(title: "اصنع فيديو", icon: "video.fill", kind: .glass) {
+                        FajrButton(title: store.tr("اصنع فيديو"), icon: "video.fill", kind: .glass) {
                             store.selectedAyahText = dua.1
                             store.selectedAyahSource = dua.0
                             store.studioKind = 1
@@ -215,11 +215,11 @@ struct HomeView: View {
 
     private func quickAccess(_ theme: Theme) -> some View {
         let items: [(String, String, Color, () -> Void)] = [
-            ("القبلة", "location.north.fill", DS.orange, { store.tab = 1 }),
-            ("السبحة", "circle.dotted.circle", DS.green700, { store.tab = 3 }),
-            ("تركيز الوِرد", "eye.fill", hexColor(0x1D5A6E),
+            (store.tr("القبلة"), "location.north.fill", DS.orange, { store.tab = 1 }),
+            (store.tr("السبحة"), "circle.dotted.circle", DS.green700, { store.tab = 3 }),
+            (store.tr("تركيز الوِرد"), "eye.fill", hexColor(0x1D5A6E),
              { withAnimation { store.focusWard = true } }),
-            ("المساعد", "sparkles", hexColor(0x5B5EA6), { store.showAssistant = true })
+            (store.tr("المساعد"), "sparkles", hexColor(0x5B5EA6), { store.showAssistant = true })
         ]
         return HStack(spacing: 12) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
@@ -256,15 +256,15 @@ struct HomeView: View {
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
-                        Text("استوديو فجر").font(store.font(19, .bold)).foregroundColor(.white)
-                        Text("جديد").font(store.font(11, .bold))
+                        Text(store.tr("استوديو فجر")).font(store.font(19, .bold)).foregroundColor(.white)
+                        Text(store.tr("جديد")).font(store.font(11, .bold))
                             .foregroundColor(hexColor(0x4A2E05))
                             .padding(.horizontal, 8).padding(.vertical, 3)
                             .background(Capsule().fill(DS.amberLight))
                     }
-                    Text("فيديو عمودي من آية أو دعاء")
+                    Text(store.tr("فيديو عمودي من آية أو دعاء"))
                         .font(store.font(16, .semibold)).foregroundColor(.white)
-                    Text("قوالب ٩:١٦ وحركة نص وتصدير فعلي من جهازك")
+                    Text(store.tr("قوالب ٩:١٦ وحركة نص وتصدير فعلي من جهازك"))
                         .font(store.font(13)).foregroundColor(.white.opacity(0.82))
                         .multilineTextAlignment(.leading)
                 }

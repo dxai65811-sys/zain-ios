@@ -79,7 +79,7 @@ enum FajrLiveActivity {
     static func start(store: Store) {
         #if canImport(ActivityKit)
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            store.showToast("النشاط المباشر غير مفعّل من إعدادات الجهاز")
+            store.showToast(store.tr("النشاط المباشر غير مفعّل من إعدادات الجهاز"))
             return
         }
         stop()
@@ -91,9 +91,9 @@ enum FajrLiveActivity {
                 attributes: FajrPrayerActivityAttributes(),
                 content: ActivityContent(state: state, staleDate: time),
                 pushType: nil)
-            store.showToast("بدأ النشاط المباشر للصلاة القادمة")
+            store.showToast(store.tr("بدأ النشاط المباشر للصلاة القادمة"))
         } catch {
-            store.showToast("تعذر بدء النشاط المباشر")
+            store.showToast(store.tr("تعذر بدء النشاط المباشر"))
         }
         #endif
     }

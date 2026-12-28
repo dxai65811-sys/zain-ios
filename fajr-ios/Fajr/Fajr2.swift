@@ -14,14 +14,14 @@ struct AchievementCard: View {
             DSRing(value: Double(percent) / 100, color: DS.amber,
                    track: theme.surface2, labelColor: theme.ink)
             VStack(spacing: 9) {
-                row("moon.stars.fill", "الصلوات", "\(prayedCount) / ٥",
+                row("moon.stars.fill", store.tr("الصلوات"), store.tr("\(prayedCount) / ٥"),
                     Double(prayedCount) / 5, theme)
-                row("sparkles", "الأذكار", "\(Int(store.achievement.adhkar * 100))٪",
+                row("sparkles", store.tr("الأذكار"), store.tr("\(Int(store.achievement.adhkar * 100))٪"),
                     store.achievement.adhkar, theme)
-                row("circle.dotted.circle", "السبحة",
-                    "\(min(store.tasbeehTodayCount(), 33)) / ٣٣",
+                row("circle.dotted.circle", store.tr("السبحة"),
+                    store.tr("\(min(store.tasbeehTodayCount(), 33)) / ٣٣"),
                     Double(min(store.tasbeehTodayCount(), 33)) / 33, theme)
-                row("book.fill", "الوِرد", "\(Int(store.wardToday() * 100))٪",
+                row("book.fill", store.tr("الوِرد"), store.tr("\(Int(store.wardToday() * 100))٪"),
                     store.wardToday(), theme)
             }
         }
@@ -58,33 +58,33 @@ struct QuickSearchSheet: View {
     }
     private var entries: [Entry] {
         [
-            Entry(id: "الرئيسية", title: "الرئيسية", kind: "قسم", icon: "house.fill") { store.tab = 0 },
-            Entry(id: "المواقيت والقبلة", title: "المواقيت والقبلة", kind: "قسم", icon: "clock.fill") { store.tab = 1 },
-            Entry(id: "المصحف", title: "المصحف", kind: "قسم", icon: "book.fill") { store.tab = 2 },
-            Entry(id: "أذكار الصباح", title: "أذكار الصباح", kind: "ذكر", icon: "sunrise.fill") {
+            Entry(id: store.tr("الرئيسية"), title: store.tr("الرئيسية"), kind: store.tr("قسم"), icon: "house.fill") { store.tab = 0 },
+            Entry(id: store.tr("المواقيت والقبلة"), title: store.tr("المواقيت والقبلة"), kind: store.tr("قسم"), icon: "clock.fill") { store.tab = 1 },
+            Entry(id: store.tr("المصحف"), title: store.tr("المصحف"), kind: store.tr("قسم"), icon: "book.fill") { store.tab = 2 },
+            Entry(id: store.tr("أذكار الصباح"), title: store.tr("أذكار الصباح"), kind: store.tr("ذكر"), icon: "sunrise.fill") {
                 store.adhkarCategory = 0; store.tab = 3
             },
-            Entry(id: "أذكار المساء", title: "أذكار المساء", kind: "ذكر", icon: "sunset.fill") {
+            Entry(id: store.tr("أذكار المساء"), title: store.tr("أذكار المساء"), kind: store.tr("ذكر"), icon: "sunset.fill") {
                 store.adhkarCategory = 1; store.tab = 3
             },
-            Entry(id: "السبحة", title: "السبحة", kind: "أداة", icon: "circle.dotted.circle") { store.tab = 3 },
-            Entry(id: "وضع تركيز الوِرد", title: "وضع تركيز الوِرد", kind: "إجراء", icon: "eye.fill") {
+            Entry(id: store.tr("السبحة"), title: store.tr("السبحة"), kind: store.tr("أداة"), icon: "circle.dotted.circle") { store.tab = 3 },
+            Entry(id: store.tr("وضع تركيز الوِرد"), title: store.tr("وضع تركيز الوِرد"), kind: store.tr("إجراء"), icon: "eye.fill") {
                 withAnimation { store.focusWard = true }
             },
-            Entry(id: "اصنع فيديو من آية", title: "اصنع فيديو من آية", kind: "استوديو", icon: "video.fill") {
+            Entry(id: store.tr("اصنع فيديو من آية"), title: store.tr("اصنع فيديو من آية"), kind: store.tr("استوديو"), icon: "video.fill") {
                 store.studioKind = 0; store.showStudio = true
             },
-            Entry(id: "بطاقة إنجاز وسلسلة", title: "بطاقة إنجاز وسلسلة", kind: "استوديو", icon: "flame.fill") {
+            Entry(id: store.tr("بطاقة إنجاز وسلسلة"), title: store.tr("بطاقة إنجاز وسلسلة"), kind: store.tr("استوديو"), icon: "flame.fill") {
                 store.studioKind = 3; store.showStudio = true
             },
-            Entry(id: "الإعدادات", title: "الإعدادات", kind: "قسم", icon: "slider.horizontal.3") { store.tab = 4 },
-            Entry(id: "مساعد فجر", title: "مساعد فجر", kind: "مساعد", icon: "sparkles") {
+            Entry(id: store.tr("الإعدادات"), title: store.tr("الإعدادات"), kind: store.tr("قسم"), icon: "slider.horizontal.3") { store.tab = 4 },
+            Entry(id: store.tr("مساعد فجر"), title: store.tr("مساعد فجر"), kind: store.tr("مساعد"), icon: "sparkles") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                     store.showAssistant = true
                 }
             }
         ] + QuranNames.names.enumerated().map { index, name in
-            Entry(id: "surah-\(index + 1)", title: "سورة \(name)", kind: "سورة", icon: "book.fill") {
+            Entry(id: "surah-\(index + 1)", title: store.tr("سورة \(name)"), kind: store.tr("سورة"), icon: "book.fill") {
                 store.requestedSurah = index + 1
                 store.tab = 2
             }
@@ -107,7 +107,7 @@ struct QuickSearchSheet: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundColor(theme.ink3)
-                    TextField("ابحث عن قسم أو سورة أو ذكر أو إجراء…", text: $query)
+                    TextField(store.tr("ابحث عن قسم أو سورة أو ذكر أو إجراء…"), text: $query)
                         .font(store.font(16)).foregroundColor(theme.ink)
                 }
                 .padding(.horizontal, 18).padding(.vertical, 17)
@@ -118,7 +118,7 @@ struct QuickSearchSheet: View {
                         || normalizedArabic($0.kind).contains(normalizedArabic(query))
                 }
                 if filtered.isEmpty {
-                    Text("لا نتائج — جرّب: كهف، أذكار، فيديو")
+                    Text(store.tr("لا نتائج — جرّب: كهف، أذكار، فيديو"))
                         .font(store.font(14)).foregroundColor(theme.ink2)
                         .frame(maxWidth: .infinity).padding(20)
                     Spacer()
@@ -157,15 +157,15 @@ struct QuickSearchSheet: View {
                 }
             }
             .background(theme.surface)
-            .navigationTitle("بحث سريع")
+            .navigationTitle(store.tr("بحث سريع"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("تم") { dismiss() }
+                    Button(store.tr("تم")) { dismiss() }
                 }
             }
         }
-        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.layoutDirection, store.lang == "ar" ? .rightToLeft : .leftToRight)
         .presentationDetents([.medium, .large])
     }
 }
@@ -176,14 +176,14 @@ struct AssistantSheet: View {
     @Environment(\.colorScheme) private var scheme
     @State private var messages: [(Bool, String)] = []
     @State private var typing = false
-    @State private var status = "جاهز"
+    @State private var status = store.tr("جاهز")
 
     var body: some View {
         let theme = Theme(scheme: scheme)
         NavigationStack {
             VStack(spacing: 14) {
                 HStack(spacing: 8) {
-                    Text("يرتّب يومك حول الصلاة والوِرد.")
+                    Text(store.tr("يرتّب يومك حول الصلاة والوِرد."))
                         .font(store.font(13.5)).foregroundColor(theme.ink2)
                     Spacer()
                     Text(status).font(store.font(11.5, .semibold))
@@ -196,7 +196,7 @@ struct AssistantSheet: View {
                         ForEach(Array(messages.enumerated()), id: \.offset) { _, message in
                             VStack(alignment: .leading, spacing: 3) {
                                 if !message.0 {
-                                    Text("مساعد فجر").font(store.font(11.5, .bold))
+                                    Text(store.tr("مساعد فجر")).font(store.font(11.5, .bold))
                                         .foregroundColor(DS.amber)
                                 }
                                 Text(message.1).font(store.font(14.5)).lineSpacing(6)
@@ -229,12 +229,12 @@ struct AssistantSheet: View {
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        quickChip("جهّز خطتي", theme) {
+                        quickChip(store.tr("جهّز خطتي"), theme) {
                             let next = store.nextPrayer()
-                            reply(question: "جهّز خطتي",
-                                  answer: "إنجازك اليوم \(Int(store.achievement.value * 100))٪. الصلاة القادمة \(store.t(next.0.rawValue)) الساعة \(store.timeString(next.1))، ووِردك عند سورة \(QuranNames.names[safe: store.bookmarkSurah - 1] ?? "الكهف") الآية \(store.bookmarkAyah). ابدأ بأذكار \(store.adhkarCategory == 1 ? "المساء" : "الصباح") ثم أكمل الوِرد.")
+                            reply(question: store.tr("جهّز خطتي"),
+                                  answer: store.tr("إنجازك اليوم \(Int(store.achievement.value * 100))٪. الصلاة القادمة \(store.t(next.0.rawValue)) الساعة \(store.timeString(next.1))، ووِردك عند سورة \(QuranNames.names[safe: store.bookmarkSurah - 1] ?? ")الكهفstore.tr(") الآية \(store.bookmarkAyah). ابدأ بأذكار \(store.adhkarCategory == 1 ? ")المساء" : "الصباحstore.tr(") ثم أكمل الوِرد."))
                         }
-                        quickChip("أذكار الصباح الآن", theme) {
+                        quickChip(store.tr("أذكار الصباح الآن"), theme) {
                             dismiss()
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
                                 store.adhkarCategory = 0
@@ -243,41 +243,41 @@ struct AssistantSheet: View {
                         }
                     }
                     HStack(spacing: 8) {
-                        quickChip("وضع تركيز للوِرد", theme) {
+                        quickChip(store.tr("وضع تركيز للوِرد"), theme) {
                             dismiss()
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                                 withAnimation { store.focusWard = true }
                             }
                         }
-                        quickChip("فعّل منبه الصلاة", theme) {
+                        quickChip(store.tr("فعّل منبه الصلاة"), theme) {
                             store.alarmOn = true
                             store.remindBefore = 10
                             Notifications.requestAndReschedule(store: store)
-                            reply(question: "فعّل منبه الصلاة",
-                                  answer: "فعّلت منبه الصلاة مع تذكير قبل الأذان بعشر دقائق، وجدولته من مواقيت \(store.cityName).")
+                            reply(question: store.tr("فعّل منبه الصلاة"),
+                                  answer: store.tr("فعّلت منبه الصلاة مع تذكير قبل الأذان بعشر دقائق، وجدولته من مواقيت \(store.cityName)."))
                         }
                     }
                 }
-                Text("مساعد محلي داخل التطبيق، يجيب من بيانات فجر دون اتصال أو ذكاء خارجي.")
+                Text(store.tr("مساعد محلي داخل التطبيق، يجيب من بيانات فجر دون اتصال أو ذكاء خارجي."))
                     .font(store.font(11)).foregroundColor(theme.ink3)
             }
             .padding(20)
             .background(theme.bg)
-            .navigationTitle("مساعد فجر")
+            .navigationTitle(store.tr("مساعد فجر"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("تم") { dismiss() }
+                    Button(store.tr("تم")) { dismiss() }
                 }
             }
             .onAppear {
                 if messages.isEmpty {
                     let next = store.nextPrayer()
-                    messages = [(false, "إنجازك اليوم \(Int(store.achievement.value * 100))٪، والصلاة القادمة \(store.t(next.0.rawValue)) الساعة \(store.timeString(next.1)). أجهّز لك خطة من بياناتك الفعلية؟")]
+                    messages = [(false, store.tr("إنجازك اليوم \(Int(store.achievement.value * 100))٪، والصلاة القادمة \(store.t(next.0.rawValue)) الساعة \(store.timeString(next.1)). أجهّز لك خطة من بياناتك الفعلية؟"))]
                 }
             }
         }
-        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.layoutDirection, store.lang == "ar" ? .rightToLeft : .leftToRight)
         .presentationDetents([.medium, .large])
     }
     private func quickChip(_ title: String, _ theme: Theme,
@@ -292,11 +292,11 @@ struct AssistantSheet: View {
     }
     private func reply(question: String, answer: String) {
         messages.append((true, question))
-        status = "يكتب…"
+        status = store.tr("يكتب…")
         typing = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) {
             typing = false
-            status = "جاهز"
+            status = store.tr("جاهز")
             withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
                 messages.append((false, answer))
             }
@@ -315,7 +315,7 @@ struct WardFocusView: View {
                 .ignoresSafeArea()
             VStack(spacing: 22) {
                 HStack {
-                    Text("وضع تركيز الوِرد")
+                    Text(store.tr("وضع تركيز الوِرد"))
                         .font(store.font(12, .bold)).foregroundColor(DS.amberPale)
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(Capsule().fill(Color.white.opacity(0.14)))
@@ -331,25 +331,25 @@ struct WardFocusView: View {
                 }
                 Spacer()
                 VStack(spacing: 16) {
-                    Text("﴿إِنَّ هَٰذَا الْقُرْآنَ يَهْدِي لِلَّتِي هِيَ أَقْوَمُ وَيُبَشِّرُ الْمُؤْمِنِينَ﴾")
+                    Text(store.tr("﴿إِنَّ هَٰذَا الْقُرْآنَ يَهْدِي لِلَّتِي هِيَ أَقْوَمُ وَيُبَشِّرُ الْمُؤْمِنِينَ﴾"))
                         .font(store.ayahFont(32)).lineSpacing(14)
                         .foregroundColor(.white)
                         .multilineTextAlignment(.center)
-                    Text("سورة الإسراء · الآية ٩")
+                    Text(store.tr("سورة الإسراء · الآية ٩"))
                         .font(store.font(16)).foregroundColor(hexColor(0xCFE3D6))
                 }
                 Spacer()
                 DSProgress(value: store.wardToday(), color: DS.amberLight,
                            track: Color.white.opacity(0.22))
-                Text("أنجزت \(Int(store.wardToday() * 100))٪ من وِرد اليوم · سورة \(QuranNames.names[safe: store.bookmarkSurah - 1] ?? "الكهف")")
+                Text(store.tr("أنجزت \(Int(store.wardToday() * 100))٪ من وِرد اليوم · سورة \(QuranNames.names[safe: store.bookmarkSurah - 1] ?? ")الكهف")")
                     .font(store.font(14)).foregroundColor(hexColor(0xCFE3D6))
-                FajrButton(title: "أتممت الوِرد", icon: "checkmark", kind: .amber) {
+                FajrButton(title: store.tr("أتممت الوِرد"), icon: "checkmark", kind: .amber) {
                     let old = store.wardToday()
                     store.setWardToday(1)
                     store.markStreakDay()
                     store.syncWidgets()
                     withAnimation { store.focusWard = false }
-                    store.showToast("أتممت وِرد اليوم ✓") { store.setWardToday(old) }
+                    store.showToast(store.tr("أتممت وِرد اليوم ✓")) { store.setWardToday(old) }
                 }
             }
             .padding(.horizontal, 26).padding(.vertical, 24)
@@ -384,7 +384,7 @@ struct AdhkarFocusView: View {
                 .ignoresSafeArea()
             VStack(spacing: 20) {
                 HStack {
-                    Text("تركيز · \(category.title)")
+                    Text(store.tr("تركيز · \(category.title)"))
                         .font(store.font(12, .bold)).foregroundColor(DS.amberPale)
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(Capsule().fill(Color.white.opacity(0.14)))
@@ -424,7 +424,7 @@ struct AdhkarFocusView: View {
                             }
                             if currentIndex == nil {
                                 store.markStreakDay()
-                                store.showToast("اكتملت \(category.title) ✓")
+                                store.showToast(store.tr("اكتملت \(category.title) ✓"))
                             }
                         } label: {
                             ZStack {
@@ -447,7 +447,7 @@ struct AdhkarFocusView: View {
                                         .font(store.font(46, .bold)).foregroundColor(.white)
                                         .contentTransition(store.mNumbers && store.motionActive
                                                            ? .numericText() : .identity)
-                                    Text("باقي من \(item.count) · اضغط للعدّ")
+                                    Text(store.tr("باقي من \(item.count) · اضغط للعدّ"))
                                         .font(store.font(12.5)).foregroundColor(hexColor(0xCFE3D6))
                                 }
                             }
@@ -457,10 +457,10 @@ struct AdhkarFocusView: View {
                     }
                 } else {
                     VStack(spacing: 14) {
-                        Text("اكتملت \(category.title) بحمد الله")
+                        Text(store.tr("اكتملت \(category.title) بحمد الله"))
                             .font(store.ayahFont(30)).foregroundColor(.white)
                             .multilineTextAlignment(.center)
-                        Text("تقبل الله منك — سلسلتك \(store.streakCount) أيام دون انقطاع.")
+                        Text(store.tr("تقبل الله منك — سلسلتك \(store.streakCount) أيام دون انقطاع."))
                             .font(store.font(14)).foregroundColor(hexColor(0xCFE3D6))
                         Button { withAnimation { store.focusAdhkarCategory = nil } } label: {
                             ZStack {
@@ -470,7 +470,7 @@ struct AdhkarFocusView: View {
                                     .frame(width: 144, height: 144)
                                 VStack(spacing: 4) {
                                     Text("✓").font(store.font(46, .bold)).foregroundColor(.white)
-                                    Text("أتممت الوِرد")
+                                    Text(store.tr("أتممت الوِرد"))
                                         .font(store.font(12.5)).foregroundColor(hexColor(0xCFE3D6))
                                 }
                             }
@@ -482,8 +482,8 @@ struct AdhkarFocusView: View {
                 DSProgress(value: progress, color: DS.amberLight,
                            track: Color.white.opacity(0.22))
                 Text(currentIndex.map {
-                    "الذكر \($0 + 1) من \(category.items.count) · أنجزت \(Int(progress * 100))٪ من \(category.title)"
-                } ?? "أنجزت ١٠٠٪ من الوِرد")
+                    store.tr("الذكر \($0 + 1) من \(category.items.count) · أنجزت \(Int(progress * 100))٪ من \(category.title)")
+                } ?? store.tr("أنجزت ١٠٠٪ من الوِرد"))
                     .font(store.font(14)).foregroundColor(hexColor(0xCFE3D6))
             }
             .padding(.horizontal, 26).padding(.vertical, 24)

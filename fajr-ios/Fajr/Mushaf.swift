@@ -66,17 +66,17 @@ struct MushafView: View {
         ScreenScroll {
             continueHero.cardMotion(0)
             VStack(alignment: .leading, spacing: 12) {
-                SectionHead(title: "ابحث في المصحف", badge: "١١٤ سورة")
+                SectionHead(title: store.tr("ابحث في المصحف"), badge: store.tr("١١٤ سورة"))
                 searchField(theme)
-                ChipRow(options: [("all", "كل السور"), ("fav", "المفضلة"),
-                                  ("short", "قصار السور"), ("juz15", "الجزء ١٥"),
-                                  ("last", "آخر قراءة")],
+                ChipRow(options: [("all", store.tr("كل السور")), ("fav", store.tr("المفضلة")),
+                                  ("short", store.tr("قصار السور")), ("juz15", store.tr("الجزء ١٥")),
+                                  ("last", store.tr("آخر قراءة"))],
                         selection: $chip)
                 surahList(theme)
             }.cardMotion(1)
             if let surah = readerSurah {
                 VStack(alignment: .leading, spacing: 12) {
-                    SectionHead(title: "القراءة", badge: "سورة \(surah.name)")
+                    SectionHead(title: store.tr("القراءة"), badge: store.tr("سورة \(surah.name)"))
                     reader(surah, theme)
                 }.cardMotion(2)
             }
@@ -114,23 +114,23 @@ struct MushafView: View {
             Circle().stroke(DS.amber.opacity(0.2), lineWidth: 1.5)
                 .frame(width: 240, height: 240).offset(x: -90, y: -110)
             VStack(alignment: .leading, spacing: 10) {
-                Text("أكمل من حيث وقفت")
+                Text(store.tr("أكمل من حيث وقفت"))
                     .font(store.font(12, .bold)).foregroundColor(DS.amberPale)
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(Capsule().fill(Color.white.opacity(0.16)))
-                Text("سورة \(QuranNames.names[safe: store.bookmarkSurah - 1] ?? "الكهف") · الآية \(store.bookmarkAyah)")
+                Text(store.tr("سورة \(QuranNames.names[safe: store.bookmarkSurah - 1] ?? ")الكهفstore.tr(") · الآية \(store.bookmarkAyah)"))
                     .font(store.ayahFont(26)).foregroundColor(.white)
-                Text("أنجزت \(Int(store.wardToday() * 100))٪ من وِرد اليوم")
+                Text(store.tr("أنجزت \(Int(store.wardToday() * 100))٪ من وِرد اليوم"))
                     .font(store.font(14)).foregroundColor(.white.opacity(0.85))
                 DSProgress(value: store.wardToday(), color: DS.amberLight,
                            track: Color.white.opacity(0.22))
                 HStack(spacing: 10) {
-                    FajrButton(title: "تابع القراءة", kind: .amber) {
+                    FajrButton(title: store.tr("تابع القراءة"), kind: .amber) {
                         selectedSurah = store.bookmarkSurah
                         selectedAyah = store.bookmarkAyah
                         store.haptic()
                     }
-                    FajrButton(title: "تركيز", kind: .glass) {
+                    FajrButton(title: store.tr("تركيز"), kind: .glass) {
                         withAnimation { store.focusWard = true }
                     }
                 }
@@ -144,7 +144,7 @@ struct MushafView: View {
     private func searchField(_ theme: Theme) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundColor(theme.ink3)
-            TextField("ابحث باسم السورة أو رقمها", text: $search)
+            TextField(store.tr("ابحث باسم السورة أو رقمها"), text: $search)
                 .font(store.font(16)).foregroundColor(theme.ink)
             if !search.isEmpty {
                 Button { search = "" } label: {
@@ -162,12 +162,12 @@ struct MushafView: View {
             if quran.surahs.isEmpty {
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text("جارٍ تحميل المصحف…").font(store.font(15)).foregroundColor(theme.ink2)
+                    Text(store.tr("جارٍ تحميل المصحف…")).font(store.font(15)).foregroundColor(theme.ink2)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 28)
             } else if visible.isEmpty {
-                Text(chip == "fav" ? "لا سور مفضلة بعد — اضغط نجمة أي سورة"
-                     : "لا توجد سورة مطابقة لبحثك")
+                Text(chip == "fav" ? store.tr("لا سور مفضلة بعد — اضغط نجمة أي سورة")
+                     : store.tr("لا توجد سورة مطابقة لبحثك"))
                     .font(store.font(15)).foregroundColor(theme.ink2)
                     .frame(maxWidth: .infinity).padding(.vertical, 28)
             } else {
@@ -180,9 +180,9 @@ struct MushafView: View {
                             store.haptic()
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("سورة \(surah.name)")
+                                Text(store.tr("سورة \(surah.name)"))
                                     .font(store.ayahFont(20)).foregroundColor(theme.ink)
-                                Text("\(surah.ayahs.count) آية · \(surah.type == "Meccan" ? "مكية" : "مدنية")")
+                                Text(store.tr("\(surah.ayahs.count) آية · \(surah.type == ")Meccan" ? "مكية" : "مدنية")")
                                     .font(store.font(13)).foregroundColor(theme.ink2)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -210,7 +210,7 @@ struct MushafView: View {
                             expanded = true
                         }
                     } label: {
-                        Text("عرض كل السور الـ١١٤")
+                        Text(store.tr("عرض كل السور الـ١١٤"))
                             .font(store.font(15, .bold)).foregroundColor(DS.green700)
                             .frame(maxWidth: .infinity).padding(.vertical, 15)
                     }
@@ -225,12 +225,12 @@ struct MushafView: View {
     private func reader(_ surah: Surah, _ theme: Theme) -> some View {
         VStack(spacing: 16) {
             VStack(spacing: 4) {
-                Text("سورة \(surah.name)").font(store.ayahFont(27)).foregroundColor(theme.ink)
-                Text("\(surah.type == "Meccan" ? "مكية" : "مدنية") · \(surah.ayahs.count) آية")
+                Text(store.tr("سورة \(surah.name)")).font(store.ayahFont(27)).foregroundColor(theme.ink)
+                Text("\(surah.type == "Meccan" ? "مكية" : "مدنيةstore.tr(") · \(surah.ayahs.count) آية"))
                     .font(store.font(13)).foregroundColor(theme.ink2)
             }
             if surah.n != 1 && surah.n != 9 {
-                Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ")
+                Text(store.tr("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"))
                     .font(store.ayahFont(24)).foregroundColor(DS.green700)
                     .multilineTextAlignment(.center)
             }
@@ -241,9 +241,9 @@ struct MushafView: View {
                         store.bookmarkSurah = surah.n
                         store.bookmarkAyah = index + 1
                         store.selectedAyahText = ayah
-                        store.selectedAyahSource = "سورة \(surah.name) · الآية \(index + 1)"
+                        store.selectedAyahSource = store.tr("سورة \(surah.name) · الآية \(index + 1)")
                         store.haptic()
-                        store.showToast("حُدّدت الآية \(index + 1) من سورة \(surah.name) للفيديو")
+                        store.showToast(store.tr("حُدّدت الآية \(index + 1) من سورة \(surah.name) للفيديو"))
                     } label: {
                         HStack(alignment: .top, spacing: 10) {
                             Text(ayah)
@@ -269,37 +269,37 @@ struct MushafView: View {
                 }
             }
             HStack(spacing: 10) {
-                toolButton("تصغير الخط", "textformat.size.smaller", theme) {
+                toolButton(store.tr("تصغير الخط"), "textformat.size.smaller", theme) {
                     fontSize = max(fontSize - 2, 19)
                 }
-                toolButton("تكبير الخط", "textformat.size.larger", theme) {
+                toolButton(store.tr("تكبير الخط"), "textformat.size.larger", theme) {
                     fontSize = min(fontSize + 2, 38)
                 }
-                toolButton("حفظ موضعي", "bookmark.fill", theme) {
+                toolButton(store.tr("حفظ موضعي"), "bookmark.fill", theme) {
                     let oldSurah = store.bookmarkSurah
                     let oldAyah = store.bookmarkAyah
                     store.bookmarkSurah = surah.n
                     store.bookmarkAyah = selectedAyah
-                    store.showToast("حُفظ موضعك: سورة \(surah.name) الآية \(selectedAyah)") {
+                    store.showToast(store.tr("حُفظ موضعك: سورة \(surah.name) الآية \(selectedAyah)")) {
                         store.bookmarkSurah = oldSurah
                         store.bookmarkAyah = oldAyah
                     }
                 }
             }
-            FajrButton(title: "فيديو من الآية المحددة", icon: "video.fill") {
+            FajrButton(title: store.tr("فيديو من الآية المحددة"), icon: "video.fill") {
                 if let ayah = surah.ayahs[safe: selectedAyah - 1] {
                     store.selectedAyahText = ayah
-                    store.selectedAyahSource = "سورة \(surah.name) · الآية \(selectedAyah)"
+                    store.selectedAyahSource = store.tr("سورة \(surah.name) · الآية \(selectedAyah)")
                 }
                 store.studioKind = 4
                 store.showStudio = true
             }
-            FajrButton(title: "أتممت وِرد اليوم", icon: "checkmark.circle.fill", kind: .soft) {
+            FajrButton(title: store.tr("أتممت وِرد اليوم"), icon: "checkmark.circle.fill", kind: .soft) {
                 let old = store.wardToday()
                 store.setWardToday(1)
                 store.markStreakDay()
                 store.syncWidgets()
-                store.showToast("أتممت وِرد اليوم ✓") { store.setWardToday(old) }
+                store.showToast(store.tr("أتممت وِرد اليوم ✓")) { store.setWardToday(old) }
             }
         }
         .padding(20)

@@ -209,7 +209,7 @@ struct DSRing: View {
                 .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.spring(response: 0.8, dampingFraction: 0.9), value: value)
-            Text("\(Int((min(max(value, 0), 1) * 100).rounded()))٪")
+            Text(store.tr("\(Int((min(max(value, 0), 1) * 100).rounded()))٪"))
                 .font(store.font(size * 0.24, .bold)).foregroundColor(labelColor)
                 .contentTransition(store.mNumbers && store.motionActive ? .numericText() : .identity)
         }

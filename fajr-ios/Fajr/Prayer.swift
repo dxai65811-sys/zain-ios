@@ -12,15 +12,15 @@ struct PrayerTimesView: View {
         ScreenScroll {
             cityCard(theme).cardMotion(0)
             VStack(alignment: .leading, spacing: 12) {
-                SectionHead(title: "صلوات اليوم",
-                            badge: "صلّيت \(prayedCount) من ٥")
+                SectionHead(title: store.tr("صلوات اليوم"),
+                            badge: store.tr("صلّيت \(prayedCount) من ٥"))
                 prayerList(theme)
-                Text("اضغط الدائرة لتسجيل الصلاة، والجرس لتشغيل منبهها أو إيقافه.")
+                Text(store.tr("اضغط الدائرة لتسجيل الصلاة، والجرس لتشغيل منبهها أو إيقافه."))
                     .font(store.font(13)).foregroundColor(theme.ink2)
             }.cardMotion(1)
             VStack(alignment: .leading, spacing: 12) {
-                SectionHead(title: "اتجاه القبلة",
-                            badge: "\(Int(store.calculator.qiblaBearing.rounded()))° من الشمال")
+                SectionHead(title: store.tr("اتجاه القبلة"),
+                            badge: store.tr("\(Int(store.calculator.qiblaBearing.rounded()))° من الشمال"))
                 qiblaCard(theme)
             }.cardMotion(2)
         }
@@ -40,7 +40,7 @@ struct PrayerTimesView: View {
             IconTile(icon: "location.fill", color: DS.green700, size: 48)
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(store.cityName)").font(store.font(18, .bold)).foregroundColor(theme.ink)
-                Text("طريقة الحساب: \(methodName)")
+                Text(store.tr("طريقة الحساب: \(methodName)"))
                     .font(store.font(13)).foregroundColor(theme.ink2)
             }
             Spacer()
@@ -48,7 +48,7 @@ struct PrayerTimesView: View {
                 store.openSettingsPage = "location"
                 store.tab = 4
             } label: {
-                Label("موقعي", systemImage: "location.north.fill")
+                Label(store.tr("موقعي"), systemImage: "location.north.fill")
                     .font(store.font(14, .bold)).foregroundColor(DS.green700)
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(Capsule().fill(theme.surface2))
@@ -59,18 +59,18 @@ struct PrayerTimesView: View {
     }
     private var methodName: String {
         switch store.method {
-        case .egyptian: return "الهيئة المصرية"
-        case .ummAlQura: return "أم القرى"
-        case .muslimWorldLeague: return "رابطة العالم الإسلامي"
-        case .karachi: return "كراتشي"
-        case .dubai: return "دبي"
-        case .kuwait: return "الكويت"
-        case .qatar: return "قطر"
-        case .isna: return "أمريكا الشمالية"
-        case .turkey: return "تركيا"
-        case .morocco: return "المغرب"
-        case .malaysia: return "ماليزيا"
-        case .indonesia: return "إندونيسيا"
+        case .egyptian: return store.tr("الهيئة المصرية")
+        case .ummAlQura: return store.tr("أم القرى")
+        case .muslimWorldLeague: return store.tr("رابطة العالم الإسلامي")
+        case .karachi: return store.tr("كراتشي")
+        case .dubai: return store.tr("دبي")
+        case .kuwait: return store.tr("الكويت")
+        case .qatar: return store.tr("قطر")
+        case .isna: return store.tr("أمريكا الشمالية")
+        case .turkey: return store.tr("تركيا")
+        case .morocco: return store.tr("المغرب")
+        case .malaysia: return store.tr("ماليزيا")
+        case .indonesia: return store.tr("إندونيسيا")
         }
     }
 
@@ -109,7 +109,7 @@ struct PrayerTimesView: View {
                             let wasPrayed = store.prayed(entry.prayer)
                             store.togglePrayed(entry.prayer)
                             if !wasPrayed {
-                                store.showToast("سُجّلت صلاة \(store.t(entry.prayer.rawValue)) ✓") {
+                                store.showToast(store.tr("سُجّلت صلاة \(store.t(entry.prayer.rawValue)) ✓")) {
                                     store.togglePrayed(entry.prayer)
                                 }
                             }
@@ -145,8 +145,8 @@ struct PrayerTimesView: View {
         .dsCard(theme, radius: 28)
     }
     private func statusText(_ prayer: Prayer) -> String {
-        if prayer == .sunrise { return "شروق الشمس" }
-        return store.prayed(prayer) ? "تمت بحمد الله" : "لم تُسجّل بعد"
+        if prayer == .sunrise { return store.tr("شروق الشمس") }
+        return store.prayed(prayer) ? store.tr("تمت بحمد الله") : store.tr("لم تُسجّل بعد")
     }
 
     private func qiblaCard(_ theme: Theme) -> some View {
@@ -166,7 +166,7 @@ struct PrayerTimesView: View {
                         .offset(y: -86)
                         .rotationEffect(.degrees(Double(i) * 15 - heading.heading))
                 }
-                ForEach(Array(["ش", "ق", "ج", "غ"].enumerated()), id: \.offset) { i, label in
+                ForEach(Array([store.tr("ش"), store.tr("ق"), store.tr("ج"), store.tr("غ")].enumerated()), id: \.offset) { i, label in
                     Text(label).font(store.font(14, .bold)).foregroundColor(theme.ink2)
                         .offset(y: -68)
                         .rotationEffect(.degrees(Double(i) * 90 - heading.heading))
@@ -181,15 +181,15 @@ struct PrayerTimesView: View {
                     .offset(y: 52)
                 Circle().fill(DS.green800).frame(width: 10, height: 10)
             }
-            Text(isAligned ? "أنت باتجاه القبلة الآن"
-                 : "باقي \(Int(diff.rounded()))° على القبلة")
+            Text(isAligned ? store.tr("أنت باتجاه القبلة الآن")
+                 : store.tr("باقي \(Int(diff.rounded()))° على القبلة"))
                 .font(store.font(17, .bold))
                 .foregroundColor(isAligned ? DS.green600 : theme.ink)
-            Text("المسافة إلى الكعبة \(Int(store.calculator.distanceToKaabaKm.rounded())) كم تقريبًا من \(store.cityName)")
+            Text(store.tr("المسافة إلى الكعبة \(Int(store.calculator.distanceToKaabaKm.rounded())) كم تقريبًا من \(store.cityName)"))
                 .font(store.font(13)).foregroundColor(theme.ink2)
                 .multilineTextAlignment(.center)
             if !heading.authorized {
-                Text("اسمح بالموقع ليعمل اتجاه البوصلة الحقيقي")
+                Text(store.tr("اسمح بالموقع ليعمل اتجاه البوصلة الحقيقي"))
                     .font(store.font(13, .semibold)).foregroundColor(DS.orange)
             }
         }

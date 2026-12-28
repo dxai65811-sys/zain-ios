@@ -12,49 +12,49 @@ struct SettingsView: View {
     var body: some View {
         let theme = Theme(scheme: scheme)
         ScreenScroll {
-            group("المظهر", theme) {
-                row("paintpalette.fill", DS.amber, "الوضع", theme) {
-                    Segmented2(options: [("auto", "الجهاز"), ("light", "فاتح"), ("dark", "داكن")],
+            group(store.tr("المظهر"), theme) {
+                row("paintpalette.fill", DS.amber, store.tr("الوضع"), theme) {
+                    Segmented2(options: [("auto", store.tr("الجهاز")), ("light", store.tr("فاتح")), ("dark", store.tr("داكن"))],
                                selection: $store.appearance)
                         .frame(width: 220)
                 }
                 divider(theme)
                 VStack(alignment: .leading, spacing: 10) {
                     rowLabel("rectangle.bottomthird.inset.filled", DS.green700,
-                             "شريط التنقل", "بار جوجل هو الأساسي، وبار فجر الزجاجي خيار مضاف", theme)
-                    Segmented2(options: [("google", "جوجل"), ("fajr", "فجر الزجاجي")],
+                             store.tr("شريط التنقل"), store.tr("بار جوجل هو الأساسي، وبار فجر الزجاجي خيار مضاف"), theme)
+                    Segmented2(options: [("google", store.tr("جوجل")), ("fajr", store.tr("فجر الزجاجي"))],
                                selection: $store.barStyle) {
                         store.showToast(store.barStyle == "google"
-                                        ? "بار جوجل هو الأساسي الآن"
-                                        : "بار فجر الزجاجي هو الأساسي الآن")
+                                        ? store.tr("بار جوجل هو الأساسي الآن")
+                                        : store.tr("بار فجر الزجاجي هو الأساسي الآن"))
                     }
                 }
                 .padding(16)
                 divider(theme)
-                menuRow("textformat", hexColor(0x0B5CAD), "خط الواجهة",
-                        value: store.uiFontName == "rounded" ? "مستدير" : "النظام",
+                menuRow("textformat", hexColor(0x0B5CAD), store.tr("خط الواجهة"),
+                        value: store.uiFontName == "rounded" ? store.tr("مستدير") : store.tr("النظام"),
                         theme: theme) {
-                    Button("خط النظام") { store.uiFontName = "system" }
-                    Button("مستدير") { store.uiFontName = "rounded" }
-                    Button("كلاسيكي") { store.uiFontName = "serif" }
+                    Button(store.tr("خط النظام")) { store.uiFontName = "system" }
+                    Button(store.tr("مستدير")) { store.uiFontName = "rounded" }
+                    Button(store.tr("كلاسيكي")) { store.uiFontName = "serif" }
                 }
                 divider(theme)
-                sliderRow("حجم خط الواجهة", value: $store.fontScale,
+                sliderRow(store.tr("حجم خط الواجهة"), value: $store.fontScale,
                           range: 0.85...1.3, step: 0.05,
-                          format: { "\(Int($0 * 100))٪" }, theme: theme)
+                          format: { store.tr("\(Int($0 * 100))٪") }, theme: theme)
                 divider(theme)
-                sliderRow("حجم خط الآيات والأذكار", value: $store.ayahScale,
+                sliderRow(store.tr("حجم خط الآيات والأذكار"), value: $store.ayahScale,
                           range: 0.85...1.4, step: 0.05,
-                          format: { "\(Int($0 * 100))٪" }, theme: theme)
+                          format: { store.tr("\(Int($0 * 100))٪") }, theme: theme)
             }.cardMotion(0)
 
-            group("الحركة", theme) {
+            group(store.tr("الحركة"), theme) {
                 toggleRow("wand.and.stars", hexColor(0x5B5EA6),
-                          "حركة القوالب والبطاقات",
-                          "دخول متدرج وانتقال بين الصفحات وأيقونات بار حية",
+                          store.tr("حركة القوالب والبطاقات"),
+                          store.tr("دخول متدرج وانتقال بين الصفحات وأيقونات بار حية"),
                           isOn: $store.motionOn, theme: theme)
                 divider(theme)
-                sliderRow("قوة الحركة", value: $store.motionPower,
+                sliderRow(store.tr("قوة الحركة"), value: $store.motionPower,
                           range: 0...100, step: 5,
                           format: { "\(Int($0))" }, theme: theme)
                 divider(theme)
@@ -63,37 +63,37 @@ struct SettingsView: View {
                         showAdvancedMotion.toggle()
                     }
                 } label: {
-                    rowLabel("slider.horizontal.3", DS.green700, "حركة متقدمة",
-                             showAdvancedMotion ? "إخفاء" : "كل حركة بمفتاحها", theme)
+                    rowLabel("slider.horizontal.3", DS.green700, store.tr("حركة متقدمة"),
+                             showAdvancedMotion ? store.tr("إخفاء") : store.tr("كل حركة بمفتاحها"), theme)
                 }
                 .buttonStyle(.plain)
                 if showAdvancedMotion {
                     divider(theme)
-                    toggleRow("rectangle.stack.fill", DS.amber, "حركة البطاقات", "",
+                    toggleRow("rectangle.stack.fill", DS.amber, store.tr("حركة البطاقات"), "",
                               isOn: $store.mCards, theme: theme)
                     divider(theme)
-                    toggleRow("arrow.left.arrow.right", DS.green700, "انتقال الصفحات", "",
+                    toggleRow("arrow.left.arrow.right", DS.green700, store.tr("انتقال الصفحات"), "",
                               isOn: $store.mPage, theme: theme)
                     divider(theme)
-                    toggleRow("hand.tap.fill", hexColor(0x1D5A6E), "حركة الضغط", "",
+                    toggleRow("hand.tap.fill", hexColor(0x1D5A6E), store.tr("حركة الضغط"), "",
                               isOn: $store.mPress, theme: theme)
                     divider(theme)
-                    toggleRow("number", hexColor(0x5B5EA6), "الأرقام المتدحرجة", "",
+                    toggleRow("number", hexColor(0x5B5EA6), store.tr("الأرقام المتدحرجة"), "",
                               isOn: $store.mNumbers, theme: theme)
                     divider(theme)
                     toggleRow("rectangle.bottomthird.inset.filled", DS.orange,
-                              "حركة البار والأيقونات", "", isOn: $store.mBar, theme: theme)
+                              store.tr("حركة البار والأيقونات"), "", isOn: $store.mBar, theme: theme)
                     divider(theme)
                     toggleRow("iphone.radiowaves.left.and.right", DS.green600,
-                              "الاهتزاز اللمسي", "", isOn: $store.hapticsOn, theme: theme)
+                              store.tr("الاهتزاز اللمسي"), "", isOn: $store.hapticsOn, theme: theme)
                     divider(theme)
-                    toggleRow("accessibility", theme.ink2, "احترام تقليل حركة الجهاز", "",
+                    toggleRow("accessibility", theme.ink2, store.tr("احترام تقليل حركة الجهاز"), "",
                               isOn: $store.respectReduce, theme: theme)
                 }
             }.cardMotion(1)
 
-            group("الموقع والمواقيت", theme) {
-                menuRow("location.fill", DS.green700, "المدينة",
+            group(store.tr("الموقع والمواقيت"), theme) {
+                menuRow("location.fill", DS.green700, store.tr("المدينة"),
                         value: store.cityName, theme: theme) {
                     ForEach(CityPreset.all) { city in
                         Button(city.name) {
@@ -106,16 +106,16 @@ struct SettingsView: View {
                         }
                     }
                     Divider()
-                    Button("موقعي الحالي (GPS)") { gps.request() }
+                    Button(store.tr("موقعي الحالي (GPS)")) { gps.request() }
                 }
                 if gps.denied {
-                    Text("تعذر الوصول إلى موقعك. فعّل إذن الموقع لفجر من إعدادات الجهاز أو اختر مدينة.")
+                    Text(store.tr("تعذر الوصول إلى موقعك. فعّل إذن الموقع لفجر من إعدادات الجهاز أو اختر مدينة."))
                         .font(store.font(13)).foregroundColor(DS.orange)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16).padding(.bottom, 14)
                 }
                 divider(theme)
-                menuRow("function", hexColor(0x0B5CAD), "طريقة الحساب",
+                menuRow("function", hexColor(0x0B5CAD), store.tr("طريقة الحساب"),
                         value: store.method.name, theme: theme) {
                     ForEach(CalculationMethod.allCases) { method in
                         Button(method.name) {
@@ -126,18 +126,18 @@ struct SettingsView: View {
                     }
                 }
                 divider(theme)
-                toggleRow("bell.fill", DS.orange, "منبه الصلاة",
+                toggleRow("bell.fill", DS.orange, store.tr("منبه الصلاة"),
                           store.remindBefore > 0
-                            ? "تنبيه قبل الأذان بـ\(store.remindBefore) دقائق وعند دخول الوقت"
-                            : "تنبيه عند دخول الوقت",
+                            ? store.tr("تنبيه قبل الأذان بـ\(store.remindBefore) دقائق وعند دخول الوقت")
+                            : store.tr("تنبيه عند دخول الوقت"),
                           isOn: $store.alarmOn, theme: theme) {
                     if store.alarmOn { Notifications.requestAndReschedule(store: store) }
                     else { Notifications.reschedule(store: store) }
                 }
                 divider(theme)
-                rowLabel("speaker.wave.2.fill", hexColor(0x5B5EA6), "صوت التنبيه",
-                         "صوت النظام", theme)
-                Text("لا توجد ملفات أذان مضمّنة في هذه النسخة، فالتنبيه بصوت النظام.")
+                rowLabel("speaker.wave.2.fill", hexColor(0x5B5EA6), store.tr("صوت التنبيه"),
+                         store.tr("صوت النظام"), theme)
+                Text(store.tr("لا توجد ملفات أذان مضمّنة في هذه النسخة، فالتنبيه بصوت النظام."))
                     .font(store.font(12)).foregroundColor(theme.ink2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.bottom, 14)
@@ -147,14 +147,14 @@ struct SettingsView: View {
                         showAdvancedLocation.toggle()
                     }
                 } label: {
-                    rowLabel("slider.horizontal.3", DS.green700, "مواقيت متقدمة",
-                             showAdvancedLocation ? "إخفاء" : "مذهب وتعديلات وتنبيهات", theme)
+                    rowLabel("slider.horizontal.3", DS.green700, store.tr("مواقيت متقدمة"),
+                             showAdvancedLocation ? store.tr("إخفاء") : store.tr("مذهب وتعديلات وتنبيهات"), theme)
                 }
                 .buttonStyle(.plain)
                 if showAdvancedLocation {
                     divider(theme)
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("مذهب العصر").font(store.font(15, .semibold)).foregroundColor(theme.ink)
+                        Text(store.tr("مذهب العصر")).font(store.font(15, .semibold)).foregroundColor(theme.ink)
                         Segmented2(options: AsrMadhab.allCases.map { ($0.rawValue, $0.name) },
                                    selection: $store.madhabRaw) {
                             Notifications.reschedule(store: store)
@@ -162,22 +162,22 @@ struct SettingsView: View {
                     }
                     .padding(16)
                     divider(theme)
-                    toggleRow("clock.fill", DS.amber, "نظام ٢٤ ساعة", "",
+                    toggleRow("clock.fill", DS.amber, store.tr("نظام ٢٤ ساعة"), "",
                               isOn: $store.hour24, theme: theme) { store.syncWidgets() }
                     divider(theme)
-                    toggleRow("sunrise.fill", DS.orange, "إظهار الشروق", "",
+                    toggleRow("sunrise.fill", DS.orange, store.tr("إظهار الشروق"), "",
                               isOn: $store.showSunrise, theme: theme) { store.syncWidgets() }
                     divider(theme)
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("تذكير قبل الصلاة").font(store.font(15, .semibold))
+                        Text(store.tr("تذكير قبل الصلاة")).font(store.font(15, .semibold))
                             .foregroundColor(theme.ink)
-                        ChipRow(options: [("0", "بدون"), ("5", "٥ دقائق"), ("10", "١٠ دقائق"),
-                                          ("15", "١٥ دقيقة"), ("30", "٣٠ دقيقة")],
+                        ChipRow(options: [("0", store.tr("بدون")), ("5", store.tr("٥ دقائق")), ("10", store.tr("١٠ دقائق")),
+                                          ("15", store.tr("١٥ دقيقة")), ("30", store.tr("٣٠ دقيقة"))],
                                 selection: Binding(
                                     get: { String(store.remindBefore) },
                                     set: { store.remindBefore = Int($0) ?? 10
                                            Notifications.reschedule(store: store) }))
-                        Text("تعديل يدوي بالدقائق").font(store.font(15, .semibold))
+                        Text(store.tr("تعديل يدوي بالدقائق")).font(store.font(15, .semibold))
                             .foregroundColor(theme.ink)
                         ForEach(Prayer.allCases.filter { $0.isPrayer }, id: \.self) { prayer in
                             HStack {
@@ -188,7 +188,7 @@ struct SettingsView: View {
                                     get: { store.adjustment(for: prayer) },
                                     set: { store.setAdjustment($0, for: prayer); store.syncWidgets() }
                                 ), in: -30...30) {
-                                    Text("\(store.adjustment(for: prayer)) د")
+                                    Text(store.tr("\(store.adjustment(for: prayer)) د"))
                                         .font(store.font(14)).foregroundColor(theme.ink2)
                                 }
                                 .fixedSize()
@@ -197,100 +197,119 @@ struct SettingsView: View {
                     }
                     .padding(16)
                     divider(theme)
-                    toggleRow("moon.stars.fill", hexColor(0x1D5A6E), "منبه الاستيقاظ للفجر",
-                              "قبل الفجر بـ٣٠ دقيقة", isOn: $store.fajrWake, theme: theme) {
+                    toggleRow("moon.stars.fill", hexColor(0x1D5A6E), store.tr("منبه الاستيقاظ للفجر"),
+                              store.tr("قبل الفجر بـ٣٠ دقيقة"), isOn: $store.fajrWake, theme: theme) {
                         Notifications.reschedule(store: store)
                     }
                     divider(theme)
-                    toggleRow("sparkles", hexColor(0x5B5EA6), "منبه قيام الليل",
-                              "قبل الفجر بساعة ونصف", isOn: $store.qiyamAlarm, theme: theme) {
+                    toggleRow("sparkles", hexColor(0x5B5EA6), store.tr("منبه قيام الليل"),
+                              store.tr("قبل الفجر بساعة ونصف"), isOn: $store.qiyamAlarm, theme: theme) {
                         Notifications.reschedule(store: store)
                     }
                 }
             }.cardMotion(2)
 
-            group("الصلاة على النبي ﷺ", theme) {
-                toggleRow("heart.fill", hexColor(0xC75146), "تذكير الصلاة على النبي ﷺ",
+            group(store.tr("الصلاة على النبي ﷺ"), theme) {
+                toggleRow("heart.fill", hexColor(0xC75146), store.tr("تذكير الصلاة على النبي ﷺ"),
                           store.salawatText, isOn: $store.salawatOn, theme: theme) {
                     if store.salawatOn { Notifications.requestAndReschedule(store: store) }
                     else { Notifications.reschedule(store: store) }
                 }
                 divider(theme)
-                menuRow("timer", DS.amber, "فاصل التذكير",
+                menuRow("timer", DS.amber, store.tr("فاصل التذكير"),
                         value: salawatRepeatName, theme: theme) {
-                    Button("٣٠ دقيقة") { store.salawatRepeat = "30m"
+                    Button(store.tr("٣٠ دقيقة")) { store.salawatRepeat = "30m"
                         Notifications.reschedule(store: store) }
-                    Button("ساعة") { store.salawatRepeat = "hourly"
+                    Button(store.tr("ساعة")) { store.salawatRepeat = "hourly"
                         Notifications.reschedule(store: store) }
-                    Button("ساعتين") { store.salawatRepeat = "2h"
+                    Button(store.tr("ساعتين")) { store.salawatRepeat = "2h"
                         Notifications.reschedule(store: store) }
                 }
                 divider(theme)
                 HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("عدّاد اليوم").font(store.font(16, .semibold)).foregroundColor(theme.ink)
-                        Text("\(store.salawatToday()) من \(store.salawatGoal)")
+                        Text(store.tr("عدّاد اليوم")).font(store.font(16, .semibold)).foregroundColor(theme.ink)
+                        Text(store.tr("\(store.salawatToday()) من \(store.salawatGoal)"))
                             .font(store.font(14)).foregroundColor(theme.ink2)
                     }
                     Spacer()
-                    FajrButton(title: "صلِّ الآن", icon: "heart.fill") { store.addSalawat() }
+                    FajrButton(title: store.tr("صلِّ الآن"), icon: "heart.fill") { store.addSalawat() }
                         .frame(width: 150)
                 }
                 .padding(16)
             }.cardMotion(3)
 
-            group("ويدجتات فجر", theme) {
+            group(store.tr("ويدجتات فجر"), theme) {
                 widgetPreviews(theme)
                 divider(theme)
-                toggleRow("rectangle.3.group.fill", DS.green700, "العدّاد في الويدجت", "",
+                toggleRow("rectangle.3.group.fill", DS.green700, store.tr("العدّاد في الويدجت"), "",
                           isOn: $store.widgetShowCountdown, theme: theme) { store.syncWidgets() }
                 divider(theme)
-                toggleRow("calendar", DS.amber, "التاريخ الهجري في الويدجت", "",
+                toggleRow("calendar", DS.amber, store.tr("التاريخ الهجري في الويدجت"), "",
                           isOn: $store.widgetShowHijri, theme: theme) { store.syncWidgets() }
                 divider(theme)
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("شكل الويدجت").font(store.font(15, .semibold)).foregroundColor(theme.ink)
-                    Segmented2(options: [("solid", "مصمت"), ("glass", "زجاجي")],
+                    Text(store.tr("شكل الويدجت")).font(store.font(15, .semibold)).foregroundColor(theme.ink)
+                    Segmented2(options: [("solid", store.tr("مصمت")), ("glass", store.tr("زجاجي"))],
                                selection: $store.widgetStyle) { store.syncWidgets() }
                 }
                 .padding(16)
                 divider(theme)
-                toggleRow("bolt.fill", DS.orange, "النشاط الحي للصلاة القادمة",
-                          "Live Activity في الجزيرة الديناميكية وشاشة القفل",
+                toggleRow("bolt.fill", DS.orange, store.tr("النشاط الحي للصلاة القادمة"),
+                          store.tr("Live Activity في الجزيرة الديناميكية وشاشة القفل"),
                           isOn: $store.widgetLiveActivity, theme: theme) {
                     if store.widgetLiveActivity { FajrLiveActivity.start(store: store) }
                     else { FajrLiveActivity.stop() }
                 }
-                Text("لإضافة ويدجت: اضغط مطولًا على الشاشة الرئيسية أو شاشة القفل، اختر «إضافة ويدجت»، ثم ابحث عن «فجر».")
+                Text(store.tr("لإضافة ويدجت: اضغط مطولًا على الشاشة الرئيسية أو شاشة القفل، اختر «إضافة ويدجت»، ثم ابحث عن «فجر»."))
                     .font(store.font(13)).foregroundColor(theme.ink2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 14)
             }.cardMotion(4)
 
-            group("اللغة وحول", theme) {
-                menuRow("globe", hexColor(0x1D5A6E), "اللغة",
-                        value: languageName, theme: theme) {
-                    Button("العربية") { store.lang = "ar" }
-                    Button("English") { store.lang = "en" }
-                    Button("Türkçe") { store.lang = "tr" }
-                    Button("Français") { store.lang = "fr" }
+            group(store.tr("اللغة وحول"), theme) {
+                ForEach([("ar", "العربية"), ("en", "English"),
+                         ("tr", "Türkçe"), ("fr", "Français")], id: \.0) { code, name in
+                    Button {
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                            store.lang = code
+                        }
+                        store.haptic()
+                        Notifications.reschedule(store: store)
+                        store.syncWidgets()
+                    } label: {
+                        HStack(spacing: 14) {
+                            IconTile(icon: "globe", color: hexColor(0x1D5A6E), size: 38)
+                            Text(name).font(store.font(16)).foregroundColor(theme.ink)
+                            Spacer()
+                            if store.lang == code {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 22)).foregroundColor(DS.green600)
+                            }
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 13)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(store.lang == code ? .isSelected : [])
+                    divider(theme)
                 }
-                Text("تتغير أسماء الأقسام والمواقيت فورًا، وتبقى الآيات والأذكار بالعربية.")
+                Text(store.tr("تتغير الواجهة كلها فورًا وتبقى بعد إعادة الفتح، وتبقى الآيات والأذكار بالعربية."))
                     .font(store.font(12)).foregroundColor(theme.ink2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.bottom, 14)
                 divider(theme)
                 Button { showAbout = true } label: {
-                    rowLabel("info.circle.fill", theme.ink2, "حول فجر",
-                             "مصادر التصميم والخصوصية", theme)
+                    rowLabel("info.circle.fill", theme.ink2, store.tr("حول فجر"),
+                             store.tr("مصادر التصميم والخصوصية"), theme)
                 }
                 .buttonStyle(.plain)
             }.cardMotion(5)
 
             VStack(spacing: 4) {
-                Text("فجر · الإصدار \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").font(store.font(14, .semibold))
+                Text(store.tr("فجر · الإصدار \(Bundle.main.object(forInfoDictionaryKey: ")CFBundleShortVersionString") as? String ?? "")").font(store.font(14, .semibold))
                     .foregroundColor(theme.ink2)
-                Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
+                Text(store.tr("الحقوق محفوظة للمبرمج علاء عبد السلام"))
                     .font(store.font(12)).foregroundColor(theme.ink3)
             }
             .frame(maxWidth: .infinity)
@@ -304,11 +323,11 @@ struct SettingsView: View {
         }
         .onChange(of: gps.coordinate.map { "\($0.latitude),\($0.longitude)" }) { _ in
             if let c = gps.coordinate {
-                store.cityName = "موقعي الحالي"
+                store.cityName = store.tr("موقعي الحالي")
                 store.latitude = c.latitude
                 store.longitude = c.longitude
                 store.timeZoneID = TimeZone.current.identifier
-                store.showToast("تم تحديث موقعك الحالي")
+                store.showToast(store.tr("تم تحديث موقعك الحالي"))
                 Notifications.reschedule(store: store)
                 store.syncWidgets()
             }
@@ -326,10 +345,10 @@ struct SettingsView: View {
         }
     }
     private var salawatRepeatName: String {
-        ["30m": "٣٠ دقيقة", "hourly": "ساعة", "2h": "ساعتين"][store.salawatRepeat] ?? "ساعة"
+        ["30m": store.tr("٣٠ دقيقة"), "hourly": store.tr("ساعة"), "2h": store.tr("ساعتين")][store.salawatRepeat] ?? store.tr("ساعة")
     }
     private var languageName: String {
-        ["ar": "العربية", "en": "English", "tr": "Türkçe", "fr": "Français"][store.lang] ?? "العربية"
+        ["ar": store.tr("العربية"), "en": "English", "tr": "Türkçe", "fr": "Français"][store.lang] ?? store.tr("العربية")
     }
 
     private func group<Content: View>(_ title: String, _ theme: Theme,
@@ -432,13 +451,13 @@ struct SettingsView: View {
         return VStack(spacing: 12) {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("الصلاة القادمة").font(store.font(13, .bold))
+                    Text(store.tr("الصلاة القادمة")).font(store.font(13, .bold))
                         .foregroundColor(DS.amberLight)
                     Text("\(store.t(next.0.rawValue)) · \(store.timeString(next.1))")
                         .font(store.font(22, .bold)).foregroundColor(.white)
-                    Text(store.cityName).font(store.font(13)).foregroundColor(.white.opacity(0.85))
+                    Text(store.tr(store.cityName)).font(store.font(13)).foregroundColor(.white.opacity(0.85))
                     if store.widgetShowCountdown {
-                        Text("العدّاد ظاهر في الويدجت").font(store.font(12))
+                        Text(store.tr("العدّاد ظاهر في الويدجت")).font(store.font(12))
                             .foregroundColor(.white.opacity(0.75))
                     }
                     if store.widgetShowHijri {
@@ -458,8 +477,8 @@ struct SettingsView: View {
                                      startPoint: .topLeading, endPoint: .bottomTrailing)))
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("وِرد اليوم").font(store.font(13, .bold)).foregroundColor(DS.green700)
-                    Text("\(Int(store.wardToday() * 100))٪")
+                    Text(store.tr("وِرد اليوم")).font(store.font(13, .bold)).foregroundColor(DS.green700)
+                    Text(store.tr("\(Int(store.wardToday() * 100))٪"))
                         .font(store.font(26, .bold)).foregroundColor(theme.ink)
                     DSProgress(value: store.wardToday(), color: DS.green600,
                                track: theme.surface2)
@@ -468,7 +487,7 @@ struct SettingsView: View {
                 .background(RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(theme.surface2))
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("السبحة").font(store.font(13, .bold)).foregroundColor(DS.amber)
+                    Text(store.tr("السبحة")).font(store.font(13, .bold)).foregroundColor(DS.amber)
                     Text("\(store.tasbeehTodayCount())/\(store.tasbeehTarget)")
                         .font(store.font(26, .bold)).foregroundColor(theme.ink)
                     Text(FajrData.tasbeehPhrases[min(max(store.tasbeehPhrase, 0), FajrData.tasbeehPhrases.count - 1)])
@@ -504,32 +523,47 @@ struct AboutSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("عن فجر").font(store.font(22, .bold)).foregroundColor(theme.ink)
-                    Text("مواقيت محسوبة فلكيًا على جهازك، مصحف كامل ١١٤ سورة و٦٢٣٦ آية، أذكار بعدّادات، قبلة حقيقية، ويدجتات، واستوديو فيديو عمودي.")
+                    HStack(spacing: 14) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(LinearGradient(colors: [DS.green800, DS.amber],
+                                                     startPoint: .top, endPoint: .bottom))
+                                .frame(width: 64, height: 64)
+                            Text("ف").font(store.ayahFont(30)).foregroundColor(.white)
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(store.tr("فجر")).font(store.font(24, .bold))
+                                .foregroundColor(theme.ink)
+                            Text(store.tr("الإصدار") + " " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
+                                .font(store.font(14)).foregroundColor(theme.ink2)
+                        }
+                    }
+                    Text(store.tr("عن فجر")).font(store.font(22, .bold)).foregroundColor(theme.ink)
+                    Text(store.tr("مواقيت محسوبة فلكيًا على جهازك، مصحف كامل ١١٤ سورة و٦٢٣٦ آية، أذكار بعدّادات، قبلة حقيقية، ويدجتات، واستوديو فيديو عمودي."))
                         .font(store.font(15)).foregroundColor(theme.ink2)
-                    Text("من الحزم، لا من فراغ").font(store.font(17, .bold))
+                    Text(store.tr("من الحزم، لا من فراغ")).font(store.font(17, .bold))
                         .foregroundColor(theme.ink)
-                    Text("Material 3 · Apple HIG · Lucide · GSAP · Embla · Emil Kowalski · Impeccable — أعيد تنفيذ أنماطها أصليًا في SwiftUI. حزم React ‏(cmdk وSonner وNumberFlow وAffectUI) نُفّذت أنماطها بمكوّنات نظام فجر لا بحزمها الأصلية.")
+                    Text(store.tr("Material 3 · Apple HIG · Lucide · GSAP · Embla · Emil Kowalski · Impeccable — أعيد تنفيذ أنماطها أصليًا في SwiftUI. حزم React ‏(cmdk وSonner وNumberFlow وAffectUI) نُفّذت أنماطها بمكوّنات نظام فجر لا بحزمها الأصلية."))
                         .font(store.font(14)).foregroundColor(theme.ink2)
-                    Text("الخصوصية").font(store.font(17, .bold)).foregroundColor(theme.ink)
-                    Text("كل بياناتك على جهازك: المواقيت تُحسب محليًا، والموقع يُستخدم فقط لحساب المواقيت والقبلة ولا يُرسل لأي خادم.")
+                    Text(store.tr("الخصوصية")).font(store.font(17, .bold)).foregroundColor(theme.ink)
+                    Text(store.tr("كل بياناتك على جهازك: المواقيت تُحسب محليًا، والموقع يُستخدم فقط لحساب المواقيت والقبلة ولا يُرسل لأي خادم."))
                         .font(store.font(14)).foregroundColor(theme.ink2)
-                    Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
+                    Text(store.tr("الحقوق محفوظة للمبرمج علاء عبد السلام"))
                         .font(store.font(13, .semibold)).foregroundColor(theme.ink3)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(22)
             }
             .background(theme.bg)
-            .navigationTitle("حول فجر")
+            .navigationTitle(store.tr("حول فجر"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("تم") { dismiss() }
+                    Button(store.tr("تم")) { dismiss() }
                 }
             }
         }
-        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.layoutDirection, store.lang == "ar" ? .rightToLeft : .leftToRight)
     }
 }
 

@@ -199,7 +199,7 @@ final class Store: ObservableObject {
         salawatCount += 1
         haptic()
         syncWidgets()
-        if salawatCount == salawatGoal { showToast("أتممت هدف الصلاة على النبي ﷺ اليوم") }
+        if salawatCount == salawatGoal { showToast(tr("أتممت هدف الصلاة على النبي ﷺ اليوم")) }
     }
     func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
         guard hapticsOn else { return }
@@ -289,7 +289,7 @@ final class Store: ObservableObject {
         f.dateFormat = hour24 ? "HH:mm" : "h:mm a"
         if !hour24 && !arabicNumerals {
             var s = f.string(from: date)
-            s = s.replacingOccurrences(of: "AM", with: "ص").replacingOccurrences(of: "PM", with: "م")
+            s = s.replacingOccurrences(of: "AM", with: tr("ص")).replacingOccurrences(of: "PM", with: tr("م"))
             return s
         }
         return f.string(from: date)
@@ -312,26 +312,6 @@ final class Store: ObservableObject {
         let value = Double(prayed) / 5 * 0.30 + adhkar * 0.25
             + Double(tasbeeh) / 33 * 0.20 + wardToday() * 0.25
         return (min(max(value, 0), 1), prayed, adhkar, tasbeeh)
-    }
-}
-
-enum L10n {
-    static let table: [String: [String: String]] = [
-        "home": ["ar": "الرئيسية", "en": "Home", "tr": "Ana Sayfa", "fr": "Accueil"],
-        "times": ["ar": "المواقيت", "en": "Prayer Times", "tr": "Vakitler", "fr": "Horaires"],
-        "mushaf": ["ar": "المصحف", "en": "Quran", "tr": "Kur'an", "fr": "Coran"],
-        "adhkar": ["ar": "الأذكار", "en": "Adhkar", "tr": "Zikirler", "fr": "Adhkar"],
-        "settings": ["ar": "الإعدادات", "en": "Settings", "tr": "Ayarlar", "fr": "Réglages"],
-        "nextPrayer": ["ar": "الصلاة القادمة", "en": "Next Prayer", "tr": "Sonraki Namaz", "fr": "Prochaine prière"],
-        "fajr": ["ar": "الفجر", "en": "Fajr", "tr": "İmsak", "fr": "Fajr"],
-        "sunrise": ["ar": "الشروق", "en": "Sunrise", "tr": "Güneş", "fr": "Lever du soleil"],
-        "dhuhr": ["ar": "الظهر", "en": "Dhuhr", "tr": "Öğle", "fr": "Dhuhr"],
-        "asr": ["ar": "العصر", "en": "Asr", "tr": "İkindi", "fr": "Asr"],
-        "maghrib": ["ar": "المغرب", "en": "Maghrib", "tr": "Akşam", "fr": "Maghrib"],
-        "isha": ["ar": "العشاء", "en": "Isha", "tr": "Yatsı", "fr": "Isha"]
-    ]
-    static func t(_ key: String, _ lang: String) -> String {
-        table[key]?[lang] ?? table[key]?["ar"] ?? key
     }
 }
 
@@ -416,14 +396,14 @@ enum Notifications {
                 for (prayer, time) in times.ordered where prayer.isPrayer && store.bellOn(prayer) {
                     guard time > Date(), count < 56 else { continue }
                     add(id: "fajr-\(dayOffset)-\(prayer.rawValue)", at: time,
-                        title: "حان وقت صلاة \(store.t(prayer.rawValue))",
+                        title: store.tr("حان وقت صلاة \(store.t(prayer.rawValue))"),
                         body: "\(store.cityName) • \(store.timeString(time))")
                     count += 1
                     if store.remindBefore > 0 {
                         let before = time.addingTimeInterval(Double(-store.remindBefore) * 60)
                         if before > Date() && count < 56 {
                             add(id: "fajr-b-\(dayOffset)-\(prayer.rawValue)", at: before,
-                                title: "صلاة \(store.t(prayer.rawValue)) بعد \(store.remindBefore) دقيقة",
+                                title: store.tr("صلاة \(store.t(prayer.rawValue)) بعد \(store.remindBefore) دقيقة"),
                                 body: store.salawatText)
                             count += 1
                         }
@@ -432,7 +412,7 @@ enum Notifications {
                         let iqama = time.addingTimeInterval(Double(store.iqamaMinutes) * 60)
                         if iqama > Date() {
                             add(id: "fajr-i-\(dayOffset)-\(prayer.rawValue)", at: iqama,
-                                title: "إقامة صلاة \(store.t(prayer.rawValue))", body: store.cityName)
+                                title: store.tr("إقامة صلاة \(store.t(prayer.rawValue))"), body: store.cityName)
                             count += 1
                         }
                     }
@@ -441,7 +421,7 @@ enum Notifications {
                     let wake = fajr.addingTimeInterval(-30 * 60)
                     if wake > Date() {
                         add(id: "fajr-wake-\(dayOffset)", at: wake,
-                            title: "استيقظ لصلاة الفجر", body: "الفجر بعد ٣٠ دقيقة")
+                            title: store.tr("استيقظ لصلاة الفجر"), body: store.tr("الفجر بعد ٣٠ دقيقة"))
                         count += 1
                     }
                 }
@@ -449,7 +429,7 @@ enum Notifications {
                     let qiyam = fajr.addingTimeInterval(-90 * 60)
                     if qiyam > Date() {
                         add(id: "fajr-qiyam-\(dayOffset)", at: qiyam,
-                            title: "وقت قيام الليل", body: "ركعتان في جوف الليل خير من الدنيا وما فيها")
+                            title: store.tr("وقت قيام الليل"), body: store.tr("ركعتان في جوف الليل خير من الدنيا وما فيها"))
                         count += 1
                     }
                 }
@@ -457,7 +437,7 @@ enum Notifications {
         }
         if store.salawatOn && count < 60 {
             let content = UNMutableNotificationContent()
-            content.title = "الصلاة على النبي ﷺ"
+            content.title = store.tr("الصلاة على النبي ﷺ")
             content.body = store.salawatText
             content.sound = .default
             let interval: TimeInterval = store.salawatRepeat == "30m" ? 1800
@@ -511,11 +491,11 @@ struct RootView: View {
     @Environment(\.colorScheme) private var scheme
 
     private var titles: [(String, String)] {
-        [("صباح النور", "\(store.cityName) · رفيقك من الفجر إلى العشاء"),
-         ("المواقيت", "صلوات اليوم والقبلة"),
-         ("المصحف", "بحث وقراءة ووِرد يومي"),
-         ("الأذكار", "حصنك في الصباح والمساء"),
-         ("الإعدادات", "المظهر والحركة والمنبهات")]
+        [(store.tr("صباح النور"), store.tr("\(store.cityName) · رفيقك من الفجر إلى العشاء")),
+         (store.tr("المواقيت"), store.tr("صلوات اليوم والقبلة")),
+         (store.tr("المصحف"), store.tr("بحث وقراءة ووِرد يومي")),
+         (store.tr("الأذكار"), store.tr("حصنك في الصباح والمساء")),
+         (store.tr("الإعدادات"), store.tr("المظهر والحركة والمنبهات"))]
     }
 
     var body: some View {
@@ -555,7 +535,7 @@ struct RootView: View {
                                 .foregroundColor(.white)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             if let undo = item.undo {
-                                Button("تراجع") { undo(); store.dismissToast(item) }
+                                Button(store.tr("تراجع")) { undo(); store.dismissToast(item) }
                                     .font(store.font(14, .bold))
                                     .foregroundColor(DS.amberLight)
                             }
@@ -611,7 +591,7 @@ struct RootView: View {
                 Circle().fill(LinearGradient(colors: [DS.green700, DS.green950],
                                              startPoint: .top, endPoint: .bottom))
                     .frame(width: 42, height: 42)
-                Text("ف").font(store.font(16, .bold)).foregroundColor(.white)
+                Text(store.tr("ف")).font(store.font(16, .bold)).foregroundColor(.white)
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(titles[store.tab].0).font(store.font(21, .bold))

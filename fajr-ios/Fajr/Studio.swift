@@ -17,30 +17,30 @@ struct StudioSheet: View {
         switch store.studioKind {
         case 1:
             if let text = store.selectedAyahText, !text.isEmpty {
-                return (store.selectedAyahSource ?? "دعاء", [text],
-                        store.selectedAyahSource ?? "دعاء مختار")
+                return (store.selectedAyahSource ?? store.tr("دعاء"), [text],
+                        store.selectedAyahSource ?? store.tr("دعاء مختار"))
             }
-            return ("دعاء الصباح",
-                    ["اللَّهُمَّ بِكَ أَصْبَحْنَا", "وَبِكَ أَمْسَيْنَا",
-                     "وَبِكَ نَحْيَا وَبِكَ نَمُوتُ", "وَإِلَيْكَ النُّشُورُ"],
-                    "من أذكار الصباح")
+            return (store.tr("دعاء الصباح"),
+                    [store.tr("اللَّهُمَّ بِكَ أَصْبَحْنَا"), store.tr("وَبِكَ أَمْسَيْنَا"),
+                     store.tr("وَبِكَ نَحْيَا وَبِكَ نَمُوتُ"), store.tr("وَإِلَيْكَ النُّشُورُ")],
+                    store.tr("من أذكار الصباح"))
         case 2:
-            return ("ذكر", ["سُبْحَانَ اللَّهِ", "وَبِحَمْدِهِ"], "مائة مرة في اليوم")
+            return (store.tr("ذكر"), [store.tr("سُبْحَانَ اللَّهِ"), store.tr("وَبِحَمْدِهِ")], store.tr("مائة مرة في اليوم"))
         case 3:
-            return ("إنجاز اليوم",
-                    ["أنجزت \(achievementPercent)٪ من يومي",
-                     "سلسلة أذكار: \(store.streakCount) يوم",
-                     "دون انقطاع بحمد الله"],
-                    "إنجاز محسوب من صلواتي وأذكاري ووِردي")
+            return (store.tr("إنجاز اليوم"),
+                    [store.tr("أنجزت \(achievementPercent)٪ من يومي"),
+                     store.tr("سلسلة أذكار: \(store.streakCount) يوم"),
+                     store.tr("دون انقطاع بحمد الله")],
+                    store.tr("إنجاز محسوب من صلواتي وأذكاري ووِردي"))
         case 4:
             let text = store.selectedAyahText
-                ?? "فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ۝ إِنَّ مَعَ الْعُسْرِ يُسْرًا"
-            return ("الآية المحددة", [text],
-                    store.selectedAyahSource ?? "سورة الشرح · ٥–٦")
+                ?? store.tr("فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ۝ إِنَّ مَعَ الْعُسْرِ يُسْرًا")
+            return (store.tr("الآية المحددة"), [text],
+                    store.selectedAyahSource ?? store.tr("سورة الشرح · ٥–٦"))
         default:
-            return ("آية اليوم",
-                    ["فَإِنَّ مَعَ الْعُسْرِ يُسْرًا", "إِنَّ مَعَ الْعُسْرِ يُسْرًا"],
-                    "سورة الشرح · ٥–٦")
+            return (store.tr("آية اليوم"),
+                    [store.tr("فَإِنَّ مَعَ الْعُسْرِ يُسْرًا"), store.tr("إِنَّ مَعَ الْعُسْرِ يُسْرًا")],
+                    store.tr("سورة الشرح · ٥–٦"))
         }
     }
     private var achievementPercent: Int {
@@ -65,19 +65,19 @@ struct StudioSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("اختر المحتوى والقالب وحركة النص، عاين الحركة حية، ثم صدّر فيديو قصيرًا فعليًا من جهازك أو صورة ثابتة للمشاركة.")
+                    Text(store.tr("اختر المحتوى والقالب وحركة النص، عاين الحركة حية، ثم صدّر فيديو قصيرًا فعليًا من جهازك أو صورة ثابتة للمشاركة."))
                         .font(store.font(13.5)).foregroundColor(theme.ink2).lineSpacing(6)
                     HStack { Spacer(); previewCard; Spacer() }
-                    Text("المحتوى").font(store.font(12.5, .bold)).foregroundColor(theme.ink3)
-                    ChipRow(options: [( "0", "آية الشرح"), ("1", "دعاء الصباح"),
-                                      ("2", "ذكر وتسبيح"), ("3", "بطاقة إنجاز وسلسلة"),
-                                      ("4", "الآية المحددة")],
+                    Text(store.tr("المحتوى")).font(store.font(12.5, .bold)).foregroundColor(theme.ink3)
+                    ChipRow(options: [( "0", store.tr("آية الشرح")), ("1", store.tr("دعاء الصباح")),
+                                      ("2", store.tr("ذكر وتسبيح")), ("3", store.tr("بطاقة إنجاز وسلسلة")),
+                                      ("4", store.tr("الآية المحددة"))],
                             selection: Binding(get: { String(store.studioKind) },
                                                set: { store.studioKind = Int($0) ?? 0
                                                       exportedURL = nil; shareImage = nil }))
-                    Text("القالب").font(store.font(12.5, .bold)).foregroundColor(theme.ink3)
+                    Text(store.tr("القالب")).font(store.font(12.5, .bold)).foregroundColor(theme.ink3)
                     HStack(spacing: 12) {
-                        ForEach(Array(["شروق", "زمردي", "ليلي", "رملي"].enumerated()),
+                        ForEach(Array([store.tr("شروق"), store.tr("زمردي"), store.tr("ليلي"), store.tr("رملي")].enumerated()),
                                 id: \.offset) { index, name in
                             Button {
                                 withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
@@ -96,7 +96,7 @@ struct StudioSheet: View {
                                             .overlay(RoundedRectangle(cornerRadius: 16)
                                                 .stroke(template == index ? DS.amber : Color.clear,
                                                         lineWidth: 3))
-                                        Text("فجر").font(store.ayahFont(19))
+                                        Text(store.tr("فجر")).font(store.ayahFont(19))
                                             .foregroundColor(index == 3
                                                              ? hexColor(0x0A3527) : .white)
                                     }
@@ -109,9 +109,9 @@ struct StudioSheet: View {
                         }
                         Spacer()
                     }
-                    Text("حركة النص").font(store.font(12.5, .bold)).foregroundColor(theme.ink3)
-                    ChipRow(options: [("0", "صعود هادئ"), ("1", "ظهور ناعم"),
-                                      ("2", "كلمة كلمة"), ("3", "ثابت")],
+                    Text(store.tr("حركة النص")).font(store.font(12.5, .bold)).foregroundColor(theme.ink3)
+                    ChipRow(options: [("0", store.tr("صعود هادئ")), ("1", store.tr("ظهور ناعم")),
+                                      ("2", store.tr("كلمة كلمة")), ("3", store.tr("ثابت"))],
                             selection: Binding(get: { String(motion) },
                                                set: { motion = Int($0) ?? 0; exportedURL = nil; shareImage = nil }))
                     if exporting {
@@ -119,22 +119,22 @@ struct StudioSheet: View {
                                    track: theme.surface2, height: 7)
                     }
                     HStack(spacing: 10) {
-                        FajrButton(title: exporting ? "جارٍ التسجيل…" : "تصدير فيديو",
+                        FajrButton(title: exporting ? store.tr("جارٍ التسجيل…") : store.tr("تصدير فيديو"),
                                    icon: "video.fill") { exportVideo() }
                             .disabled(exporting)
                             .opacity(exporting ? 0.55 : 1)
                         if let shareImage {
                             ShareLink(item: Image(uiImage: shareImage),
-                                      preview: SharePreview("بطاقة فجر",
+                                      preview: SharePreview(store.tr("بطاقة فجر"),
                                                             image: Image(uiImage: shareImage))) {
-                                Label("مشاركة الصورة", systemImage: "photo.fill")
+                                Label(store.tr("مشاركة الصورة"), systemImage: "photo.fill")
                                     .font(store.font(15, .bold)).foregroundColor(theme.ink)
                                     .frame(maxWidth: .infinity).padding(.vertical, 13)
                                     .background(Capsule().fill(theme.surface2))
                             }
                         } else {
                             Button { shareImage = renderedImage() } label: {
-                                Label("صورة", systemImage: "photo.fill")
+                                Label(store.tr("صورة"), systemImage: "photo.fill")
                                     .font(store.font(15, .bold)).foregroundColor(theme.ink)
                                     .frame(maxWidth: .infinity).padding(.vertical, 13)
                                     .background(Capsule().fill(theme.surface2))
@@ -143,7 +143,7 @@ struct StudioSheet: View {
                         }
                         if let exportedURL {
                             ShareLink(item: exportedURL) {
-                                Label("مشاركة", systemImage: "square.and.arrow.up.fill")
+                                Label(store.tr("مشاركة"), systemImage: "square.and.arrow.up.fill")
                                     .font(store.font(15, .bold))
                                     .foregroundColor(hexColor(0x2A1C05))
                                     .frame(maxWidth: .infinity).padding(.vertical, 13)
@@ -151,15 +151,15 @@ struct StudioSheet: View {
                             }
                         }
                     }
-                    Text("التصدير يتم داخل جهازك بصيغة MP4 عمودية ٩:١٦ لمدة ٥ ثوانٍ، دون رفع أي محتوى. صورة البطاقة جاهزة للمشاركة أيضًا.")
+                    Text(store.tr("التصدير يتم داخل جهازك بصيغة MP4 عمودية ٩:١٦ لمدة ٥ ثوانٍ، دون رفع أي محتوى. صورة البطاقة جاهزة للمشاركة أيضًا."))
                         .font(store.font(12.5)).foregroundColor(theme.ink3).lineSpacing(6)
-                    Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
+                    Text(store.tr("الحقوق محفوظة للمبرمج علاء عبد السلام"))
                         .font(store.font(12)).foregroundColor(theme.ink3)
                 }
                 .padding(20)
             }
             .background(theme.bg)
-            .navigationTitle("استوديو فجر")
+            .navigationTitle(store.tr("استوديو فجر"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -168,14 +168,14 @@ struct StudioSheet: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Text("٩:١٦").font(store.font(11.5, .semibold))
+                    Text(store.tr("٩:١٦")).font(store.font(11.5, .semibold))
                         .foregroundColor(hexColor(0x8A5C10))
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Capsule().fill(DS.amberPale))
                 }
             }
         }
-        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.layoutDirection, store.lang == "ar" ? .rightToLeft : .leftToRight)
     }
 
     private func colors(for index: Int) -> [Color] {
@@ -227,7 +227,7 @@ struct StudioSheet: View {
                 }
             }
             VStack(spacing: 8) {
-                Text("فجر").font(store.ayahFont(24)).foregroundColor(accentColor)
+                Text(store.tr("فجر")).font(store.ayahFont(24)).foregroundColor(accentColor)
                 Text(content.label).font(store.font(13, .semibold))
                     .foregroundColor(textColor.opacity(0.9))
                 Spacer()
@@ -247,7 +247,7 @@ struct StudioSheet: View {
                 }
                 .padding(.horizontal, 18)
                 Spacer()
-                Text("تطبيق فجر · رفيقك من الفجر إلى العشاء")
+                Text(store.tr("تطبيق فجر · رفيقك من الفجر إلى العشاء"))
                     .font(store.font(11, .semibold)).foregroundColor(textColor.opacity(0.85))
             }
             .padding(.vertical, 26)
@@ -295,8 +295,8 @@ struct StudioSheet: View {
             DispatchQueue.main.async {
                 exporting = false
                 exportedURL = url
-                store.showToast(url == nil ? "تعذر إنشاء الفيديو"
-                                : "صُدّر الفيديو العمودي — جاهز للمشاركة ✓")
+                store.showToast(url == nil ? store.tr("تعذر إنشاء الفيديو")
+                                : store.tr("صُدّر الفيديو العمودي — جاهز للمشاركة ✓"))
             }
         }
     }

@@ -34,7 +34,7 @@ struct AdhkarView: View {
                 categoryGrid(theme).cardMotion(0)
                 wirdPanel.cardMotion(1)
                 VStack(alignment: .leading, spacing: 12) {
-                    SectionHead(title: "أذكار الوِرد", badge: "الآن يعني الذكر الحالي")
+                    SectionHead(title: store.tr("أذكار الوِرد"), badge: store.tr("الآن يعني الذكر الحالي"))
                     ForEach(Array(category.items.enumerated()), id: \.offset) { index, item in
                         dhikrCard(item: item, index: index, theme: theme)
                             .id(index)
@@ -42,11 +42,11 @@ struct AdhkarView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 12) {
-                    SectionHead(title: "أدعية مختارة")
+                    SectionHead(title: store.tr("أدعية مختارة"))
                     duasCarousel
                 }.cardMotion(8)
                 VStack(alignment: .leading, spacing: 12) {
-                    SectionHead(title: "السبحة", badge: "تدخل في إنجاز اليوم")
+                    SectionHead(title: store.tr("السبحة"), badge: store.tr("تدخل في إنجاز اليوم"))
                     tasbeehCard(theme)
                 }.cardMotion(9)
             }
@@ -86,12 +86,12 @@ struct AdhkarView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 9) {
                         IconTile(icon: cat.icon, color: cat.color, size: 46)
-                        Text(cat.title).font(store.font(16, .bold)).foregroundColor(theme.ink)
-                        Text("\(cat.items.count) أذكار · \(cat.items.reduce(0) { $0 + $1.count }) تكرارًا")
+                        Text(store.tr(cat.title)).font(store.font(16, .bold)).foregroundColor(theme.ink)
+                        Text(store.tr("\(cat.items.count) أذكار · \(cat.items.reduce(0) { $0 + $1.count }) تكرارًا"))
                             .font(store.font(12)).foregroundColor(theme.ink2)
                         DSProgress(value: progress(cat), color: cat.color, track: theme.surface2)
-                        Text(complete ? "اكتملت بحمد الله"
-                             : "\(Int(progress(cat) * 100))٪ · باقي \(cat.items.count - done) أذكار")
+                        Text(complete ? store.tr("اكتملت بحمد الله")
+                             : store.tr("\(Int(progress(cat) * 100))٪ · باقي \(cat.items.count - done) أذكار"))
                             .font(store.font(12, .semibold))
                             .foregroundColor(complete ? DS.green600 : theme.ink2)
                     }
@@ -127,12 +127,12 @@ struct AdhkarView: View {
                 HStack(spacing: 18) {
                     DSRing(value: progress(category))
                     VStack(alignment: .leading, spacing: 7) {
-                        Text("وِردك الآن")
+                        Text(store.tr("وِردك الآن"))
                             .font(store.font(12, .bold)).foregroundColor(DS.amberPale)
                             .padding(.horizontal, 10).padding(.vertical, 5)
                             .background(Capsule().fill(Color.white.opacity(0.16)))
-                        Text(category.title).font(store.ayahFont(25)).foregroundColor(.white)
-                        Text("اضغط بطاقة الذكر أو عدّاده الدائري للعدّ")
+                        Text(store.tr(category.title)).font(store.ayahFont(25)).foregroundColor(.white)
+                        Text(store.tr("اضغط بطاقة الذكر أو عدّاده الدائري للعدّ"))
                             .font(store.font(13)).foregroundColor(.white.opacity(0.85))
                             .multilineTextAlignment(.leading)
                     }
@@ -140,12 +140,12 @@ struct AdhkarView: View {
                 }
                 DSProgress(value: progress(category), color: DS.amberLight,
                            track: Color.white.opacity(0.22))
-                Text(complete ? "اكتمل الوِرد بحمد الله · سلسلتك \(store.streakCount) أيام"
-                     : "باقي \(remainingItems) أذكار · \(remainingRepeats) تكرارًا · سلسلتك \(store.streakCount) أيام")
+                Text(complete ? store.tr("اكتمل الوِرد بحمد الله · سلسلتك \(store.streakCount) أيام")
+                     : store.tr("باقي \(remainingItems) أذكار · \(remainingRepeats) تكرارًا · سلسلتك \(store.streakCount) أيام"))
                     .font(store.font(13, .semibold)).foregroundColor(.white.opacity(0.9))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 10) {
-                    FajrButton(title: complete ? "ابدأ الوِرد من جديد" : "أكمل من حيث وقفت",
+                    FajrButton(title: complete ? store.tr("ابدأ الوِرد من جديد") : store.tr("أكمل من حيث وقفت"),
                                kind: .amber) {
                         if complete {
                             let old = category.items.indices.map {
@@ -154,7 +154,7 @@ struct AdhkarView: View {
                             for i in category.items.indices {
                                 store.setAdhkarCount(0, category: category.id, index: i)
                             }
-                            store.showToast("بدأت \(category.title) من جديد") {
+                            store.showToast(store.tr("بدأت \(category.title) من جديد")) {
                                 for (i, value) in old.enumerated() {
                                     store.setAdhkarCount(value, category: category.id, index: i)
                                 }
@@ -163,7 +163,7 @@ struct AdhkarView: View {
                             scrollTarget = currentIndex
                         }
                     }
-                    FajrButton(title: "وضع التركيز", kind: .glass) {
+                    FajrButton(title: store.tr("وضع التركيز"), kind: .glass) {
                         withAnimation { store.focusAdhkarCategory = store.adhkarCategory }
                     }
                 }
@@ -189,23 +189,23 @@ struct AdhkarView: View {
             if next >= item.count {
                 if doneItems(category) == category.items.count {
                     store.markStreakDay()
-                    store.showToast("أتممت \(category.title) ✓") {
+                    store.showToast(store.tr("أتممت \(category.title) ✓")) {
                         store.setAdhkarCount(current, category: category.id, index: index)
                     }
                 } else {
-                    store.showToast("أتممت هذا الذِّكر ✓")
+                    store.showToast(store.tr("أتممت هذا الذِّكر ✓"))
                 }
             }
         } label: {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
                     DiamondNumber(number: index + 1, filled: done)
-                    Text("يُقال \(item.count) \(item.count == 1 ? "مرة" : "مرات")")
+                    Text(store.tr("يُقال \(item.count) \(item.count == 1 ? ")مرة" : "مرات")")
                         .font(store.font(12, .bold)).foregroundColor(hexColor(0x8A5A10))
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(Capsule().fill(DS.amberPale))
                     Spacer()
-                    Text(done ? "أتممته" : (isCurrent ? "الآن" : "باقي"))
+                    Text(done ? store.tr("أتممته") : (isCurrent ? store.tr("الآن") : store.tr("باقي")))
                         .font(store.font(12, .bold))
                         .foregroundColor(done || isCurrent ? .white : theme.ink2)
                         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -239,7 +239,7 @@ struct AdhkarView: View {
                                     .font(store.font(19, .bold)).foregroundColor(theme.ink)
                                     .contentTransition(store.mNumbers && store.motionActive
                                                        ? .numericText() : .identity)
-                                Text("باقي من \(item.count)")
+                                Text(store.tr("باقي من \(item.count)"))
                                     .font(store.font(10)).foregroundColor(theme.ink2)
                             }
                         }
@@ -278,13 +278,13 @@ struct AdhkarView: View {
             TabView(selection: $duaPage) {
                 ForEach(Array(duas.enumerated()), id: \.offset) { index, dua in
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(dua.0).font(store.font(15, .bold))
+                        Text(store.tr(dua.0)).font(store.font(15, .bold))
                             .foregroundColor(DS.amberLight)
                         Text(dua.1).font(store.ayahFont(22)).lineSpacing(CGFloat(store.lineSpacing) + 4)
                             .foregroundColor(.white)
                             .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
-                        FajrButton(title: "اصنع فيديو", icon: "video.fill", kind: .glass) {
+                        FajrButton(title: store.tr("اصنع فيديو"), icon: "video.fill", kind: .glass) {
                             store.selectedAyahText = dua.1
                             store.selectedAyahSource = dua.0
                             store.studioKind = 1
@@ -331,7 +331,7 @@ struct AdhkarView: View {
                 if store.tasbeehCurrent >= store.tasbeehTarget {
                     store.tasbeehRounds += 1
                     store.haptic(.heavy)
-                    store.showToast("أتممت \(store.tasbeehTarget) من «\(FajrData.tasbeehPhrases[min(max(store.tasbeehPhrase, 0), FajrData.tasbeehPhrases.count - 1)])» ✓")
+                    store.showToast(store.tr("أتممت \(store.tasbeehTarget) من «\(FajrData.tasbeehPhrases[min(max(store.tasbeehPhrase, 0), FajrData.tasbeehPhrases.count - 1)])» ✓"))
                     store.tasbeehCurrent = 0
                 } else {
                     store.haptic()
@@ -359,7 +359,7 @@ struct AdhkarView: View {
                             .foregroundColor(.white)
                             .contentTransition(store.mNumbers && store.motionActive
                                                ? .numericText() : .identity)
-                        Text("من \(store.tasbeehTarget) · اضغط للعدّ")
+                        Text(store.tr("من \(store.tasbeehTarget) · اضغط للعدّ"))
                             .font(store.font(13)).foregroundColor(.white.opacity(0.85))
                     }
                 }
@@ -367,14 +367,14 @@ struct AdhkarView: View {
             }
             .buttonStyle(.plain)
             HStack(spacing: 10) {
-                Segmented2(options: [("33", "٣٣"), ("99", "٩٩"), ("100", "١٠٠")],
+                Segmented2(options: [("33", store.tr("٣٣")), ("99", store.tr("٩٩")), ("100", store.tr("١٠٠"))],
                            selection: Binding(
                             get: { String(store.tasbeehTarget) },
                             set: { store.tasbeehTarget = Int($0) ?? 33; store.tasbeehCurrent = 0 }))
                 Button {
                     let old = store.tasbeehCurrent
                     store.tasbeehCurrent = 0
-                    store.showToast("صُفّرت السبحة") { store.tasbeehCurrent = old }
+                    store.showToast(store.tr("صُفّرت السبحة")) { store.tasbeehCurrent = old }
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.system(size: 18, weight: .semibold))
@@ -396,9 +396,9 @@ struct AdhkarView: View {
                 .buttonStyle(PressStyle())
             }
             HStack(spacing: 10) {
-                stat("مجموع تسبيح اليوم", "\(store.tasbeehTodayCount())", theme)
-                stat("جولات مكتملة", "\(store.tasbeehRounds)", theme)
-                stat("سلسلة الأذكار", "\(store.streakCount) أيام", theme)
+                stat(store.tr("مجموع تسبيح اليوم"), "\(store.tasbeehTodayCount())", theme)
+                stat(store.tr("جولات مكتملة"), "\(store.tasbeehRounds)", theme)
+                stat(store.tr("سلسلة الأذكار"), store.tr("\(store.streakCount) أيام"), theme)
             }
         }
         .padding(20)
