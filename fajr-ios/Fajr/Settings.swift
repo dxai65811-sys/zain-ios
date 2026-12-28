@@ -355,6 +355,9 @@ struct AppearancePage: View {
     var body: some View {
         PageShell(title: "المظهر", icon: "paintpalette.fill", color: hexColor(0xE8842C),
                   summary: "\(store.appearance == "dark" ? "داكن" : store.appearance == "light" ? "فاتح" : "حسب الجهاز") • \(store.palette.name)") {
+            ChoiceRow(title: "شكل البار",
+                      options: [("fajr", "فجر الزجاجي"), ("google", "جوجل")],
+                      selection: $store.barStyle).cardMotion(1)
             ChoiceRow(title: "وضع المظهر",
                       options: [("system", "حسب الجهاز"), ("light", "فاتح"), ("dark", "داكن")],
                       selection: $store.appearance).cardMotion(1)

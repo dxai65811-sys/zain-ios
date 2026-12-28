@@ -4,6 +4,9 @@ struct HomeView: View {
     @EnvironmentObject var store: Store
     @State private var showFriday = false
     @State private var showQibla = false
+    @State private var showSearch = false
+    @State private var showAssistant = false
+    @State private var showStudio = false
 
     var body: some View {
         NavigationStack {
@@ -12,6 +15,8 @@ struct HomeView: View {
                     header.cardMotion(0)
                     nextPrayerCard.cardMotion(1)
                     quickSections.cardMotion(2)
+                    AchievementCard().cardMotion(3)
+                    toolsRow.cardMotion(3)
                     noorDay.cardMotion(3)
                     wardCard.cardMotion(4)
                     ayahCard.cardMotion(5)
@@ -28,6 +33,9 @@ struct HomeView: View {
             .navigationTitle("فجر")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $showFriday) { FridaySheet() }
+            .sheet(isPresented: $showSearch) { QuickSearchSheet() }
+            .sheet(isPresented: $showAssistant) { AssistantSheet() }
+            .sheet(isPresented: $showStudio) { StudioSheet() }
             .sheet(isPresented: $showQibla) {
                 NavigationStack { QiblaView() }
             }
@@ -209,6 +217,26 @@ struct HomeView: View {
                 .frame(width: 132)
             }
         }
+    }
+    private var toolsRow: some View {
+        HStack(spacing: 12) {
+            toolButton("بحث سريع", "magnifyingglass", hexColor(0x0B5CAD)) { showSearch = true }
+            toolButton("مساعد فجر", "sparkles", hexColor(0x9B5DE5)) { showAssistant = true }
+            toolButton("استوديو فجر", "video.fill", hexColor(0xE8842C)) { showStudio = true }
+        }
+    }
+    private func toolButton(_ title: String, _ icon: String, _ color: Color,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: icon).font(.system(size: 22, weight: .semibold))
+                    .foregroundColor(.white).frame(width: 50, height: 50)
+                    .background(RoundedRectangle(cornerRadius: 16).fill(color))
+                Text(title).font(store.font(13, .semibold)).foregroundColor(.primary)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 14)
+        }
+        .buttonStyle(PressStyle()).fajrCard(store)
     }
     private var fridayText: String {
         var cal = Calendar(identifier: .gregorian)

@@ -50,15 +50,15 @@ app = pathlib.Path(sys.argv[1])
 info = plistlib.load(open(app/'Info.plist','rb'))
 assert info['CFBundleIdentifier'] == 'com.dx.fajr', info
 assert info['CFBundleDisplayName'] == 'فجر', info
-assert str(info['CFBundleShortVersionString']) == '1.2', info['CFBundleShortVersionString']
-assert str(info['CFBundleVersion']) == '3', info['CFBundleVersion']
+assert str(info['CFBundleShortVersionString']) == '2.0', info['CFBundleShortVersionString']
+assert str(info['CFBundleVersion']) == '4', info['CFBundleVersion']
 appex = app / 'PlugIns/FajrWidgets.appex'
 assert appex.is_dir(), 'FajrWidgets.appex missing from archive'
 winfo = plistlib.load(open(appex / 'Info.plist', 'rb'))
 assert winfo.get('NSExtension', {}).get('NSExtensionPointIdentifier') == 'com.apple.widgetkit-extension', winfo.get('NSExtension')
 assert winfo.get('CFBundleIdentifier') == 'com.dx.fajr.widgets', winfo.get('CFBundleIdentifier')
-assert str(winfo.get('CFBundleShortVersionString')) == '1.2'
-assert str(winfo.get('CFBundleVersion')) == '3'
+assert str(winfo.get('CFBundleShortVersionString')) == '2.0'
+assert str(winfo.get('CFBundleVersion')) == '4'
 wexe = appex / winfo.get('CFBundleExecutable', 'FajrWidgets')
 assert wexe.exists() and wexe.stat().st_size > 100000, 'widget executable missing/small'
 wbinary = wexe.read_bytes()

@@ -101,12 +101,15 @@ final class Store: ObservableObject {
     @AppStorage("fajr.widget.showHijri") var widgetShowHijri = true
     @AppStorage("fajr.widget.style") var widgetStyle = "solid"
     @AppStorage("fajr.widget.liveActivity") var widgetLiveActivity = false
+    @AppStorage("fajr.barStyle") var barStyle = "fajr" // fajr (default) / google
 
     @Published var tab = 0
     @Published var innerPageCount = 0
     @Published var showIntro = true
     @Published var toast: String? = nil
     @Published var openSettingsPage: String? = nil
+    @Published var focusMode = false
+    @Published var toastUndo: (() -> Void)? = nil
 
     var palette: FajrPalette { FajrPalette.all[min(max(paletteID, 0), FajrPalette.all.count - 1)] }
     var method: CalculationMethod { CalculationMethod(rawValue: methodRaw) ?? .egyptian }
@@ -194,7 +197,8 @@ final class Store: ObservableObject {
             hapticStrength == "light" ? .light : (hapticStrength == "strong" ? .heavy : style)
         UIImpactFeedbackGenerator(style: s).impactOccurred()
     }
-    func showToast(_ text: String) {
+    func showToast(_ text: String, undo: (() -> Void)? = nil) {
+        toastUndo = undo
         withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { toast = text }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
             withAnimation { if self.toast == text { self.toast = nil } }
@@ -449,10 +453,10 @@ struct RootView: View {
                     .toolbar(.hidden, for: .tabBar)
                     .tag(4)
             }
-            if store.innerPageCount == 0 {
+            if store.innerPageCount == 0 && !store.focusMode {
                 VStack {
                     Spacer()
-                    FajrTabBar()
+                    Group { if store.barStyle == "google" { GoogleNavBar() } else { FajrTabBar() } }
                         .padding(.bottom, 8)
                 }
                 .ignoresSafeArea(.keyboard)
@@ -461,16 +465,20 @@ struct RootView: View {
             if let toast = store.toast {
                 VStack {
                     Spacer()
-                    Text(toast)
-                        .font(store.font(14, .semibold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 18).padding(.vertical, 12)
-                        .background(Capsule().fill(store.palette.primary))
-                        .shadow(radius: 10, y: 4)
-                        .padding(.bottom, 108)
+                    HStack(spacing: 14) {
+                        Text(toast).font(store.font(14, .semibold)).foregroundColor(.white)
+                        if store.toastUndo != nil {
+                            Button("تراجع") { store.toastUndo?(); store.toast = nil; store.toastUndo = nil }
+                                .font(store.font(14, .bold)).foregroundColor(store.palette.accent)
+                        }
+                    }
+                    .padding(.horizontal, 18).padding(.vertical, 12)
+                    .background(Capsule().fill(store.palette.primary))
+                    .shadow(radius: 10, y: 4)
+                    .padding(.bottom, 108)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
-                .allowsHitTesting(false)
+                
             }
             if store.showIntro {
                 IntroView { withAnimation(.easeOut(duration: 0.45)) { store.showIntro = false } }

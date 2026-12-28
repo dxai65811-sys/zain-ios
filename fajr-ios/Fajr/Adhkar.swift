@@ -40,6 +40,8 @@ struct AdhkarView: View {
                     ForEach(Array(category.items.enumerated()), id: \.element.id) { index, item in
                         dhikrCard(item: item, index: index).cardMotion(min(index + 2, 10))
                     }
+                    duasCarousel.cardMotion(8)
+                    focusEntry.cardMotion(9)
                     tasbeehEntry.cardMotion(9)
                 }
                 .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 104)
@@ -236,6 +238,47 @@ struct AdhkarView: View {
         .frame(maxWidth: .infinity).padding(20).fajrCard(store)
     }
 
+    private var duasCarousel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("أدعية مختارة").font(store.font(19, .bold))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(Array(FajrData.duas.enumerated()), id: \.offset) { _, dua in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(dua.0).font(store.font(15, .bold))
+                                .foregroundColor(store.palette.primary)
+                            Text(dua.1).font(store.ayahFont(17))
+                                .lineSpacing(CGFloat(store.lineSpacing))
+                        }
+                        .frame(width: 250, alignment: .leading).padding(16).fajrCard(store)
+                    }
+                }.padding(.vertical, 2)
+            }
+        }
+    }
+    private var focusEntry: some View {
+        Button {
+            withAnimation { store.focusMode.toggle() }
+            store.haptic()
+            store.showToast(store.focusMode ? "وضع التركيز: البار مخفي" : "خرجت من وضع التركيز")
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: store.focusMode ? "eye.slash.fill" : "eye.fill")
+                    .font(.system(size: 26)).foregroundColor(.white)
+                    .frame(width: 56, height: 56)
+                    .background(RoundedRectangle(cornerRadius: 18).fill(hexColor(0x0E8A6D)))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("وضع التركيز").font(store.font(17, .bold)).foregroundColor(.primary)
+                    Text(store.focusMode ? "اضغط لإظهار البار" : "يخفي البار أثناء الوِرد")
+                        .font(store.font(13)).foregroundColor(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.left").foregroundColor(.secondary)
+            }
+            .padding(16).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle()).fajrCard(store)
+    }
     private var tasbeehEntry: some View {
         Button { showTasbeeh = true } label: {
             HStack(spacing: 14) {
