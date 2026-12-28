@@ -118,7 +118,7 @@ struct MushafView: View {
                     .font(store.font(12, .bold)).foregroundColor(DS.amberPale)
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(Capsule().fill(Color.white.opacity(0.16)))
-                Text(store.tr("سورة \(QuranNames.names[safe: store.bookmarkSurah - 1] ?? ")الكهفstore.tr(") · الآية \(store.bookmarkAyah)"))
+                Text(store.tr("سورة " + (QuranNames.names[safe: store.bookmarkSurah - 1] ?? "الكهف") + " · الآية \(store.bookmarkAyah)"))
                     .font(store.ayahFont(26)).foregroundColor(.white)
                 Text(store.tr("أنجزت \(Int(store.wardToday() * 100))٪ من وِرد اليوم"))
                     .font(store.font(14)).foregroundColor(.white.opacity(0.85))
@@ -182,7 +182,7 @@ struct MushafView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(store.tr("سورة \(surah.name)"))
                                     .font(store.ayahFont(20)).foregroundColor(theme.ink)
-                                Text(store.tr("\(surah.ayahs.count) آية · \(surah.type == ")Meccan" ? "مكية" : "مدنية")")
+                                Text(store.tr("\(surah.ayahs.count) آية · " + (surah.type == "Meccan" ? "مكية" : "مدنية")))
                                     .font(store.font(13)).foregroundColor(theme.ink2)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -226,7 +226,7 @@ struct MushafView: View {
         VStack(spacing: 16) {
             VStack(spacing: 4) {
                 Text(store.tr("سورة \(surah.name)")).font(store.ayahFont(27)).foregroundColor(theme.ink)
-                Text("\(surah.type == "Meccan" ? "مكية" : "مدنيةstore.tr(") · \(surah.ayahs.count) آية"))
+                Text(store.tr((surah.type == "Meccan" ? "مكية" : "مدنية") + " · \(surah.ayahs.count) آية"))
                     .font(store.font(13)).foregroundColor(theme.ink2)
             }
             if surah.n != 1 && surah.n != 9 {

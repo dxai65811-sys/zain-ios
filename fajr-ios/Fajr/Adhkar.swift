@@ -200,7 +200,7 @@ struct AdhkarView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
                     DiamondNumber(number: index + 1, filled: done)
-                    Text(store.tr("يُقال \(item.count) \(item.count == 1 ? ")مرة" : "مرات")")
+                    Text(store.tr("يُقال \(item.count) " + (item.count == 1 ? "مرة" : "مرات")))
                         .font(store.font(12, .bold)).foregroundColor(hexColor(0x8A5A10))
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(Capsule().fill(DS.amberPale))

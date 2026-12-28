@@ -307,7 +307,7 @@ struct SettingsView: View {
             }.cardMotion(5)
 
             VStack(spacing: 4) {
-                Text(store.tr("فجر · الإصدار \(Bundle.main.object(forInfoDictionaryKey: ")CFBundleShortVersionString") as? String ?? "")").font(store.font(14, .semibold))
+                Text(store.tr("فجر · الإصدار") + " " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")).font(store.font(14, .semibold))
                     .foregroundColor(theme.ink2)
                 Text(store.tr("الحقوق محفوظة للمبرمج علاء عبد السلام"))
                     .font(store.font(12)).foregroundColor(theme.ink3)

@@ -232,7 +232,7 @@ struct AssistantSheet: View {
                         quickChip(store.tr("جهّز خطتي"), theme) {
                             let next = store.nextPrayer()
                             reply(question: store.tr("جهّز خطتي"),
-                                  answer: store.tr("إنجازك اليوم \(Int(store.achievement.value * 100))٪. الصلاة القادمة \(store.t(next.0.rawValue)) الساعة \(store.timeString(next.1))، ووِردك عند سورة \(QuranNames.names[safe: store.bookmarkSurah - 1] ?? ")الكهفstore.tr(") الآية \(store.bookmarkAyah). ابدأ بأذكار \(store.adhkarCategory == 1 ? ")المساء" : "الصباحstore.tr(") ثم أكمل الوِرد."))
+                                  answer: store.tr("إنجازك اليوم \(Int(store.achievement.value * 100))٪. الصلاة القادمة \(store.t(next.0.rawValue)) الساعة \(store.timeString(next.1))، ووِردك عند سورة " + (QuranNames.names[safe: store.bookmarkSurah - 1] ?? "الكهف") + " الآية \(store.bookmarkAyah). ابدأ بأذكار " + (store.adhkarCategory == 1 ? "المساء" : "الصباح") + " ثم أكمل الوِرد."))
                         }
                         quickChip(store.tr("أذكار الصباح الآن"), theme) {
                             dismiss()
@@ -341,7 +341,7 @@ struct WardFocusView: View {
                 Spacer()
                 DSProgress(value: store.wardToday(), color: DS.amberLight,
                            track: Color.white.opacity(0.22))
-                Text(store.tr("أنجزت \(Int(store.wardToday() * 100))٪ من وِرد اليوم · سورة \(QuranNames.names[safe: store.bookmarkSurah - 1] ?? ")الكهف")")
+                Text(store.tr("أنجزت \(Int(store.wardToday() * 100))٪ من وِرد اليوم · سورة " + (QuranNames.names[safe: store.bookmarkSurah - 1] ?? "الكهف")))
                     .font(store.font(14)).foregroundColor(hexColor(0xCFE3D6))
                 FajrButton(title: store.tr("أتممت الوِرد"), icon: "checkmark", kind: .amber) {
                     let old = store.wardToday()
