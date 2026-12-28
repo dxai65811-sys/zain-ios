@@ -1,8 +1,6 @@
 import SwiftUI
 import CoreLocation
 
-// الإعدادات — website groups inline, same order: المظهر، الحركة،
-// الموقع والمواقيت، الصلاة على النبي ﷺ، ويدجتات فجر، اللغة وحول.
 struct SettingsView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) private var scheme
@@ -16,9 +14,9 @@ struct SettingsView: View {
         ScreenScroll {
             group("المظهر", theme) {
                 row("paintpalette.fill", DS.amber, "الوضع", theme) {
-                    Segmented2(options: [("light", "فاتح"), ("dark", "داكن")],
+                    Segmented2(options: [("auto", "الجهاز"), ("light", "فاتح"), ("dark", "داكن")],
                                selection: $store.appearance)
-                        .frame(width: 170)
+                        .frame(width: 220)
                 }
                 divider(theme)
                 VStack(alignment: .leading, spacing: 10) {
@@ -34,10 +32,11 @@ struct SettingsView: View {
                 .padding(16)
                 divider(theme)
                 menuRow("textformat", hexColor(0x0B5CAD), "خط الواجهة",
-                        value: store.uiFontName == "rounded" ? "IBM Plex عربي" : "Readex Pro",
+                        value: store.uiFontName == "rounded" ? "مستدير" : "النظام",
                         theme: theme) {
-                    Button("Readex Pro") { store.uiFontName = "system" }
-                    Button("IBM Plex عربي") { store.uiFontName = "rounded" }
+                    Button("خط النظام") { store.uiFontName = "system" }
+                    Button("مستدير") { store.uiFontName = "rounded" }
+                    Button("كلاسيكي") { store.uiFontName = "serif" }
                 }
                 divider(theme)
                 sliderRow("حجم خط الواجهة", value: $store.fontScale,
@@ -101,12 +100,19 @@ struct SettingsView: View {
                             store.cityName = city.name
                             store.latitude = city.latitude
                             store.longitude = city.longitude
+                            store.timeZoneID = city.timeZoneID
                             Notifications.reschedule(store: store)
                             store.syncWidgets()
                         }
                     }
                     Divider()
                     Button("موقعي الحالي (GPS)") { gps.request() }
+                }
+                if gps.denied {
+                    Text("تعذر الوصول إلى موقعك. فعّل إذن الموقع لفجر من إعدادات الجهاز أو اختر مدينة.")
+                        .font(store.font(13)).foregroundColor(DS.orange)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16).padding(.bottom, 14)
                 }
                 divider(theme)
                 menuRow("function", hexColor(0x0B5CAD), "طريقة الحساب",
@@ -121,19 +127,17 @@ struct SettingsView: View {
                 }
                 divider(theme)
                 toggleRow("bell.fill", DS.orange, "منبه الصلاة",
-                          "تنبيه قبل الأذان بـ\(store.remindBefore) دقائق وعند دخول الوقت",
+                          store.remindBefore > 0
+                            ? "تنبيه قبل الأذان بـ\(store.remindBefore) دقائق وعند دخول الوقت"
+                            : "تنبيه عند دخول الوقت",
                           isOn: $store.alarmOn, theme: theme) {
-                    Notifications.requestAndReschedule(store: store)
+                    if store.alarmOn { Notifications.requestAndReschedule(store: store) }
+                    else { Notifications.reschedule(store: store) }
                 }
                 divider(theme)
-                menuRow("speaker.wave.2.fill", hexColor(0x5B5EA6), "صوت الأذان",
-                        value: adhanName, theme: theme) {
-                    Button("مشاري راشد العفاسي") { store.adhanSound = "afasy" }
-                    Button("الحرم المكي") { store.adhanSound = "makkah" }
-                    Button("المسجد النبوي") { store.adhanSound = "madinah" }
-                    Button("تنبيه هادئ") { store.adhanSound = "default" }
-                }
-                Text("اختيارك محفوظ، والتنبيه يعمل بصوت النظام حتى تُضمّن ملفات أذان حقيقية.")
+                rowLabel("speaker.wave.2.fill", hexColor(0x5B5EA6), "صوت التنبيه",
+                         "صوت النظام", theme)
+                Text("لا توجد ملفات أذان مضمّنة في هذه النسخة، فالتنبيه بصوت النظام.")
                     .font(store.font(12)).foregroundColor(theme.ink2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.bottom, 14)
@@ -159,10 +163,10 @@ struct SettingsView: View {
                     .padding(16)
                     divider(theme)
                     toggleRow("clock.fill", DS.amber, "نظام ٢٤ ساعة", "",
-                              isOn: $store.hour24, theme: theme)
+                              isOn: $store.hour24, theme: theme) { store.syncWidgets() }
                     divider(theme)
                     toggleRow("sunrise.fill", DS.orange, "إظهار الشروق", "",
-                              isOn: $store.showSunrise, theme: theme)
+                              isOn: $store.showSunrise, theme: theme) { store.syncWidgets() }
                     divider(theme)
                     VStack(alignment: .leading, spacing: 12) {
                         Text("تذكير قبل الصلاة").font(store.font(15, .semibold))
@@ -182,7 +186,7 @@ struct SettingsView: View {
                                 Spacer()
                                 Stepper(value: Binding(
                                     get: { store.adjustment(for: prayer) },
-                                    set: { store.setAdjustment($0, for: prayer) }
+                                    set: { store.setAdjustment($0, for: prayer); store.syncWidgets() }
                                 ), in: -30...30) {
                                     Text("\(store.adjustment(for: prayer)) د")
                                         .font(store.font(14)).foregroundColor(theme.ink2)
@@ -208,7 +212,8 @@ struct SettingsView: View {
             group("الصلاة على النبي ﷺ", theme) {
                 toggleRow("heart.fill", hexColor(0xC75146), "تذكير الصلاة على النبي ﷺ",
                           store.salawatText, isOn: $store.salawatOn, theme: theme) {
-                    Notifications.requestAndReschedule(store: store)
+                    if store.salawatOn { Notifications.requestAndReschedule(store: store) }
+                    else { Notifications.reschedule(store: store) }
                 }
                 divider(theme)
                 menuRow("timer", DS.amber, "فاصل التذكير",
@@ -217,7 +222,7 @@ struct SettingsView: View {
                         Notifications.reschedule(store: store) }
                     Button("ساعة") { store.salawatRepeat = "hourly"
                         Notifications.reschedule(store: store) }
-                    Button("ساعتين") { store.salawatRepeat = "3h"
+                    Button("ساعتين") { store.salawatRepeat = "2h"
                         Notifications.reschedule(store: store) }
                 }
                 divider(theme)
@@ -283,7 +288,7 @@ struct SettingsView: View {
             }.cardMotion(5)
 
             VStack(spacing: 4) {
-                Text("فجر · الإصدار 2.1").font(store.font(14, .semibold))
+                Text("فجر · الإصدار \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").font(store.font(14, .semibold))
                     .foregroundColor(theme.ink2)
                 Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
                     .font(store.font(12)).foregroundColor(theme.ink3)
@@ -297,11 +302,12 @@ struct SettingsView: View {
                 store.openSettingsPage = nil
             }
         }
-        .onChange(of: gps.coordinate?.latitude) { _ in
+        .onChange(of: gps.coordinate.map { "\($0.latitude),\($0.longitude)" }) { _ in
             if let c = gps.coordinate {
                 store.cityName = "موقعي الحالي"
                 store.latitude = c.latitude
                 store.longitude = c.longitude
+                store.timeZoneID = TimeZone.current.identifier
                 store.showToast("تم تحديث موقعك الحالي")
                 Notifications.reschedule(store: store)
                 store.syncWidgets()
@@ -309,12 +315,18 @@ struct SettingsView: View {
         }
     }
 
-    private var adhanName: String {
-        ["afasy": "مشاري راشد العفاسي", "makkah": "الحرم المكي",
-         "madinah": "المسجد النبوي", "default": "تنبيه هادئ"][store.adhanSound] ?? "الحرم المكي"
+    private func prayerIcon(_ prayer: Prayer) -> String {
+        switch prayer {
+        case .fajr: return "sunrise.fill"
+        case .sunrise: return "sun.max.fill"
+        case .dhuhr: return "sun.max.fill"
+        case .asr: return "sun.min.fill"
+        case .maghrib: return "sunset.fill"
+        case .isha: return "moon.stars.fill"
+        }
     }
     private var salawatRepeatName: String {
-        ["30m": "٣٠ دقيقة", "hourly": "ساعة", "3h": "ساعتين"][store.salawatRepeat] ?? "ساعة"
+        ["30m": "٣٠ دقيقة", "hourly": "ساعة", "2h": "ساعتين"][store.salawatRepeat] ?? "ساعة"
     }
     private var languageName: String {
         ["ar": "العربية", "en": "English", "tr": "Türkçe", "fr": "Français"][store.lang] ?? "العربية"
@@ -375,8 +387,9 @@ struct SettingsView: View {
                 }
             }
             Spacer(minLength: 0)
-            Toggle("", isOn: isOn)
+            Toggle(title, isOn: isOn)
                 .labelsHidden()
+                .accessibilityLabel(title)
                 .tint(DS.green600)
                 .onChange(of: isOn.wrappedValue) { _ in store.haptic(); onChange?() }
         }
@@ -424,14 +437,24 @@ struct SettingsView: View {
                     Text("\(store.t(next.0.rawValue)) · \(store.timeString(next.1))")
                         .font(store.font(22, .bold)).foregroundColor(.white)
                     Text(store.cityName).font(store.font(13)).foregroundColor(.white.opacity(0.85))
+                    if store.widgetShowCountdown {
+                        Text("العدّاد ظاهر في الويدجت").font(store.font(12))
+                            .foregroundColor(.white.opacity(0.75))
+                    }
+                    if store.widgetShowHijri {
+                        Text(hijriString(Date(), timeZone: store.city.timeZone))
+                            .font(store.font(12)).foregroundColor(.white.opacity(0.75))
+                    }
                 }
                 Spacer()
-                Image(systemName: "sunrise.fill")
+                Image(systemName: prayerIcon(next.0))
                     .font(.system(size: 38)).foregroundColor(DS.amberLight)
             }
             .padding(18)
             .background(RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(LinearGradient(colors: [DS.green950, DS.green700],
+                .fill(LinearGradient(colors: store.widgetStyle == "glass"
+                                     ? [DS.green700.opacity(0.55), DS.green950.opacity(0.75)]
+                                     : [DS.green950, DS.green700],
                                      startPoint: .topLeading, endPoint: .bottomTrailing)))
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -448,7 +471,7 @@ struct SettingsView: View {
                     Text("السبحة").font(store.font(13, .bold)).foregroundColor(DS.amber)
                     Text("\(store.tasbeehTodayCount())/\(store.tasbeehTarget)")
                         .font(store.font(26, .bold)).foregroundColor(theme.ink)
-                    Text(FajrData.tasbeehPhrases[store.tasbeehPhrase])
+                    Text(FajrData.tasbeehPhrases[min(max(store.tasbeehPhrase, 0), FajrData.tasbeehPhrases.count - 1)])
                         .font(store.font(12)).foregroundColor(theme.ink2).lineLimit(1)
                 }
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -463,7 +486,7 @@ struct SettingsView: View {
                 Text("\(store.t(next.0.rawValue)) \(store.timeString(next.1)) · \(store.cityName)")
                     .font(store.font(14, .semibold)).foregroundColor(.white)
                 Spacer()
-                Image(systemName: "sunrise.fill").foregroundColor(DS.amberLight)
+                Image(systemName: prayerIcon(next.0)).foregroundColor(DS.amberLight)
             }
             .padding(.horizontal, 16).padding(.vertical, 13)
             .background(Capsule().fill(hexColor(0x101812)))
@@ -516,10 +539,15 @@ final class GPSManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     override init() { super.init(); manager.delegate = self }
     func request() {
-        if manager.authorizationStatus == .notDetermined {
+        denied = false
+        switch manager.authorizationStatus {
+        case .notDetermined:
             manager.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse, .authorizedAlways:
+            manager.requestLocation()
+        default:
+            denied = true
         }
-        manager.requestLocation()
     }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         coordinate = locations.first?.coordinate
@@ -531,7 +559,8 @@ final class GPSManager: NSObject, ObservableObject, CLLocationManagerDelegate {
         if manager.authorizationStatus == .authorizedWhenInUse
             || manager.authorizationStatus == .authorizedAlways {
             manager.requestLocation()
-        } else if manager.authorizationStatus == .denied {
+        } else if manager.authorizationStatus == .denied
+                    || manager.authorizationStatus == .restricted {
             denied = true
         }
     }

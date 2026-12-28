@@ -27,8 +27,6 @@ final class QuranStore: ObservableObject {
     }
 }
 
-// المصحف — website order: continue hero, search + chips, surah
-// list (first 8 + expand), inline reader with selectable ayahs.
 struct MushafView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) private var scheme
@@ -51,7 +49,8 @@ struct MushafView: View {
         let query = search.trimmingCharacters(in: .whitespaces)
         if !query.isEmpty {
             list = list.filter {
-                $0.name.contains(query) || $0.en.lowercased().contains(query.lowercased())
+                normalizedArabic($0.name).contains(normalizedArabic(query))
+                    || $0.en.lowercased().contains(query.lowercased())
                     || String($0.n) == query
             }
         }
@@ -82,7 +81,21 @@ struct MushafView: View {
                 }.cardMotion(2)
             }
         }
-        .onAppear { quran.load() }
+        .onAppear {
+            quran.load()
+            if let requested = store.requestedSurah {
+                selectedSurah = requested
+                selectedAyah = 1
+                store.requestedSurah = nil
+            }
+        }
+        .onChange(of: store.requestedSurah) { requested in
+            if let requested {
+                selectedSurah = requested
+                selectedAyah = 1
+                store.requestedSurah = nil
+            }
+        }
         .onChange(of: chip) { value in
             if value == "last" {
                 selectedSurah = store.bookmarkSurah

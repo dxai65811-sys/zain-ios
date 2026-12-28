@@ -5,15 +5,12 @@ import AppIntents
 import ActivityKit
 #endif
 
-// Shared between the Fajr app and the FajrWidgets extension.
-// Data lives in the group.com.dx.fajr App Group when the signing
-// route preserves it; otherwise both sides fall back safely
-// (widget: Cairo/Egyptian defaults + its own counters).
 
 enum FajrWidgetKeys {
     static let city = "fajr.city"
     static let lat = "fajr.lat"
     static let lon = "fajr.lon"
+    static let timeZoneID = "fajr.timeZoneID"
     static let method = "fajr.method"
     static let madhab = "fajr.madhab"
     static let hour24 = "fajr.hour24"
@@ -178,11 +175,13 @@ struct FajrSnapshot {
         var cityName = d.string(forKey: FajrWidgetKeys.city) ?? CityPreset.cairo.name
         var lat = d.object(forKey: FajrWidgetKeys.lat) as? Double ?? CityPreset.cairo.latitude
         var lon = d.object(forKey: FajrWidgetKeys.lon) as? Double ?? CityPreset.cairo.longitude
+        var tz = TimeZone(identifier: d.string(forKey: FajrWidgetKeys.timeZoneID) ?? "")
+            ?? CityPreset.timeZone(forCityName: cityName)
         if let choice = configCity, choice != .appCity,
            let preset = CityPreset.all.first(where: { $0.name == choice.cityName }) {
             cityName = preset.name; lat = preset.latitude; lon = preset.longitude
+            tz = preset.timeZone
         }
-        let tz = CityPreset.timeZone(forCityName: cityName)
         let method = CalculationMethod(rawValue: d.string(forKey: FajrWidgetKeys.method) ?? "") ?? .egyptian
         let madhab = AsrMadhab(rawValue: d.string(forKey: FajrWidgetKeys.madhab) ?? "") ?? .standard
         let calc = PrayerCalculator(latitude: lat, longitude: lon,

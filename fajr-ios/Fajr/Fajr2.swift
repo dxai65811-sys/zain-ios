@@ -1,34 +1,12 @@
 import SwiftUI
-import UIKit
-import AVFoundation
-import CoreText
 
-// الإضافات والاستوديو — website patterns: quick search (cmdk
-// pattern), stacked undo toasts (Sonner pattern), rolling numbers,
-// assistant sheet (AffectUI pattern), focus screens, share/video
-// studio with the website's templates and text motions.
 
 struct AchievementCard: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) private var scheme
 
-    private var prayedCount: Int {
-        Prayer.allCases.filter { $0.isPrayer && store.prayed($0) }.count
-    }
-    private var adhkarDone: Int {
-        FajrData.categories.filter { cat in
-            cat.items.enumerated().allSatisfy {
-                store.adhkarCount(category: cat.id, index: $0.offset) >= $0.element.count
-            }
-        }.count
-    }
-    private var percent: Int {
-        let total = Double(prayedCount) / 5 * 0.30
-            + Double(adhkarDone) / 4 * 0.25
-            + Double(min(store.tasbeehTodayCount(), 33)) / 33 * 0.20
-            + store.wardToday() * 0.25
-        return Int((total * 100).rounded())
-    }
+    private var prayedCount: Int { store.achievement.prayed }
+    private var percent: Int { Int((store.achievement.value * 100).rounded()) }
 
     var body: some View {
         let theme = Theme(scheme: scheme)
@@ -38,8 +16,8 @@ struct AchievementCard: View {
             VStack(spacing: 9) {
                 row("moon.stars.fill", "الصلوات", "\(prayedCount) / ٥",
                     Double(prayedCount) / 5, theme)
-                row("sparkles", "الأذكار", "\(adhkarDone) / ٤",
-                    Double(adhkarDone) / 4, theme)
+                row("sparkles", "الأذكار", "\(Int(store.achievement.adhkar * 100))٪",
+                    store.achievement.adhkar, theme)
                 row("circle.dotted.circle", "السبحة",
                     "\(min(store.tasbeehTodayCount(), 33)) / ٣٣",
                     Double(min(store.tasbeehTodayCount(), 33)) / 33, theme)
@@ -72,7 +50,7 @@ struct QuickSearchSheet: View {
     @State private var query = ""
 
     private struct Entry: Identifiable {
-        let id = UUID()
+        let id: String
         let title: String
         let kind: String
         let icon: String
@@ -80,38 +58,47 @@ struct QuickSearchSheet: View {
     }
     private var entries: [Entry] {
         [
-            Entry(title: "الرئيسية", kind: "قسم", icon: "house.fill") { store.tab = 0 },
-            Entry(title: "المواقيت والقبلة", kind: "قسم", icon: "clock.fill") { store.tab = 1 },
-            Entry(title: "المصحف", kind: "قسم", icon: "book.fill") { store.tab = 2 },
-            Entry(title: "أذكار الصباح", kind: "ذكر", icon: "sunrise.fill") {
+            Entry(id: "الرئيسية", title: "الرئيسية", kind: "قسم", icon: "house.fill") { store.tab = 0 },
+            Entry(id: "المواقيت والقبلة", title: "المواقيت والقبلة", kind: "قسم", icon: "clock.fill") { store.tab = 1 },
+            Entry(id: "المصحف", title: "المصحف", kind: "قسم", icon: "book.fill") { store.tab = 2 },
+            Entry(id: "أذكار الصباح", title: "أذكار الصباح", kind: "ذكر", icon: "sunrise.fill") {
                 store.adhkarCategory = 0; store.tab = 3
             },
-            Entry(title: "أذكار المساء", kind: "ذكر", icon: "sunset.fill") {
+            Entry(id: "أذكار المساء", title: "أذكار المساء", kind: "ذكر", icon: "sunset.fill") {
                 store.adhkarCategory = 1; store.tab = 3
             },
-            Entry(title: "السبحة", kind: "أداة", icon: "circle.dotted.circle") { store.tab = 3 },
-            Entry(title: "سورة الكهف", kind: "سورة", icon: "book.fill") {
-                store.bookmarkSurah = 18; store.tab = 2
-            },
-            Entry(title: "سورة الإخلاص", kind: "سورة", icon: "book.fill") {
-                store.bookmarkSurah = 112; store.tab = 2
-            },
-            Entry(title: "وضع تركيز الوِرد", kind: "إجراء", icon: "eye.fill") {
+            Entry(id: "السبحة", title: "السبحة", kind: "أداة", icon: "circle.dotted.circle") { store.tab = 3 },
+            Entry(id: "وضع تركيز الوِرد", title: "وضع تركيز الوِرد", kind: "إجراء", icon: "eye.fill") {
                 withAnimation { store.focusWard = true }
             },
-            Entry(title: "اصنع فيديو من آية", kind: "استوديو", icon: "video.fill") {
+            Entry(id: "اصنع فيديو من آية", title: "اصنع فيديو من آية", kind: "استوديو", icon: "video.fill") {
                 store.studioKind = 0; store.showStudio = true
             },
-            Entry(title: "بطاقة إنجاز وسلسلة", kind: "استوديو", icon: "flame.fill") {
+            Entry(id: "بطاقة إنجاز وسلسلة", title: "بطاقة إنجاز وسلسلة", kind: "استوديو", icon: "flame.fill") {
                 store.studioKind = 3; store.showStudio = true
             },
-            Entry(title: "الإعدادات", kind: "قسم", icon: "slider.horizontal.3") { store.tab = 4 },
-            Entry(title: "مساعد فجر", kind: "مساعد", icon: "sparkles") {
+            Entry(id: "الإعدادات", title: "الإعدادات", kind: "قسم", icon: "slider.horizontal.3") { store.tab = 4 },
+            Entry(id: "مساعد فجر", title: "مساعد فجر", kind: "مساعد", icon: "sparkles") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                     store.showAssistant = true
                 }
             }
-        ]
+        ] + QuranNames.names.enumerated().map { index, name in
+            Entry(id: "surah-\(index + 1)", title: "سورة \(name)", kind: "سورة", icon: "book.fill") {
+                store.requestedSurah = index + 1
+                store.tab = 2
+            }
+        } + FajrData.categories.enumerated().flatMap { categoryIndex, category in
+            category.items.enumerated().map { _, item in
+                Entry(id: "dhikr-\(category.id)-\(item.text.prefix(24))",
+                      title: String(item.text.prefix(48)), kind: category.title,
+                      icon: category.icon) {
+                    store.adhkarCategory = categoryIndex
+                    store.adhkarCategoryChosen = true
+                    store.tab = 3
+                }
+            }
+        }
     }
 
     var body: some View {
@@ -126,7 +113,9 @@ struct QuickSearchSheet: View {
                 .padding(.horizontal, 18).padding(.vertical, 17)
                 Divider().background(theme.border)
                 let filtered = entries.filter {
-                    query.isEmpty || $0.title.contains(query)
+                    query.isEmpty
+                        || normalizedArabic($0.title).contains(normalizedArabic(query))
+                        || normalizedArabic($0.kind).contains(normalizedArabic(query))
                 }
                 if filtered.isEmpty {
                     Text("لا نتائج — جرّب: كهف، أذكار، فيديو")
@@ -157,7 +146,7 @@ struct QuickSearchSheet: View {
                                     }
                                     .padding(12)
                                     .background(RoundedRectangle(cornerRadius: 14)
-                                        .fill(index == 0 ? theme.surface2 : Color.clear))
+                                        .fill(Color.clear))
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
@@ -241,8 +230,9 @@ struct AssistantSheet: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         quickChip("جهّز خطتي", theme) {
+                            let next = store.nextPrayer()
                             reply(question: "جهّز خطتي",
-                                  answer: "تمام. خطتك: أذكار الصباح الآن (٥ دقائق)، ثم صفحتا الكهف بعد الظهر، والثالثة بعد العصر. سأذكّرك في كل وقت.")
+                                  answer: "إنجازك اليوم \(Int(store.achievement.value * 100))٪. الصلاة القادمة \(store.t(next.0.rawValue)) الساعة \(store.timeString(next.1))، ووِردك عند سورة \(QuranNames.names[safe: store.bookmarkSurah - 1] ?? "الكهف") الآية \(store.bookmarkAyah). ابدأ بأذكار \(store.adhkarCategory == 1 ? "المساء" : "الصباح") ثم أكمل الوِرد.")
                         }
                         quickChip("أذكار الصباح الآن", theme) {
                             dismiss()
@@ -259,9 +249,12 @@ struct AssistantSheet: View {
                                 withAnimation { store.focusWard = true }
                             }
                         }
-                        quickChip("ذكّرني قبل المغرب", theme) {
-                            reply(question: "ذكّرني قبل المغرب",
-                                  answer: "حاضر، سأذكّرك قبل المغرب بعشر دقائق لتستعد للأذان وأذكار المساء.")
+                        quickChip("فعّل منبه الصلاة", theme) {
+                            store.alarmOn = true
+                            store.remindBefore = 10
+                            Notifications.requestAndReschedule(store: store)
+                            reply(question: "فعّل منبه الصلاة",
+                                  answer: "فعّلت منبه الصلاة مع تذكير قبل الأذان بعشر دقائق، وجدولته من مواقيت \(store.cityName).")
                         }
                     }
                 }
@@ -279,7 +272,8 @@ struct AssistantSheet: View {
             }
             .onAppear {
                 if messages.isEmpty {
-                    messages = [(false, "أذكار الصباح لم تكتمل بعد، ووِرد الكهف باقي عليه ٣ صفحات. أجهّز لك خطة خفيفة قبل الظهر؟")]
+                    let next = store.nextPrayer()
+                    messages = [(false, "إنجازك اليوم \(Int(store.achievement.value * 100))٪، والصلاة القادمة \(store.t(next.0.rawValue)) الساعة \(store.timeString(next.1)). أجهّز لك خطة من بياناتك الفعلية؟")]
                 }
             }
         }
@@ -368,7 +362,7 @@ struct AdhkarFocusView: View {
     let categoryIndex: Int
     @State private var pulse = false
 
-    private var category: DhikrCategory { FajrData.categories[categoryIndex] }
+    private var category: DhikrCategory { FajrData.categories[min(max(categoryIndex, 0), FajrData.categories.count - 1)] }
     private func count(_ index: Int) -> Int {
         store.adhkarCount(category: category.id, index: index)
     }

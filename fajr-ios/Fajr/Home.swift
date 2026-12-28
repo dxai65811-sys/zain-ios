@@ -1,7 +1,5 @@
 import SwiftUI
 
-// الرئيسية — website order: hero countdown, Noor Yawmak bento,
-// today achievement, duas carousel, quick access, Fajr studio.
 struct HomeView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) private var scheme

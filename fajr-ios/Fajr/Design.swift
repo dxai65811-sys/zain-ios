@@ -1,10 +1,5 @@
 import SwiftUI
 
-// Fajr design system transferred from the approved website preview
-// (fjr-wjh-jdyd-bl-dft): dawn sand / night green, deep Fajr green,
-// sunrise amber, unified radii 10/14/20/28/36, capsule buttons,
-// Material switches, grouped setting rows, Amiri-style serif for
-// Qur'anic text (system serif natively; the webfont is not embedded).
 
 enum DS {
     static let green950 = hexColor(0x06231A)

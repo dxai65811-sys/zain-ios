@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fajr 2.1 build 5 — website transferred section by section, Google bar primary.
+# Fajr release build.
 set -euo pipefail
 : > fajr-build.log
 exec > >(tee -a fajr-build.log) 2>&1
@@ -50,15 +50,15 @@ app = pathlib.Path(sys.argv[1])
 info = plistlib.load(open(app/'Info.plist','rb'))
 assert info['CFBundleIdentifier'] == 'com.dx.fajr', info
 assert info['CFBundleDisplayName'] == 'فجر', info
-assert str(info['CFBundleShortVersionString']) == '2.1', info['CFBundleShortVersionString']
-assert str(info['CFBundleVersion']) == '5', info['CFBundleVersion']
+assert str(info['CFBundleShortVersionString']) == '2.2', info['CFBundleShortVersionString']
+assert str(info['CFBundleVersion']) == '6', info['CFBundleVersion']
 appex = app / 'PlugIns/FajrWidgets.appex'
 assert appex.is_dir(), 'FajrWidgets.appex missing from archive'
 winfo = plistlib.load(open(appex / 'Info.plist', 'rb'))
 assert winfo.get('NSExtension', {}).get('NSExtensionPointIdentifier') == 'com.apple.widgetkit-extension', winfo.get('NSExtension')
 assert winfo.get('CFBundleIdentifier') == 'com.dx.fajr.widgets', winfo.get('CFBundleIdentifier')
-assert str(winfo.get('CFBundleShortVersionString')) == '2.1'
-assert str(winfo.get('CFBundleVersion')) == '5'
+assert str(winfo.get('CFBundleShortVersionString')) == '2.2'
+assert str(winfo.get('CFBundleVersion')) == '6'
 wexe = appex / winfo.get('CFBundleExecutable', 'FajrWidgets')
 assert wexe.exists() and wexe.stat().st_size > 100000, 'widget executable missing/small'
 wbinary = wexe.read_bytes()
@@ -79,7 +79,7 @@ binary = (app/info.get('CFBundleExecutable','Fajr')).read_bytes()
 assert 'الحقوق محفوظة للمبرمج علاء عبد السلام'.encode() in binary, 'credit missing'
 # Swift string literals are not guaranteed plain UTF-8 in the binary;
 # section presence is verified from source before push, not here.
-print('verified Fajr 2.1 build 5: icon, Assets.car, quran 114/6236, credit, website sections, FajrWidgets.appex 14 kinds + control')
+print('verified Fajr 2.2 build 6: icon, Assets.car, quran 114/6236, credit, website sections, FajrWidgets.appex 14 kinds + control')
 PY
 # Ad-hoc sign appex + app WITH entitlements so the Mach-O carries the
 # App Group declaration for the resigning tool (Sakina build 99 lesson).
@@ -88,5 +88,5 @@ codesign --force --sign - --entitlements fajr-ios/Fajr/Fajr.entitlements "$APP" 
 mkdir -p Payload && cp -R "$APP" Payload/ && zip -qr Fajr-unsigned.ipa Payload && rm -rf Payload
 ls -lh Fajr-unsigned.ipa
 gh release create "fajr-$(date +%Y%m%d%H%M%S)" Fajr-unsigned.ipa \
-  --title "Fajr 2.1 IPA" \
-  --notes "Unsigned Fajr 2.1 build 5 (website system transferred section by section; Google bar primary Sakina-style, Fajr glass bar in Settings; full widgets + studio). Sign with AltStore, SideStore, or Xcode. Widget data sharing needs the signer to preserve group.com.dx.fajr in app + extension."
+  --title "Fajr 2.2 IPA" \
+  --notes "Unsigned Fajr 2.2 build 6 (website system transferred section by section; Google bar primary Sakina-style, Fajr glass bar in Settings; full widgets + studio). Sign with AltStore, SideStore, or Xcode. Widget data sharing needs the signer to preserve group.com.dx.fajr in app + extension."

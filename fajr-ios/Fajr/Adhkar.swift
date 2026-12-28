@@ -1,16 +1,13 @@
 import SwiftUI
 
-// الأذكار — website order: 2x2 coloured categories, wird panel,
-// numbered dhikr cards, duas carousel, inline tasbeeh.
 struct AdhkarView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) private var scheme
     @State private var duaPage = 0
-    @State private var tasbeehCount = 0
     @State private var pulse = false
     @State private var scrollTarget: Int? = nil
 
-    private var category: DhikrCategory { FajrData.categories[store.adhkarCategory] }
+    private var category: DhikrCategory { FajrData.categories[min(max(store.adhkarCategory, 0), FajrData.categories.count - 1)] }
     private func count(category cat: DhikrCategory, index: Int) -> Int {
         store.adhkarCount(category: cat.id, index: index)
     }
@@ -63,9 +60,14 @@ struct AdhkarView: View {
             }
         }
         .onAppear {
-            let hour = Calendar.current.component(.hour, from: Date())
+            guard !store.adhkarCategoryChosen else { return }
+            var cal = Calendar(identifier: .gregorian)
+            cal.timeZone = store.city.timeZone
+            let hour = cal.component(.hour, from: Date())
             if hour >= 22 || hour < 4 { store.adhkarCategory = 3 }
             else if hour >= 15 { store.adhkarCategory = 1 }
+            else if hour >= 12 { store.adhkarCategory = 2 }
+            else { store.adhkarCategory = 0 }
         }
     }
 
@@ -78,6 +80,7 @@ struct AdhkarView: View {
                 Button {
                     withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
                         store.adhkarCategory = index
+                        store.adhkarCategoryChosen = true
                     }
                     store.haptic()
                 } label: {
@@ -263,28 +266,27 @@ struct AdhkarView: View {
                 .shadow(color: isCurrent && !done
                         ? DS.amber.opacity(0.28) : Color.black.opacity(0.04),
                         radius: 12, y: 5))
-            .opacity(done ? 0.64 : 1)
+            .opacity(done ? 0.82 : 1)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
     }
 
     private var duasCarousel: some View {
-        let duas = [FajrData.duas[0], FajrData.duas[4], FajrData.duas[3]]
-        let titles = ["سيد الاستغفار", "دعاء بعد الفجر", "دعاء العافية"]
+        let duas = FajrData.duas
         return VStack(spacing: 10) {
             TabView(selection: $duaPage) {
                 ForEach(Array(duas.enumerated()), id: \.offset) { index, dua in
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(titles[index]).font(store.font(15, .bold))
+                        Text(dua.0).font(store.font(15, .bold))
                             .foregroundColor(DS.amberLight)
-                        Text(dua.1).font(store.ayahFont(22)).lineSpacing(8)
+                        Text(dua.1).font(store.ayahFont(22)).lineSpacing(CGFloat(store.lineSpacing) + 4)
                             .foregroundColor(.white)
                             .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                         FajrButton(title: "اصنع فيديو", icon: "video.fill", kind: .glass) {
                             store.selectedAyahText = dua.1
-                            store.selectedAyahSource = titles[index]
+                            store.selectedAyahSource = dua.0
                             store.studioKind = 1
                             store.showStudio = true
                         }
@@ -300,7 +302,7 @@ struct AdhkarView: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: 204)
+            .frame(height: 224)
             HStack(spacing: 6) {
                 ForEach(0..<duas.count, id: \.self) { i in
                     Capsule().fill(i == duaPage ? DS.amber : Color.secondary.opacity(0.3))
@@ -313,47 +315,47 @@ struct AdhkarView: View {
 
     private func tasbeehCard(_ theme: Theme) -> some View {
         VStack(spacing: 18) {
-            ChipRow(options: Array(FajrData.tasbeehPhrases.prefix(5).enumerated())
+            ChipRow(options: Array(FajrData.tasbeehPhrases.enumerated())
                         .map { (String($0.offset), $0.element) },
                     selection: Binding(
                         get: { String(store.tasbeehPhrase) },
-                        set: { store.tasbeehPhrase = Int($0) ?? 0; tasbeehCount = 0 }))
+                        set: { store.tasbeehPhrase = Int($0) ?? 0; store.tasbeehCurrent = 0 }))
             Button {
-                tasbeehCount += 1
+                store.tasbeehCurrent += 1
                 store.addTasbeeh()
                 store.syncWidgets()
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) { pulse = true }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
                     withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { pulse = false }
                 }
-                if tasbeehCount >= store.tasbeehTarget {
+                if store.tasbeehCurrent >= store.tasbeehTarget {
                     store.tasbeehRounds += 1
                     store.haptic(.heavy)
-                    store.showToast("أتممت \(store.tasbeehTarget) من «\(FajrData.tasbeehPhrases[store.tasbeehPhrase])» ✓")
-                    tasbeehCount = 0
+                    store.showToast("أتممت \(store.tasbeehTarget) من «\(FajrData.tasbeehPhrases[min(max(store.tasbeehPhrase, 0), FajrData.tasbeehPhrases.count - 1)])» ✓")
+                    store.tasbeehCurrent = 0
                 } else {
                     store.haptic()
                 }
             } label: {
                 ZStack {
                     Circle().stroke(theme.surface2, lineWidth: 12).frame(width: 216, height: 216)
-                    Circle().trim(from: 0, to: Double(tasbeehCount)
+                    Circle().trim(from: 0, to: Double(store.tasbeehCurrent)
                                   / Double(max(store.tasbeehTarget, 1)))
                         .stroke(DS.amber, style: StrokeStyle(lineWidth: 12, lineCap: .round))
                         .frame(width: 216, height: 216)
                         .rotationEffect(.degrees(-90))
                         .animation(.spring(response: 0.4, dampingFraction: 0.85),
-                                   value: tasbeehCount)
+                                   value: store.tasbeehCurrent)
                     Circle()
                         .fill(LinearGradient(colors: [DS.green800, DS.green950],
                                              startPoint: .top, endPoint: .bottom))
                         .frame(width: 188, height: 188)
                     VStack(spacing: 5) {
-                        Text(FajrData.tasbeehPhrases[store.tasbeehPhrase])
+                        Text(FajrData.tasbeehPhrases[min(max(store.tasbeehPhrase, 0), FajrData.tasbeehPhrases.count - 1)])
                             .font(store.ayahFont(21)).foregroundColor(DS.amberLight)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 18)
-                        Text("\(tasbeehCount)").font(store.font(52, .bold))
+                        Text("\(store.tasbeehCurrent)").font(store.font(52, .bold))
                             .foregroundColor(.white)
                             .contentTransition(store.mNumbers && store.motionActive
                                                ? .numericText() : .identity)
@@ -368,11 +370,11 @@ struct AdhkarView: View {
                 Segmented2(options: [("33", "٣٣"), ("99", "٩٩"), ("100", "١٠٠")],
                            selection: Binding(
                             get: { String(store.tasbeehTarget) },
-                            set: { store.tasbeehTarget = Int($0) ?? 33; tasbeehCount = 0 }))
+                            set: { store.tasbeehTarget = Int($0) ?? 33; store.tasbeehCurrent = 0 }))
                 Button {
-                    let old = tasbeehCount
-                    tasbeehCount = 0
-                    store.showToast("صُفّرت السبحة") { tasbeehCount = old }
+                    let old = store.tasbeehCurrent
+                    store.tasbeehCurrent = 0
+                    store.showToast("صُفّرت السبحة") { store.tasbeehCurrent = old }
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.system(size: 18, weight: .semibold))

@@ -4,11 +4,6 @@ import WidgetKit
 import ActivityKit
 #endif
 
-// App <-> widget data bridge. The app mirrors its real settings and
-// progress into the App Group; widget buttons write counters back
-// and the app merges them on return. If free signing drops the
-// group, widgets fall back to Cairo defaults and their own counters
-// instead of crashing or showing fake data.
 
 extension Store {
     func syncWidgets(reload: Bool = true) {
@@ -16,6 +11,7 @@ extension Store {
         d.set(cityName, forKey: FajrWidgetKeys.city)
         d.set(latitude, forKey: FajrWidgetKeys.lat)
         d.set(longitude, forKey: FajrWidgetKeys.lon)
+        d.set(city.timeZone.identifier, forKey: FajrWidgetKeys.timeZoneID)
         d.set(methodRaw, forKey: FajrWidgetKeys.method)
         d.set(madhabRaw, forKey: FajrWidgetKeys.madhab)
         d.set(hour24, forKey: FajrWidgetKeys.hour24)
@@ -60,7 +56,7 @@ extension Store {
             d.set(prayedDay == key ? prayedRaw : "", forKey: FajrWidgetKeys.prayed)
         }
         d.set(key, forKey: FajrWidgetKeys.wardDay)
-        d.set(wardDay == key ? wardDone : 0, forKey: FajrWidgetKeys.wardDone)
+        d.set(Int((wardToday() * 100).rounded()), forKey: FajrWidgetKeys.wardDone)
         let widgetTotal = d.integer(forKey: FajrWidgetKeys.tasbeehTotal)
         if widgetTotal > tasbeehTotal { tasbeehTotal = widgetTotal }
         else { d.set(tasbeehTotal, forKey: FajrWidgetKeys.tasbeehTotal) }

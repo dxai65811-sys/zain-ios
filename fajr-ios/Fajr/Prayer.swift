@@ -1,8 +1,6 @@
 import SwiftUI
 import CoreLocation
 
-// المواقيت — website order: city card, today's prayers with
-// register/bell in the same rows, qibla compass card.
 struct PrayerTimesView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) private var scheme
@@ -26,8 +24,11 @@ struct PrayerTimesView: View {
                 qiblaCard(theme)
             }.cardMotion(2)
         }
-        .onAppear { heading.start() }
+        .onAppear { if store.tab == 1 { heading.start() } }
         .onDisappear { heading.stop() }
+        .onChange(of: store.tab) { tab in
+            if tab == 1 { heading.start() } else { heading.stop() }
+        }
     }
 
     private var prayedCount: Int {
@@ -208,7 +209,7 @@ final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegat
     override init() {
         super.init()
         manager.delegate = self
-        manager.headingFilter = 1
+        manager.headingFilter = 2
     }
     func start() {
         if manager.authorizationStatus == .notDetermined {
@@ -221,7 +222,7 @@ final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegat
     func stop() { manager.stopUpdatingHeading() }
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
         let value = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
-        if abs(value - heading) > 0.5 { heading = value }
+        if abs(value - heading) > 1.5 { heading = value }
     }
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         authorized = manager.authorizationStatus == .authorizedWhenInUse

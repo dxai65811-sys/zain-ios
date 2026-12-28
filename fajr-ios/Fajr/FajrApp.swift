@@ -2,10 +2,6 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-// فجر | Fajr 2.1 — the approved website (fjr-wjh-jdyd-bl-dft)
-// transferred section by section into native SwiftUI: same order,
-// colours, spacing and motion values, real data underneath.
-// The old Fajr interface is gone; only data/services carry over.
 
 func hexColor(_ hex: UInt) -> Color {
     Color(red: Double((hex >> 16) & 0xFF) / 255,
@@ -84,11 +80,12 @@ final class Store: ObservableObject {
     @AppStorage("fajr.prayedDay") var prayedDay = ""
     @AppStorage("fajr.bookmarkSurah") var bookmarkSurah = 1
     @AppStorage("fajr.bookmarkAyah") var bookmarkAyah = 1
-    @AppStorage("fajr.wardDone") var wardDone = 0
-    @AppStorage("fajr.wardDay") var wardDay = ""
     @AppStorage("fajr.tasbeehPhrase") var tasbeehPhrase = 0
     @AppStorage("fajr.tasbeehTarget") var tasbeehTarget = 33
     @AppStorage("fajr.tasbeehTotal") var tasbeehTotal = 0
+    @AppStorage("fajr.tasbeehCurrent") var tasbeehCurrent = 0
+    @AppStorage("fajr.adhkarCategoryChosen") var adhkarCategoryChosen = false
+    @AppStorage("fajr.timeZoneID") var timeZoneID = ""
     // Widgets (1.1)
     @AppStorage("fajr.widget.showCountdown") var widgetShowCountdown = true
     @AppStorage("fajr.widget.showHijri") var widgetShowHijri = true
@@ -119,18 +116,15 @@ final class Store: ObservableObject {
     @Published var focusWard = false
     @Published var focusAdhkarCategory: Int? = nil
     @Published var adhkarCategory = 0
+    @Published var requestedSurah: Int? = nil
     @Published var toasts: [ToastItem] = []
     @Published var innerPageCount = 0
-    @Published var showIntro = true
-    @Published var toast: String? = nil
     @Published var openSettingsPage: String? = nil
-    @Published var focusMode = false
-    @Published var toastUndo: (() -> Void)? = nil
 
     var palette: FajrPalette { FajrPalette.all[min(max(paletteID, 0), FajrPalette.all.count - 1)] }
     var method: CalculationMethod { CalculationMethod(rawValue: methodRaw) ?? .egyptian }
     var madhab: AsrMadhab { AsrMadhab(rawValue: madhabRaw) ?? .standard }
-    var city: CityPreset { CityPreset(name: cityName, latitude: latitude, longitude: longitude) }
+    var city: CityPreset { CityPreset(name: cityName, latitude: latitude, longitude: longitude, timeZoneID: timeZoneID.isEmpty ? nil : timeZoneID) }
     var calculator: PrayerCalculator {
         PrayerCalculator(latitude: latitude, longitude: longitude,
                          method: method, madhab: madhab, timeZone: city.timeZone)
@@ -301,6 +295,24 @@ final class Store: ObservableObject {
         return f.string(from: date)
     }
     func t(_ key: String) -> String { L10n.t(key, lang) }
+
+    /// One achievement formula for the home card and the studio card.
+    var achievement: (value: Double, prayed: Int, adhkar: Double, tasbeeh: Int) {
+        let prayed = Prayer.allCases.filter { $0.isPrayer && self.prayed($0) }.count
+        let adhkar = FajrData.categories.indices.map { index in
+            let items = FajrData.categories[index].items
+            guard !items.isEmpty else { return 0.0 }
+            let done = items.indices.filter {
+                adhkarCount(category: FajrData.categories[index].id, index: $0)
+                    >= items[$0].count
+            }.count
+            return Double(done) / Double(items.count)
+        }.max() ?? 0
+        let tasbeeh = min(tasbeehTodayCount(), 33)
+        let value = Double(prayed) / 5 * 0.30 + adhkar * 0.25
+            + Double(tasbeeh) / 33 * 0.20 + wardToday() * 0.25
+        return (min(max(value, 0), 1), prayed, adhkar, tasbeeh)
+    }
 }
 
 enum L10n {
@@ -336,27 +348,33 @@ struct CardMotion: ViewModifier {
     @EnvironmentObject var store: Store
     let index: Int
     @State private var shown = false
+    @State private var armTask: Task<Void, Never>?
 
     func body(content: Content) -> some View {
         let active = store.motionActive && store.mCards
-        let power = store.motionPower / 70.0
+        let travel = 22 * store.motionPower / 70
         return content
             .opacity(shown || !active ? 1 : 0)
-            .offset(y: shown || !active ? 0 : 22 * power)
+            .offset(y: shown || !active ? 0 : travel)
             .scaleEffect(shown || !active ? 1 : 0.985)
             .onAppear { arm() }
-            .onChange(of: store.tab) { _ in
+            .onDisappear {
+                armTask?.cancel()
                 shown = false
-                arm()
             }
             .onChange(of: store.motionOn) { _ in arm() }
             .onChange(of: store.mCards) { _ in arm() }
     }
+
     private func arm() {
+        armTask?.cancel()
         guard store.motionActive && store.mCards else { shown = true; return }
         let delay = Double(min(index, 12)) * 0.055 * store.speedFactor
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-            withAnimation(.spring(response: 0.55 * store.speedFactor, dampingFraction: 0.72)
+        let response = 0.55 * store.speedFactor
+        armTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 20_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: response, dampingFraction: 0.72)
                 .delay(delay)) { shown = true }
         }
     }
@@ -364,7 +382,6 @@ struct CardMotion: ViewModifier {
 
 extension View {
     func cardMotion(_ index: Int) -> some View { modifier(CardMotion(index: index)) }
-    func fajrCard(_ store: Store) -> some View { self }
 }
 
 struct PressStyle: ButtonStyle {
@@ -389,7 +406,8 @@ enum Notifications {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         guard store.alarmOn || store.salawatOn else { return }
-        let cal = Calendar.current
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = store.city.timeZone
         var count = 0
         if store.alarmOn {
             for dayOffset in 0..<7 {
@@ -398,14 +416,14 @@ enum Notifications {
                 for (prayer, time) in times.ordered where prayer.isPrayer && store.bellOn(prayer) {
                     guard time > Date(), count < 56 else { continue }
                     add(id: "fajr-\(dayOffset)-\(prayer.rawValue)", at: time,
-                        title: "حان وقت صلاة \(prayer.name)",
+                        title: "حان وقت صلاة \(store.t(prayer.rawValue))",
                         body: "\(store.cityName) • \(store.timeString(time))")
                     count += 1
                     if store.remindBefore > 0 {
                         let before = time.addingTimeInterval(Double(-store.remindBefore) * 60)
                         if before > Date() && count < 56 {
                             add(id: "fajr-b-\(dayOffset)-\(prayer.rawValue)", at: before,
-                                title: "صلاة \(prayer.name) بعد \(store.remindBefore) دقيقة",
+                                title: "صلاة \(store.t(prayer.rawValue)) بعد \(store.remindBefore) دقيقة",
                                 body: store.salawatText)
                             count += 1
                         }
@@ -414,7 +432,7 @@ enum Notifications {
                         let iqama = time.addingTimeInterval(Double(store.iqamaMinutes) * 60)
                         if iqama > Date() {
                             add(id: "fajr-i-\(dayOffset)-\(prayer.rawValue)", at: iqama,
-                                title: "إقامة صلاة \(prayer.name)", body: store.cityName)
+                                title: "إقامة صلاة \(store.t(prayer.rawValue))", body: store.cityName)
                             count += 1
                         }
                     }
@@ -443,7 +461,7 @@ enum Notifications {
             content.body = store.salawatText
             content.sound = .default
             let interval: TimeInterval = store.salawatRepeat == "30m" ? 1800
-                : (store.salawatRepeat == "3h" ? 10800 : 3600)
+                : (store.salawatRepeat == "2h" ? 7200 : 3600)
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: true)
             center.add(UNNotificationRequest(identifier: "fajr-salawat",
                                              content: content, trigger: trigger))
@@ -479,8 +497,9 @@ struct FajrApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(store)
-                .environment(\.layoutDirection, .rightToLeft)
-                .preferredColorScheme(store.appearance == "dark" ? .dark : .light)
+                .environment(\.layoutDirection, store.lang == "ar" ? .rightToLeft : .leftToRight)
+                .preferredColorScheme(store.appearance == "dark" ? .dark
+                                      : (store.appearance == "light" ? .light : nil))
                 .tint(DS.green700)
         }
     }

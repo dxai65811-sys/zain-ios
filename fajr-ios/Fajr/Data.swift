@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct Dhikr: Identifiable {
-    let id = UUID()
+    var id: String { text }
     let text: String
     let count: Int
     let fadl: String
@@ -45,7 +45,7 @@ enum FajrData {
         DhikrCategory(id: "sleep", title: "قبل النوم", icon: "bed.double.fill",
                       color: hexColor(0x1D5A6E), items: [
             Dhikr(text: "بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا", count: 1, fadl: "دعاء النوم"),
-            Dhikr(text: "سُورَةُ الْإِخْلَاصِ وَالْمُعَوِّذَتَانِ", count: 3, fadl: "كان النبي ﷺ يقرأها كل ليلة ويمسح بها جسده"),
+            Dhikr(text: "قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُن لَّهُ كُفُوًا أَحَدٌ ۝ قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ۝ مِن شَرِّ مَا خَلَقَ ۝ وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِن شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ ۝ وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ ۝ قُلْ أَعُوذُ بِرَبِّ النَّاسِ ۝ مَلِكِ النَّاسِ ۝ إِلَٰهِ النَّاسِ ۝ مِن شَرِّ الْوَسْوَاسِ الْخَنَّاسِ ۝ الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ ۝ مِنَ الْجِنَّةِ وَالنَّاسِ", count: 3, fadl: "الإخلاص والمعوذتان — كان النبي ﷺ يقرأها كل ليلة ويمسح بها جسده"),
             Dhikr(text: "اللَّهُمَّ أَسْلَمْتُ نَفْسِي إِلَيْكَ، وَفَوَّضْتُ أَمْرِي إِلَيْكَ، وَوَجَّهْتُ وَجْهِي إِلَيْكَ", count: 1, fadl: "من أذكار النوم المأثورة"),
             Dhikr(text: "اللَّهُمَّ قِنِي عَذَابَكَ يَوْمَ تَبْعَثُ عِبَادَكَ", count: 3, fadl: "من أذكار النوم"),
             Dhikr(text: "سُبْحَانَ اللَّهِ ٣٣، وَالْحَمْدُ لِلَّهِ ٣٣، وَاللَّهُ أَكْبَرُ ٣٤", count: 1, fadl: "خير من خادم — وصية النبي ﷺ لفاطمة وعلي رضي الله عنهما")
@@ -67,7 +67,7 @@ enum FajrData {
         ("﴿فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ۝ إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾", "الشرح ٥–٦"),
         ("﴿وَقُرْآنَ الْفَجْرِ ۖ إِنَّ قُرْآنَ الْفَجْرِ كَانَ مَشْهُودًا﴾", "الإسراء ٧٨"),
         ("﴿أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ﴾", "الرعد ٢٨"),
-        ("﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾", "الشرح ٦"),
+        ("﴿إِنَّ اللَّهَ مَعَ الصَّابِرِينَ﴾", "البقرة ١٥٣"),
         ("﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾", "طه ١١٤"),
         ("﴿فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ﴾", "البقرة ١٥٢"),
         ("﴿وَمَن يَتَّقِ اللَّهَ يَجْعَل لَّهُ مَخْرَجًا﴾", "الطلاق ٢"),
@@ -88,21 +88,38 @@ enum FajrData {
     ]
 }
 
-func hijriString(_ date: Date, timeZone: TimeZone) -> String {
+private let hijriFormatter: DateFormatter = {
     let f = DateFormatter()
     f.calendar = Calendar(identifier: .islamicUmmAlQura)
     f.locale = Locale(identifier: "ar")
-    f.timeZone = timeZone
     f.dateFormat = "d MMMM yyyy"
-    return f.string(from: date) + " هـ"
+    return f
+}()
+
+private let gregorianFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.calendar = Calendar(identifier: .gregorian)
+    f.locale = Locale(identifier: "ar")
+    f.dateFormat = "EEEE، d MMMM yyyy"
+    return f
+}()
+
+func hijriString(_ date: Date, timeZone: TimeZone) -> String {
+    hijriFormatter.timeZone = timeZone
+    return hijriFormatter.string(from: date) + " هـ"
 }
 
 func gregorianString(_ date: Date, timeZone: TimeZone) -> String {
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "ar")
-    f.timeZone = timeZone
-    f.dateFormat = "EEEE، d MMMM yyyy"
-    return f.string(from: date)
+    gregorianFormatter.timeZone = timeZone
+    return gregorianFormatter.string(from: date)
+}
+
+func normalizedArabic(_ text: String) -> String {
+    var result = text.folding(options: [.diacriticInsensitive], locale: Locale(identifier: "ar"))
+    for (from, to) in [("إ", "ا"), ("أ", "ا"), ("آ", "ا"), ("ة", "ه"), ("ى", "ي"), ("ؤ", "و"), ("ئ", "ي")] {
+        result = result.replacingOccurrences(of: from, with: to)
+    }
+    return result.lowercased()
 }
 
 enum QuranNames {

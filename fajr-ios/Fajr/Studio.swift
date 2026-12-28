@@ -1,10 +1,7 @@
 import SwiftUI
 import UIKit
 import AVFoundation
-import CoreText
 
-// استوديو فجر — website studio: content chips, 4 templates,
-// 4 text motions, live 9:16 preview, real MP4/PNG export on device.
 struct StudioSheet: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) var dismiss
@@ -14,10 +11,15 @@ struct StudioSheet: View {
     @State private var exportedURL: URL? = nil
     @State private var exporting = false
     @State private var exportProgress = 0.0
+    @State private var shareImage: UIImage? = nil
 
     private var content: (label: String, lines: [String], source: String) {
         switch store.studioKind {
         case 1:
+            if let text = store.selectedAyahText, !text.isEmpty {
+                return (store.selectedAyahSource ?? "دعاء", [text],
+                        store.selectedAyahSource ?? "دعاء مختار")
+            }
             return ("دعاء الصباح",
                     ["اللَّهُمَّ بِكَ أَصْبَحْنَا", "وَبِكَ أَمْسَيْنَا",
                      "وَبِكَ نَحْيَا وَبِكَ نَمُوتُ", "وَإِلَيْكَ النُّشُورُ"],
@@ -27,7 +29,7 @@ struct StudioSheet: View {
         case 3:
             return ("إنجاز اليوم",
                     ["أنجزت \(achievementPercent)٪ من يومي",
-                     "\(store.streakCount) يومًا من أذكار الصباح",
+                     "سلسلة أذكار: \(store.streakCount) يوم",
                      "دون انقطاع بحمد الله"],
                     "إنجاز محسوب من صلواتي وأذكاري ووِردي")
         case 4:
@@ -42,11 +44,7 @@ struct StudioSheet: View {
         }
     }
     private var achievementPercent: Int {
-        let prayed = Prayer.allCases.filter { $0.isPrayer && store.prayed($0) }.count
-        let total = Double(prayed) / 5 * 0.30
-            + Double(min(store.tasbeehTodayCount(), 33)) / 33 * 0.20
-            + store.wardToday() * 0.25
-        return Int((total / 0.75 * 100).rounded())
+        Int((store.achievement.value * 100).rounded())
     }
     private var templateColors: [Color] {
         switch template {
@@ -76,7 +74,7 @@ struct StudioSheet: View {
                                       ("4", "الآية المحددة")],
                             selection: Binding(get: { String(store.studioKind) },
                                                set: { store.studioKind = Int($0) ?? 0
-                                                      exportedURL = nil }))
+                                                      exportedURL = nil; shareImage = nil }))
                     Text("القالب").font(store.font(12.5, .bold)).foregroundColor(theme.ink3)
                     HStack(spacing: 12) {
                         ForEach(Array(["شروق", "زمردي", "ليلي", "رملي"].enumerated()),
@@ -85,7 +83,7 @@ struct StudioSheet: View {
                                 withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
                                     template = index
                                 }
-                                exportedURL = nil
+                                exportedURL = nil; shareImage = nil
                                 store.haptic()
                             } label: {
                                 VStack(spacing: 6) {
@@ -115,7 +113,7 @@ struct StudioSheet: View {
                     ChipRow(options: [("0", "صعود هادئ"), ("1", "ظهور ناعم"),
                                       ("2", "كلمة كلمة"), ("3", "ثابت")],
                             selection: Binding(get: { String(motion) },
-                                               set: { motion = Int($0) ?? 0 }))
+                                               set: { motion = Int($0) ?? 0; exportedURL = nil; shareImage = nil }))
                     if exporting {
                         DSProgress(value: exportProgress, color: DS.amber,
                                    track: theme.surface2, height: 7)
@@ -123,15 +121,25 @@ struct StudioSheet: View {
                     HStack(spacing: 10) {
                         FajrButton(title: exporting ? "جارٍ التسجيل…" : "تصدير فيديو",
                                    icon: "video.fill") { exportVideo() }
-                        if let image = renderedImage() {
-                            ShareLink(item: Image(uiImage: image),
+                            .disabled(exporting)
+                            .opacity(exporting ? 0.55 : 1)
+                        if let shareImage {
+                            ShareLink(item: Image(uiImage: shareImage),
                                       preview: SharePreview("بطاقة فجر",
-                                                            image: Image(uiImage: image))) {
+                                                            image: Image(uiImage: shareImage))) {
+                                Label("مشاركة الصورة", systemImage: "photo.fill")
+                                    .font(store.font(15, .bold)).foregroundColor(theme.ink)
+                                    .frame(maxWidth: .infinity).padding(.vertical, 13)
+                                    .background(Capsule().fill(theme.surface2))
+                            }
+                        } else {
+                            Button { shareImage = renderedImage() } label: {
                                 Label("صورة", systemImage: "photo.fill")
                                     .font(store.font(15, .bold)).foregroundColor(theme.ink)
                                     .frame(maxWidth: .infinity).padding(.vertical, 13)
                                     .background(Capsule().fill(theme.surface2))
                             }
+                            .buttonStyle(PressStyle())
                         }
                         if let exportedURL {
                             ShareLink(item: exportedURL) {
@@ -180,10 +188,16 @@ struct StudioSheet: View {
     }
 
     private var previewCard: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-                .truncatingRemainder(dividingBy: 6)
-            card(at: t)
+        Group {
+            if store.motionActive && motion != 3 {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                    let t = context.date.timeIntervalSinceReferenceDate
+                        .truncatingRemainder(dividingBy: 5)
+                    card(at: t)
+                }
+            } else {
+                card(at: 5)
+            }
         }
         .frame(width: 216, height: 384)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
@@ -252,7 +266,7 @@ struct StudioSheet: View {
     }
 
     @MainActor private func renderedImage() -> UIImage? {
-        let renderer = ImageRenderer(content: card(at: 3)
+        let renderer = ImageRenderer(content: card(at: 5)
             .frame(width: 540, height: 960)
             .environmentObject(store))
         renderer.scale = 1
@@ -260,6 +274,7 @@ struct StudioSheet: View {
     }
 
     private func exportVideo() {
+        guard !exporting else { return }
         exporting = true
         exportProgress = 0
         let lines = content.lines
@@ -294,7 +309,7 @@ enum StudioVideo {
                        progress: @escaping (Double) -> Void) -> URL? {
         let width = 540, height = 960, frames = 150, fps: Int32 = 30
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("fajr-video-\(Int(Date().timeIntervalSince1970)).mp4")
+            .appendingPathComponent("fajr-video-\(UUID().uuidString).mp4")
         guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else { return nil }
         let settings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264,
@@ -315,21 +330,33 @@ enum StudioVideo {
         guard writer.startWriting() else { return nil }
         writer.startSession(atSourceTime: .zero)
         for frame in 0..<frames {
-            while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.01) }
+            var waited = 0.0
+            while !input.isReadyForMoreMediaData {
+                if writer.status == .failed || writer.status == .cancelled { return nil }
+                if waited > 10 { writer.cancelWriting(); return nil }
+                Thread.sleep(forTimeInterval: 0.01)
+                waited += 0.01
+            }
             let t = Double(frame) / Double(fps)
             guard let buffer = makeBuffer(width: width, height: height, t: t,
                                           lines: lines, label: label, source: source,
                                           colors: colors, textColor: textColor,
                                           accentColor: accentColor,
                                           motion: motion, template: template) else { continue }
-            adaptor.append(buffer, withPresentationTime:
-                            CMTime(value: CMTimeValue(frame), timescale: fps))
+            guard adaptor.append(buffer, withPresentationTime:
+                            CMTime(value: CMTimeValue(frame), timescale: fps)) else {
+                writer.cancelWriting()
+                return nil
+            }
             if frame % 10 == 0 { progress(Double(frame) / Double(frames)) }
         }
         input.markAsFinished()
         let semaphore = DispatchSemaphore(value: 0)
         writer.finishWriting { semaphore.signal() }
-        semaphore.wait()
+        if semaphore.wait(timeout: .now() + 20) == .timedOut {
+            writer.cancelWriting()
+            return nil
+        }
         progress(1)
         return writer.status == .completed ? url : nil
     }
@@ -357,8 +384,13 @@ enum StudioVideo {
             context.drawLinearGradient(gradient, start: CGPoint(x: 0, y: height),
                                        end: CGPoint(x: 0, y: 0), options: [])
         }
+        if template == 0 || template == 3 {
+            context.setFillColor(UIColor(red: 0.98, green: 0.89, blue: 0.68, alpha: 0.55).cgColor)
+            context.fillEllipse(in: CGRect(x: CGFloat(width) / 2 - 180, y: -140,
+                                           width: 360, height: 360))
+        }
         if template == 2 {
-            for i in 0..<70 {
+            for i in 0..<40 {
                 let alpha = 0.35 + 0.65 * abs(sin(t * 1.4 + Double(i)))
                 context.setFillColor(UIColor.white.withAlphaComponent(alpha).cgColor)
                 let r: CGFloat = i % 3 == 0 ? 2.2 : 1.3

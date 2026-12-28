@@ -1,10 +1,5 @@
 import SwiftUI
 
-// Bars transferred from the website, with the latest order:
-// Google bar (Sakina distinctive style) is Fajr's primary bar —
-// selected tab expands into a coloured capsule with icon + name,
-// the rest icons only, spring motion, living icons on tap.
-// Fajr glass bar remains an option in Settings.
 
 struct TabItem {
     let key: String
@@ -168,8 +163,6 @@ extension View {
     func hideFajrBar() -> some View { modifier(HideFajrBar()) }
 }
 
-// Website living icons: jump up 7pt, scale 1.22, tilt -7° in
-// 0.16s, elastic return 0.55s, once per selection then stop.
 struct AnimatedTabIcon: View {
     let icon: String
     let index: Int

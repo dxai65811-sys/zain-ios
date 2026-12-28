@@ -5,12 +5,6 @@ import AppIntents
 import ActivityKit
 #endif
 
-// Fajr widget system — native WidgetKit recreation of the approved
-// preview (fjr-nzm-lwydjt-lkml): 14 widgets, home / lock screen /
-// StandBy / iPad XL surfaces, Live Activity + Dynamic Island, and a
-// Control Center control (iOS 18+). Real data only: prayer times are
-// calculated on-device from the saved city/method, counters come
-// from the shared App Group (safe Cairo fallback if signing drops it).
 
 struct FajrEntry: TimelineEntry {
     var date: Date
