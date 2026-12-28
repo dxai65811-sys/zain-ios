@@ -176,7 +176,7 @@ struct AssistantSheet: View {
     @Environment(\.colorScheme) private var scheme
     @State private var messages: [(Bool, String)] = []
     @State private var typing = false
-    @State private var status = store.tr("جاهز")
+    @State private var status = "جاهز"
 
     var body: some View {
         let theme = Theme(scheme: scheme)
@@ -186,7 +186,7 @@ struct AssistantSheet: View {
                     Text(store.tr("يرتّب يومك حول الصلاة والوِرد."))
                         .font(store.font(13.5)).foregroundColor(theme.ink2)
                     Spacer()
-                    Text(status).font(store.font(11.5, .semibold))
+                    Text(store.tr(status)).font(store.font(11.5, .semibold))
                         .foregroundColor(hexColor(0x8A5C10))
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Capsule().fill(DS.amberPale))
@@ -292,11 +292,11 @@ struct AssistantSheet: View {
     }
     private func reply(question: String, answer: String) {
         messages.append((true, question))
-        status = store.tr("يكتب…")
+        status = "يكتب…"
         typing = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) {
             typing = false
-            status = store.tr("جاهز")
+            status = "جاهز"
             withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
                 messages.append((false, answer))
             }
