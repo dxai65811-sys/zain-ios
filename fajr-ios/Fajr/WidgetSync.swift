@@ -42,18 +42,17 @@ extension Store {
             d.set(key, forKey: FajrWidgetKeys.salawatDay)
             d.set(salawatToday(), forKey: FajrWidgetKeys.salawatCount)
         }
-        if d.string(forKey: FajrWidgetKeys.prayedDay) == key {
-            let widgetSet = Set((d.string(forKey: FajrWidgetKeys.prayed) ?? "")
-                .split(separator: ",").map(String.init))
-            let appSet = prayedDay == key
-                ? Set(prayedRaw.split(separator: ",").map(String.init)) : []
-            let merged = widgetSet.union(appSet)
+        // Newest edit wins (app or widget). A union used to resurrect
+        // a prayer the user had just un-marked in the app.
+        let widgetUpdated = d.double(forKey: FajrWidgetKeys.prayedUpdated)
+        if d.string(forKey: FajrWidgetKeys.prayedDay) == key && widgetUpdated > prayedUpdated {
             prayedDay = key
-            prayedRaw = merged.sorted().joined(separator: ",")
-            d.set(prayedRaw, forKey: FajrWidgetKeys.prayed)
+            prayedRaw = d.string(forKey: FajrWidgetKeys.prayed) ?? ""
+            prayedUpdated = widgetUpdated
         } else {
             d.set(key, forKey: FajrWidgetKeys.prayedDay)
             d.set(prayedDay == key ? prayedRaw : "", forKey: FajrWidgetKeys.prayed)
+            d.set(prayedUpdated, forKey: FajrWidgetKeys.prayedUpdated)
         }
         d.set(key, forKey: FajrWidgetKeys.wardDay)
         d.set(Int((wardToday() * 100).rounded()), forKey: FajrWidgetKeys.wardDone)

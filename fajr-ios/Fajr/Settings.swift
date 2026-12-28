@@ -94,7 +94,7 @@ struct SettingsView: View {
 
             group(store.tr("الموقع والمواقيت"), theme) {
                 menuRow("location.fill", DS.green700, store.tr("المدينة"),
-                        value: store.cityName, theme: theme) {
+                        value: store.tr(store.cityName), theme: theme) {
                     ForEach(CityPreset.all) { city in
                         Button(city.name) {
                             store.cityName = city.name
@@ -267,7 +267,7 @@ struct SettingsView: View {
                     .padding(.horizontal, 16).padding(.vertical, 14)
             }.cardMotion(4)
 
-            group(store.tr("اللغة وحول"), theme) {
+            group(store.tr("اللغة"), theme) {
                 ForEach([("ar", "العربية"), ("en", "English"),
                          ("tr", "Türkçe"), ("fr", "Français")], id: \.0) { code, name in
                     Button {
@@ -299,12 +299,22 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.bottom, 14)
                 divider(theme)
+                toggleRow("book.fill", DS.green700, store.tr("إظهار اسم السورة مترجمًا"),
+                          store.tr("أسماء السور والبحث بلغتك، والنص العربي يبقى الأساس."),
+                          isOn: $store.showSurahTransliteration, theme: theme)
+                Text(store.tr("النص العربي هو الأساس، وترجمة معاني الآيات غير مضمّنة بعد."))
+                    .font(store.font(12)).foregroundColor(theme.ink2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.bottom, 14)
+            }.cardMotion(5)
+
+            group(store.tr("حول فجر"), theme) {
                 Button { showAbout = true } label: {
-                    rowLabel("info.circle.fill", theme.ink2, store.tr("حول فجر"),
+                    rowLabel("info.circle.fill", DS.amber, store.tr("حول فجر"),
                              store.tr("مصادر التصميم والخصوصية"), theme)
                 }
                 .buttonStyle(.plain)
-            }.cardMotion(5)
+            }.cardMotion(6)
 
             VStack(spacing: 4) {
                 Text(store.tr("فجر · الإصدار") + " " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")).font(store.font(14, .semibold))
@@ -323,7 +333,7 @@ struct SettingsView: View {
         }
         .onChange(of: gps.coordinate.map { "\($0.latitude),\($0.longitude)" }) { _ in
             if let c = gps.coordinate {
-                store.cityName = store.tr("موقعي الحالي")
+                store.cityName = "موقعي الحالي"
                 store.latitude = c.latitude
                 store.longitude = c.longitude
                 store.timeZoneID = TimeZone.current.identifier
@@ -518,41 +528,63 @@ struct AboutSheet: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) var dismiss
     @Environment(\.colorScheme) private var scheme
+
+    private var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    }
+    private var sections: [(String, String, String, Color)] {
+        [("sunrise.fill", store.tr("الرئيسية"), store.tr("نور يومك"), DS.amber),
+         ("clock.fill", store.tr("المواقيت"), store.tr("صلوات اليوم والقبلة"), DS.green700),
+         ("book.fill", store.tr("المصحف"), store.tr("بحث وقراءة ووِرد يومي"), hexColor(0x0B5CAD)),
+         ("heart.fill", store.tr("الأذكار"), store.tr("حصنك في الصباح والمساء"), hexColor(0xC75146)),
+         ("gearshape.fill", store.tr("الإعدادات"), store.tr("المظهر والحركة والمنبهات"), hexColor(0x5B5EA6))]
+    }
+
     var body: some View {
         let theme = Theme(scheme: scheme)
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 14) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(LinearGradient(colors: [DS.green800, DS.amber],
-                                                     startPoint: .top, endPoint: .bottom))
-                                .frame(width: 64, height: 64)
-                            Text("ف").font(store.ayahFont(30)).foregroundColor(.white)
-                        }
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(store.tr("فجر")).font(store.font(24, .bold))
-                                .foregroundColor(theme.ink)
-                            Text(store.tr("الإصدار") + " " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
-                                .font(store.font(14)).foregroundColor(theme.ink2)
+                VStack(alignment: .leading, spacing: 18) {
+                    hero(theme)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(store.tr("أقسام فجر")).font(store.font(17, .bold))
+                            .foregroundColor(theme.ink)
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+                                            GridItem(.flexible(), spacing: 12)],
+                                  spacing: 12) {
+                            ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                                VStack(alignment: .leading, spacing: 8) {
+                                    IconTile(icon: section.0, color: section.3, size: 40)
+                                    Text(section.1).font(store.font(16, .bold))
+                                        .foregroundColor(theme.ink)
+                                    Text(section.2).font(store.font(12))
+                                        .foregroundColor(theme.ink2)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
+                                .dsCard(theme, radius: 22)
+                            }
                         }
                     }
-                    Text(store.tr("عن فجر")).font(store.font(22, .bold)).foregroundColor(theme.ink)
-                    Text(store.tr("مواقيت محسوبة فلكيًا على جهازك، مصحف كامل ١١٤ سورة و٦٢٣٦ آية، أذكار بعدّادات، قبلة حقيقية، ويدجتات، واستوديو فيديو عمودي."))
-                        .font(store.font(15)).foregroundColor(theme.ink2)
-                    Text(store.tr("من الحزم، لا من فراغ")).font(store.font(17, .bold))
-                        .foregroundColor(theme.ink)
-                    Text(store.tr("Material 3 · Apple HIG · Lucide · GSAP · Embla · Emil Kowalski · Impeccable — أعيد تنفيذ أنماطها أصليًا في SwiftUI. حزم React ‏(cmdk وSonner وNumberFlow وAffectUI) نُفّذت أنماطها بمكوّنات نظام فجر لا بحزمها الأصلية."))
-                        .font(store.font(14)).foregroundColor(theme.ink2)
-                    Text(store.tr("الخصوصية")).font(store.font(17, .bold)).foregroundColor(theme.ink)
-                    Text(store.tr("كل بياناتك على جهازك: المواقيت تُحسب محليًا، والموقع يُستخدم فقط لحساب المواقيت والقبلة ولا يُرسل لأي خادم."))
-                        .font(store.font(14)).foregroundColor(theme.ink2)
-                    Text(store.tr("الحقوق محفوظة للمبرمج علاء عبد السلام"))
-                        .font(store.font(13, .semibold)).foregroundColor(theme.ink3)
+                    infoCard(store.tr("عن فجر"),
+                             store.tr("مواقيت محسوبة فلكيًا على جهازك، مصحف كامل ١١٤ سورة و٦٢٣٦ آية، أذكار بعدّادات، قبلة حقيقية، ويدجتات، واستوديو فيديو عمودي."),
+                             theme)
+                    infoCard(store.tr("من الحزم، لا من فراغ"),
+                             store.tr("Material 3 · Apple HIG · Lucide · GSAP · Embla · Emil Kowalski · Impeccable — أعيد تنفيذ أنماطها أصليًا في SwiftUI. حزم React ‏(cmdk وSonner وNumberFlow وAffectUI) نُفّذت أنماطها بمكوّنات نظام فجر لا بحزمها الأصلية."),
+                             theme)
+                    infoCard(store.tr("الخصوصية"),
+                             store.tr("كل بياناتك على جهازك: المواقيت تُحسب محليًا، والموقع يُستخدم فقط لحساب المواقيت والقبلة ولا يُرسل لأي خادم."),
+                             theme)
+                    VStack(spacing: 4) {
+                        Text(store.tr("الحقوق محفوظة للمبرمج علاء عبد السلام"))
+                            .font(store.font(14, .bold)).foregroundColor(theme.ink)
+                        Text(store.tr("صُنع بحب ليكون رفيقك كل يوم"))
+                            .font(store.font(12)).foregroundColor(theme.ink2)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(22)
+                .padding(20)
             }
             .background(theme.bg)
             .navigationTitle(store.tr("حول فجر"))
@@ -564,6 +596,51 @@ struct AboutSheet: View {
             }
         }
         .environment(\.layoutDirection, store.lang == "ar" ? .rightToLeft : .leftToRight)
+    }
+
+    private func hero(_ theme: Theme) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            LinearGradient(colors: [DS.green950, DS.green700, DS.amber],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle().fill(DS.amberLight.opacity(0.85))
+                .frame(width: 92, height: 92).offset(x: 210, y: -58)
+            Circle().stroke(Color.white.opacity(0.35), lineWidth: 1.5)
+                .frame(width: 150, height: 150).offset(x: 182, y: -86)
+            Circle().stroke(Color.white.opacity(0.18), lineWidth: 1.5)
+                .frame(width: 220, height: 220).offset(x: 148, y: -120)
+            VStack(alignment: .leading, spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(Color.white.opacity(0.16))
+                        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .stroke(Color.white.opacity(0.4), lineWidth: 1))
+                        .frame(width: 72, height: 72)
+                    Text("ف").font(store.ayahFont(38)).foregroundColor(.white)
+                }
+                Text(store.tr("فجر")).font(store.font(34, .bold)).foregroundColor(.white)
+                Text(store.tr("رفيقك من الفجر إلى العشاء"))
+                    .font(store.font(15)).foregroundColor(.white.opacity(0.9))
+                Text("\(store.tr("الإصدار")) \(version)")
+                    .font(store.font(12, .bold)).foregroundColor(hexColor(0x2A1C05))
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Capsule().fill(DS.amberLight))
+            }
+            .padding(22)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .shadow(color: DS.green950.opacity(0.3), radius: 16, y: 9)
+    }
+
+    private func infoCard(_ title: String, _ body: String, _ theme: Theme) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(store.font(17, .bold)).foregroundColor(theme.ink)
+            Text(body).font(store.font(14)).foregroundColor(theme.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .dsCard(theme, radius: 24)
     }
 }
 

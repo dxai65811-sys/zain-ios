@@ -14,7 +14,9 @@ struct PrayerTimesView: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHead(title: store.tr("صلوات اليوم"),
                             badge: store.tr("صلّيت \(prayedCount) من ٥"))
-                prayerList(theme)
+                TimelineView(.periodic(from: .now, by: 60)) { _ in
+                    prayerList(theme)
+                }
                 Text(store.tr("اضغط الدائرة لتسجيل الصلاة، والجرس لتشغيل منبهها أو إيقافه."))
                     .font(store.font(13)).foregroundColor(theme.ink2)
             }.cardMotion(1)
@@ -39,7 +41,7 @@ struct PrayerTimesView: View {
         HStack(spacing: 14) {
             IconTile(icon: "location.fill", color: DS.green700, size: 48)
             VStack(alignment: .leading, spacing: 3) {
-                Text("\(store.cityName)").font(store.font(18, .bold)).foregroundColor(theme.ink)
+                Text(store.tr(store.cityName)).font(store.font(18, .bold)).foregroundColor(theme.ink)
                 Text(store.tr("طريقة الحساب: \(methodName)"))
                     .font(store.font(13)).foregroundColor(theme.ink2)
             }
@@ -107,6 +109,10 @@ struct PrayerTimesView: View {
                         .buttonStyle(PressStyle())
                         Button {
                             let wasPrayed = store.prayed(entry.prayer)
+                            if !wasPrayed && entry.time > Date() {
+                                store.showToast(store.tr("لم يحن وقتها بعد"))
+                                return
+                            }
                             store.togglePrayed(entry.prayer)
                             if !wasPrayed {
                                 store.showToast(store.tr("سُجّلت صلاة \(store.t(entry.prayer.rawValue)) ✓")) {
@@ -150,7 +156,13 @@ struct PrayerTimesView: View {
     }
 
     private func qiblaCard(_ theme: Theme) -> some View {
-        let bearing = store.calculator.qiblaBearing
+        let origin = heading.coordinate
+        let calculator = origin.map {
+            PrayerCalculator(latitude: $0.latitude, longitude: $0.longitude,
+                             method: store.method, madhab: store.madhab,
+                             timeZone: store.city.timeZone)
+        } ?? store.calculator
+        let bearing = calculator.qiblaBearing
         let relative = bearing - heading.heading
         let diff = abs((relative + 540).truncatingRemainder(dividingBy: 360) - 180)
         let isAligned = diff < 5
@@ -161,31 +173,34 @@ struct PrayerTimesView: View {
                                 lineWidth: isAligned ? 3 : 1.5)
                     .frame(width: 196, height: 196)
                 ForEach(0..<24, id: \.self) { i in
+                    let angle = Double(i) * 15 - heading.heading
                     Rectangle().fill(theme.ink3.opacity(0.7))
                         .frame(width: 2, height: i % 6 == 0 ? 14 : 8)
-                        .offset(y: -86)
-                        .rotationEffect(.degrees(Double(i) * 15 - heading.heading))
+                        .rotationEffect(.degrees(angle))
+                        .position(x: 98 + 86 * sin(angle * .pi / 180),
+                                  y: 98 - 86 * cos(angle * .pi / 180))
                 }
                 ForEach(Array([store.tr("ش"), store.tr("ق"), store.tr("ج"), store.tr("غ")].enumerated()), id: \.offset) { i, label in
+                    let angle = Double(i) * 90 - heading.heading
                     Text(label).font(store.font(14, .bold)).foregroundColor(theme.ink2)
-                        .offset(y: -68)
-                        .rotationEffect(.degrees(Double(i) * 90 - heading.heading))
+                        .position(x: 98 + 68 * sin(angle * .pi / 180),
+                                  y: 98 - 68 * cos(angle * .pi / 180))
                 }
                 Image(systemName: "location.north.fill")
                     .font(.system(size: 64))
                     .foregroundColor(isAligned ? DS.green600 : DS.amber)
                     .rotationEffect(.degrees(relative))
-                    .animation(.spring(response: 0.9, dampingFraction: 0.8), value: relative)
                 Image(systemName: "building.columns.fill")
                     .font(.system(size: 20)).foregroundColor(DS.green800)
                     .offset(y: 52)
                 Circle().fill(DS.green800).frame(width: 10, height: 10)
             }
+            .frame(width: 196, height: 196)
             Text(isAligned ? store.tr("أنت باتجاه القبلة الآن")
                  : store.tr("باقي \(Int(diff.rounded()))° على القبلة"))
                 .font(store.font(17, .bold))
                 .foregroundColor(isAligned ? DS.green600 : theme.ink)
-            Text(store.tr("المسافة إلى الكعبة \(Int(store.calculator.distanceToKaabaKm.rounded())) كم تقريبًا من \(store.cityName)"))
+            Text(store.tr("المسافة إلى الكعبة \(Int(calculator.distanceToKaabaKm.rounded())) كم تقريبًا من \(store.tr(store.cityName))"))
                 .font(store.font(13)).foregroundColor(theme.ink2)
                 .multilineTextAlignment(.center)
             if !heading.authorized {
@@ -205,6 +220,7 @@ struct PrayerTimesView: View {
 final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var heading: Double = 0
     @Published var authorized = false
+    @Published var coordinate: CLLocationCoordinate2D? = nil
     private let manager = CLLocationManager()
     override init() {
         super.init()
@@ -215,11 +231,17 @@ final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegat
         if manager.authorizationStatus == .notDetermined {
             manager.requestWhenInUseAuthorization()
         }
-        manager.startUpdatingHeading()
         authorized = manager.authorizationStatus == .authorizedWhenInUse
             || manager.authorizationStatus == .authorizedAlways
+        if authorized {
+            manager.startUpdatingHeading()
+            manager.requestLocation()
+        }
     }
     func stop() { manager.stopUpdatingHeading() }
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        coordinate = locations.first?.coordinate
+    }
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
         let value = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
         if abs(value - heading) > 1.5 { heading = value }
@@ -227,6 +249,9 @@ final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegat
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         authorized = manager.authorizationStatus == .authorizedWhenInUse
             || manager.authorizationStatus == .authorizedAlways
-        if authorized { manager.startUpdatingHeading() }
+        if authorized {
+            manager.startUpdatingHeading()
+            manager.requestLocation()
+        }
     }
 }

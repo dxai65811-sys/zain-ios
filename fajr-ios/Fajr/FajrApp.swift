@@ -78,6 +78,7 @@ final class Store: ObservableObject {
     // Progress
     @AppStorage("fajr.prayed") var prayedRaw = ""
     @AppStorage("fajr.prayedDay") var prayedDay = ""
+    @AppStorage("fajr.prayedUpdated") var prayedUpdated = 0.0
     @AppStorage("fajr.bookmarkSurah") var bookmarkSurah = 1
     @AppStorage("fajr.bookmarkAyah") var bookmarkAyah = 1
     @AppStorage("fajr.tasbeehPhrase") var tasbeehPhrase = 0
@@ -104,6 +105,8 @@ final class Store: ObservableObject {
     @AppStorage("fajr.wardDay2") var wardDay2 = ""
     @AppStorage("fajr.favSurahs") var favSurahsRaw = ""
     @AppStorage("fajr.adhkarVisited") var adhkarVisited = false
+    @AppStorage("fajr.mushaf.transliteration") var showSurahTransliteration = true
+    @AppStorage("fajr.mushaf.progress") var readProgressRaw = ""
 
     @Published var tab = 0
     @Published var previousTab = 0
@@ -172,9 +175,18 @@ final class Store: ObservableObject {
     func bellOn(_ p: Prayer) -> Bool { !bellOffRaw.split(separator: ",").contains(Substring(p.rawValue)) }
     func toggleBell(_ p: Prayer) {
         var set = Set(bellOffRaw.split(separator: ",").map(String.init))
-        if set.contains(p.rawValue) { set.remove(p.rawValue) } else { set.insert(p.rawValue) }
-        bellOffRaw = set.sorted().joined(separator: ",")
-        Notifications.reschedule(store: self)
+        if set.contains(p.rawValue) {
+            set.remove(p.rawValue)
+            bellOffRaw = set.sorted().joined(separator: ",")
+            // Turning a bell on must actually ring: enable the master
+            // alarm and ask for notification permission if needed.
+            alarmOn = true
+            Notifications.requestAndReschedule(store: self)
+        } else {
+            set.insert(p.rawValue)
+            bellOffRaw = set.sorted().joined(separator: ",")
+            Notifications.reschedule(store: self)
+        }
     }
     private func todayKey() -> String {
         let f = DateFormatter()
@@ -190,6 +202,7 @@ final class Store: ObservableObject {
         var set = Set(prayedRaw.split(separator: ",").map(String.init))
         if set.contains(p.rawValue) { set.remove(p.rawValue) } else { set.insert(p.rawValue) }
         prayedRaw = set.sorted().joined(separator: ",")
+        prayedUpdated = Date().timeIntervalSince1970
         haptic()
         syncWidgets()
     }
@@ -265,6 +278,24 @@ final class Store: ObservableObject {
         var set = Set(favSurahsRaw.split(separator: ",").map(String.init))
         if set.contains(String(n)) { set.remove(String(n)) } else { set.insert(String(n)) }
         favSurahsRaw = set.sorted().joined(separator: ",")
+    }
+    /// Furthest ayah reached per surah, stored as "surah:ayah,surah:ayah".
+    func readProgress(surah: Int) -> Int {
+        for part in readProgressRaw.split(separator: ",") {
+            let kv = part.split(separator: ":")
+            if kv.count == 2, Int(kv[0]) == surah { return Int(kv[1]) ?? 0 }
+        }
+        return 0
+    }
+    func recordReadProgress(surah: Int, ayah: Int) {
+        guard ayah > readProgress(surah: surah) else { return }
+        var entries: [String] = []
+        for part in readProgressRaw.split(separator: ",") {
+            let kv = part.split(separator: ":")
+            if kv.count == 2, Int(kv[0]) != surah { entries.append(String(part)) }
+        }
+        entries.append("\(surah):\(ayah)")
+        readProgressRaw = entries.sorted().joined(separator: ",")
     }
     func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         let scaled = size * CGFloat(fontScale)
@@ -388,54 +419,49 @@ enum Notifications {
         guard store.alarmOn || store.salawatOn else { return }
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = store.city.timeZone
-        var count = 0
+        // Collect every candidate first, then keep the nearest ones:
+        // iOS caps pending requests at 64, and filling day by day used
+        // to starve later days and the wake/qiyam alarms entirely.
+        var events: [(id: String, date: Date, title: String, body: String)] = []
         if store.alarmOn {
-            for dayOffset in 0..<7 {
+            for dayOffset in 0..<10 {
                 guard let day = cal.date(byAdding: .day, value: dayOffset, to: Date()) else { continue }
                 let times = store.times(on: day)
                 for (prayer, time) in times.ordered where prayer.isPrayer && store.bellOn(prayer) {
-                    guard time > Date(), count < 56 else { continue }
-                    add(id: "fajr-\(dayOffset)-\(prayer.rawValue)", at: time,
-                        title: store.tr("حان وقت صلاة \(store.t(prayer.rawValue))"),
-                        body: "\(store.cityName) • \(store.timeString(time))")
-                    count += 1
+                    events.append(("fajr-\(dayOffset)-\(prayer.rawValue)", time,
+                                   store.tr("حان وقت صلاة \(store.t(prayer.rawValue))"),
+                                   "\(store.tr(store.cityName)) • \(store.timeString(time))"))
                     if store.remindBefore > 0 {
-                        let before = time.addingTimeInterval(Double(-store.remindBefore) * 60)
-                        if before > Date() && count < 56 {
-                            add(id: "fajr-b-\(dayOffset)-\(prayer.rawValue)", at: before,
-                                title: store.tr("صلاة \(store.t(prayer.rawValue)) بعد \(store.remindBefore) دقيقة"),
-                                body: store.salawatText)
-                            count += 1
-                        }
+                        events.append(("fajr-b-\(dayOffset)-\(prayer.rawValue)",
+                                       time.addingTimeInterval(Double(-store.remindBefore) * 60),
+                                       store.tr("صلاة \(store.t(prayer.rawValue)) بعد \(store.remindBefore) دقيقة"),
+                                       store.salawatText))
                     }
-                    if store.iqamaOn && count < 56 {
-                        let iqama = time.addingTimeInterval(Double(store.iqamaMinutes) * 60)
-                        if iqama > Date() {
-                            add(id: "fajr-i-\(dayOffset)-\(prayer.rawValue)", at: iqama,
-                                title: store.tr("إقامة صلاة \(store.t(prayer.rawValue))"), body: store.cityName)
-                            count += 1
-                        }
+                    if store.iqamaOn {
+                        events.append(("fajr-i-\(dayOffset)-\(prayer.rawValue)",
+                                       time.addingTimeInterval(Double(store.iqamaMinutes) * 60),
+                                       store.tr("إقامة صلاة \(store.t(prayer.rawValue))"),
+                                       store.tr(store.cityName)))
                     }
                 }
-                if store.fajrWake, let fajr = times.times[.fajr], count < 56 {
-                    let wake = fajr.addingTimeInterval(-30 * 60)
-                    if wake > Date() {
-                        add(id: "fajr-wake-\(dayOffset)", at: wake,
-                            title: store.tr("استيقظ لصلاة الفجر"), body: store.tr("الفجر بعد ٣٠ دقيقة"))
-                        count += 1
-                    }
+                if store.fajrWake, let fajr = times.times[.fajr] {
+                    events.append(("fajr-wake-\(dayOffset)", fajr.addingTimeInterval(-30 * 60),
+                                   store.tr("استيقظ لصلاة الفجر"), store.tr("الفجر بعد ٣٠ دقيقة")))
                 }
-                if store.qiyamAlarm, let fajr = times.times[.fajr], count < 56 {
-                    let qiyam = fajr.addingTimeInterval(-90 * 60)
-                    if qiyam > Date() {
-                        add(id: "fajr-qiyam-\(dayOffset)", at: qiyam,
-                            title: store.tr("وقت قيام الليل"), body: store.tr("ركعتان في جوف الليل خير من الدنيا وما فيها"))
-                        count += 1
-                    }
+                if store.qiyamAlarm, let fajr = times.times[.fajr] {
+                    events.append(("fajr-qiyam-\(dayOffset)", fajr.addingTimeInterval(-90 * 60),
+                                   store.tr("وقت قيام الليل"),
+                                   store.tr("ركعتان في جوف الليل خير من الدنيا وما فيها")))
                 }
             }
         }
-        if store.salawatOn && count < 60 {
+        let now = Date()
+        let budget = store.salawatOn ? 59 : 60
+        for event in events.filter({ $0.date > now }).sorted(by: { $0.date < $1.date }).prefix(budget) {
+            add(id: event.id, at: event.date, title: event.title, body: event.body,
+                timeZone: store.city.timeZone)
+        }
+        if store.salawatOn {
             let content = UNMutableNotificationContent()
             content.title = store.tr("الصلاة على النبي ﷺ")
             content.body = store.salawatText
@@ -447,12 +473,16 @@ enum Notifications {
                                              content: content, trigger: trigger))
         }
     }
-    private static func add(id: String, at date: Date, title: String, body: String) {
+    private static func add(id: String, at date: Date, title: String, body: String,
+                            timeZone: TimeZone) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
-        let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        var comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        comps.timeZone = timeZone
         let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: id, content: content, trigger: trigger))

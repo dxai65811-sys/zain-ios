@@ -23,6 +23,7 @@ enum FajrWidgetKeys {
     static let salawatText = "fajr.salawat.text"
     static let prayed = "fajr.prayed"
     static let prayedDay = "fajr.prayedDay"
+    static let prayedUpdated = "fajr.prayedUpdated"
     static let wardDone = "fajr.wardDone"
     static let wardDay = "fajr.wardDay"
     static let bookmarkSurah = "fajr.bookmarkSurah"
@@ -430,6 +431,7 @@ struct FajrPrayerToggleIntent: AppIntent {
         if set.contains(prayer.rawValue) { set.remove(prayer.rawValue) }
         else { set.insert(prayer.rawValue) }
         d.set(set.sorted().joined(separator: ","), forKey: FajrWidgetKeys.prayed)
+        d.set(Date().timeIntervalSince1970, forKey: FajrWidgetKeys.prayedUpdated)
         return .result()
     }
 }
