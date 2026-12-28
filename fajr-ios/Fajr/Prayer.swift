@@ -1,173 +1,205 @@
 import SwiftUI
 import CoreLocation
 
+// المواقيت — website order: city card, today's prayers with
+// register/bell in the same rows, qibla compass card.
 struct PrayerTimesView: View {
     @EnvironmentObject var store: Store
+    @Environment(\.colorScheme) private var scheme
+    @StateObject private var heading = HeadingManager()
+    @State private var aligned = false
+
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(spacing: 18) {
-                    nextCard.cardMotion(0)
-                    todayList.cardMotion(1)
-                    tracking.cardMotion(2)
-                    tools.cardMotion(3)
-                }
-                .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 104)
-            }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle(store.t("times"))
+        let theme = Theme(scheme: scheme)
+        ScreenScroll {
+            cityCard(theme).cardMotion(0)
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHead(title: "صلوات اليوم",
+                            badge: "صلّيت \(prayedCount) من ٥")
+                prayerList(theme)
+                Text("اضغط الدائرة لتسجيل الصلاة، والجرس لتشغيل منبهها أو إيقافه.")
+                    .font(store.font(13)).foregroundColor(theme.ink2)
+            }.cardMotion(1)
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHead(title: "اتجاه القبلة",
+                            badge: "\(Int(store.calculator.qiblaBearing.rounded()))° من الشمال")
+                qiblaCard(theme)
+            }.cardMotion(2)
         }
+        .onAppear { heading.start() }
+        .onDisappear { heading.stop() }
     }
 
-    private var nextCard: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let next = store.nextPrayer(at: context.date)
-            let remaining = max(0, Int(next.1.timeIntervalSince(context.date)))
-            VStack(spacing: 8) {
-                Label("الصلاة القادمة", systemImage: next.0.systemImage)
-                    .font(store.font(14, .semibold)).foregroundColor(.white.opacity(0.9))
-                Text("\(store.t(next.0.rawValue)) • \(store.timeString(next.1))")
-                    .font(store.font(30, .bold)).foregroundColor(.white)
-                Text("متبقي \(remaining / 3600) ساعة و\((remaining % 3600) / 60) دقيقة و\(remaining % 60) ثانية")
-                    .font(store.font(15)).foregroundColor(.white.opacity(0.92))
-                    .monospacedDigit()
-                Text(store.cityName).font(store.font(13)).foregroundColor(.white.opacity(0.85))
-            }
-            .frame(maxWidth: .infinity).padding(22)
-            .background(RoundedRectangle(cornerRadius: CGFloat(store.cardRadius) + 6)
-                .fill(LinearGradient(colors: [store.palette.primary, store.palette.accent],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing)))
-        }
+    private var prayedCount: Int {
+        Prayer.allCases.filter { $0.isPrayer && store.prayed($0) }.count
     }
 
-    private var todayList: some View {
-        let times = store.times()
-        let next = store.nextPrayer()
-        return VStack(alignment: .leading, spacing: 0) {
-            Text("مواقيت اليوم").font(store.font(18, .bold)).padding(.bottom, 10)
-            ForEach(Array(times.ordered.enumerated()), id: \.element.prayer) { index, entry in
-                if entry.prayer != .sunrise || store.showSunrise {
-                    HStack(spacing: 12) {
-                        Image(systemName: entry.prayer.systemImage)
-                            .foregroundColor(.white)
-                            .frame(width: 38, height: 38)
-                            .background(RoundedRectangle(cornerRadius: 12)
-                                .fill(prayerColor(entry.prayer)))
-                        Text(store.t(entry.prayer.rawValue))
-                            .font(store.font(17, entry.prayer == next.0 ? .bold : .regular))
-                        if entry.prayer == next.0 {
-                            Text("القادمة").font(store.font(11, .bold)).foregroundColor(.white)
-                                .padding(.horizontal, 8).padding(.vertical, 3)
-                                .background(Capsule().fill(store.palette.accent))
-                        }
-                        Spacer()
-                        Text(store.timeString(entry.time))
-                            .font(store.font(17, .semibold)).monospacedDigit()
-                        if entry.prayer.isPrayer {
-                            Button { store.toggleBell(entry.prayer) } label: {
-                                Image(systemName: store.bellOn(entry.prayer) ? "bell.fill" : "bell.slash")
-                                    .foregroundColor(store.bellOn(entry.prayer) ? store.palette.accent : .secondary)
-                            }
-                            .buttonStyle(PressStyle())
-                        }
-                    }
-                    .padding(.vertical, 9)
-                    .cardMotion(index)
-                    if index < times.ordered.count - 1 { Divider().padding(.leading, 50) }
-                }
+    private func cityCard(_ theme: Theme) -> some View {
+        HStack(spacing: 14) {
+            IconTile(icon: "location.fill", color: DS.green700, size: 48)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(store.cityName)").font(store.font(18, .bold)).foregroundColor(theme.ink)
+                Text("طريقة الحساب: \(methodName)")
+                    .font(store.font(13)).foregroundColor(theme.ink2)
             }
-        }
-        .padding(16).fajrCard(store)
-    }
-
-    private func prayerColor(_ p: Prayer) -> Color {
-        switch p {
-        case .fajr: return hexColor(0x2B4C9B)
-        case .sunrise: return hexColor(0xF2A03C)
-        case .dhuhr: return hexColor(0xE8842C)
-        case .asr: return hexColor(0x0E8A6D)
-        case .maghrib: return hexColor(0xC75146)
-        case .isha: return hexColor(0x6D4AC8)
-        }
-    }
-
-    private var tracking: some View {
-        let prayers = Prayer.allCases.filter { $0.isPrayer }
-        let done = prayers.filter { store.prayed($0) }.count
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("متابعة صلوات اليوم").font(store.font(18, .bold))
-                Spacer()
-                Text("\(done) من ٥").font(store.font(14, .semibold)).foregroundColor(.secondary)
-            }
-            ProgressView(value: Double(done), total: 5).tint(store.palette.accent)
-            HStack(spacing: 10) {
-                ForEach(prayers, id: \.self) { prayer in
-                    Button { store.togglePrayed(prayer) } label: {
-                        VStack(spacing: 6) {
-                            Image(systemName: store.prayed(prayer) ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 26))
-                                .foregroundColor(store.prayed(prayer) ? hexColor(0x0E8A6D) : .secondary)
-                            Text(store.t(prayer.rawValue)).font(store.font(12, .semibold))
-                                .foregroundColor(.primary)
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 10)
-                        .background(RoundedRectangle(cornerRadius: 14)
-                            .fill(store.prayed(prayer)
-                                  ? hexColor(0x0E8A6D).opacity(0.12)
-                                  : Color(uiColor: .tertiarySystemGroupedBackground)))
-                    }
-                    .buttonStyle(PressStyle())
-                }
-            }
-        }
-        .padding(16).fajrCard(store)
-    }
-
-    private var tools: some View {
-        VStack(spacing: 0) {
-            NavigationLink { QiblaView().hideFajrBar() } label: {
-                toolRow(icon: "location.north.fill", color: hexColor(0xC75146),
-                        title: "اتجاه القبلة",
-                        value: "\(Int(store.calculator.qiblaBearing.rounded()))° من الشمال")
-            }
-            Divider().padding(.leading, 62)
-            Button {
-                store.openSettingsPage = "alarm"
-                store.tab = 4
-            } label: {
-                toolRow(icon: "bell.fill", color: hexColor(0xE8842C),
-                        title: "منبه الصلاة",
-                        value: store.alarmOn ? "مفعّل" : "متوقف")
-            }
-            Divider().padding(.leading, 62)
+            Spacer()
             Button {
                 store.openSettingsPage = "location"
                 store.tab = 4
             } label: {
-                toolRow(icon: "location.fill", color: hexColor(0x0B5CAD),
-                        title: "الموقع والمواقيت", value: store.cityName)
+                Label("موقعي", systemImage: "location.north.fill")
+                    .font(store.font(14, .bold)).foregroundColor(DS.green700)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(Capsule().fill(theme.surface2))
+            }
+            .buttonStyle(PressStyle())
+        }
+        .padding(18).dsCard(theme, radius: 28)
+    }
+    private var methodName: String {
+        switch store.method {
+        case .egyptian: return "الهيئة المصرية"
+        case .ummAlQura: return "أم القرى"
+        case .muslimWorldLeague: return "رابطة العالم الإسلامي"
+        case .karachi: return "كراتشي"
+        case .dubai: return "دبي"
+        case .kuwait: return "الكويت"
+        case .qatar: return "قطر"
+        case .isna: return "أمريكا الشمالية"
+        case .turkey: return "تركيا"
+        case .morocco: return "المغرب"
+        case .malaysia: return "ماليزيا"
+        case .indonesia: return "إندونيسيا"
+        }
+    }
+
+    private func prayerList(_ theme: Theme) -> some View {
+        let times = store.times()
+        let next = store.nextPrayer()
+        let entries = times.ordered.filter { $0.prayer != .sunrise || store.showSunrise }
+        return VStack(spacing: 0) {
+            ForEach(Array(entries.enumerated()), id: \.element.prayer) { index, entry in
+                HStack(spacing: 12) {
+                    IconTile(icon: entry.prayer.systemImage,
+                             color: entry.prayer == .sunrise ? hexColor(0x8A5A10) : DS.green700,
+                             size: 42)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(store.t(entry.prayer.rawValue))
+                            .font(store.font(17, entry.prayer == next.0 ? .bold : .semibold))
+                            .foregroundColor(theme.ink)
+                        Text(statusText(entry.prayer))
+                            .font(store.font(12)).foregroundColor(theme.ink2)
+                    }
+                    Spacer()
+                    Text(store.timeString(entry.time))
+                        .font(store.font(17, .bold)).foregroundColor(theme.ink)
+                        .monospacedDigit()
+                    if entry.prayer.isPrayer {
+                        Button { store.toggleBell(entry.prayer) } label: {
+                            Image(systemName: store.bellOn(entry.prayer)
+                                  ? "bell.fill" : "bell.slash")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundColor(store.bellOn(entry.prayer)
+                                                 ? DS.amber : theme.ink3)
+                                .frame(width: 40, height: 40)
+                        }
+                        .buttonStyle(PressStyle())
+                        Button {
+                            let wasPrayed = store.prayed(entry.prayer)
+                            store.togglePrayed(entry.prayer)
+                            if !wasPrayed {
+                                store.showToast("سُجّلت صلاة \(store.t(entry.prayer.rawValue)) ✓") {
+                                    store.togglePrayed(entry.prayer)
+                                }
+                            }
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(store.prayed(entry.prayer) ? DS.green600 : Color.clear)
+                                    .overlay(Circle().stroke(
+                                        store.prayed(entry.prayer) ? DS.green600 : theme.border,
+                                        lineWidth: 2))
+                                    .frame(width: 34, height: 34)
+                                if store.prayed(entry.prayer) {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 15, weight: .bold))
+                                        .foregroundColor(.white)
+                                }
+                            }
+                            .frame(width: 40, height: 40)
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .background(entry.prayer == next.0
+                            ? DS.amberPale.opacity(scheme == .dark ? 0.16 : 0.65)
+                            : Color.clear)
+                if index < entries.count - 1 {
+                    Divider().background(theme.border).padding(.leading, 70)
+                }
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 6)
-        .fajrCard(store)
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .dsCard(theme, radius: 28)
     }
-    private func toolRow(icon: String, color: Color, title: String, value: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).foregroundColor(.white)
-                .frame(width: 38, height: 38)
-                .background(RoundedRectangle(cornerRadius: 12).fill(color))
-            Text(title).font(store.font(16)).foregroundColor(.primary)
-            Spacer()
-            Text(value).font(store.font(14)).foregroundColor(.secondary)
-            Image(systemName: "chevron.left").font(.system(size: 13)).foregroundColor(.secondary)
+    private func statusText(_ prayer: Prayer) -> String {
+        if prayer == .sunrise { return "شروق الشمس" }
+        return store.prayed(prayer) ? "تمت بحمد الله" : "لم تُسجّل بعد"
+    }
+
+    private func qiblaCard(_ theme: Theme) -> some View {
+        let bearing = store.calculator.qiblaBearing
+        let relative = bearing - heading.heading
+        let diff = abs((relative + 540).truncatingRemainder(dividingBy: 360) - 180)
+        let isAligned = diff < 5
+        return VStack(spacing: 16) {
+            ZStack {
+                Circle().fill(theme.surface2).frame(width: 196, height: 196)
+                Circle().stroke(isAligned ? DS.green600 : theme.border,
+                                lineWidth: isAligned ? 3 : 1.5)
+                    .frame(width: 196, height: 196)
+                ForEach(0..<24, id: \.self) { i in
+                    Rectangle().fill(theme.ink3.opacity(0.7))
+                        .frame(width: 2, height: i % 6 == 0 ? 14 : 8)
+                        .offset(y: -86)
+                        .rotationEffect(.degrees(Double(i) * 15 - heading.heading))
+                }
+                ForEach(Array(["ش", "ق", "ج", "غ"].enumerated()), id: \.offset) { i, label in
+                    Text(label).font(store.font(14, .bold)).foregroundColor(theme.ink2)
+                        .offset(y: -68)
+                        .rotationEffect(.degrees(Double(i) * 90 - heading.heading))
+                }
+                Image(systemName: "location.north.fill")
+                    .font(.system(size: 64))
+                    .foregroundColor(isAligned ? DS.green600 : DS.amber)
+                    .rotationEffect(.degrees(relative))
+                    .animation(.spring(response: 0.9, dampingFraction: 0.8), value: relative)
+                Image(systemName: "building.columns.fill")
+                    .font(.system(size: 20)).foregroundColor(DS.green800)
+                    .offset(y: 52)
+                Circle().fill(DS.green800).frame(width: 10, height: 10)
+            }
+            Text(isAligned ? "أنت باتجاه القبلة الآن"
+                 : "باقي \(Int(diff.rounded()))° على القبلة")
+                .font(store.font(17, .bold))
+                .foregroundColor(isAligned ? DS.green600 : theme.ink)
+            Text("المسافة إلى الكعبة \(Int(store.calculator.distanceToKaabaKm.rounded())) كم تقريبًا من \(store.cityName)")
+                .font(store.font(13)).foregroundColor(theme.ink2)
+                .multilineTextAlignment(.center)
+            if !heading.authorized {
+                Text("اسمح بالموقع ليعمل اتجاه البوصلة الحقيقي")
+                    .font(store.font(13, .semibold)).foregroundColor(DS.orange)
+            }
         }
-        .padding(.vertical, 11)
-        .contentShape(Rectangle())
+        .frame(maxWidth: .infinity).padding(22)
+        .dsCard(theme, radius: 28)
+        .onChange(of: isAligned) { value in
+            if value && !aligned { store.haptic(.medium) }
+            aligned = value
+        }
     }
 }
-
-// MARK: - Qibla compass (real heading)
 
 final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var heading: Double = 0
@@ -195,72 +227,5 @@ final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegat
         authorized = manager.authorizationStatus == .authorizedWhenInUse
             || manager.authorizationStatus == .authorizedAlways
         if authorized { manager.startUpdatingHeading() }
-    }
-}
-
-struct QiblaView: View {
-    @EnvironmentObject var store: Store
-    @StateObject private var heading = HeadingManager()
-    @State private var aligned = false
-    var body: some View {
-        let bearing = store.calculator.qiblaBearing
-        let relative = bearing - heading.heading
-        let diff = abs((relative + 540).truncatingRemainder(dividingBy: 360) - 180)
-        let isAligned = diff < 5
-        ScrollView {
-            VStack(spacing: 22) {
-                Text("اتجاه القبلة من \(store.cityName)")
-                    .font(store.font(18, .bold))
-                ZStack {
-                    Circle().fill(Color(uiColor: .secondarySystemGroupedBackground))
-                        .frame(width: 300, height: 300)
-                        .shadow(color: .black.opacity(0.08), radius: 16, y: 8)
-                    Circle().stroke(store.palette.accent.opacity(isAligned ? 0.9 : 0.25),
-                                    lineWidth: isAligned ? 5 : 2)
-                        .frame(width: 300, height: 300)
-                    ForEach(0..<12, id: \.self) { i in
-                        Rectangle().fill(Color.secondary.opacity(0.5))
-                            .frame(width: 2, height: i % 3 == 0 ? 18 : 10)
-                            .offset(y: -132)
-                            .rotationEffect(.degrees(Double(i) * 30 - heading.heading))
-                    }
-                    Text("ش").font(store.font(16, .bold))
-                        .offset(y: -108)
-                        .rotationEffect(.degrees(-heading.heading))
-                    Image(systemName: "location.north.fill")
-                        .font(.system(size: 92))
-                        .foregroundColor(isAligned ? hexColor(0x0E8A6D) : store.palette.accent)
-                        .rotationEffect(.degrees(relative))
-                        .animation(.easeOut(duration: 0.25), value: relative)
-                    Image(systemName: "building.columns.fill")
-                        .font(.system(size: 26))
-                        .foregroundColor(store.palette.primary)
-                        .offset(y: 78)
-                }
-                VStack(spacing: 6) {
-                    Text("\(Int(bearing.rounded()))° من الشمال الحقيقي")
-                        .font(store.font(22, .bold))
-                    Text(isAligned ? "أنت الآن باتجاه القبلة ✓" : "أدر الهاتف حتى يصبح السهم للأعلى")
-                        .font(store.font(15))
-                        .foregroundColor(isAligned ? hexColor(0x0E8A6D) : .secondary)
-                    Text("المسافة إلى الكعبة \(Int(store.calculator.distanceToKaabaKm.rounded())) كم تقريبًا")
-                        .font(store.font(14)).foregroundColor(.secondary)
-                    if !heading.authorized {
-                        Text("اسمح بالموقع ليعمل اتجاه البوصلة الحقيقي")
-                            .font(store.font(13)).foregroundColor(.orange)
-                    }
-                }
-                .padding(18).frame(maxWidth: .infinity).fajrCard(store)
-            }
-            .padding(20)
-        }
-        .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle("القبلة")
-        .onAppear { heading.start() }
-        .onDisappear { heading.stop() }
-        .onChange(of: isAligned) { value in
-            if value && !aligned { store.haptic(.medium) }
-            aligned = value
-        }
     }
 }

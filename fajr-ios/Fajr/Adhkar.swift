@@ -1,372 +1,415 @@
 import SwiftUI
 
+// الأذكار — website order: 2x2 coloured categories, wird panel,
+// numbered dhikr cards, duas carousel, inline tasbeeh.
 struct AdhkarView: View {
     @EnvironmentObject var store: Store
-    @State private var selected = 0
-    @State private var counts: [String: Int] = [:]
+    @Environment(\.colorScheme) private var scheme
+    @State private var duaPage = 0
     @State private var tasbeehCount = 0
-    @State private var showTasbeeh = false
+    @State private var pulse = false
+    @State private var scrollTarget: Int? = nil
 
-    private var category: DhikrCategory { FajrData.categories[selected] }
-    private func count(for item: Dhikr) -> Int {
-        counts["\(category.id)-\(item.text.prefix(24))"] ?? 0
+    private var category: DhikrCategory { FajrData.categories[store.adhkarCategory] }
+    private func count(category cat: DhikrCategory, index: Int) -> Int {
+        store.adhkarCount(category: cat.id, index: index)
     }
-    private func setCount(_ value: Int, for item: Dhikr) {
-        counts["\(category.id)-\(item.text.prefix(24))"] = value
-        let done = category.items.filter { count(for: $0) >= $0.count }.count
-        store.recordAdhkarProgress(done: done, total: category.items.count)
+    private func doneItems(_ cat: DhikrCategory) -> Int {
+        cat.items.enumerated().filter { count(category: cat, index: $0.offset) >= $0.element.count }.count
     }
-    private var doneItems: Int { category.items.filter { count(for: $0) >= $0.count }.count }
-    private var totalRepeats: Int { category.items.reduce(0) { $0 + $1.count } }
-    private var doneRepeats: Int {
-        category.items.reduce(0) { $0 + min(count(for: $1), $1.count) }
-    }
-    private var progress: Double {
-        totalRepeats == 0 ? 0 : Double(doneRepeats) / Double(totalRepeats)
+    private func progress(_ cat: DhikrCategory) -> Double {
+        let total = cat.items.reduce(0) { $0 + $1.count }
+        let done = cat.items.enumerated().reduce(0) {
+            $0 + min(count(category: cat, index: $1.offset), $1.element.count)
+        }
+        return total == 0 ? 0 : Double(done) / Double(total)
     }
     private var currentIndex: Int? {
-        category.items.firstIndex { count(for: $0) < $0.count }
+        category.items.enumerated().first {
+            count(category: category, index: $0.offset) < $0.element.count
+        }?.offset
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(spacing: 16) {
-                    categoryTiles.cardMotion(0)
-                    hero.cardMotion(1)
-                    if doneItems == category.items.count {
-                        completionCard.cardMotion(2)
+        let theme = Theme(scheme: scheme)
+        ScrollViewReader { proxy in
+            ScreenScroll {
+                categoryGrid(theme).cardMotion(0)
+                wirdPanel.cardMotion(1)
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHead(title: "أذكار الوِرد", badge: "الآن يعني الذكر الحالي")
+                    ForEach(Array(category.items.enumerated()), id: \.offset) { index, item in
+                        dhikrCard(item: item, index: index, theme: theme)
+                            .id(index)
+                            .cardMotion(min(index + 2, 10))
                     }
-                    ForEach(Array(category.items.enumerated()), id: \.element.id) { index, item in
-                        dhikrCard(item: item, index: index).cardMotion(min(index + 2, 10))
-                    }
-                    duasCarousel.cardMotion(8)
-                    focusEntry.cardMotion(9)
-                    tasbeehEntry.cardMotion(9)
                 }
-                .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 104)
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHead(title: "أدعية مختارة")
+                    duasCarousel
+                }.cardMotion(8)
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHead(title: "السبحة", badge: "تدخل في إنجاز اليوم")
+                    tasbeehCard(theme)
+                }.cardMotion(9)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle(store.t("adhkar"))
-            .sheet(isPresented: $showTasbeeh) {
-                TasbeehSheet(count: $tasbeehCount)
+            .onChange(of: scrollTarget) { target in
+                if let target {
+                    withAnimation(.spring(response: 0.55, dampingFraction: 0.9)) {
+                        proxy.scrollTo(target, anchor: .center)
+                    }
+                    scrollTarget = nil
+                }
             }
-            .onAppear {
-                let hour = Calendar.current.component(.hour, from: Date())
-                if selected == 0 && hour >= 15 && hour < 22 { selected = 1 }
-                if hour >= 22 || hour < 4 { selected = 3 }
-            }
+        }
+        .onAppear {
+            let hour = Calendar.current.component(.hour, from: Date())
+            if hour >= 22 || hour < 4 { store.adhkarCategory = 3 }
+            else if hour >= 15 { store.adhkarCategory = 1 }
         }
     }
 
-    private var categoryTiles: some View {
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+    private func categoryGrid(_ theme: Theme) -> some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+                            GridItem(.flexible(), spacing: 12)], spacing: 12) {
             ForEach(Array(FajrData.categories.enumerated()), id: \.element.id) { index, cat in
-                let done = cat.items.filter {
-                    (counts["\(cat.id)-\($0.text.prefix(24))"] ?? 0) >= $0.count
-                }.count
+                let done = doneItems(cat)
+                let complete = done == cat.items.count
                 Button {
-                    withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { selected = index }
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+                        store.adhkarCategory = index
+                    }
                     store.haptic()
                 } label: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Image(systemName: cat.icon)
-                            .font(.system(size: 24)).foregroundColor(.white)
-                            .frame(width: 48, height: 48)
-                            .background(RoundedRectangle(cornerRadius: 15).fill(cat.color))
-                        Text(cat.title).font(store.font(16, .bold)).foregroundColor(.primary)
-                        Text("\(done) من \(cat.items.count)")
-                            .font(store.font(13)).foregroundColor(.secondary)
-                        ProgressView(value: Double(done), total: Double(cat.items.count))
-                            .tint(cat.color)
+                    VStack(alignment: .leading, spacing: 9) {
+                        IconTile(icon: cat.icon, color: cat.color, size: 46)
+                        Text(cat.title).font(store.font(16, .bold)).foregroundColor(theme.ink)
+                        Text("\(cat.items.count) أذكار · \(cat.items.reduce(0) { $0 + $1.count }) تكرارًا")
+                            .font(store.font(12)).foregroundColor(theme.ink2)
+                        DSProgress(value: progress(cat), color: cat.color, track: theme.surface2)
+                        Text(complete ? "اكتملت بحمد الله"
+                             : "\(Int(progress(cat) * 100))٪ · باقي \(cat.items.count - done) أذكار")
+                            .font(store.font(12, .semibold))
+                            .foregroundColor(complete ? DS.green600 : theme.ink2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
-                    .background(RoundedRectangle(cornerRadius: CGFloat(store.cardRadius))
-                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                        .overlay(RoundedRectangle(cornerRadius: CGFloat(store.cardRadius))
-                            .stroke(selected == index ? cat.color : Color.clear, lineWidth: 2.5)))
+                    .padding(16)
+                    .background(RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(theme.surface)
+                        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .stroke(store.adhkarCategory == index ? cat.color : theme.border,
+                                    lineWidth: store.adhkarCategory == index ? 2.5 : 1))
+                        .shadow(color: store.adhkarCategory == index
+                                ? cat.color.opacity(0.25) : Color.black.opacity(0.04),
+                                radius: 12, y: 5))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
             }
         }
     }
 
-    private var hero: some View {
-        HStack(spacing: 18) {
-            ZStack {
-                Circle().stroke(Color.white.opacity(0.3), lineWidth: 9)
-                    .frame(width: 96, height: 96)
-                Circle().trim(from: 0, to: progress)
-                    .stroke(Color.white, style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                    .frame(width: 96, height: 96)
-                    .rotationEffect(.degrees(-90))
-                    .animation(.spring(response: 0.6, dampingFraction: 0.85), value: progress)
-                Text("\(Int(progress * 100))٪")
-                    .font(store.font(22, .bold)).foregroundColor(.white)
-                    .contentTransition(store.mNumbers && store.motionActive ? .numericText() : .identity)
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                Text(category.title).font(store.font(22, .bold)).foregroundColor(.white)
-                Text("أنجزت \(doneItems) من \(category.items.count) أذكار")
-                    .font(store.font(14)).foregroundColor(.white.opacity(0.92))
-                Text("المتبقي \(totalRepeats - doneRepeats) تكرار")
-                    .font(store.font(14)).foregroundColor(.white.opacity(0.92))
-                Button("إعادة البدء") {
-                    for item in category.items { setCount(0, for: item) }
-                    store.haptic()
-                }
-                .font(store.font(14, .bold)).foregroundColor(category.color)
-                .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(Capsule().fill(Color.white))
-                .buttonStyle(PressStyle())
-            }
-            Spacer()
+    private var wirdPanel: some View {
+        let complete = doneItems(category) == category.items.count
+        let remainingItems = category.items.count - doneItems(category)
+        let remainingRepeats = category.items.enumerated().reduce(0) {
+            $0 + max($1.element.count - count(category: category, index: $1.offset), 0)
         }
-        .padding(18)
-        .background(RoundedRectangle(cornerRadius: CGFloat(store.cardRadius) + 4)
-            .fill(LinearGradient(colors: [category.color, category.color.opacity(0.72)],
-                                 startPoint: .topLeading, endPoint: .bottomTrailing)))
+        return ZStack(alignment: .topLeading) {
+            LinearGradient(colors: [DS.green950, DS.green700],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle().stroke(DS.amber.opacity(0.3), lineWidth: 1.5)
+                .frame(width: 190, height: 190).offset(x: -70, y: -90)
+            VStack(spacing: 16) {
+                HStack(spacing: 18) {
+                    DSRing(value: progress(category))
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("وِردك الآن")
+                            .font(store.font(12, .bold)).foregroundColor(DS.amberPale)
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(Capsule().fill(Color.white.opacity(0.16)))
+                        Text(category.title).font(store.ayahFont(25)).foregroundColor(.white)
+                        Text("اضغط بطاقة الذكر أو عدّاده الدائري للعدّ")
+                            .font(store.font(13)).foregroundColor(.white.opacity(0.85))
+                            .multilineTextAlignment(.leading)
+                    }
+                    Spacer(minLength: 0)
+                }
+                DSProgress(value: progress(category), color: DS.amberLight,
+                           track: Color.white.opacity(0.22))
+                Text(complete ? "اكتمل الوِرد بحمد الله · سلسلتك \(store.streakCount) أيام"
+                     : "باقي \(remainingItems) أذكار · \(remainingRepeats) تكرارًا · سلسلتك \(store.streakCount) أيام")
+                    .font(store.font(13, .semibold)).foregroundColor(.white.opacity(0.9))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 10) {
+                    FajrButton(title: complete ? "ابدأ الوِرد من جديد" : "أكمل من حيث وقفت",
+                               kind: .amber) {
+                        if complete {
+                            let old = category.items.indices.map {
+                                count(category: category, index: $0)
+                            }
+                            for i in category.items.indices {
+                                store.setAdhkarCount(0, category: category.id, index: i)
+                            }
+                            store.showToast("بدأت \(category.title) من جديد") {
+                                for (i, value) in old.enumerated() {
+                                    store.setAdhkarCount(value, category: category.id, index: i)
+                                }
+                            }
+                        } else if let currentIndex {
+                            scrollTarget = currentIndex
+                        }
+                    }
+                    FajrButton(title: "وضع التركيز", kind: .glass) {
+                        withAnimation { store.focusAdhkarCategory = store.adhkarCategory }
+                    }
+                }
+            }
+            .padding(22)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+        .shadow(color: DS.green950.opacity(0.3), radius: 16, y: 9)
     }
 
-    private func dhikrCard(item: Dhikr, index: Int) -> some View {
-        let current = count(for: item)
+    private func dhikrCard(item: Dhikr, index: Int, theme: Theme) -> some View {
+        let current = count(category: category, index: index)
         let done = current >= item.count
         let isCurrent = currentIndex == index
         return Button {
             guard !done else { return }
             let next = current + 1
             withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                setCount(next, for: item)
+                store.setAdhkarCount(next, category: category.id, index: index)
             }
             store.haptic(next >= item.count ? .medium : .light)
+            store.recordAdhkarProgress(done: doneItems(category), total: category.items.count)
             if next >= item.count {
-                store.showToast("أتممت هذا الذِّكر ✓")
+                if doneItems(category) == category.items.count {
+                    store.markStreakDay()
+                    store.showToast("أتممت \(category.title) ✓") {
+                        store.setAdhkarCount(current, category: category.id, index: index)
+                    }
+                } else {
+                    store.showToast("أتممت هذا الذِّكر ✓")
+                }
             }
         } label: {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
-                    Text("\(index + 1)")
-                        .font(store.font(13, .bold)).foregroundColor(.white)
-                        .frame(width: 28, height: 28)
-                        .background(Circle().fill(done ? hexColor(0x0E8A6D) : category.color))
-                    Text("×\(item.count)")
-                        .font(store.font(13, .bold))
-                        .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Capsule().fill(category.color.opacity(0.14)))
-                        .foregroundColor(category.color)
-                    if done {
-                        Label("أتممته", systemImage: "checkmark.circle.fill")
-                            .font(store.font(13, .bold)).foregroundColor(hexColor(0x0E8A6D))
-                    } else if isCurrent {
-                        Text("الآن").font(store.font(13, .bold)).foregroundColor(.white)
-                            .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(Capsule().fill(store.palette.accent))
-                    }
+                    DiamondNumber(number: index + 1, filled: done)
+                    Text("يُقال \(item.count) \(item.count == 1 ? "مرة" : "مرات")")
+                        .font(store.font(12, .bold)).foregroundColor(hexColor(0x8A5A10))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Capsule().fill(DS.amberPale))
                     Spacer()
-                    ZStack {
-                        Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 5)
-                            .frame(width: 54, height: 54)
-                        Circle().trim(from: 0, to: item.count == 0 ? 1
-                                      : Double(current) / Double(item.count))
-                            .stroke(done ? hexColor(0x0E8A6D) : category.color,
-                                    style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                            .frame(width: 54, height: 54)
-                            .rotationEffect(.degrees(-90))
-                        Text(done ? "✓" : "\(item.count - current)")
-                            .font(store.font(15, .bold)).foregroundColor(.primary)
-                            .contentTransition(store.mNumbers && store.motionActive ? .numericText() : .identity)
-                    }
+                    Text(done ? "أتممته" : (isCurrent ? "الآن" : "باقي"))
+                        .font(store.font(12, .bold))
+                        .foregroundColor(done || isCurrent ? .white : theme.ink2)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Capsule().fill(done ? DS.green600
+                                                   : (isCurrent ? DS.amber : theme.surface2)))
                 }
                 Text(item.text)
                     .font(store.ayahFont(21))
-                    .lineSpacing(CGFloat(store.lineSpacing) + 6)
+                    .lineSpacing(CGFloat(store.lineSpacing) + 7)
                     .multilineTextAlignment(.leading)
-                    .foregroundColor(.primary)
+                    .foregroundColor(theme.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if item.count <= 10 {
-                    HStack(spacing: 6) {
-                        ForEach(0..<item.count, id: \.self) { dot in
-                            Circle()
-                                .fill(dot < current ? category.color : Color.secondary.opacity(0.25))
-                                .frame(width: 9, height: 9)
+                HStack(spacing: 14) {
+                    ZStack {
+                        Circle().stroke(theme.surface2, lineWidth: 6).frame(width: 70, height: 70)
+                        Circle().trim(from: 0, to: item.count == 0 ? 1
+                                      : Double(current) / Double(item.count))
+                            .stroke(done ? DS.green600 : DS.amber,
+                                    style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                            .frame(width: 70, height: 70)
+                            .rotationEffect(.degrees(-90))
+                            .animation(.spring(response: 0.45, dampingFraction: 0.85),
+                                       value: current)
+                        VStack(spacing: 0) {
+                            if done {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 20, weight: .bold))
+                                    .foregroundColor(DS.green600)
+                            } else {
+                                Text("\(item.count - current)")
+                                    .font(store.font(19, .bold)).foregroundColor(theme.ink)
+                                    .contentTransition(store.mNumbers && store.motionActive
+                                                       ? .numericText() : .identity)
+                                Text("باقي من \(item.count)")
+                                    .font(store.font(10)).foregroundColor(theme.ink2)
+                            }
                         }
                     }
-                } else {
-                    ProgressView(value: Double(current), total: Double(item.count))
-                        .tint(category.color)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .top, spacing: 7) {
+                            Image(systemName: "sparkles").foregroundColor(DS.amber)
+                            Text(item.fadl).font(store.font(13)).foregroundColor(theme.ink2)
+                                .multilineTextAlignment(.leading)
+                        }
+                        DSProgress(value: item.count == 0 ? 1
+                                   : Double(current) / Double(item.count),
+                                   color: done ? DS.green600 : DS.amber,
+                                   track: theme.surface2, height: 6)
+                    }
                 }
-                HStack(spacing: 8) {
-                    Image(systemName: "sparkles").foregroundColor(category.color)
-                    Text(item.fadl).font(store.font(13)).foregroundColor(.secondary)
-                        .multilineTextAlignment(.leading)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 14).fill(category.color.opacity(0.09)))
-                Text(done ? "تقبل الله" : "اضغط البطاقة للعدّ")
-                    .font(store.font(12, .semibold)).foregroundColor(.secondary)
             }
-            .padding(16)
-            .background(RoundedRectangle(cornerRadius: CGFloat(store.cardRadius))
-                .fill(done ? hexColor(0x0E8A6D).opacity(0.10)
-                      : Color(uiColor: .secondarySystemGroupedBackground))
-                .overlay(RoundedRectangle(cornerRadius: CGFloat(store.cardRadius))
-                    .stroke(isCurrent && !done ? store.palette.accent.opacity(0.7) : Color.clear,
-                            lineWidth: 2)))
+            .padding(18)
+            .background(RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(theme.surface)
+                .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .stroke(isCurrent && !done ? DS.amber : theme.border,
+                            lineWidth: isCurrent && !done ? 2 : 1))
+                .shadow(color: isCurrent && !done
+                        ? DS.amber.opacity(0.28) : Color.black.opacity(0.04),
+                        radius: 12, y: 5))
+            .opacity(done ? 0.64 : 1)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
     }
 
-    private var completionCard: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "party.popper.fill")
-                .font(.system(size: 40)).foregroundColor(store.palette.accent)
-            Text("أتممت \(category.title) 🎉")
-                .font(store.font(20, .bold))
-            Text("تقبل الله منك، وجعلها نورًا في يومك")
-                .font(store.font(14)).foregroundColor(.secondary)
-            Button("الوِرد التالي") {
-                withAnimation { selected = (selected + 1) % FajrData.categories.count }
-            }
-            .font(store.font(15, .bold)).foregroundColor(.white)
-            .padding(.horizontal, 22).padding(.vertical, 11)
-            .background(Capsule().fill(store.palette.primary))
-            .buttonStyle(PressStyle())
-        }
-        .frame(maxWidth: .infinity).padding(20).fajrCard(store)
-    }
-
     private var duasCarousel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("أدعية مختارة").font(store.font(19, .bold))
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(Array(FajrData.duas.enumerated()), id: \.offset) { _, dua in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(dua.0).font(store.font(15, .bold))
-                                .foregroundColor(store.palette.primary)
-                            Text(dua.1).font(store.ayahFont(17))
-                                .lineSpacing(CGFloat(store.lineSpacing))
+        let duas = [FajrData.duas[0], FajrData.duas[4], FajrData.duas[3]]
+        let titles = ["سيد الاستغفار", "دعاء بعد الفجر", "دعاء العافية"]
+        return VStack(spacing: 10) {
+            TabView(selection: $duaPage) {
+                ForEach(Array(duas.enumerated()), id: \.offset) { index, dua in
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(titles[index]).font(store.font(15, .bold))
+                            .foregroundColor(DS.amberLight)
+                        Text(dua.1).font(store.ayahFont(22)).lineSpacing(8)
+                            .foregroundColor(.white)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        FajrButton(title: "اصنع فيديو", icon: "video.fill", kind: .glass) {
+                            store.selectedAyahText = dua.1
+                            store.selectedAyahSource = titles[index]
+                            store.studioKind = 1
+                            store.showStudio = true
                         }
-                        .frame(width: 250, alignment: .leading).padding(16).fajrCard(store)
+                        .frame(width: 170)
                     }
-                }.padding(.vertical, 2)
-            }
-        }
-    }
-    private var focusEntry: some View {
-        Button {
-            withAnimation { store.focusMode.toggle() }
-            store.haptic()
-            store.showToast(store.focusMode ? "وضع التركيز: البار مخفي" : "خرجت من وضع التركيز")
-        } label: {
-            HStack(spacing: 14) {
-                Image(systemName: store.focusMode ? "eye.slash.fill" : "eye.fill")
-                    .font(.system(size: 26)).foregroundColor(.white)
-                    .frame(width: 56, height: 56)
-                    .background(RoundedRectangle(cornerRadius: 18).fill(hexColor(0x0E8A6D)))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("وضع التركيز").font(store.font(17, .bold)).foregroundColor(.primary)
-                    Text(store.focusMode ? "اضغط لإظهار البار" : "يخفي البار أثناء الوِرد")
-                        .font(store.font(13)).foregroundColor(.secondary)
+                    .padding(20)
+                    .frame(maxWidth: .infinity, minHeight: 200, alignment: .topLeading)
+                    .background(RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .fill(LinearGradient(colors: [DS.green900, DS.green700],
+                                             startPoint: .top, endPoint: .bottom)))
+                    .padding(.horizontal, 2)
+                    .tag(index)
                 }
-                Spacer()
-                Image(systemName: "chevron.left").foregroundColor(.secondary)
             }
-            .padding(16).contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle()).fajrCard(store)
-    }
-    private var tasbeehEntry: some View {
-        Button { showTasbeeh = true } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "circle.dotted.circle")
-                    .font(.system(size: 28)).foregroundColor(.white)
-                    .frame(width: 56, height: 56)
-                    .background(RoundedRectangle(cornerRadius: 18).fill(hexColor(0x6D4AC8)))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("السبحة").font(store.font(17, .bold)).foregroundColor(.primary)
-                    Text("مجموع تسبيحك \(store.tasbeehTotal)")
-                        .font(store.font(13)).foregroundColor(.secondary)
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .frame(height: 204)
+            HStack(spacing: 6) {
+                ForEach(0..<duas.count, id: \.self) { i in
+                    Capsule().fill(i == duaPage ? DS.amber : Color.secondary.opacity(0.3))
+                        .frame(width: i == duaPage ? 22 : 7, height: 7)
+                        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: duaPage)
                 }
-                Spacer()
-                Image(systemName: "chevron.left").foregroundColor(.secondary)
             }
-            .padding(16).contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle()).fajrCard(store)
     }
-}
 
-struct TasbeehSheet: View {
-    @EnvironmentObject var store: Store
-    @Binding var count: Int
-    @Environment(\.dismiss) var dismiss
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 24) {
-                Picker("الذِّكر", selection: $store.tasbeehPhrase) {
-                    ForEach(Array(FajrData.tasbeehPhrases.enumerated()), id: \.offset) { index, phrase in
-                        Text(phrase).tag(index)
+    private func tasbeehCard(_ theme: Theme) -> some View {
+        VStack(spacing: 18) {
+            ChipRow(options: Array(FajrData.tasbeehPhrases.prefix(5).enumerated())
+                        .map { (String($0.offset), $0.element) },
+                    selection: Binding(
+                        get: { String(store.tasbeehPhrase) },
+                        set: { store.tasbeehPhrase = Int($0) ?? 0; tasbeehCount = 0 }))
+            Button {
+                tasbeehCount += 1
+                store.addTasbeeh()
+                store.syncWidgets()
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) { pulse = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { pulse = false }
+                }
+                if tasbeehCount >= store.tasbeehTarget {
+                    store.tasbeehRounds += 1
+                    store.haptic(.heavy)
+                    store.showToast("أتممت \(store.tasbeehTarget) من «\(FajrData.tasbeehPhrases[store.tasbeehPhrase])» ✓")
+                    tasbeehCount = 0
+                } else {
+                    store.haptic()
+                }
+            } label: {
+                ZStack {
+                    Circle().stroke(theme.surface2, lineWidth: 12).frame(width: 216, height: 216)
+                    Circle().trim(from: 0, to: Double(tasbeehCount)
+                                  / Double(max(store.tasbeehTarget, 1)))
+                        .stroke(DS.amber, style: StrokeStyle(lineWidth: 12, lineCap: .round))
+                        .frame(width: 216, height: 216)
+                        .rotationEffect(.degrees(-90))
+                        .animation(.spring(response: 0.4, dampingFraction: 0.85),
+                                   value: tasbeehCount)
+                    Circle()
+                        .fill(LinearGradient(colors: [DS.green800, DS.green950],
+                                             startPoint: .top, endPoint: .bottom))
+                        .frame(width: 188, height: 188)
+                    VStack(spacing: 5) {
+                        Text(FajrData.tasbeehPhrases[store.tasbeehPhrase])
+                            .font(store.ayahFont(21)).foregroundColor(DS.amberLight)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 18)
+                        Text("\(tasbeehCount)").font(store.font(52, .bold))
+                            .foregroundColor(.white)
+                            .contentTransition(store.mNumbers && store.motionActive
+                                               ? .numericText() : .identity)
+                        Text("من \(store.tasbeehTarget) · اضغط للعدّ")
+                            .font(store.font(13)).foregroundColor(.white.opacity(0.85))
                     }
                 }
-                .pickerStyle(.menu)
-                .font(store.font(18, .bold))
+                .scaleEffect(pulse && store.motionActive ? 1.04 : 1)
+            }
+            .buttonStyle(.plain)
+            HStack(spacing: 10) {
+                Segmented2(options: [("33", "٣٣"), ("99", "٩٩"), ("100", "١٠٠")],
+                           selection: Binding(
+                            get: { String(store.tasbeehTarget) },
+                            set: { store.tasbeehTarget = Int($0) ?? 33; tasbeehCount = 0 }))
                 Button {
-                    count += 1
-                    store.tasbeehTotal += 1
-                    store.syncWidgets()
-                    if count >= store.tasbeehTarget {
-                        store.haptic(.heavy)
-                        store.showToast("أتممت \(store.tasbeehTarget) من «\(FajrData.tasbeehPhrases[store.tasbeehPhrase])»")
-                        count = 0
-                    } else {
-                        store.haptic()
-                    }
+                    let old = tasbeehCount
+                    tasbeehCount = 0
+                    store.showToast("صُفّرت السبحة") { tasbeehCount = old }
                 } label: {
-                    ZStack {
-                        Circle().stroke(Color.secondary.opacity(0.2), lineWidth: 14)
-                            .frame(width: 240, height: 240)
-                        Circle().trim(from: 0, to: Double(count) / Double(max(store.tasbeehTarget, 1)))
-                            .stroke(store.palette.accent,
-                                    style: StrokeStyle(lineWidth: 14, lineCap: .round))
-                            .frame(width: 240, height: 240)
-                            .rotationEffect(.degrees(-90))
-                            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: count)
-                        VStack(spacing: 6) {
-                            Text("\(count)").font(store.font(64, .bold)).foregroundColor(.primary)
-                                .contentTransition(store.mNumbers && store.motionActive ? .numericText() : .identity)
-                            Text("من \(store.tasbeehTarget)").font(store.font(15)).foregroundColor(.secondary)
-                            Text("اضغط للتسبيح").font(store.font(13)).foregroundColor(.secondary)
-                        }
-                    }
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(theme.ink)
+                        .frame(width: 48, height: 48)
+                        .background(Circle().fill(theme.surface2))
                 }
                 .buttonStyle(PressStyle())
-                HStack(spacing: 10) {
-                    ForEach([33, 99, 100, 500, 1000], id: \.self) { target in
-                        Button("\(target)") { store.tasbeehTarget = target; count = 0 }
-                            .font(store.font(14, .bold))
-                            .foregroundColor(store.tasbeehTarget == target ? .white : .primary)
-                            .padding(.horizontal, 14).padding(.vertical, 8)
-                            .background(Capsule().fill(store.tasbeehTarget == target
-                                                       ? store.palette.primary
-                                                       : Color(uiColor: .secondarySystemGroupedBackground)))
-                            .buttonStyle(PressStyle())
-                    }
+                Button {
+                    store.studioKind = 3
+                    store.showStudio = true
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 48, height: 48)
+                        .background(Circle().fill(DS.amber))
                 }
-                Button("تصفير العدّاد") { count = 0 }
-                    .font(store.font(15, .semibold)).foregroundColor(.red)
-                Spacer()
+                .buttonStyle(PressStyle())
             }
-            .padding(20)
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("السبحة")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("تم") { dismiss() } }
+            HStack(spacing: 10) {
+                stat("مجموع تسبيح اليوم", "\(store.tasbeehTodayCount())", theme)
+                stat("جولات مكتملة", "\(store.tasbeehRounds)", theme)
+                stat("سلسلة الأذكار", "\(store.streakCount) أيام", theme)
             }
         }
-        .environment(\.layoutDirection, .rightToLeft)
+        .padding(20)
+        .dsCard(theme, radius: 28)
+    }
+    private func stat(_ title: String, _ value: String, _ theme: Theme) -> some View {
+        VStack(spacing: 4) {
+            Text(value).font(store.font(19, .bold)).foregroundColor(theme.ink)
+            Text(title).font(store.font(11)).foregroundColor(theme.ink2)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(theme.surface2))
     }
 }

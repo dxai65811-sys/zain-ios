@@ -2,12 +2,10 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-// فجر | Fajr — native SwiftUI recreation of the approved trial preview
-// (fjr-m-yn-tsmym v11 settings + fjr-m-yn-lntrw sunrise intro).
-// Design patterns recreated natively from the saved packages:
-// Apple HIG grouped settings, shadcn surface tokens, Material 3
-// Expressive colour/shape, Lucide-style line icons (SF Symbols),
-// GSAP-style staggered card motion with the preview's order/timing.
+// فجر | Fajr 2.1 — the approved website (fjr-wjh-jdyd-bl-dft)
+// transferred section by section into native SwiftUI: same order,
+// colours, spacing and motion values, real data underneath.
+// The old Fajr interface is gone; only data/services carry over.
 
 func hexColor(_ hex: UInt) -> Color {
     Color(red: Double((hex >> 16) & 0xFF) / 255,
@@ -21,18 +19,13 @@ struct FajrPalette: Identifiable {
     let primary: Color
     let accent: Color
     static let all: [FajrPalette] = [
-        FajrPalette(id: 0, name: "كحلي الفجر", primary: hexColor(0x1D2A6B), accent: hexColor(0xF28C3C)),
-        FajrPalette(id: 1, name: "زمردي ذهبي", primary: hexColor(0x006C4C), accent: hexColor(0xE9A23B)),
-        FajrPalette(id: 2, name: "بنفسجي مرجاني", primary: hexColor(0x5B3DF0), accent: hexColor(0xFF6B4A)),
-        FajrPalette(id: 3, name: "أزرق سماوي", primary: hexColor(0x0B5CAD), accent: hexColor(0x22B8CF)),
-        FajrPalette(id: 4, name: "عنبري دافئ", primary: hexColor(0x9A4A00), accent: hexColor(0xF2B03C)),
-        FajrPalette(id: 5, name: "وردي ليلي", primary: hexColor(0x8E2450), accent: hexColor(0xE75480))
+        FajrPalette(id: 0, name: "أخضر فجر وكهرماني", primary: hexColor(0x0E4A36), accent: hexColor(0xE39A2D))
     ]
 }
 
 final class Store: ObservableObject {
     // Appearance / fonts
-    @AppStorage("fajr.appearance") var appearance = "system"
+    @AppStorage("fajr.appearance") var appearance = "light"
     @AppStorage("fajr.palette") var paletteID = 0
     @AppStorage("fajr.cardRadius") var cardRadius = 20.0
     @AppStorage("fajr.uiFont") var uiFontName = "system"
@@ -101,9 +94,32 @@ final class Store: ObservableObject {
     @AppStorage("fajr.widget.showHijri") var widgetShowHijri = true
     @AppStorage("fajr.widget.style") var widgetStyle = "solid"
     @AppStorage("fajr.widget.liveActivity") var widgetLiveActivity = false
-    @AppStorage("fajr.barStyle") var barStyle = "fajr" // fajr (default) / google
+    @AppStorage("fajr.barStyle") var barStyle = "google" // google (default, Sakina-style) / fajr glass option
+
+    @AppStorage("fajr.m.power") var motionPower = 70.0
+    @AppStorage("fajr.adhkarCounts") var adhkarCountsRaw = ""
+    @AppStorage("fajr.tasbeehToday") var tasbeehToday = 0
+    @AppStorage("fajr.tasbeehDay") var tasbeehDay = ""
+    @AppStorage("fajr.tasbeehRounds") var tasbeehRounds = 0
+    @AppStorage("fajr.streak") var streakCount = 0
+    @AppStorage("fajr.streakDay") var streakDay = ""
+    @AppStorage("fajr.wardPercent") var wardPercent = 0.0
+    @AppStorage("fajr.wardDay2") var wardDay2 = ""
+    @AppStorage("fajr.favSurahs") var favSurahsRaw = ""
+    @AppStorage("fajr.adhkarVisited") var adhkarVisited = false
 
     @Published var tab = 0
+    @Published var previousTab = 0
+    @Published var showSearch = false
+    @Published var showAssistant = false
+    @Published var showStudio = false
+    @Published var studioKind = 0
+    @Published var selectedAyahText: String? = nil
+    @Published var selectedAyahSource: String? = nil
+    @Published var focusWard = false
+    @Published var focusAdhkarCategory: Int? = nil
+    @Published var adhkarCategory = 0
+    @Published var toasts: [ToastItem] = []
     @Published var innerPageCount = 0
     @Published var showIntro = true
     @Published var toast: String? = nil
@@ -198,11 +214,63 @@ final class Store: ObservableObject {
         UIImpactFeedbackGenerator(style: s).impactOccurred()
     }
     func showToast(_ text: String, undo: (() -> Void)? = nil) {
-        toastUndo = undo
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { toast = text }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
-            withAnimation { if self.toast == text { self.toast = nil } }
+        let item = ToastItem(text: text, undo: undo)
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.72)) {
+            toasts.append(item)
+            if toasts.count > 3 { toasts.removeFirst(toasts.count - 3) }
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.2) {
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                self.toasts.removeAll { $0.id == item.id }
+            }
+        }
+    }
+    func dismissToast(_ item: ToastItem) {
+        withAnimation { toasts.removeAll { $0.id == item.id } }
+    }
+    // Adhkar counts persisted per category/item
+    func adhkarCount(category: String, index: Int) -> Int {
+        for part in adhkarCountsRaw.split(separator: ",") {
+            let kv = part.split(separator: ":")
+            if kv.count == 2, kv[0] == Substring("\(category)-\(index)") { return Int(kv[1]) ?? 0 }
+        }
+        return 0
+    }
+    func setAdhkarCount(_ value: Int, category: String, index: Int) {
+        var dict: [String: Int] = [:]
+        for part in adhkarCountsRaw.split(separator: ",") {
+            let kv = part.split(separator: ":")
+            if kv.count == 2 { dict[String(kv[0])] = Int(kv[1]) ?? 0 }
+        }
+        dict["\(category)-\(index)"] = value
+        adhkarCountsRaw = dict.filter { $0.value > 0 }
+            .map { "\($0.key):\($0.value)" }.sorted().joined(separator: ",")
+    }
+    func tasbeehTodayCount() -> Int { tasbeehDay == todayKey() ? tasbeehToday : 0 }
+    func addTasbeeh() {
+        if tasbeehDay != todayKey() { tasbeehDay = todayKey(); tasbeehToday = 0 }
+        tasbeehToday += 1
+        tasbeehTotal += 1
+    }
+    func markStreakDay() {
+        let today = todayKey()
+        guard streakDay != today else { return }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = city.timeZone
+        let yesterday = cal.date(byAdding: .day, value: -1, to: Date())
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = city.timeZone
+        streakCount = (yesterday.map { f.string(from: $0) } == streakDay) ? streakCount + 1 : 1
+        streakDay = today
+    }
+    func wardToday() -> Double { wardDay2 == todayKey() ? wardPercent : 0 }
+    func setWardToday(_ value: Double) { wardDay2 = todayKey(); wardPercent = value }
+    func isFavSurah(_ n: Int) -> Bool {
+        favSurahsRaw.split(separator: ",").contains(Substring(String(n)))
+    }
+    func toggleFavSurah(_ n: Int) {
+        var set = Set(favSurahsRaw.split(separator: ",").map(String.init))
+        if set.contains(String(n)) { set.remove(String(n)) } else { set.insert(String(n)) }
+        favSurahsRaw = set.sorted().joined(separator: ",")
     }
     func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         let scaled = size * CGFloat(fontScale)
@@ -255,7 +323,14 @@ enum L10n {
     }
 }
 
-// MARK: - Card motion (preview: staggered entrance, re-armed per tab)
+// MARK: - Card motion (website values: rise 22pt, scale .985,
+// stagger 0.055s, 0.55s back.out(1.4) approximated by spring)
+
+struct ToastItem: Identifiable {
+    let id = UUID()
+    let text: String
+    let undo: (() -> Void)?
+}
 
 struct CardMotion: ViewModifier {
     @EnvironmentObject var store: Store
@@ -264,17 +339,11 @@ struct CardMotion: ViewModifier {
 
     func body(content: Content) -> some View {
         let active = store.motionActive && store.mCards
-        let strength = store.strengthFactor
-        let offsetY: CGFloat = !shown && active
-            ? (store.cardStyle == "rise" ? 26 * strength : 0) : 0
-        let scale: CGFloat = !shown && active
-            ? (store.cardStyle == "zoom" ? 1 - 0.08 * strength : 1) : 1
-        let flip: Double = !shown && active && store.cardStyle == "flip" ? -14 * strength : 0
+        let power = store.motionPower / 70.0
         return content
             .opacity(shown || !active ? 1 : 0)
-            .offset(y: offsetY)
-            .scaleEffect(scale)
-            .rotation3DEffect(.degrees(flip), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
+            .offset(y: shown || !active ? 0 : 22 * power)
+            .scaleEffect(shown || !active ? 1 : 0.985)
             .onAppear { arm() }
             .onChange(of: store.tab) { _ in
                 shown = false
@@ -285,11 +354,9 @@ struct CardMotion: ViewModifier {
     }
     private func arm() {
         guard store.motionActive && store.mCards else { shown = true; return }
-        let base: Double = store.motionStyle == "calm" ? 0.7 : (store.motionStyle == "spring" ? 0.5 : 0.55)
-        let duration = base * store.speedFactor
-        let delay = Double(min(index, 10)) * 0.06 * store.speedFactor
+        let delay = Double(min(index, 12)) * 0.055 * store.speedFactor
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-            withAnimation(.spring(response: duration, dampingFraction: store.motionStyle == "spring" ? 0.68 : 0.86)
+            withAnimation(.spring(response: 0.55 * store.speedFactor, dampingFraction: 0.72)
                 .delay(delay)) { shown = true }
         }
     }
@@ -297,20 +364,14 @@ struct CardMotion: ViewModifier {
 
 extension View {
     func cardMotion(_ index: Int) -> some View { modifier(CardMotion(index: index)) }
-    func fajrCard(_ store: Store) -> some View {
-        self.background(
-            RoundedRectangle(cornerRadius: CGFloat(store.cardRadius), style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                .shadow(color: Color.black.opacity(0.06), radius: 10, x: 0, y: 4)
-        )
-    }
+    func fajrCard(_ store: Store) -> some View { self }
 }
 
 struct PressStyle: ButtonStyle {
     @EnvironmentObject var store: Store
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && store.motionActive && store.mPress ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed && store.motionActive && store.mPress ? 0.985 : 1)
             .animation(.spring(response: 0.3, dampingFraction: 0.8), value: configuration.isPressed)
     }
 }
@@ -419,9 +480,8 @@ struct FajrApp: App {
             RootView()
                 .environmentObject(store)
                 .environment(\.layoutDirection, .rightToLeft)
-                .preferredColorScheme(store.appearance == "dark" ? .dark
-                                      : (store.appearance == "light" ? .light : nil))
-                .tint(store.palette.accent)
+                .preferredColorScheme(store.appearance == "dark" ? .dark : .light)
+                .tint(DS.green700)
         }
     }
 }
@@ -429,67 +489,89 @@ struct FajrApp: App {
 struct RootView: View {
     @EnvironmentObject var store: Store
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var scheme
+
+    private var titles: [(String, String)] {
+        [("صباح النور", "\(store.cityName) · رفيقك من الفجر إلى العشاء"),
+         ("المواقيت", "صلوات اليوم والقبلة"),
+         ("المصحف", "بحث وقراءة ووِرد يومي"),
+         ("الأذكار", "حصنك في الصباح والمساء"),
+         ("الإعدادات", "المظهر والحركة والمنبهات")]
+    }
+
     var body: some View {
+        let theme = Theme(scheme: scheme)
         ZStack {
-            TabView(selection: $store.tab) {
-                HomeView()
-                    .tabItem { Label(store.t("home"), systemImage: "sunrise.fill") }
-                    .toolbar(.hidden, for: .tabBar)
-                    .tag(0)
-                PrayerTimesView()
-                    .tabItem { Label(store.t("times"), systemImage: "clock.fill") }
-                    .toolbar(.hidden, for: .tabBar)
-                    .tag(1)
-                MushafView()
-                    .tabItem { Label(store.t("mushaf"), systemImage: "book.fill") }
-                    .toolbar(.hidden, for: .tabBar)
-                    .tag(2)
-                AdhkarView()
-                    .tabItem { Label(store.t("adhkar"), systemImage: "hands.sparkles.fill") }
-                    .toolbar(.hidden, for: .tabBar)
-                    .tag(3)
-                SettingsView()
-                    .tabItem { Label(store.t("settings"), systemImage: "gearshape.fill") }
-                    .toolbar(.hidden, for: .tabBar)
-                    .tag(4)
+            VStack(spacing: 0) {
+                header(theme)
+                TabView(selection: $store.tab) {
+                    HomeView().tag(0)
+                    PrayerTimesView().tag(1)
+                    MushafView().tag(2)
+                    AdhkarView().tag(3)
+                    SettingsView().tag(4)
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .animation(store.motionActive && store.mPage
+                           ? .spring(response: 0.42, dampingFraction: 0.9) : nil,
+                           value: store.tab)
             }
-            if store.innerPageCount == 0 && !store.focusMode {
+            .background(theme.bg)
+            if store.innerPageCount == 0 && !store.focusWard && store.focusAdhkarCategory == nil {
                 VStack {
                     Spacer()
-                    Group { if store.barStyle == "google" { GoogleNavBar() } else { FajrTabBar() } }
-                        .padding(.bottom, 8)
+                    Group { if store.barStyle == "fajr" { FajrTabBar() } else { GoogleNavBar() } }
+                        .padding(.bottom, 12)
                 }
                 .ignoresSafeArea(.keyboard)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            if let toast = store.toast {
-                VStack {
-                    Spacer()
-                    HStack(spacing: 14) {
-                        Text(toast).font(store.font(14, .semibold)).foregroundColor(.white)
-                        if store.toastUndo != nil {
-                            Button("تراجع") { store.toastUndo?(); store.toast = nil; store.toastUndo = nil }
-                                .font(store.font(14, .bold)).foregroundColor(store.palette.accent)
+            if !store.toasts.isEmpty {
+                VStack(spacing: 8) {
+                    ForEach(store.toasts) { item in
+                        HStack(spacing: 12) {
+                            Image(systemName: "sparkles")
+                                .foregroundColor(DS.amberLight)
+                            Text(item.text).font(store.font(14, .semibold))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if let undo = item.undo {
+                                Button("تراجع") { undo(); store.dismissToast(item) }
+                                    .font(store.font(14, .bold))
+                                    .foregroundColor(DS.amberLight)
+                            }
                         }
+                        .padding(.horizontal, 16).padding(.vertical, 13)
+                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(DS.green900)
+                            .shadow(color: Color.black.opacity(0.25), radius: 14, y: 6))
+                        .transition(.move(edge: .top).combined(with: .opacity))
                     }
-                    .padding(.horizontal, 18).padding(.vertical, 12)
-                    .background(Capsule().fill(store.palette.primary))
-                    .shadow(radius: 10, y: 4)
-                    .padding(.bottom, 108)
+                    Spacer()
                 }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                
+                .padding(.horizontal, 18).padding(.top, 8)
+                .zIndex(20)
             }
-            if store.showIntro {
-                IntroView { withAnimation(.easeOut(duration: 0.45)) { store.showIntro = false } }
-                    .transition(.opacity)
-                    .zIndex(10)
+            if store.focusWard {
+                WardFocusView().zIndex(30)
+                    .transition(.opacity.combined(with: .scale(scale: 1.04)))
+            }
+            if let category = store.focusAdhkarCategory {
+                AdhkarFocusView(categoryIndex: category).zIndex(30)
+                    .transition(.opacity.combined(with: .scale(scale: 1.04)))
             }
         }
-        .onChange(of: store.showIntro) { showing in
-            if !showing { Notifications.requestAndReschedule(store: store) }
+        .sheet(isPresented: $store.showSearch) { QuickSearchSheet() }
+        .sheet(isPresented: $store.showAssistant) { AssistantSheet() }
+        .fullScreenCover(isPresented: $store.showStudio) { StudioSheet() }
+        .onChange(of: store.tab) { newTab in
+            if newTab == 3 { store.adhkarVisited = true }
+            store.previousTab = newTab
         }
-        .onAppear { store.syncWidgets() }
+        .onAppear {
+            store.syncWidgets()
+            Notifications.requestAndReschedule(store: store)
+        }
         .onChange(of: scenePhase) { phase in
             if phase == .active { store.syncWidgets() }
         }
@@ -501,105 +583,40 @@ struct RootView: View {
             case "settings": store.tab = 4
             default: store.tab = 0
             }
-            store.showIntro = false
         }
     }
-}
 
-// MARK: - Sunrise intro (approved preview)
-
-struct IntroView: View {
-    @EnvironmentObject var store: Store
-    var onDone: () -> Void
-    @State private var phase = 0
-    private let stars: [(CGFloat, CGFloat, CGFloat)] = {
-        var result: [(CGFloat, CGFloat, CGFloat)] = []
-        for i in 0..<70 {
-            let x = CGFloat((i * 137) % 100) / 100
-            let y = CGFloat((i * 89) % 45) / 100
-            let r = CGFloat(1 + (i % 3))
-            result.append((x, y, r))
-        }
-        return result
-    }()
-    var body: some View {
-        GeometryReader { geo in
+    private func header(_ theme: Theme) -> some View {
+        HStack(spacing: 12) {
             ZStack {
-                LinearGradient(colors: [hexColor(0x101840), hexColor(0x58346E), hexColor(0xF28C3C)],
-                               startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea()
-                ForEach(Array(stars.enumerated()), id: \.offset) { _, star in
-                    Circle().fill(Color.white)
-                        .frame(width: star.2, height: star.2)
-                        .position(x: star.0 * geo.size.width, y: star.1 * geo.size.height)
-                        .opacity(phase == 0 ? 0.9 : 0)
-                }
-                Circle()
-                    .fill(RadialGradient(colors: [hexColor(0xFFD66E), hexColor(0xF28C3C)],
-                                         center: .center, startRadius: 10, endRadius: 90))
-                    .frame(width: 170, height: 170)
-                    .shadow(color: hexColor(0xF28C3C).opacity(0.7), radius: 50)
-                    .position(x: geo.size.width / 2,
-                              y: geo.size.height * (phase == 0 ? 0.86 : 0.62))
-                MosqueSilhouette()
-                    .fill(hexColor(0x121430))
-                    .frame(width: geo.size.width, height: geo.size.height * 0.34)
-                    .position(x: geo.size.width / 2, y: geo.size.height * 0.83)
-                VStack(spacing: 14) {
-                    Spacer().frame(height: geo.size.height * 0.16)
-                    Text("فجر")
-                        .font(.system(size: 76, weight: .bold, design: .serif))
-                        .foregroundColor(.white)
-                        .opacity(phase >= 1 ? 1 : 0)
-                        .offset(y: phase >= 1 ? 0 : 24)
-                    Text("﴿وَقُرْآنَ الْفَجْرِ ۖ إِنَّ قُرْآنَ الْفَجْرِ كَانَ مَشْهُودًا﴾")
-                        .font(.system(size: 19, design: .serif))
-                        .foregroundColor(.white.opacity(0.92))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 32)
-                        .opacity(phase >= 2 ? 1 : 0)
-                    Spacer()
-                    Button("تخطي") { onDone() }
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 34).padding(.vertical, 12)
-                        .background(Capsule().fill(Color.white.opacity(0.22)))
-                        .padding(.bottom, 54)
-                        .opacity(phase >= 2 ? 1 : 0)
-                }
+                Circle().fill(LinearGradient(colors: [DS.green700, DS.green950],
+                                             startPoint: .top, endPoint: .bottom))
+                    .frame(width: 42, height: 42)
+                Text("ف").font(store.font(16, .bold)).foregroundColor(.white)
             }
-        }
-        .onAppear {
-            let speed = store.motionActive ? store.speedFactor : 0.4
-            withAnimation(.easeOut(duration: 1.6 * speed)) { phase = 1 }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9 * speed) {
-                withAnimation(.easeOut(duration: 0.8 * speed)) { phase = 2 }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(titles[store.tab].0).font(store.font(21, .bold))
+                    .foregroundColor(theme.ink)
+                Text(titles[store.tab].1).font(store.font(12.5))
+                    .foregroundColor(theme.ink2)
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0 * speed) { onDone() }
+            Spacer()
+            headerButton("magnifyingglass", theme) { store.showSearch = true }
+            headerButton("sparkles", theme) { store.showAssistant = true }
         }
-        .onTapGesture { onDone() }
+        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8)
+        .background(theme.bg)
     }
-}
-
-struct MosqueSilhouette: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        let w = rect.width, h = rect.height
-        p.addRect(CGRect(x: 0, y: h * 0.72, width: w, height: h * 0.28))
-        p.addRect(CGRect(x: w * 0.30, y: h * 0.42, width: w * 0.40, height: h * 0.34))
-        p.move(to: CGPoint(x: w * 0.34, y: h * 0.44))
-        p.addQuadCurve(to: CGPoint(x: w * 0.66, y: h * 0.44),
-                       control: CGPoint(x: w * 0.50, y: -h * 0.06))
-        p.closeSubpath()
-        p.addRect(CGRect(x: w * 0.492, y: h * 0.02, width: w * 0.016, height: h * 0.16))
-        for x in [w * 0.16, w * 0.84] {
-            p.addRect(CGRect(x: x - w * 0.026, y: h * 0.30, width: w * 0.052, height: h * 0.46))
-            p.move(to: CGPoint(x: x, y: h * 0.10))
-            p.addLine(to: CGPoint(x: x - w * 0.045, y: h * 0.32))
-            p.addLine(to: CGPoint(x: x + w * 0.045, y: h * 0.32))
-            p.closeSubpath()
-            p.addRect(CGRect(x: x - w * 0.05, y: h * 0.46, width: w * 0.10, height: h * 0.05))
+    private func headerButton(_ icon: String, _ theme: Theme,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundColor(theme.ink)
+                .frame(width: 42, height: 42)
+                .background(Circle().fill(theme.surface)
+                    .overlay(Circle().stroke(theme.border, lineWidth: 1)))
         }
-        return p
+        .buttonStyle(PressStyle())
     }
 }

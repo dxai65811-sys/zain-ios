@@ -1,340 +1,290 @@
 import SwiftUI
 
+// الرئيسية — website order: hero countdown, Noor Yawmak bento,
+// today achievement, duas carousel, quick access, Fajr studio.
 struct HomeView: View {
     @EnvironmentObject var store: Store
-    @State private var showFriday = false
-    @State private var showQibla = false
-    @State private var showSearch = false
-    @State private var showAssistant = false
-    @State private var showStudio = false
+    @Environment(\.colorScheme) private var scheme
+    @State private var duaPage = 0
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(spacing: 18) {
-                    header.cardMotion(0)
-                    nextPrayerCard.cardMotion(1)
-                    quickSections.cardMotion(2)
-                    AchievementCard().cardMotion(3)
-                    toolsRow.cardMotion(3)
-                    noorDay.cardMotion(3)
-                    wardCard.cardMotion(4)
-                    ayahCard.cardMotion(5)
-                    duasSection.cardMotion(6)
-                    Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
-                        .font(store.font(12))
-                        .foregroundColor(.secondary)
-                        .padding(.top, 4)
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 14).padding(.bottom, 104)
-            }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("فجر")
-            .navigationBarTitleDisplayMode(.inline)
-            .sheet(isPresented: $showFriday) { FridaySheet() }
-            .sheet(isPresented: $showSearch) { QuickSearchSheet() }
-            .sheet(isPresented: $showAssistant) { AssistantSheet() }
-            .sheet(isPresented: $showStudio) { StudioSheet() }
-            .sheet(isPresented: $showQibla) {
-                NavigationStack { QiblaView() }
-            }
+        let theme = Theme(scheme: scheme)
+        ScreenScroll {
+            hero.cardMotion(0)
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHead(title: "نور يومك", actionTitle: "وِردي") { store.tab = 3 }
+                bento(theme)
+            }.cardMotion(1)
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHead(title: "إنجاز اليوم", badge: "يُحسب مما تنجزه فعلًا")
+                AchievementCard()
+            }.cardMotion(2)
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHead(title: "أدعية", badge: "اسحب للتنقل")
+                duasCarousel
+            }.cardMotion(3)
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHead(title: "وصول سريع")
+                quickAccess(theme)
+            }.cardMotion(4)
+            studioCard.cardMotion(5)
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(greeting)
-                .font(store.font(26, .bold))
-            Text(dateLine)
-                .font(store.font(14))
-                .foregroundColor(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    private var greeting: String {
-        let hour = Calendar.current.component(.hour, from: Date())
-        return hour < 12 ? "صباح النور 🌅" : "مساء النور 🌙"
-    }
-    private var dateLine: String {
-        switch store.dateFormat {
-        case "hijri": return hijriString(Date(), timeZone: store.city.timeZone)
-        case "gregorian": return gregorianString(Date(), timeZone: store.city.timeZone)
-        default: return hijriString(Date(), timeZone: store.city.timeZone)
-            + " • " + gregorianString(Date(), timeZone: store.city.timeZone)
-        }
-    }
-
-    private var nextPrayerCard: some View {
+    private var hero: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let next = store.nextPrayer(at: context.date)
-            let remaining = max(0, next.1.timeIntervalSince(context.date))
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Label(store.t("nextPrayer"), systemImage: next.0.systemImage)
-                        .font(store.font(14, .semibold))
-                        .foregroundColor(.white.opacity(0.9))
-                    Spacer()
-                    Label(store.cityName, systemImage: "location.fill")
-                        .font(store.font(13))
-                        .foregroundColor(.white.opacity(0.85))
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(store.t(next.0.rawValue))
-                        .font(store.font(40, .bold))
-                        .foregroundColor(.white)
-                    Text(store.timeString(next.1))
-                        .font(store.font(20, .semibold))
-                        .foregroundColor(.white.opacity(0.9))
-                }
-                HStack(spacing: 10) {
-                    countdownTile(value: Int(remaining) / 3600, label: "ساعة")
-                    countdownTile(value: (Int(remaining) % 3600) / 60, label: "دقيقة")
-                    countdownTile(value: Int(remaining) % 60, label: "ثانية")
-                    Spacer()
-                    Button {
-                        store.tab = 1
-                    } label: {
-                        Text("كل المواقيت")
-                            .font(store.font(14, .bold))
-                            .foregroundColor(store.palette.primary)
-                            .padding(.horizontal, 16).padding(.vertical, 10)
-                            .background(Capsule().fill(Color.white))
+            let remaining = max(0, Int(next.1.timeIntervalSince(context.date)))
+            let times = store.times(on: context.date)
+            let ordered = times.ordered.filter { $0.prayer.isPrayer }
+            let previous = ordered.last { $0.time <= context.date }?.time
+                ?? next.1.addingTimeInterval(-6 * 3600)
+            let span = max(next.1.timeIntervalSince(previous), 1)
+            let progress = min(max(context.date.timeIntervalSince(previous) / span, 0), 1)
+            ZStack(alignment: .bottom) {
+                LinearGradient(colors: [DS.green950, DS.green800, hexColor(0x7A4A14)],
+                               startPoint: .top, endPoint: .bottom)
+                Circle()
+                    .fill(RadialGradient(colors: [DS.amberLight, DS.amber.opacity(0)],
+                                         center: .center, startRadius: 4, endRadius: 90))
+                    .frame(width: 180, height: 180)
+                    .offset(y: 120)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("\(gregorianString(context.date, timeZone: store.city.timeZone)) · \(hijriString(context.date, timeZone: store.city.timeZone))")
+                            .font(store.font(13, .semibold)).foregroundColor(.white.opacity(0.85))
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                        Spacer()
+                        Text(store.cityName)
+                            .font(store.font(12, .bold)).foregroundColor(DS.amberPale)
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(Capsule().fill(Color.white.opacity(0.16)))
                     }
-                    .buttonStyle(PressStyle())
+                    Text("صلاة \(store.t(next.0.rawValue)) بعد")
+                        .font(store.font(15, .bold)).foregroundColor(DS.amberLight)
+                    Text(String(format: "%d:%02d:%02d", remaining / 3600,
+                                (remaining % 3600) / 60, remaining % 60))
+                        .font(.system(size: 56, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                        .monospacedDigit()
+                        .contentTransition(store.mNumbers && store.motionActive
+                                           ? .numericText() : .identity)
+                    Text("الأذان \(store.timeString(next.1)) · \(store.cityName)")
+                        .font(store.font(14)).foregroundColor(.white.opacity(0.88))
+                    DSProgress(value: progress, color: DS.amberLight,
+                               track: Color.white.opacity(0.22))
+                    HStack {
+                        Text(previousLabel(times: times, now: context.date))
+                            .font(store.font(12)).foregroundColor(.white.opacity(0.75))
+                        Spacer()
+                        Text(store.t(next.0.rawValue))
+                            .font(store.font(12, .bold)).foregroundColor(DS.amberLight)
+                    }
+                    HStack(spacing: 10) {
+                        FajrButton(title: "كل المواقيت", kind: .amber) { store.tab = 1 }
+                        FajrButton(title: "أذكار الصباح", kind: .glass) {
+                            store.adhkarCategory = 0
+                            store.tab = 3
+                        }
+                    }
+                    .padding(.top, 4)
                 }
+                .padding(22)
             }
-            .padding(20)
-            .background(
-                RoundedRectangle(cornerRadius: CGFloat(store.cardRadius) + 6, style: .continuous)
-                    .fill(LinearGradient(colors: [store.palette.primary, store.palette.accent],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .shadow(color: store.palette.primary.opacity(0.35), radius: 16, y: 8)
-            )
+            .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+            .shadow(color: DS.green950.opacity(0.35), radius: 18, y: 10)
         }
     }
-    private func countdownTile(value: Int, label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(String(format: "%02d", value))
-                .font(store.font(22, .bold))
-                .foregroundColor(.white)
-                .monospacedDigit()
-                .contentTransition(store.mNumbers && store.motionActive ? .numericText() : .identity)
-            Text(label).font(store.font(11)).foregroundColor(.white.opacity(0.85))
-        }
-        .frame(width: 62, height: 58)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.18)))
+    private func previousLabel(times: DayPrayerTimes, now: Date) -> String {
+        let previous = times.ordered.filter { $0.prayer.isPrayer && $0.time <= now }.last
+        return previous.map { store.t($0.prayer.rawValue) } ?? "العشاء"
     }
 
-    private var quickSections: some View {
-        let items: [(String, String, Color, Int)] = [
-            ("المواقيت", "clock.fill", hexColor(0x0B5CAD), 1),
-            ("المصحف", "book.fill", hexColor(0x0E8A6D), 2),
-            ("الأذكار", "hands.sparkles.fill", hexColor(0xE8842C), 3),
-            ("الإعدادات", "gearshape.fill", hexColor(0x6D4AC8), 4)
+    private func bento(_ theme: Theme) -> some View {
+        let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
+        let ayah = FajrData.ayahs[day % FajrData.ayahs.count]
+        return HStack(alignment: .top, spacing: 12) {
+            Button {
+                store.selectedAyahText = ayah.0
+                store.selectedAyahSource = ayah.1
+                store.studioKind = 4
+                store.showStudio = true
+            } label: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("آية اليوم", systemImage: "sparkles")
+                        .font(store.font(14, .bold)).foregroundColor(DS.amberLight)
+                    Text(ayah.0)
+                        .font(store.ayahFont(24)).lineSpacing(8)
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.leading)
+                    Text(ayah.1).font(store.font(13)).foregroundColor(.white.opacity(0.8))
+                    Spacer(minLength: 0)
+                    Label("اضغط لصنع فيديو منها", systemImage: "video.fill")
+                        .font(store.font(12, .semibold)).foregroundColor(DS.amberPale)
+                }
+                .padding(18)
+                .frame(maxWidth: .infinity, minHeight: 248, alignment: .topLeading)
+                .background(RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(LinearGradient(colors: [DS.green900, DS.green700],
+                                         startPoint: .top, endPoint: .bottom)))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .frame(maxWidth: .infinity)
+            VStack(spacing: 12) {
+                Button { store.tab = 2 } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("وِرد اليوم", systemImage: "book.fill")
+                            .font(store.font(14, .bold)).foregroundColor(DS.green700)
+                        Text("\(Int(store.wardToday() * 100))٪")
+                            .font(store.font(28, .bold)).foregroundColor(theme.ink)
+                            .contentTransition(store.mNumbers && store.motionActive
+                                               ? .numericText() : .identity)
+                        Text("سورة \(bookmarkSurahName) · الآية \(store.bookmarkAyah)")
+                            .font(store.font(12)).foregroundColor(theme.ink2)
+                            .lineLimit(2).multilineTextAlignment(.leading)
+                        DSProgress(value: store.wardToday(), color: DS.green600,
+                                   track: theme.surface2)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, minHeight: 118, alignment: .topLeading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle()).dsCard(theme, radius: 28)
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("سلسلة الأيام", systemImage: "flame.fill")
+                        .font(store.font(14, .bold)).foregroundColor(DS.orange)
+                    Text("\(store.streakCount) \(store.streakCount == 1 ? "يوم" : "أيام")")
+                        .font(store.font(28, .bold)).foregroundColor(theme.ink)
+                    Text(store.streakCount > 0 ? "أذكار دون انقطاع" : "أكمل وِرد أذكار لتبدأ سلسلتك")
+                        .font(store.font(12)).foregroundColor(theme.ink2)
+                        .multilineTextAlignment(.leading)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, minHeight: 118, alignment: .topLeading)
+                .dsCard(theme, radius: 28)
+            }
+            .frame(width: 150)
+        }
+    }
+    private var bookmarkSurahName: String {
+        QuranNames.names[safe: store.bookmarkSurah - 1] ?? "الكهف"
+    }
+
+    private var duasCarousel: some View {
+        let duas = Array(FajrData.duas.prefix(3))
+        return VStack(spacing: 10) {
+            TabView(selection: $duaPage) {
+                ForEach(Array(duas.enumerated()), id: \.offset) { index, dua in
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(dua.0).font(store.font(15, .bold)).foregroundColor(DS.amberLight)
+                        Text(dua.1).font(store.ayahFont(23)).lineSpacing(8)
+                            .foregroundColor(.white)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        FajrButton(title: "اصنع فيديو", icon: "video.fill", kind: .glass) {
+                            store.selectedAyahText = dua.1
+                            store.selectedAyahSource = dua.0
+                            store.studioKind = 1
+                            store.showStudio = true
+                        }
+                        .frame(width: 170)
+                    }
+                    .padding(20)
+                    .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
+                    .background(RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .fill(LinearGradient(
+                            colors: index == 1
+                                ? [hexColor(0x5C3A10), hexColor(0x8A5A10)]
+                                : [DS.green900, DS.green700],
+                            startPoint: .top, endPoint: .bottom)))
+                    .padding(.horizontal, 2)
+                    .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .frame(height: 214)
+            HStack(spacing: 6) {
+                ForEach(0..<duas.count, id: \.self) { i in
+                    Capsule()
+                        .fill(i == duaPage ? DS.amber : Color.secondary.opacity(0.3))
+                        .frame(width: i == duaPage ? 22 : 7, height: 7)
+                        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: duaPage)
+                }
+            }
+        }
+    }
+
+    private func quickAccess(_ theme: Theme) -> some View {
+        let items: [(String, String, Color, () -> Void)] = [
+            ("القبلة", "location.north.fill", DS.orange, { store.tab = 1 }),
+            ("السبحة", "circle.dotted.circle", DS.green700, { store.tab = 3 }),
+            ("تركيز الوِرد", "eye.fill", hexColor(0x1D5A6E),
+             { withAnimation { store.focusWard = true } }),
+            ("المساعد", "sparkles", hexColor(0x5B5EA6), { store.showAssistant = true })
         ]
         return HStack(spacing: 12) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                Button { store.tab = item.3 } label: {
-                    VStack(spacing: 8) {
+                Button(action: item.3) {
+                    VStack(spacing: 9) {
                         Image(systemName: item.1)
                             .font(.system(size: 22, weight: .semibold))
                             .foregroundColor(.white)
-                            .frame(width: 50, height: 50)
-                            .background(RoundedRectangle(cornerRadius: 16).fill(item.2))
-                        Text(item.0).font(store.font(13, .semibold)).foregroundColor(.primary)
+                            .frame(width: 52, height: 52)
+                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(item.2))
+                        Text(item.0).font(store.font(13, .semibold))
+                            .foregroundColor(theme.ink).lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
+                    .frame(maxWidth: .infinity).padding(.vertical, 16)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(PressStyle())
-                .fajrCard(store)
+                .buttonStyle(PressStyle()).dsCard(theme, radius: 20)
             }
         }
     }
 
-    private var noorDay: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("نور يومك").font(store.font(19, .bold))
-            HStack(alignment: .top, spacing: 12) {
-                Button { store.addSalawat() } label: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("الصلاة على النبي ﷺ", systemImage: "heart.fill")
-                            .font(store.font(14, .bold)).foregroundColor(.white)
-                        Text(store.salawatText)
-                            .font(store.ayahFont(16)).foregroundColor(.white)
-                            .multilineTextAlignment(.leading)
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text("\(store.salawatToday())")
-                                .font(store.font(34, .bold)).foregroundColor(.white)
-                                .contentTransition(store.mNumbers && store.motionActive ? .numericText() : .identity)
-                            Text("من \(store.salawatGoal)")
-                                .font(store.font(13)).foregroundColor(.white.opacity(0.85))
-                        }
-                        ProgressView(value: Double(min(store.salawatToday(), store.salawatGoal)),
-                                     total: Double(max(store.salawatGoal, 1)))
-                            .tint(.white)
-                        Text("اضغط للعدّ").font(store.font(12)).foregroundColor(.white.opacity(0.85))
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: CGFloat(store.cardRadius))
-                        .fill(LinearGradient(colors: [hexColor(0x6D4AC8), hexColor(0x9B5DE5)],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing)))
+    private var studioCard: some View {
+        Button { store.showStudio = true } label: {
+            HStack(spacing: 16) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(LinearGradient(colors: [DS.green800, DS.amber],
+                                             startPoint: .top, endPoint: .bottom))
+                        .frame(width: 64, height: 112)
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 22)).foregroundColor(.white)
                 }
-                .buttonStyle(PressStyle())
-                VStack(spacing: 12) {
-                    Button { showQibla = true } label: {
-                        VStack(spacing: 6) {
-                            ZStack {
-                                Circle().stroke(Color.secondary.opacity(0.3), lineWidth: 2)
-                                    .frame(width: 58, height: 58)
-                                Image(systemName: "location.north.fill")
-                                    .foregroundColor(store.palette.accent)
-                                    .rotationEffect(.degrees(store.calculator.qiblaBearing))
-                                Text("ش").font(store.font(10, .bold)).offset(y: -22)
-                            }
-                            Text("القبلة \(Int(store.calculator.qiblaBearing.rounded()))°")
-                                .font(store.font(13, .semibold)).foregroundColor(.primary)
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Text("استوديو فجر").font(store.font(19, .bold)).foregroundColor(.white)
+                        Text("جديد").font(store.font(11, .bold))
+                            .foregroundColor(hexColor(0x4A2E05))
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Capsule().fill(DS.amberLight))
                     }
-                    .buttonStyle(PressStyle()).fajrCard(store)
-                    Button { showFriday = true } label: {
-                        VStack(spacing: 5) {
-                            Image(systemName: "calendar.badge.clock")
-                                .font(.system(size: 24)).foregroundColor(hexColor(0x0E8A6D))
-                            Text("الجمعة القادمة")
-                                .font(store.font(13, .bold)).foregroundColor(.primary)
-                            Text(fridayText)
-                                .font(store.font(12)).foregroundColor(.secondary)
-                                .multilineTextAlignment(.center)
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    }
-                    .buttonStyle(PressStyle()).fajrCard(store)
-                }
-                .frame(width: 132)
-            }
-        }
-    }
-    private var toolsRow: some View {
-        HStack(spacing: 12) {
-            toolButton("بحث سريع", "magnifyingglass", hexColor(0x0B5CAD)) { showSearch = true }
-            toolButton("مساعد فجر", "sparkles", hexColor(0x9B5DE5)) { showAssistant = true }
-            toolButton("استوديو فجر", "video.fill", hexColor(0xE8842C)) { showStudio = true }
-        }
-    }
-    private func toolButton(_ title: String, _ icon: String, _ color: Color,
-                            action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 22, weight: .semibold))
-                    .foregroundColor(.white).frame(width: 50, height: 50)
-                    .background(RoundedRectangle(cornerRadius: 16).fill(color))
-                Text(title).font(store.font(13, .semibold)).foregroundColor(.primary)
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 14)
-        }
-        .buttonStyle(PressStyle()).fajrCard(store)
-    }
-    private var fridayText: String {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = store.city.timeZone
-        let today = cal.component(.weekday, from: Date())
-        let days = (6 - today + 7) % 7
-        if days == 0 { return "اليوم الجمعة" }
-        let date = cal.date(byAdding: .day, value: days, to: Date()) ?? Date()
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "ar")
-        f.timeZone = store.city.timeZone
-        f.dateFormat = "d MMMM"
-        return "بعد \(days) \(days == 1 ? "يوم" : "أيام") • \(f.string(from: date))"
-    }
-
-    private var wardCard: some View {
-        let hour = Calendar.current.component(.hour, from: Date())
-        let morning = hour < 15
-        let category = FajrData.categories[morning ? 0 : 1]
-        return Button { store.tab = 3 } label: {
-            HStack(spacing: 14) {
-                Image(systemName: category.icon)
-                    .font(.system(size: 26)).foregroundColor(.white)
-                    .frame(width: 56, height: 56)
-                    .background(RoundedRectangle(cornerRadius: 18).fill(category.color))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("وِردك الآن: \(category.title)")
-                        .font(store.font(17, .bold)).foregroundColor(.primary)
-                    Text("\(category.items.count) أذكار • ابدأ وِردك")
-                        .font(store.font(13)).foregroundColor(.secondary)
+                    Text("فيديو عمودي من آية أو دعاء")
+                        .font(store.font(16, .semibold)).foregroundColor(.white)
+                    Text("قوالب ٩:١٦ وحركة نص وتصدير فعلي من جهازك")
+                        .font(store.font(13)).foregroundColor(.white.opacity(0.82))
+                        .multilineTextAlignment(.leading)
                 }
                 Spacer()
-                Image(systemName: "chevron.left").foregroundColor(.secondary)
+                Image(systemName: "chevron.left").foregroundColor(.white.opacity(0.8))
             }
-            .padding(16)
+            .padding(18)
+            .background(RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(LinearGradient(colors: [DS.green950, DS.green800],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing)))
+            .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle()).fajrCard(store)
-    }
-
-    private var ayahCard: some View {
-        let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
-        let ayah = FajrData.ayahs[day % FajrData.ayahs.count]
-        return VStack(alignment: .leading, spacing: 10) {
-            Label("آية اليوم", systemImage: "sparkles")
-                .font(store.font(14, .bold)).foregroundColor(store.palette.accent)
-            Text(ayah.0)
-                .font(store.ayahFont(23))
-                .lineSpacing(CGFloat(store.lineSpacing))
-            Text(ayah.1).font(store.font(13)).foregroundColor(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .fajrCard(store)
-    }
-
-    private var duasSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("أدعية مختارة").font(store.font(19, .bold))
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(Array(FajrData.duas.enumerated()), id: \.offset) { _, dua in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(dua.0).font(store.font(15, .bold))
-                                .foregroundColor(store.palette.primary)
-                            Text(dua.1).font(store.ayahFont(17))
-                                .lineSpacing(CGFloat(store.lineSpacing))
-                        }
-                        .frame(width: 250, alignment: .leading)
-                        .padding(16)
-                        .fajrCard(store)
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-        }
+        .buttonStyle(PressStyle())
     }
 }
 
-struct FridaySheet: View {
-    @EnvironmentObject var store: Store
-    @Environment(\.dismiss) var dismiss
-    var body: some View {
-        NavigationStack {
-            List {
-                Section("سنن يوم الجمعة") {
-                    ForEach(FajrData.fridaySunan, id: \.self) { item in
-                        Label(item, systemImage: "checkmark.circle.fill")
-                            .font(store.font(16))
-                    }
-                }
-            }
-            .navigationTitle("يوم الجمعة")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("تم") { dismiss() }
-                }
-            }
-        }
-        .environment(\.layoutDirection, .rightToLeft)
+extension Array {
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
     }
 }

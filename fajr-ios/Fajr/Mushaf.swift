@@ -27,197 +27,285 @@ final class QuranStore: ObservableObject {
     }
 }
 
+// المصحف — website order: continue hero, search + chips, surah
+// list (first 8 + expand), inline reader with selectable ayahs.
 struct MushafView: View {
     @EnvironmentObject var store: Store
+    @Environment(\.colorScheme) private var scheme
     @StateObject private var quran = QuranStore()
     @State private var search = ""
-
-    var filtered: [Surah] {
-        let query = search.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return quran.surahs }
-        return quran.surahs.filter {
-            $0.name.contains(query) || $0.en.lowercased().contains(query.lowercased())
-                || String($0.n) == query
-        }
-    }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(spacing: 14) {
-                    continueCard.cardMotion(0)
-                    if quran.surahs.isEmpty {
-                        VStack(spacing: 10) {
-                            ProgressView()
-                            Text("جارٍ تحميل المصحف…").font(store.font(15)).foregroundColor(.secondary)
-                        }
-                        .padding(.top, 60)
-                    } else {
-                        ForEach(Array(filtered.enumerated()), id: \.element.id) { index, surah in
-                            NavigationLink { SurahReader(surah: surah).hideFajrBar() } label: {
-                                HStack(spacing: 14) {
-                                    ZStack {
-                                        Image(systemName: "diamond")
-                                            .font(.system(size: 46))
-                                            .foregroundColor(store.palette.accent)
-                                        Text("\(surah.n)").font(store.font(14, .bold))
-                                    }
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text("سورة \(surah.name)")
-                                            .font(store.ayahFont(21)).foregroundColor(.primary)
-                                        Text("\(surah.en) • \(surah.type == "Meccan" ? "مكية" : "مدنية") • \(surah.ayahs.count) آية")
-                                            .font(store.font(13)).foregroundColor(.secondary)
-                                    }
-                                    Spacer()
-                                    if surah.n == store.bookmarkSurah {
-                                        Image(systemName: "bookmark.fill")
-                                            .foregroundColor(store.palette.accent)
-                                    }
-                                    Image(systemName: "chevron.left").foregroundColor(.secondary)
-                                }
-                                .padding(.horizontal, 16).padding(.vertical, 12)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(PressStyle())
-                            .fajrCard(store)
-                            .cardMotion(min(index, 8))
-                        }
-                        if filtered.isEmpty {
-                            Text("لا توجد سورة مطابقة لبحثك")
-                                .font(store.font(15)).foregroundColor(.secondary)
-                                .padding(.top, 40)
-                        }
-                    }
-                }
-                .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 104)
-            }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle(store.t("mushaf"))
-            .searchable(text: $search, prompt: "ابحث باسم السورة أو رقمها")
-            .onAppear { quran.load() }
-        }
-    }
-
-    private var continueCard: some View {
-        Group {
-            if let surah = quran.surahs.first(where: { $0.n == store.bookmarkSurah }) {
-                NavigationLink { SurahReader(surah: surah, startAyah: store.bookmarkAyah).hideFajrBar() } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: "bookmark.fill")
-                            .font(.system(size: 26)).foregroundColor(.white)
-                            .frame(width: 54, height: 54)
-                            .background(RoundedRectangle(cornerRadius: 18).fill(store.palette.accent))
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("أكمل القراءة").font(store.font(17, .bold)).foregroundColor(.primary)
-                            Text("سورة \(surah.name) • الآية \(store.bookmarkAyah)")
-                                .font(store.font(14)).foregroundColor(.secondary)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.left").foregroundColor(.secondary)
-                    }
-                    .padding(16).contentShape(Rectangle())
-                }
-                .buttonStyle(PressStyle()).fajrCard(store)
-            } else {
-                HStack(spacing: 14) {
-                    Image(systemName: "book.fill")
-                        .font(.system(size: 26)).foregroundColor(.white)
-                        .frame(width: 54, height: 54)
-                        .background(RoundedRectangle(cornerRadius: 18).fill(store.palette.accent))
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("المصحف كاملًا").font(store.font(17, .bold))
-                        Text("١١٤ سورة • ٦٢٣٦ آية").font(store.font(14)).foregroundColor(.secondary)
-                    }
-                    Spacer()
-                }
-                .padding(16).fajrCard(store)
-            }
-        }
-    }
-}
-
-struct SurahReader: View {
-    @EnvironmentObject var store: Store
-    let surah: Surah
-    var startAyah: Int = 1
+    @State private var chip = "all"
+    @State private var expanded = false
+    @State private var selectedSurah = 112
+    @State private var selectedAyah = 1
     @State private var fontSize = 26.0
 
+    private var filtered: [Surah] {
+        var list = quran.surahs
+        switch chip {
+        case "fav": list = list.filter { store.isFavSurah($0.n) }
+        case "short": list = list.filter { $0.ayahs.count <= 20 }
+        case "juz15": list = list.filter { $0.n == 17 || $0.n == 18 }
+        default: break
+        }
+        let query = search.trimmingCharacters(in: .whitespaces)
+        if !query.isEmpty {
+            list = list.filter {
+                $0.name.contains(query) || $0.en.lowercased().contains(query.lowercased())
+                    || String($0.n) == query
+            }
+        }
+        return list
+    }
+    private var visible: [Surah] {
+        expanded || !search.isEmpty || chip != "all" ? filtered : Array(filtered.prefix(8))
+    }
+    private var readerSurah: Surah? { quran.surahs.first { $0.n == selectedSurah } }
+
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 18) {
-                    if surah.n != 1 && surah.n != 9 {
-                        Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ")
-                            .font(store.ayahFont(28))
-                            .multilineTextAlignment(.center)
-                            .padding(.top, 8)
-                    }
-                    ForEach(Array(surah.ayahs.enumerated()), id: \.offset) { index, ayah in
-                        Button {
-                            store.bookmarkSurah = surah.n
-                            store.bookmarkAyah = index + 1
-                            store.haptic()
-                            store.showToast("حُفظ موضعك: سورة \(surah.name) الآية \(index + 1)")
-                        } label: {
-                            HStack(alignment: .top, spacing: 12) {
-                                Text(ayah)
-                                    .font(store.ayahFont(CGFloat(fontSize)))
-                                    .lineSpacing(CGFloat(store.lineSpacing) + 8)
-                                    .multilineTextAlignment(.leading)
-                                    .foregroundColor(.primary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                ZStack {
-                                    Image(systemName: "diamond")
-                                        .font(.system(size: 40))
-                                        .foregroundColor(store.palette.accent)
-                                    Text("\(index + 1)").font(store.font(12, .bold))
-                                }
-                            }
-                            .padding(16)
-                            .background(RoundedRectangle(cornerRadius: CGFloat(store.cardRadius))
-                                .fill(store.bookmarkSurah == surah.n && store.bookmarkAyah == index + 1
-                                      ? store.palette.accent.opacity(0.14)
-                                      : Color(uiColor: .secondarySystemGroupedBackground)))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(PressStyle())
-                        .id(index + 1)
-                    }
-                    Text("اضغط أي آية لحفظ موضع القراءة")
-                        .font(store.font(13)).foregroundColor(.secondary)
-                        .padding(.bottom, 20)
-                }
-                .padding(.horizontal, 18).padding(.vertical, 14)
+        let theme = Theme(scheme: scheme)
+        ScreenScroll {
+            continueHero.cardMotion(0)
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHead(title: "ابحث في المصحف", badge: "١١٤ سورة")
+                searchField(theme)
+                ChipRow(options: [("all", "كل السور"), ("fav", "المفضلة"),
+                                  ("short", "قصار السور"), ("juz15", "الجزء ١٥"),
+                                  ("last", "آخر قراءة")],
+                        selection: $chip)
+                surahList(theme)
+            }.cardMotion(1)
+            if let surah = readerSurah {
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHead(title: "القراءة", badge: "سورة \(surah.name)")
+                    reader(surah, theme)
+                }.cardMotion(2)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("سورة \(surah.name)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Menu {
-                        Button("تكبير الخط", systemImage: "textformat.size.larger") {
-                            fontSize = min(fontSize + 3, 44)
-                        }
-                        Button("تصغير الخط", systemImage: "textformat.size.smaller") {
-                            fontSize = max(fontSize - 3, 18)
-                        }
-                        Button("حفظ أول السورة", systemImage: "bookmark") {
-                            store.bookmarkSurah = surah.n
-                            store.bookmarkAyah = 1
-                            store.showToast("حُفظ موضعك في سورة \(surah.name)")
-                        }
-                    } label: {
-                        Image(systemName: "textformat.size")
+        }
+        .onAppear { quran.load() }
+        .onChange(of: chip) { value in
+            if value == "last" {
+                selectedSurah = store.bookmarkSurah
+                selectedAyah = store.bookmarkAyah
+                chip = "all"
+            }
+        }
+    }
+
+    private var continueHero: some View {
+        ZStack(alignment: .topLeading) {
+            LinearGradient(colors: [DS.green950, DS.green700],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle().stroke(DS.amber.opacity(0.35), lineWidth: 1.5)
+                .frame(width: 170, height: 170).offset(x: -60, y: -80)
+            Circle().stroke(DS.amber.opacity(0.2), lineWidth: 1.5)
+                .frame(width: 240, height: 240).offset(x: -90, y: -110)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("أكمل من حيث وقفت")
+                    .font(store.font(12, .bold)).foregroundColor(DS.amberPale)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Capsule().fill(Color.white.opacity(0.16)))
+                Text("سورة \(QuranNames.names[safe: store.bookmarkSurah - 1] ?? "الكهف") · الآية \(store.bookmarkAyah)")
+                    .font(store.ayahFont(26)).foregroundColor(.white)
+                Text("أنجزت \(Int(store.wardToday() * 100))٪ من وِرد اليوم")
+                    .font(store.font(14)).foregroundColor(.white.opacity(0.85))
+                DSProgress(value: store.wardToday(), color: DS.amberLight,
+                           track: Color.white.opacity(0.22))
+                HStack(spacing: 10) {
+                    FajrButton(title: "تابع القراءة", kind: .amber) {
+                        selectedSurah = store.bookmarkSurah
+                        selectedAyah = store.bookmarkAyah
+                        store.haptic()
+                    }
+                    FajrButton(title: "تركيز", kind: .glass) {
+                        withAnimation { store.focusWard = true }
                     }
                 }
             }
-            .onAppear {
-                if startAyah > 1 {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        withAnimation { proxy.scrollTo(startAyah, anchor: .top) }
-                    }
+            .padding(22)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+        .shadow(color: DS.green950.opacity(0.3), radius: 16, y: 9)
+    }
+
+    private func searchField(_ theme: Theme) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundColor(theme.ink3)
+            TextField("ابحث باسم السورة أو رقمها", text: $search)
+                .font(store.font(16)).foregroundColor(theme.ink)
+            if !search.isEmpty {
+                Button { search = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundColor(theme.ink3)
                 }
             }
         }
+        .padding(.horizontal, 18).padding(.vertical, 14)
+        .background(Capsule().fill(theme.surface)
+            .overlay(Capsule().stroke(theme.border, lineWidth: 1)))
+    }
+
+    private func surahList(_ theme: Theme) -> some View {
+        VStack(spacing: 0) {
+            if quran.surahs.isEmpty {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("جارٍ تحميل المصحف…").font(store.font(15)).foregroundColor(theme.ink2)
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 28)
+            } else if visible.isEmpty {
+                Text(chip == "fav" ? "لا سور مفضلة بعد — اضغط نجمة أي سورة"
+                     : "لا توجد سورة مطابقة لبحثك")
+                    .font(store.font(15)).foregroundColor(theme.ink2)
+                    .frame(maxWidth: .infinity).padding(.vertical, 28)
+            } else {
+                ForEach(Array(visible.enumerated()), id: \.element.id) { index, surah in
+                    HStack(spacing: 12) {
+                        DiamondNumber(number: surah.n, filled: surah.n == selectedSurah)
+                        Button {
+                            selectedSurah = surah.n
+                            selectedAyah = 1
+                            store.haptic()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("سورة \(surah.name)")
+                                    .font(store.ayahFont(20)).foregroundColor(theme.ink)
+                                Text("\(surah.ayahs.count) آية · \(surah.type == "Meccan" ? "مكية" : "مدنية")")
+                                    .font(store.font(13)).foregroundColor(theme.ink2)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Button { store.toggleFavSurah(surah.n); store.haptic() } label: {
+                            Image(systemName: store.isFavSurah(surah.n) ? "star.fill" : "star")
+                                .foregroundColor(store.isFavSurah(surah.n) ? DS.amber : theme.ink3)
+                                .frame(width: 36, height: 36)
+                        }
+                        .buttonStyle(PressStyle())
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 13)).foregroundColor(theme.ink3)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    if index < visible.count - 1 {
+                        Divider().background(theme.border).padding(.leading, 72)
+                    }
+                }
+                if !expanded && search.isEmpty && chip == "all" && filtered.count > 8 {
+                    Divider().background(theme.border)
+                    Button {
+                        withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) {
+                            expanded = true
+                        }
+                    } label: {
+                        Text("عرض كل السور الـ١١٤")
+                            .font(store.font(15, .bold)).foregroundColor(DS.green700)
+                            .frame(maxWidth: .infinity).padding(.vertical, 15)
+                    }
+                    .buttonStyle(PressStyle())
+                }
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .dsCard(theme, radius: 28)
+    }
+
+    private func reader(_ surah: Surah, _ theme: Theme) -> some View {
+        VStack(spacing: 16) {
+            VStack(spacing: 4) {
+                Text("سورة \(surah.name)").font(store.ayahFont(27)).foregroundColor(theme.ink)
+                Text("\(surah.type == "Meccan" ? "مكية" : "مدنية") · \(surah.ayahs.count) آية")
+                    .font(store.font(13)).foregroundColor(theme.ink2)
+            }
+            if surah.n != 1 && surah.n != 9 {
+                Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ")
+                    .font(store.ayahFont(24)).foregroundColor(DS.green700)
+                    .multilineTextAlignment(.center)
+            }
+            LazyVStack(spacing: 10) {
+                ForEach(Array(surah.ayahs.enumerated()), id: \.offset) { index, ayah in
+                    Button {
+                        selectedAyah = index + 1
+                        store.bookmarkSurah = surah.n
+                        store.bookmarkAyah = index + 1
+                        store.selectedAyahText = ayah
+                        store.selectedAyahSource = "سورة \(surah.name) · الآية \(index + 1)"
+                        store.haptic()
+                        store.showToast("حُدّدت الآية \(index + 1) من سورة \(surah.name) للفيديو")
+                    } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            Text(ayah)
+                                .font(store.ayahFont(CGFloat(fontSize)))
+                                .lineSpacing(CGFloat(store.lineSpacing) + 8)
+                                .multilineTextAlignment(.leading)
+                                .foregroundColor(theme.ink)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            ZStack {
+                                Circle().fill(DS.amberPale).frame(width: 34, height: 34)
+                                Text("\(index + 1)").font(store.font(13, .bold))
+                                    .foregroundColor(hexColor(0x8A5A10))
+                            }
+                        }
+                        .padding(14)
+                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(selectedAyah == index + 1
+                                  ? DS.amberPale.opacity(scheme == .dark ? 0.18 : 0.8)
+                                  : theme.surface2.opacity(0.55)))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
+                }
+            }
+            HStack(spacing: 10) {
+                toolButton("تصغير الخط", "textformat.size.smaller", theme) {
+                    fontSize = max(fontSize - 2, 19)
+                }
+                toolButton("تكبير الخط", "textformat.size.larger", theme) {
+                    fontSize = min(fontSize + 2, 38)
+                }
+                toolButton("حفظ موضعي", "bookmark.fill", theme) {
+                    let oldSurah = store.bookmarkSurah
+                    let oldAyah = store.bookmarkAyah
+                    store.bookmarkSurah = surah.n
+                    store.bookmarkAyah = selectedAyah
+                    store.showToast("حُفظ موضعك: سورة \(surah.name) الآية \(selectedAyah)") {
+                        store.bookmarkSurah = oldSurah
+                        store.bookmarkAyah = oldAyah
+                    }
+                }
+            }
+            FajrButton(title: "فيديو من الآية المحددة", icon: "video.fill") {
+                if let ayah = surah.ayahs[safe: selectedAyah - 1] {
+                    store.selectedAyahText = ayah
+                    store.selectedAyahSource = "سورة \(surah.name) · الآية \(selectedAyah)"
+                }
+                store.studioKind = 4
+                store.showStudio = true
+            }
+            FajrButton(title: "أتممت وِرد اليوم", icon: "checkmark.circle.fill", kind: .soft) {
+                let old = store.wardToday()
+                store.setWardToday(1)
+                store.markStreakDay()
+                store.syncWidgets()
+                store.showToast("أتممت وِرد اليوم ✓") { store.setWardToday(old) }
+            }
+        }
+        .padding(20)
+        .dsCard(theme, radius: 28)
+    }
+    private func toolButton(_ title: String, _ icon: String, _ theme: Theme,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 18, weight: .semibold))
+                Text(title).font(store.font(12, .semibold)).lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundColor(theme.ink)
+            .frame(maxWidth: .infinity).padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(theme.surface2))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
     }
 }

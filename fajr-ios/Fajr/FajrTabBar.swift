@@ -1,69 +1,124 @@
 import SwiftUI
 
-// Fajr custom bar — explicit user request from the approved preview
-// (fjr-m-yn-lbr-ljdyd) and his video: floating transparent glass
-// capsule over the content, sliding grey oval lens, living icons
-// that animate once on selection, orange only on the selected tab.
-// 1.2 fixes: lens follows the selected button itself (matched
-// geometry, so RTL cannot invert it), one animation owner, icon
-// motion in a cancellable task, real Liquid Glass on iOS 26 with a
-// layered-material fallback below it, hidden on inner pages,
-// labels that scale instead of truncating, haptics only on a real
-// tap while motion is on.
+// Bars transferred from the website, with the latest order:
+// Google bar (Sakina distinctive style) is Fajr's primary bar —
+// selected tab expands into a coloured capsule with icon + name,
+// the rest icons only, spring motion, living icons on tap.
+// Fajr glass bar remains an option in Settings.
+
+struct TabItem {
+    let key: String
+    let icon: String
+    let color: Color
+}
+
+enum FajrTabs {
+    static let items: [TabItem] = [
+        TabItem(key: "home", icon: "house.fill", color: hexColor(0xD95D0E)),
+        TabItem(key: "times", icon: "clock.fill", color: hexColor(0x0B5CAD)),
+        TabItem(key: "mushaf", icon: "book.fill", color: hexColor(0x14614A)),
+        TabItem(key: "adhkar", icon: "moon.stars.fill", color: hexColor(0x5B5EA6)),
+        TabItem(key: "settings", icon: "slider.horizontal.3", color: hexColor(0x1D5A6E))
+    ]
+}
+
+struct GoogleNavBar: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.colorScheme) private var scheme
+    @Namespace private var pillSpace
+
+    var body: some View {
+        let theme = Theme(scheme: scheme)
+        HStack(spacing: 4) {
+            ForEach(Array(FajrTabs.items.enumerated()), id: \.offset) { index, item in
+                let selected = store.tab == index
+                Button {
+                    guard !selected else { return }
+                    if store.motionActive && store.mBar { store.haptic() }
+                    withAnimation(store.motionActive && store.mBar
+                                  ? .spring(response: 0.45, dampingFraction: 0.78) : nil) {
+                        store.tab = index
+                    }
+                } label: {
+                    HStack(spacing: 7) {
+                        AnimatedTabIcon(icon: item.icon, index: index,
+                                        selected: selected,
+                                        active: store.motionActive && store.mBar)
+                            .font(.system(size: 21, weight: .semibold))
+                        if selected {
+                            Text(store.t(item.key))
+                                .font(store.font(14, .bold))
+                                .lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                    }
+                    .foregroundColor(selected ? .white : theme.barIdle)
+                    .padding(.horizontal, selected ? 18 : 13)
+                    .padding(.vertical, 13)
+                    .background {
+                        if selected {
+                            Capsule().fill(item.color)
+                                .matchedGeometryEffect(id: "googlePill", in: pillSpace)
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(store.t(item.key))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(6)
+        .background(
+            Capsule()
+                .fill(theme.surface.opacity(0.92))
+                .overlay(Capsule().stroke(theme.border, lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.18), radius: 18, y: 8)
+        )
+        .padding(.horizontal, 14)
+    }
+}
 
 struct FajrTabBar: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) private var scheme
     @Namespace private var lensSpace
-    @ScaledMetric(relativeTo: .caption) private var iconSize: CGFloat = 21
-    @ScaledMetric(relativeTo: .caption2) private var labelSize: CGFloat = 11
-
-    private let items: [(key: String, icon: String)] = [
-        ("home", "sunrise.fill"),
-        ("times", "clock.fill"),
-        ("mushaf", "book.fill"),
-        ("adhkar", "hands.sparkles.fill"),
-        ("settings", "gearshape.fill")
-    ]
-    private let orange = Color(red: 0.95, green: 0.55, blue: 0.24)
-
-    private var barAnimation: Animation? {
-        store.motionActive && store.mBar
-            ? .spring(response: 0.42 * store.speedFactor, dampingFraction: 0.82)
-            : nil
-    }
 
     var body: some View {
+        let theme = Theme(scheme: scheme)
         HStack(spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+            ForEach(Array(FajrTabs.items.enumerated()), id: \.offset) { index, item in
+                let selected = store.tab == index
                 Button {
-                    guard store.tab != index else { return }
+                    guard !selected else { return }
                     if store.motionActive && store.mBar { store.haptic() }
-                    withAnimation(barAnimation) { store.tab = index }
+                    withAnimation(store.motionActive && store.mBar
+                                  ? .spring(response: 0.45, dampingFraction: 0.78) : nil) {
+                        store.tab = index
+                    }
                 } label: {
                     VStack(spacing: 3) {
-                        AnimatedTabIcon(icon: item.icon, index: index,
-                                        selected: store.tab == index,
-                                        active: store.motionActive && store.mBar)
-                            .font(.system(size: iconSize, weight: .semibold))
+                        ZStack(alignment: .topTrailing) {
+                            AnimatedTabIcon(icon: item.icon, index: index,
+                                            selected: selected,
+                                            active: store.motionActive && store.mBar)
+                                .font(.system(size: 24, weight: selected ? .bold : .regular))
+                            if index == 3 && !store.adhkarVisited {
+                                Circle().fill(DS.amber).frame(width: 8, height: 8)
+                                    .offset(x: 6, y: -3)
+                            }
+                        }
                         Text(store.t(item.key))
-                            .font(.system(size: labelSize, weight: .semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.65)
-                            .allowsTightening(true)
+                            .font(store.font(11.5, selected ? .bold : .semibold))
+                            .lineLimit(1).minimumScaleFactor(0.75)
                     }
-                    .foregroundColor(store.tab == index
-                                     ? orange
-                                     : (scheme == .dark
-                                        ? Color.white.opacity(0.72)
-                                        : Color.black.opacity(0.58)))
+                    .foregroundColor(selected ? theme.barSelected : theme.barIdle)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
+                    .padding(.vertical, 9)
                     .background {
-                        if store.tab == index {
-                            Capsule()
-                                .fill(Color.gray.opacity(scheme == .dark ? 0.36 : 0.20))
-                                .padding(.horizontal, 5)
+                        if selected {
+                            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                                .fill(theme.lens)
+                                .padding(.horizontal, 4)
                                 .matchedGeometryEffect(id: "fajrLens", in: lensSpace)
                         }
                     }
@@ -71,46 +126,35 @@ struct FajrTabBar: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(store.t(item.key))
-                .accessibilityAddTraits(store.tab == index ? .isSelected : [])
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(.vertical, 3)
+        .padding(5)
         .modifier(FajrGlassCapsule(scheme: scheme))
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 14)
     }
 }
 
-/// Real Liquid Glass where the system offers it (iOS 26), layered
-/// material with edge highlight and soft shadow below that. The
-/// fallback imitates the look; it is not system refraction.
 struct FajrGlassCapsule: ViewModifier {
     let scheme: ColorScheme
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content.glassEffect(.regular, in: Capsule())
         } else {
-            content
-                .background(
-                    Capsule()
-                        .fill(.ultraThinMaterial)
-                        .overlay(
-                            Capsule().fill(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(scheme == .dark ? 0.14 : 0.38),
-                                             Color.white.opacity(0.02)],
-                                    startPoint: .top, endPoint: .bottom)))
-                        .overlay(Capsule().stroke(
-                            Color.white.opacity(scheme == .dark ? 0.24 : 0.55),
-                            lineWidth: 1))
-                        .shadow(color: Color.black.opacity(scheme == .dark ? 0.35 : 0.14),
-                                radius: 18, y: 8)
-                )
+            content.background(
+                Capsule()
+                    .fill(scheme == .dark
+                          ? Color(red: 13/255, green: 42/255, blue: 32/255).opacity(0.55)
+                          : Color(red: 1, green: 253/255, blue: 248/255).opacity(0.72))
+                    .background(Capsule().fill(.ultraThinMaterial))
+                    .overlay(Capsule().stroke(Color.white.opacity(scheme == .dark ? 0.18 : 0.65),
+                                              lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.2), radius: 20, y: 9)
+            )
         }
     }
 }
 
-/// Marks an inner (pushed) page: the floating bar steps aside while
-/// any such page is on screen and returns on the section roots.
 struct HideFajrBar: ViewModifier {
     @EnvironmentObject var store: Store
     func body(content: Content) -> some View {
@@ -124,11 +168,8 @@ extension View {
     func hideFajrBar() -> some View { modifier(HideFajrBar()) }
 }
 
-/// One-shot living icon motion on selection, then it stops:
-/// home sun rises, clock hand turns, mushaf ribbon flips,
-/// adhkar hands sparkle, settings gear rotates. The wait lives in
-/// a task keyed to selection, so rapid taps cancel it cleanly and
-/// the icon always settles back.
+// Website living icons: jump up 7pt, scale 1.22, tilt -7° in
+// 0.16s, elastic return 0.55s, once per selection then stop.
 struct AnimatedTabIcon: View {
     let icon: String
     let index: Int
@@ -138,38 +179,17 @@ struct AnimatedTabIcon: View {
 
     var body: some View {
         Image(systemName: icon)
-            .scaleEffect(phase ? scale : 1)
-            .rotationEffect(.degrees(phase ? rotation : 0))
-            .offset(y: phase ? offsetY : 0)
+            .scaleEffect(phase ? 1.22 : 1)
+            .rotationEffect(.degrees(phase ? -7 : 0))
+            .offset(y: phase ? -7 : 0)
             .task(id: "\(selected)-\(active)") {
                 guard selected, active else { phase = false; return }
-                withAnimation(.spring(response: 0.38, dampingFraction: 0.55)) {
-                    phase = true
-                }
-                try? await Task.sleep(nanoseconds: 420_000_000)
+                withAnimation(.easeOut(duration: 0.16)) { phase = true }
+                try? await Task.sleep(nanoseconds: 160_000_000)
                 guard !Task.isCancelled else { return }
-                withAnimation(.spring(response: 0.38, dampingFraction: 0.7)) {
+                withAnimation(.spring(response: 0.55, dampingFraction: 0.45)) {
                     phase = false
                 }
             }
-    }
-    private var scale: CGFloat {
-        switch index {
-        case 0: return 1.22   // sun grows as it rises
-        case 2: return 1.14   // mushaf opens
-        case 3: return 1.20   // beads sparkle
-        default: return 1.12
-        }
-    }
-    private var rotation: Double {
-        switch index {
-        case 1: return 32     // clock hand sweep
-        case 4: return 70     // gear turn
-        case 2: return -8     // ribbon flip
-        default: return 0
-        }
-    }
-    private var offsetY: CGFloat {
-        index == 0 ? -5 : 0   // sunrise lift
     }
 }
