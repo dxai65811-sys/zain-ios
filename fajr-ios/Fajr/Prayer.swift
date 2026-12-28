@@ -240,18 +240,38 @@ final class HeadingManager: NSObject, ObservableObject, CLLocationManagerDelegat
     }
     func stop() { manager.stopUpdatingHeading() }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        coordinate = locations.first?.coordinate
+        guard let location = locations.last,
+              CLLocationCoordinate2DIsValid(location.coordinate) else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.coordinate = location.coordinate
+        }
+    }
+    // CoreLocation requires this delegate method for requestLocation();
+    // without it the app crashes as soon as permission is granted.
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if manager.authorizationStatus == .denied
+                || manager.authorizationStatus == .restricted {
+                self.authorized = false
+            }
+        }
     }
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
         let value = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
         if abs(value - heading) > 1.5 { heading = value }
     }
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        authorized = manager.authorizationStatus == .authorizedWhenInUse
-            || manager.authorizationStatus == .authorizedAlways
-        if authorized {
-            manager.startUpdatingHeading()
-            manager.requestLocation()
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.authorized = manager.authorizationStatus == .authorizedWhenInUse
+                || manager.authorizationStatus == .authorizedAlways
+            if self.authorized {
+                manager.startUpdatingHeading()
+                manager.requestLocation()
+            } else {
+                manager.stopUpdatingHeading()
+            }
         }
     }
 }

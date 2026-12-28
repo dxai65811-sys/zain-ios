@@ -92,6 +92,51 @@ struct SettingsView: View {
                 }
             }.cardMotion(1)
 
+            group(store.tr("اللغة"), theme) {
+                rowLabel("globe", hexColor(0x1D5A6E), store.tr("لغة التطبيق"),
+                         languageName, theme)
+                divider(theme)
+                ForEach([("ar", "العربية"), ("en", "English"),
+                         ("tr", "Türkçe"), ("fr", "Français")], id: \.0) { code, name in
+                    Button {
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                            store.lang = code
+                        }
+                        store.haptic()
+                        Notifications.reschedule(store: store)
+                        store.syncWidgets()
+                    } label: {
+                        HStack(spacing: 14) {
+                            IconTile(icon: "globe", color: hexColor(0x1D5A6E), size: 38)
+                            Text(name).font(store.font(16)).foregroundColor(theme.ink)
+                            Spacer()
+                            if store.lang == code {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 22)).foregroundColor(DS.green600)
+                            }
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 13)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(store.lang == code ? .isSelected : [])
+                    divider(theme)
+                }
+                Text(store.tr("تتغير الواجهة كلها فورًا وتبقى بعد إعادة الفتح، وتبقى الآيات والأذكار بالعربية."))
+                    .font(store.font(12)).foregroundColor(theme.ink2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.bottom, 14)
+                divider(theme)
+                toggleRow("book.fill", DS.green700, store.tr("إظهار اسم السورة مترجمًا"),
+                          store.tr("أسماء السور والبحث بلغتك، والنص العربي يبقى الأساس."),
+                          isOn: $store.showSurahTransliteration, theme: theme)
+                Text(store.tr("النص العربي هو الأساس، وترجمة معاني الآيات غير مضمّنة بعد."))
+                    .font(store.font(12)).foregroundColor(theme.ink2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.bottom, 14)
+            }.cardMotion(1)
+
+
             group(store.tr("الموقع والمواقيت"), theme) {
                 menuRow("location.fill", DS.green700, store.tr("المدينة"),
                         value: store.tr(store.cityName), theme: theme) {
@@ -266,47 +311,6 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 14)
             }.cardMotion(4)
-
-            group(store.tr("اللغة"), theme) {
-                ForEach([("ar", "العربية"), ("en", "English"),
-                         ("tr", "Türkçe"), ("fr", "Français")], id: \.0) { code, name in
-                    Button {
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-                            store.lang = code
-                        }
-                        store.haptic()
-                        Notifications.reschedule(store: store)
-                        store.syncWidgets()
-                    } label: {
-                        HStack(spacing: 14) {
-                            IconTile(icon: "globe", color: hexColor(0x1D5A6E), size: 38)
-                            Text(name).font(store.font(16)).foregroundColor(theme.ink)
-                            Spacer()
-                            if store.lang == code {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(size: 22)).foregroundColor(DS.green600)
-                            }
-                        }
-                        .padding(.horizontal, 16).padding(.vertical, 13)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(store.lang == code ? .isSelected : [])
-                    divider(theme)
-                }
-                Text(store.tr("تتغير الواجهة كلها فورًا وتبقى بعد إعادة الفتح، وتبقى الآيات والأذكار بالعربية."))
-                    .font(store.font(12)).foregroundColor(theme.ink2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16).padding(.bottom, 14)
-                divider(theme)
-                toggleRow("book.fill", DS.green700, store.tr("إظهار اسم السورة مترجمًا"),
-                          store.tr("أسماء السور والبحث بلغتك، والنص العربي يبقى الأساس."),
-                          isOn: $store.showSurahTransliteration, theme: theme)
-                Text(store.tr("النص العربي هو الأساس، وترجمة معاني الآيات غير مضمّنة بعد."))
-                    .font(store.font(12)).foregroundColor(theme.ink2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16).padding(.bottom, 14)
-            }.cardMotion(5)
 
             group(store.tr("حول فجر"), theme) {
                 Button { showAbout = true } label: {
@@ -661,18 +665,34 @@ final class GPSManager: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
     }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        coordinate = locations.first?.coordinate
+        guard let location = locations.last,
+              CLLocationCoordinate2DIsValid(location.coordinate) else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.denied = false
+            self?.coordinate = location.coordinate
+        }
     }
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        denied = true
+        // A transient unknown-location error is not a permission denial.
+        let code = (error as? CLError)?.code
+        DispatchQueue.main.async { [weak self] in
+            if code == .denied { self?.denied = true }
+        }
     }
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        if manager.authorizationStatus == .authorizedWhenInUse
-            || manager.authorizationStatus == .authorizedAlways {
-            manager.requestLocation()
-        } else if manager.authorizationStatus == .denied
-                    || manager.authorizationStatus == .restricted {
-            denied = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            switch manager.authorizationStatus {
+            case .authorizedWhenInUse, .authorizedAlways:
+                self.denied = false
+                manager.requestLocation()
+            case .denied, .restricted:
+                self.denied = true
+            case .notDetermined:
+                break
+            @unknown default:
+                break
+            }
         }
     }
 }
