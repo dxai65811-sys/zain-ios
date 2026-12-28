@@ -1,5 +1,5 @@
 #!/bin/bash
-# Retry Fajr 2.5 build 9 after second queue cleanup.
+# Retry Fajr 2.5 build 9 after workflow cleanup.
 # Build-target dispatch: ci/BUILD_TARGET selects the app; default Sakina.
 if [ -f ci/BUILD_TARGET ] && grep -qx zain ci/BUILD_TARGET; then
   exec bash zain-expressive-ios/ci/build-zain.sh
