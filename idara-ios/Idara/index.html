@@ -1739,6 +1739,27 @@ a.btn{text-decoration:none}
         </div>
         <span class="preview-chip"><i data-lucide="settings"></i> إعدادات التطبيق</span>
       </div>
+      <div class="card" id="cloudCard">
+        <h3><i data-lucide="cloud"></i> السحابة</h3>
+        <p class="hint">نسختك على السحابة بطريقتين: ملف نسخة تحفظه في iCloud Drive من شاشة المشاركة وتستعيده أي وقت، أو مزامنة مباشرة مع خادمك لو عندك رابط WebDAV/REST. المزامنة التلقائية مع iCloud نفسها محتاجة تطبيق موقّع بحساب مطور، فدي الطرق الشغالة فعليًا دلوقتي.</p>
+        <div class="ctl-actions">
+          <button class="btn primary" id="cloudBackup"><i data-lucide="cloud-upload"></i> نسخة للسحابة (iCloud Drive)</button>
+          <button class="btn" id="cloudRestoreBtn"><i data-lucide="cloud-download"></i> استعادة من ملف</button>
+          <input type="file" id="cloudRestoreFile" accept=".json,application/json" style="display:none">
+          <span class="ctl-status" id="cloudStatus"></span>
+        </div>
+        <div class="ctl-grid">
+          <div class="field" style="margin:0"><label for="cloudUrl">رابط خادمك السحابي (اختياري)</label>
+            <input id="cloudUrl" type="url" dir="ltr" placeholder="https://example.com/idara-backup.json"></div>
+          <div class="field" style="margin:0"><label for="cloudToken">رمز الدخول (اختياري)</label>
+            <input id="cloudToken" type="password" dir="ltr" placeholder="Bearer token"></div>
+        </div>
+        <div class="ctl-actions">
+          <button class="btn" id="cloudPush"><i data-lucide="upload"></i> رفع لخادمي</button>
+          <button class="btn" id="cloudPull"><i data-lucide="download"></i> تنزيل من خادمي</button>
+          <span class="ctl-status" id="cloudSyncStatus"></span>
+        </div>
+      </div>
       <div class="card" id="autoSettingsCard">
         <h3><i data-lucide="wand-sparkles"></i> الإعدادات التلقائية</h3>
         <p class="hint">زرار واحد يظبط كل حاجة بأفضل وضع: مظهر تلقائي، حركة وهابتك، لغة عربي وصوت عربي، ترجمة على الفيديو، منع تكرار، ترند على الخمسة، أفضل مواعيد، وتنبيهات الخمسة اليومية. تقدر تغيّر أي حاجة بعدها يدويًا.</p>
@@ -7670,6 +7691,99 @@ window.__idaraNotifyResult = function(granted){
       }
     },3000);
   });
+})();
+</script>
+<script>
+/* ===== السحابة: نسخة iCloud Drive + مزامنة خادم المستخدم ===== */
+(function(){
+  var status=document.getElementById("cloudStatus");
+  var syncStatus=document.getElementById("cloudSyncStatus");
+  function snapshot(){
+    if(window.__idaraSaveNow) window.__idaraSaveNow();
+    var out={};
+    for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); out[k]=localStorage.getItem(k); }
+    return {app:"idara",version:"3.0",at:new Date().toISOString(),data:out};
+  }
+  function restore(obj){
+    var data=(obj&&obj.data)?obj.data:obj;
+    if(!data||typeof data!=="object") throw new Error("bad file");
+    Object.keys(data).forEach(function(k){
+      if(typeof data[k]==="string") localStorage.setItem(k,data[k]);
+    });
+    localStorage.setItem("idara-cloud-restored",new Date().toISOString());
+  }
+  var backup=document.getElementById("cloudBackup");
+  if(backup) backup.addEventListener("click",function(){
+    var blob=new Blob([JSON.stringify(snapshot(),null,2)],{type:"application/json"});
+    var name="idara-cloud-backup.json";
+    if(window.__idaraSaveBlob) window.__idaraSaveBlob(blob,name);
+    else { var a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+      a.download=name; document.body.appendChild(a); a.click(); a.remove(); }
+    localStorage.setItem("idara-cloud-backup-at",new Date().toISOString());
+    if(status) status.textContent="اختر «حفظ في الملفات» ثم iCloud Drive من شاشة المشاركة";
+    if(typeof toast==="function") toast("نسخة السحابة جاهزة للحفظ في iCloud Drive","cloud-upload");
+  });
+  var restoreBtn=document.getElementById("cloudRestoreBtn");
+  var restoreFile=document.getElementById("cloudRestoreFile");
+  if(restoreBtn&&restoreFile){
+    restoreBtn.addEventListener("click",function(){ restoreFile.click(); });
+    restoreFile.addEventListener("change",function(){
+      var f=restoreFile.files&&restoreFile.files[0]; if(!f) return;
+      f.text().then(function(t){
+        restore(JSON.parse(t));
+        if(status) status.textContent="اتستعادت النسخة — التطبيق هيعيد التحميل";
+        setTimeout(function(){ location.reload(); },800);
+      }).catch(function(){
+        if(status) status.textContent="الملف مش نسخة صالحة من إدارة المحتوى";
+      });
+    });
+  }
+  var urlEl=document.getElementById("cloudUrl"), tokenEl=document.getElementById("cloudToken");
+  try{
+    var cfg=JSON.parse(localStorage.getItem("idara-cloud-server")||"{}");
+    if(urlEl) urlEl.value=cfg.url||""; if(tokenEl) tokenEl.value=cfg.token||"";
+  }catch(_){}
+  function cfgSave(){
+    var cfg={url:urlEl?urlEl.value.trim():"",token:tokenEl?tokenEl.value.trim():""};
+    localStorage.setItem("idara-cloud-server",JSON.stringify(cfg));
+    return cfg;
+  }
+  if(urlEl) urlEl.addEventListener("change",cfgSave);
+  if(tokenEl) tokenEl.addEventListener("change",cfgSave);
+  function headers(cfg){
+    var hd={"Content-Type":"application/json"};
+    if(cfg.token) hd["Authorization"]="Bearer "+cfg.token;
+    return hd;
+  }
+  var push=document.getElementById("cloudPush");
+  if(push) push.addEventListener("click",function(){
+    var cfg=cfgSave();
+    if(!cfg.url){ if(syncStatus) syncStatus.textContent="حط رابط خادمك الأول"; return; }
+    if(syncStatus) syncStatus.textContent="بيرفع للسحابة…";
+    fetch(cfg.url,{method:"PUT",headers:headers(cfg),body:JSON.stringify(snapshot())})
+      .then(function(r){ if(!r.ok) throw new Error(r.status);
+        localStorage.setItem("idara-cloud-sync-at",new Date().toISOString());
+        if(syncStatus) syncStatus.textContent="اترفعت النسخة لخادمك ✓ "+new Date().toLocaleTimeString("ar-EG");
+      }).catch(function(e){
+        if(syncStatus) syncStatus.textContent="فشل الرفع ("+e.message+") — اتأكد من الرابط والرمز";
+      });
+  });
+  var pull=document.getElementById("cloudPull");
+  if(pull) pull.addEventListener("click",function(){
+    var cfg=cfgSave();
+    if(!cfg.url){ if(syncStatus) syncStatus.textContent="حط رابط خادمك الأول"; return; }
+    if(syncStatus) syncStatus.textContent="بينزّل من السحابة…";
+    fetch(cfg.url,{headers:headers(cfg)})
+      .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(obj){ restore(obj);
+        if(syncStatus) syncStatus.textContent="اتنزلت النسخة — التطبيق هيعيد التحميل";
+        setTimeout(function(){ location.reload(); },800);
+      }).catch(function(e){
+        if(syncStatus) syncStatus.textContent="فشل التنزيل ("+e.message+") — اتأكد من الرابط والرمز";
+      });
+  });
+  var last=localStorage.getItem("idara-cloud-sync-at")||localStorage.getItem("idara-cloud-backup-at");
+  if(last&&status) status.textContent="آخر نسخة سحابية: "+new Date(last).toLocaleString("ar-EG");
 })();
 </script>
 </body>
