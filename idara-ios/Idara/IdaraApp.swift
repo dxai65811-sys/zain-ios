@@ -5,7 +5,7 @@ import AVKit
 import AVFoundation
 import UserNotifications
 
-// «إدارة المحتوى» 2.4 — نسخة الموقع نفسه بالكامل داخل التطبيق.
+// «إدارة المحتوى» 2.5 — نسخة الموقع نفسه بالكامل داخل التطبيق.
 // ملف index.html المدمج هو موقع المعاينة حرفيًا (نفس الأقسام والترتيب
 // والألوان والحركة والانترو وبار جوجل وكل الإضافات)، ومكتباته وخطوطه
 // مدمجة داخله فيعمل دون اتصال. الغلاف الأصلي يضيف: حفظ دائم لبيانات
@@ -148,6 +148,29 @@ struct SiteWebView: UIViewRepresentable {
         (function(){
           if (window.__idaraBridge) return; window.__idaraBridge = true;
           var lastHaptic = 0;
+          window.__idaraSaveBlob = function(blob, name){
+            return blob.arrayBuffer().then(function(buf){
+              var bytes = new Uint8Array(buf);
+              var id = 'dl' + Date.now() + Math.floor(Math.random()*1e6);
+              var CH = 262144;
+              window.webkit.messageHandlers.idara.postMessage({
+                type:'downloadStart', id:id, name:name,
+                mime: blob.type || 'application/octet-stream', total: bytes.length
+              });
+              for (var off = 0; off < bytes.length; off += CH) {
+                var part = bytes.subarray(off, Math.min(off + CH, bytes.length));
+                var bin = '', S = 0x8000;
+                for (var i = 0; i < part.length; i += S) {
+                  bin += String.fromCharCode.apply(null, part.subarray(i, i + S));
+                }
+                window.webkit.messageHandlers.idara.postMessage({
+                  type:'downloadChunk', id:id, data: btoa(bin)
+                });
+              }
+              window.webkit.messageHandlers.idara.postMessage({type:'downloadEnd', id:id});
+              return true;
+            }).catch(function(){ return false; });
+          };
           document.addEventListener('click', function(e){
             var btn = e.target.closest('button, a, [role="button"]');
             if (btn) {
@@ -163,7 +186,16 @@ struct SiteWebView: UIViewRepresentable {
             if (href.indexOf('blob:') !== 0 && href.indexOf('data:') !== 0) return;
             e.preventDefault(); e.stopPropagation();
             var name = a.getAttribute('download') || 'idara-file';
-            fetch(href).then(function(r){ return r.blob(); }).then(function(blob){
+            (window.fetch ? fetch(href).then(function(r){ return r.blob(); })
+              : Promise.reject(new Error('no fetch')))
+            .catch(function(){
+              return new Promise(function(resolve, reject){
+                var xhr = new XMLHttpRequest();
+                xhr.open('GET', href); xhr.responseType = 'blob';
+                xhr.onload = function(){ resolve(xhr.response); };
+                xhr.onerror = reject; xhr.send();
+              });
+            }).then(function(blob){
               return blob.arrayBuffer().then(function(buf){
                 var bytes = new Uint8Array(buf);
                 var id = 'dl' + Date.now() + Math.floor(Math.random()*1e6);

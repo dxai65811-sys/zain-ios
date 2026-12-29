@@ -2474,11 +2474,15 @@ function generateVideoFile(){
   rec.onstop = function(){
     var ext = mime.indexOf("mp4") > -1 ? "mp4" : "webm";
     var blob = new Blob(chunks, {type: mime || "video/webm"});
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "مشهد-" + arNum(state.selected+1) + "-" + (state.lang==="ar"?"عربي":state.lang) + "." + ext;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+    var clipName = "مشهد-" + arNum(state.selected+1) + "-" + (state.lang==="ar"?"عربي":state.lang) + "." + ext;
+    if(window.__idaraSaveBlob){ window.__idaraSaveBlob(blob, clipName); }
+    else {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = clipName;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+    }
     btn.disabled = false;
     status.textContent = "اتحفظت القصة كاملة في «فيديوهاتي المنشأة» — شغّلها من هناك داخل التطبيق.";
     toast("اتنزّل المقطع السينمائي المتحرك", "film");
@@ -6254,12 +6258,14 @@ function pubGenerate(){
     var blob = new Blob(chunks, {type: mime || "video/webm"});
     if(pubFiles[idx] && pubFiles[idx].url) URL.revokeObjectURL(pubFiles[idx].url);
     pubFiles[idx] = {url: URL.createObjectURL(blob), blob:blob, ext:ext, dur:total, res:res};
+    var saveName = VIDEOS[idx].hook.replace(/[\\/:*?"<>|]/g, "").slice(0, 60) + "." + ext;
+    pubFiles[idx].savedName = saveName;
+    if(window.__idaraSaveBlob) window.__idaraSaveBlob(blob, saveName);
     state.ready[idx] = true;
     renderQueue(); updateKpis();
     renderPublish();
-    status.textContent = "خلص التوليد الفعلي: ملف " + ext.toUpperCase() + " مدته "
-      + arNum(Math.round(total)) + " ثانية وحجمه " + pubFmtSize(blob.size)
-      + " — نزّله وارفعه على تيك توك من الحزمة اللي جنبه.";
+    status.textContent = "خلص التوليد الفعلي واتحفظ في «فيديوهاتي المنشأة» في جهازك: ملف " + ext.toUpperCase() + " مدته "
+      + arNum(Math.round(total)) + " ثانية وحجمه " + pubFmtSize(blob.size) + ".";
     toast("اتولد ملف الفيديو الفعلي", "clapperboard");
   };
   var start = null, lastScene = -1;
@@ -6284,6 +6290,17 @@ function pubGenerate(){
 function pubDownloadFile(){
   var f = pubFiles[state.selected];
   if(!f){ toast("ولّد الفيديو الأول", "info"); return; }
+  if(f.savedName && window.__idaraSaveBlob){
+    try{ window.webkit.messageHandlers.idara.postMessage({type:"listVideos"}); }catch(e){}
+    toast("الفيديو محفوظ أصلًا في «فيديوهاتي المنشأة»", "clapperboard");
+    return;
+  }
+  if(window.__idaraSaveBlob){
+    f.savedName = VIDEOS[state.selected].hook.replace(/[\\/:*?"<>|]/g, "").slice(0, 60) + "." + f.ext;
+    window.__idaraSaveBlob(f.blob, f.savedName);
+    toast("اتحفظ الفيديو في «فيديوهاتي المنشأة»", "clapperboard");
+    return;
+  }
   var a = document.createElement("a");
   a.href = f.url;
   a.download = VIDEOS[state.selected].hook.replace(/[\\/:*?"<>|]/g, "").slice(0, 60) + "." + f.ext;
@@ -6904,7 +6921,7 @@ icons();
       var wait = setInterval(function(){
         if(window.pubState && !pubState.generating){
           clearInterval(wait);
-          if(pubFiles[i]){ pubDownloadFile(); done++; }
+          if(pubFiles[i] && pubFiles[i].savedName){ done++; }
           i++; setTimeout(next, 900);
         }
       }, 700);
@@ -6917,6 +6934,7 @@ icons();
 
   document.addEventListener("click", function(e){
     if(e.target.closest('[data-view="platforms"]')) setTimeout(renderPlatforms, 350);
+    if(e.target.closest('[data-view="videos"]')){ post({type:"listVideos"}); setTimeout(function(){ post({type:"listVideos"}); }, 600); }
   });
 
   /* --- نظام اكسبلور احترافي: مؤشر جاهزية + توقيت + خطة أسبوع --- */
