@@ -1799,6 +1799,11 @@ a.btn{text-decoration:none}
         </div>
         <span class="preview-chip"><i data-lucide="bot"></i> ٥ يوميًا</span>
       </div>
+      <div class="card" id="autoStepsCard">
+        <h3><i data-lucide="list-ordered"></i> خطوات النظام الست</h3>
+        <p class="hint">النظام يفكر ويصنع وينشر: ٥ فيديوهات كل يوم، والنشر اليومي المنتظم هو اللي بيدفع الخوارزمية. كل خطوة تحت بحالتها الحقيقية من التطبيق دلوقتي.</p>
+        <div id="autoSteps"></div>
+      </div>
       <div class="card">
         <h3><i data-lucide="zap"></i> توليد الخمسة دلوقتي</h3>
         <p class="hint">النظام بيولّد فيديوهات النهارده الخمسة واحد ورا التاني بالقصة كاملة، وكل واحد يتحفظ تلقائيًا في «فيديوهاتي المنشأة». التوليد بيحصل في وقت الفيديو الحقيقي، فخلي التطبيق مفتوح لحد ما يخلص.</p>
@@ -7262,6 +7267,54 @@ window.__idaraNotifyResult = function(granted){
     if(window.toast) toast("التنبيهات مرفوضة من الآيفون", "bell-off");
   }
 };
+</script>
+<script>
+/* خطوات النظام الست بحالة حقيقية */
+(function(){
+  function renderAutoSteps(){
+    var box=document.getElementById("autoSteps"); if(!box) return;
+    var trendN=(state.trendApplied||[]).filter(Boolean).length;
+    var scriptN=VIDEOS.filter(function(v){ return v.script && v.script.length>=4 && v.caption && v.tags; }).length;
+    var genN=(window.__idaraVideoList||[]).length;
+    var readyN=state.ready.filter(Boolean).length;
+    var notify=false; try{ notify=localStorage.getItem("idara-auto-notify")==="on"; }catch(_){}
+    var links={}; try{ links=JSON.parse(localStorage.getItem("idara-published-links")||"{}"); }catch(_){}
+    var linkN=Object.keys(links).filter(function(k){ return links[k]; }).length;
+    var hist=[]; try{ hist=JSON.parse(localStorage.getItem("idara-auto-history")||"[]"); }catch(_){}
+    var steps=[
+      {icon:"lightbulb", t:"١ · يفكّر", d:"يختار ٣ رعب + ٢ زمن جميل من المكتبة ويركّب الترند المناسب على كل فيديو",
+       s:"الترند مركّب على "+arNum(trendN)+" من ٥", ok:trendN===5, view:"explore", act:"الاكسبلور"},
+      {icon:"pen-line", t:"٢ · يكتب", d:"سكربت القصة كاملة وكابشن وهاشتاجات ودعوة تعليقات لكل فيديو",
+       s:arNum(scriptN)+" من ٥ سكربتات كاملة", ok:scriptN===5, view:"studio", act:"الاستوديو"},
+      {icon:"clapperboard", t:"٣ · يصنع", d:"يولّد الفيديو المتحرك بأشخاص وكلام متحرك ويحفظه تلقائيًا في جهازك",
+       s:genN?("عندك "+arNum(genN)+" فيديو محفوظ في جهازك"):"لسه ما اتولدش فيديو محفوظ", ok:genN>0, view:"videos", act:"فيديوهاتي"},
+      {icon:"image", t:"٤ · يجهّز للنشر", d:"غلاف ٩:١٦ وكابشن مظبوط لكل منصة: تيك توك وريلز وشورتس وفيسبوك وسناب",
+       s:state.thumbDownloaded?"الغلاف جاهز ومنزّل":"لسه ما عملتش غلاف", ok:!!state.thumbDownloaded, view:"platforms", act:"المنصات"},
+      {icon:"send", t:"٥ · ينبّه وينشر", d:"٥ مواعيد نشر يومية بتنبيهات، والمشاركة لتطبيق المنصة بزر واحد لحد ما يتربط حسابك رسميًا",
+       s:(notify?"التنبيهات شغالة":"التنبيهات واقفة")+" · روابط منشورة مسجلة: "+arNum(linkN), ok:notify, view:"auto", act:"المواعيد"},
+      {icon:"repeat", t:"٦ · يكرّر كل يوم", d:"يوم جديد من المخزون من غير تكرار، وسجل تشغيل — وقتك يفضل للربح والتوسع",
+       s:hist.length?("اشتغل "+arNum(hist.length)+" يوم مسجل"):"لسه ما اشتغلش أول يوم", ok:hist.length>0, view:"week", act:"خطة الأسبوع"}
+    ];
+    box.innerHTML=steps.map(function(x){
+      return '<div class="rowline"><span class="badge '+(x.ok?"ok":"warn")+'"><i data-lucide="'+x.icon+'" style="width:14px;height:14px;vertical-align:-2px"></i></span>'
+        +'<div class="grow"><b>'+x.t+'</b><span>'+x.d+'</span><span><b>'+x.s+'</b></span></div>'
+        +'<button class="btn" data-step-view="'+x.view+'">'+x.act+'</button></div>';
+    }).join("");
+    if(window.lucide) lucide.createIcons();
+    box.querySelectorAll("[data-step-view]").forEach(function(b){
+      b.addEventListener("click",function(){ switchView(b.getAttribute("data-step-view")); });
+    });
+  }
+  window.__renderAutoSteps=renderAutoSteps;
+  renderAutoSteps();
+  document.addEventListener("click",function(e){
+    if(e.target.closest('[data-view="auto"]')) setTimeout(renderAutoSteps,350);
+  });
+  setInterval(function(){
+    var v=document.getElementById("view-auto");
+    if(v && v.classList.contains("active")) renderAutoSteps();
+  },4000);
+})();
 </script>
 </body>
 </html>
