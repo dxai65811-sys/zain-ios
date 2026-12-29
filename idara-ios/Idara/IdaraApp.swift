@@ -1,8 +1,10 @@
 import SwiftUI
 import UIKit
 import WebKit
+import AVKit
+import AVFoundation
 
-// «إدارة المحتوى» 2.0 — نسخة الموقع نفسه بالكامل داخل التطبيق.
+// «إدارة المحتوى» 2.1 — نسخة الموقع نفسه بالكامل داخل التطبيق.
 // ملف index.html المدمج هو موقع المعاينة حرفيًا (نفس الأقسام والترتيب
 // والألوان والحركة والانترو وبار جوجل وكل الإضافات)، ومكتباته وخطوطه
 // مدمجة داخله فيعمل دون اتصال. الغلاف الأصلي يضيف: حفظ دائم لبيانات
@@ -147,7 +149,7 @@ struct SiteWebView: UIViewRepresentable {
               var now = Date.now();
               if (now - lastHaptic > 70) {
                 lastHaptic = now;
-                try { window.webkit.messageHandlers.idara.postMessage({type:'haptic'}); } catch(_){}
+                try { if (localStorage.getItem('idara-haptics') !== 'off') window.webkit.messageHandlers.idara.postMessage({type:'haptic'}); } catch(_){}
               }
             }
             var a = e.target.closest('a[download]');
@@ -203,6 +205,22 @@ struct SiteWebView: UIViewRepresentable {
                 try? json.write(to: Coordinator.backupURL, atomically: true, encoding: .utf8)
                 return
             }
+            if type == "listVideos" { sendVideoList(); return }
+            if type == "clearBackup" {
+                try? FileManager.default.removeItem(at: Coordinator.backupURL)
+                return
+            }
+            if type == "playVideo", let name = body["name"] as? String {
+                playVideo(named: name); return
+            }
+            if type == "shareVideo", let name = body["name"] as? String {
+                presentShare(for: Coordinator.videosURL.appendingPathComponent(name)); return
+            }
+            if type == "deleteVideo", let name = body["name"] as? String {
+                try? FileManager.default.removeItem(
+                    at: Coordinator.videosURL.appendingPathComponent(name))
+                sendVideoList(); return
+            }
             if type == "haptic" {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 return
@@ -211,9 +229,16 @@ struct SiteWebView: UIViewRepresentable {
                let name = body["name"] as? String,
                let data64 = body["data"] as? String,
                let data = Data(base64Encoded: data64) {
-                let url = uniqueDocumentsURL(for: name)
-                try? data.write(to: url, options: .atomic)
-                presentShare(for: url)
+                let ext = (name as NSString).pathExtension.lowercased()
+                if ["mp4", "mov", "m4v", "webm"].contains(ext) {
+                    let url = uniqueURL(in: Coordinator.videosURL, for: name)
+                    try? data.write(to: url, options: .atomic)
+                    sendVideoList()
+                } else {
+                    let url = uniqueDocumentsURL(for: name)
+                    try? data.write(to: url, options: .atomic)
+                    presentShare(for: url)
+                }
             }
         }
 
@@ -303,6 +328,75 @@ struct SiteWebView: UIViewRepresentable {
 
         func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
             downloadDestination = nil
+        }
+
+        // قسم «فيديوهاتي المنشأة»: الفيديوهات المولّدة محفوظة في الجهاز
+        // وتشتغل داخل التطبيق بمشغّل iOS الأصلي.
+        static var videosURL: URL {
+            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let dir = docs.appendingPathComponent("IdaraVideos", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            return dir
+        }
+
+        private func sendVideoList() {
+            let fm = FileManager.default
+            let files = (try? fm.contentsOfDirectory(
+                at: Coordinator.videosURL,
+                includingPropertiesForKeys: [.fileSizeKey, .creationDateKey])) ?? []
+            let formatter = DateFormatter()
+            formatter.dateStyle = .medium
+            formatter.locale = Locale(identifier: "ar_EG")
+            let items: [[String: String]] = files
+                .sorted { $0.lastPathComponent > $1.lastPathComponent }
+                .map { url in
+                    let values = try? url.resourceValues(forKeys: [.fileSizeKey, .creationDateKey])
+                    let size = ByteCountFormatter.string(
+                        fromByteCount: Int64(values?.fileSize ?? 0), countStyle: .file)
+                    let date = values?.creationDate.map { formatter.string(from: $0) } ?? ""
+                    return ["name": url.lastPathComponent, "size": size, "date": date]
+                }
+            guard let data = try? JSONSerialization.data(withJSONObject: items),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            DispatchQueue.main.async {
+                self.webView?.evaluateJavaScript(
+                    "window.__idaraVideos && window.__idaraVideos(\(json))",
+                    completionHandler: nil)
+            }
+        }
+
+        private func playVideo(named name: String) {
+            let url = Coordinator.videosURL.appendingPathComponent(name)
+            DispatchQueue.main.async {
+                guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+                      let root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController
+                else { return }
+                var top = root
+                while let presented = top.presentedViewController { top = presented }
+                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+                try? AVAudioSession.sharedInstance().setActive(true)
+                let player = AVPlayer(url: url)
+                let controller = AVPlayerViewController()
+                controller.player = player
+                controller.allowsPictureInPicturePlayback = true
+                top.present(controller, animated: true) { player.play() }
+            }
+        }
+
+        private func uniqueURL(in folder: URL, for name: String) -> URL {
+            let safe = name.isEmpty ? "idara-video.mp4" : name
+            var url = folder.appendingPathComponent(safe)
+            if FileManager.default.fileExists(atPath: url.path) {
+                let ext = url.pathExtension
+                let base = url.deletingPathExtension().lastPathComponent
+                var i = 2
+                repeat {
+                    let candidate = ext.isEmpty ? "\(base)-\(i)" : "\(base)-\(i).\(ext)"
+                    url = folder.appendingPathComponent(candidate)
+                    i += 1
+                } while FileManager.default.fileExists(atPath: url.path)
+            }
+            return url
         }
 
         private func uniqueDocumentsURL(for name: String) -> URL {

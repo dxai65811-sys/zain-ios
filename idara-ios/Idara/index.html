@@ -1199,7 +1199,7 @@ a.btn{text-decoration:none}
             <div class="field"><label for="pubMode">مدة النسخة</label>
               <select id="pubMode">
                 <option value="full">كاملة حسب السكربت</option>
-                <option value="quick">سريعة — ١٥ ثانية</option>
+                <option value="quick">سريعة — ٣٠ ثانية (القصة كاملة)</option>
               </select></div>
             <div class="field"><label for="pubRes">الأبعاد</label>
               <select id="pubRes">
@@ -1714,6 +1714,61 @@ a.btn{text-decoration:none}
       </div>
     </section>
 
+    <!-- ======== فيديوهاتي المنشأة (إضافة التطبيق) ======== -->
+    <section class="view" id="view-videos">
+      <div class="head">
+        <div>
+          <h1>فيديوهاتي المنشأة</h1>
+          <p>كل فيديو تولّده يتحفظ في جهازك هنا — شغّله داخل التطبيق أو شاركه أو احذفه</p>
+        </div>
+        <span class="preview-chip"><i data-lucide="hard-drive"></i> محفوظة في الجهاز</span>
+      </div>
+      <div class="card">
+        <div class="rowline"><div class="grow"><b id="myVideosCount">جارٍ قراءة فيديوهاتك…</b><span>التشغيل داخل التطبيق، من غير ما تخرج منه</span></div>
+        <button class="btn" id="myVideosRefresh"><i data-lucide="refresh-cw"></i> تحديث</button></div>
+        <div id="myVideosList"></div>
+      </div>
+    </section>
+
+    <!-- ======== الإعدادات (إضافة التطبيق) ======== -->
+    <section class="view" id="view-settings">
+      <div class="head">
+        <div>
+          <h1>الإعدادات</h1>
+          <p>المظهر والحركة والحفظ في الجهاز — كل اختيار هنا بيتنفذ فورًا ويتحفظ</p>
+        </div>
+        <span class="preview-chip"><i data-lucide="settings"></i> إعدادات التطبيق</span>
+      </div>
+      <div class="card">
+        <h3><i data-lucide="palette"></i> المظهر</h3>
+        <div class="rowline"><div class="grow"><b>وضع الألوان</b><span>تلقائي حسب جهازك، أو فاتح، أو ليلي</span></div>
+          <select id="setTheme" class="field" style="max-width:150px">
+            <option value="auto">تلقائي</option><option value="light">فاتح</option><option value="dark">ليلي</option>
+          </select></div>
+        <div class="rowline"><div class="grow"><b>الحركة والمؤثرات</b><span>حركة البطاقات والانتقالات والانترو</span></div>
+          <button class="btn" id="setMotion">…</button></div>
+        <div class="rowline"><div class="grow"><b>اهتزاز الضغط</b><span>هابتك خفيف مع كل ضغطة</span></div>
+          <button class="btn" id="setHaptics">…</button></div>
+        <div class="rowline"><div class="grow"><b>إعادة تشغيل الانترو</b><span>شاشة الافتتاح السينمائية من الأول</span></div>
+          <button class="btn" id="setIntro"><i data-lucide="clapperboard"></i> تشغيل</button></div>
+      </div>
+      <div class="card">
+        <h3><i data-lucide="hard-drive"></i> الحفظ في الجهاز</h3>
+        <div class="rowline"><div class="grow"><b>بياناتك محفوظة تلقائيًا</b><span id="setStorageInfo">كل تعديل يتحفظ في جهازك فورًا، ونسخة احتياطية داخل التطبيق تُستعاد لو اتمسحت بيانات المتصفح</span></div>
+          <span class="src">حفظ تلقائي</span></div>
+        <div class="rowline"><div class="grow"><b>تصدير نسخة احتياطية</b><span>ملف JSON بكل بياناتك تقدر تحتفظ بيه</span></div>
+          <button class="btn" id="setExport"><i data-lucide="download"></i> تصدير</button></div>
+        <div class="rowline"><div class="grow"><b>مسح كل البيانات</b><span>يرجع النظام لوضعه الأول — الفيديوهات المنشأة ما تتمسحش</span></div>
+          <button class="btn" id="setClear"><i data-lucide="trash-2"></i> مسح</button></div>
+      </div>
+      <div class="card">
+        <h3><i data-lucide="info"></i> عن التطبيق</h3>
+        <div class="rowline"><div class="grow"><b>إدارة المحتوى</b><span>نظام الفيديوهات التلقائي — قصص رعب مصوّرة وحكايات الزمن الجميل، ٥ فيديوهات يوميًا</span></div>
+          <span class="src">2.1</span></div>
+        <div class="rowline"><div class="grow"><b>الحقوق محفوظة للمبرمج علاء عبد السلام</b><span>النشر التلقائي وربط الحسابات والترندات الحية محاكاة موسومة لحد حساب تيك توك ومسار نشر مجرّب</span></div></div>
+      </div>
+    </section>
+
   </main>
 </div>
 
@@ -1789,6 +1844,7 @@ var NAV = [
   {id:"studio", label:"الاستوديو", icon:"pen-line", g:"الإنتاج"},
   {id:"schedule", label:"الجدولة", icon:"calendar-clock", g:"النشر"},
   {id:"publish", label:"التوليد والنشر", icon:"send", g:"النشر"},
+  {id:"videos", label:"فيديوهاتي المنشأة", icon:"clapperboard", g:"النشر"},
   {id:"week", label:"خطة الأسبوع", icon:"calendar-range", g:"النشر"},
   {id:"accounts", label:"ربط الحسابات", icon:"link", g:"النشر"},
   {id:"explore", label:"الاكسبلور والترندات", icon:"trending-up", g:"النمو"},
@@ -1796,6 +1852,7 @@ var NAV = [
   {id:"series", label:"المسلسلات والتصويت", icon:"vote", g:"النمو"},
   {id:"perf", label:"الأداء", icon:"chart-column", g:"المتابعة"},
   {id:"alerts", label:"التنبيهات", icon:"bell", count:"١", g:"المتابعة"},
+  {id:"settings", label:"الإعدادات", icon:"settings", g:"المتابعة"},
   {id:"support", label:"الدعم الفني", icon:"life-buoy", g:"المتابعة"}
 ];
 var STEPS = [
@@ -2352,7 +2409,7 @@ function generateVideoFile(){
     return;
   }
   btn.disabled = true;
-  status.textContent = "جارٍ تجهيز مقطع سينمائي متحرك ٦ ثوانٍ…";
+  status.textContent = "جارٍ تجهيز القصة كاملة بمشاهدها كلها…";
   var canvas = document.createElement("canvas");
   canvas.width = 540; canvas.height = 960;
   var ctx = canvas.getContext("2d");
@@ -2372,14 +2429,14 @@ function generateVideoFile(){
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
     btn.disabled = false;
-    status.textContent = "اتنزّل المقطع السينمائي المتحرك الصامت — النسخة الكاملة بالصوت المحيطي من قسم «التوليد والنشر».";
+    status.textContent = "اتحفظت القصة كاملة في «فيديوهاتي المنشأة» — شغّلها من هناك داخل التطبيق.";
     toast("اتنزّل المقطع السينمائي المتحرك", "film");
   };
   var lines = state.lang === "ar" ? v.script.map(function(l){ return l[1]; })
     : txt.cap.split(/[.؟!]/).map(function(x){ return x.trim(); }).filter(Boolean);
-  var scenes = [{text:txt.hook, kind:"hook", dur:1.3}];
-  lines.slice(0,3).forEach(function(l){ scenes.push({text:l, kind:"line", dur:1.25}); });
-  scenes.push({text:"تابعنا — فيديو جديد كل يوم", kind:"outro", dur:0.95});
+  var scenes = [{text:txt.hook, kind:"hook", dur:Math.max(3.4, Math.min(5.2, txt.hook.split(" ").length/2.0 + 0.9))}];
+  lines.forEach(function(l){ scenes.push({text:l, kind:"line", dur:Math.max(3.4, Math.min(8.0, l.split(" ").length/2.0 + 0.8))}); });
+  scenes.push({text:"تابعنا — فيديو جديد كل يوم", kind:"outro", dur:3.6});
   var total = scenes.reduce(function(a,sc){ return a+sc.dur; }, 0);
   var vObj = { sys:v.sys, hook:txt.hook, color:v.color };
   var start = null;
@@ -4264,7 +4321,7 @@ function pubScenes(v, mode){
                kind:"outro", dur:3.6});
   if(mode === "quick"){
     var total = scenes.reduce(function(a,s){ return a+s.dur; }, 0);
-    scenes.forEach(function(s){ s.dur = Math.max(1.6, s.dur/total*15); });
+    scenes.forEach(function(s){ s.dur = Math.max(2.6, s.dur/total*30); });
   }
   return scenes;
 }
@@ -6515,6 +6572,161 @@ FAQ.push(["التوليد والنشر على تيك توك حقيقيين؟",
   "التوليد حقيقي ومتحرك بالكامل: من قسم «التوليد والنشر» المتصفح بيرسم مشاهد سينمائية متحركة من سكربت الفيديو — شخصيات بأسلوب واقعي مرسوم بتتحرك وتتفاعل وتتكلم، وبُقّ اللي بيتكلم بيتحرك والكلمات بتتلوّن كلمة كلمة مع الكلام — ويسجّله مع صوت محيطي مولّد في ملف MP4 أو WebM فعلي بأبعاد ٧٢٠×١٢٨٠ أو ١٠٨٠×١٩٢٠ تقدر تعاينه وتنزّله. زرار «تشغيل المشهد بالصوت» بيسمّعك التعليق بصوت واحد ثابت متزامن فعليًا مع الحركة والكلمات في المعاينة، لكن نطق المتصفح ما بيندمجش في الملف، والشخصيات مرسومة بأسلوب سينمائي مش تصوير حقيقي ولا راوٍ بشري. أما النشر المباشر التلقائي على تيك توك فمش متاح من معاينة ثابتة من غير خادم: محتاج تطبيق مطوّر معتمد من تيك توك وتسجيل دخول رسمي وخادم، فاللي موجود حزمة نشر يدوي جاهزة (ملف وكابشن منسوخ وفتح تيك توك) ومحاكاة موسومة لخطوات النشر المباشر."]);
 renderSupport();
 icons();
+</script>
+
+<script>
+/* ===== إضافات التطبيق: الإعدادات + فيديوهاتي المنشأة + تشغيل داخل التطبيق ===== */
+(function(){
+  function post(msg){ try{ window.webkit.messageHandlers.idara.postMessage(msg); }catch(_){} }
+  function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  /* --- المظهر --- */
+  var themeSel = document.getElementById("setTheme");
+  function applyTheme(v){
+    var dark = v === "dark" || (v === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    var r = document.documentElement.style;
+    if(v === "auto"){ ["--bg","--panel","--panel2","--line","--text","--muted","--chip"].forEach(function(k){ r.removeProperty(k); }); return; }
+    var vars = dark
+      ? {"--bg":"#101114","--panel":"#17191d","--panel2":"#1e2126","--line":"#2a2e35","--text":"#f2f3f0","--muted":"#9aa0a8","--chip":"#23262c"}
+      : {"--bg":"#f3f3ef","--panel":"#ffffff","--panel2":"#eceee8","--line":"#dddeda","--text":"#17191c","--muted":"#666c74","--chip":"#eef0ea"};
+    Object.keys(vars).forEach(function(k){ r.setProperty(k, vars[k]); });
+  }
+  if(themeSel){
+    themeSel.value = localStorage.getItem("idara-theme") || "auto";
+    applyTheme(themeSel.value);
+    themeSel.addEventListener("change", function(){
+      localStorage.setItem("idara-theme", themeSel.value); applyTheme(themeSel.value);
+    });
+  }
+  /* --- مفاتيح الحركة والهابتك --- */
+  function bindToggle(id, key, onChange){
+    var btn = document.getElementById(id); if(!btn) return;
+    function paint(){ btn.textContent = localStorage.getItem(key) === "off" ? "مقفولة" : "شغالة"; }
+    paint(); onChange(localStorage.getItem(key) !== "off");
+    btn.addEventListener("click", function(){
+      var off = localStorage.getItem(key) !== "off";
+      localStorage.setItem(key, off ? "off" : "on"); paint(); onChange(!off);
+    });
+  }
+  bindToggle("setMotion", "idara-motion", function(on){
+    document.documentElement.style.setProperty("--idara-motion", on ? "1" : "0");
+    var st = document.getElementById("idara-motion-style");
+    if(!on && !st){
+      st = document.createElement("style"); st.id = "idara-motion-style";
+      st.textContent = "*,*::before,*::after{animation-duration:.001s!important;transition-duration:.001s!important}";
+      document.head.appendChild(st);
+    } else if(on && st){ st.remove(); }
+  });
+  bindToggle("setHaptics", "idara-haptics", function(){});
+  var introBtn = document.getElementById("setIntro");
+  if(introBtn) introBtn.addEventListener("click", function(){ location.reload(); });
+  /* --- الحفظ: تصدير ومسح --- */
+  var exportBtn = document.getElementById("setExport");
+  if(exportBtn) exportBtn.addEventListener("click", function(){
+    var out = {};
+    for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); out[k]=localStorage.getItem(k); }
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:"application/json"}));
+    a.download = "idara-backup.json"; document.body.appendChild(a); a.click(); a.remove();
+  });
+  var clearBtn = document.getElementById("setClear");
+  if(clearBtn) clearBtn.addEventListener("click", function(){
+    if(!confirm("متأكد؟ هتتمسح كل بيانات النظام ويرجع لوضعه الأول.")) return;
+    localStorage.clear(); post({type:"clearBackup"}); location.reload();
+  });
+  /* --- فيديوهاتي المنشأة --- */
+  window.__idaraVideos = function(list){
+    var box = document.getElementById("myVideosList");
+    var count = document.getElementById("myVideosCount");
+    if(!box) return;
+    if(count) count.textContent = list.length ? ("عندك " + list.length + " فيديو منشأ") : "لسه ما أنشأتش فيديوهات";
+    if(!list.length){
+      box.innerHTML = '<div class="rowline"><div class="grow"><b>مفيش فيديوهات لسه</b><span>ولّد أول فيديو من «التوليد والنشر» وهيظهر هنا محفوظًا في جهازك</span></div></div>';
+      return;
+    }
+    box.innerHTML = list.map(function(v){
+      return '<div class="rowline"><div class="grow"><b>' + esc(v.name) + '</b><span>' +
+        esc(v.size) + ' · ' + esc(v.date) + '</span></div>' +
+        '<button class="btn primary" data-play="' + esc(v.name) + '"><i data-lucide="play"></i> تشغيل</button>' +
+        '<button class="btn" data-share="' + esc(v.name) + '"><i data-lucide="share-2"></i></button>' +
+        '<button class="btn" data-del="' + esc(v.name) + '"><i data-lucide="trash-2"></i></button></div>';
+    }).join("");
+    if(window.lucide) lucide.createIcons();
+    box.querySelectorAll("[data-play]").forEach(function(b){
+      b.addEventListener("click", function(){ post({type:"playVideo", name:b.getAttribute("data-play")}); });
+    });
+    box.querySelectorAll("[data-share]").forEach(function(b){
+      b.addEventListener("click", function(){ post({type:"shareVideo", name:b.getAttribute("data-share")}); });
+    });
+    box.querySelectorAll("[data-del]").forEach(function(b){
+      b.addEventListener("click", function(){
+        if(confirm("تحذف الفيديو ده من جهازك؟")) post({type:"deleteVideo", name:b.getAttribute("data-del")});
+      });
+    });
+  };
+  var refresh = document.getElementById("myVideosRefresh");
+  if(refresh) refresh.addEventListener("click", function(){ post({type:"listVideos"}); });
+  post({type:"listVideos"});
+  /* --- نظام اكسبلور احترافي: مؤشر جاهزية + توقيت + خطة أسبوع --- */
+  function exploreScore(v){
+    var best = 0;
+    if(window.TRENDS && window.trendScore) TRENDS.forEach(function(t){ best = Math.max(best, trendScore(v,t).score); });
+    var hookWords = (v.hook||"").split(" ").length;
+    var tagCount = ((v.tags||"").match(/#/g)||[]).length;
+    var hasCta = /اكتب|شارك|تابع|قولنا|علّق|تعليق/.test(v.caption||"");
+    var parts = [
+      {n:"قوة الهوك", s: hookWords>=5 && hookWords<=14 ? 25 : 14, fix:"خلي الهوك من ٥ لـ١٤ كلمة وفيه لغز"},
+      {n:"ملاءمة الترند", s: Math.round(best*0.3), fix:"ركّب ترند أنسب من تحت"},
+      {n:"الهاشتاجات", s: tagCount>=4 && tagCount<=7 ? 20 : 10, fix:"خليهم من ٤ لـ٧ هاشتاجات"},
+      {n:"دعوة التعليقات", s: hasCta ? 15 : 0, fix:"ضيف سؤال للجمهور في الكابشن"},
+      {n:"اكتمال القصة", s: (v.script||[]).length>=4 ? 10 : 5, fix:"القصة محتاجة مشاهد أكتر"}
+    ];
+    var total = parts.reduce(function(a,x){ return a+x.s; },0);
+    return {total:total, parts:parts};
+  }
+  function renderExplorePro(){
+    var view = document.getElementById("view-explore"); if(!view) return;
+    var card = document.getElementById("explorePro");
+    if(!card){
+      card = document.createElement("div"); card.className = "card"; card.id = "explorePro";
+      var banner = view.querySelector(".sim-banner");
+      if(banner && banner.nextSibling) view.insertBefore(card, banner.nextSibling);
+      else view.appendChild(card);
+    }
+    var rows = (window.VIDEOS||[]).map(function(v,i){
+      var sc = exploreScore(v);
+      var fixes = sc.parts.filter(function(x){ return x.s < 15; }).map(function(x){ return x.fix; });
+      var slot = (v.sys||"").indexOf("رعب") > -1 ? "٩–١١ بالليل" : "٧–٩ بالليل";
+      return '<div class="rowline"><div class="grow"><b>' + esc(v.hook) + '</b><span>' +
+        'أفضل وقت نشر: ' + slot + (fixes.length ? ' · للإصلاح: ' + esc(fixes.join("، ")) : ' · جاهز للاكسبلور') +
+        '</span><div style="height:7px;background:var(--chip);border-radius:99px;margin-top:7px;overflow:hidden">' +
+        '<i style="display:block;height:100%;width:' + sc.total + '%;background:var(--accent);border-radius:99px"></i></div></div>' +
+        '<span class="src">' + sc.total + '٪</span></div>';
+    }).join("");
+    var days = ["السبت","الأحد","الاتنين","التلات","الأربع","الخميس","الجمعة"];
+    var plan = days.map(function(d,i){
+      var t = (window.TRENDS||[])[i % Math.max(1,(window.TRENDS||[]).length)];
+      return d + ": " + (t ? t.name : "—");
+    }).join(" · ");
+    card.innerHTML = '<h3><i data-lucide="rocket"></i> نظام الاكسبلور الاحترافي</h3>' +
+      '<p class="hint">مؤشر جاهزية محسوب فعليًا من هوك وكابشن وهاشتاجات وترند كل فيديو — تقدير داخلي للتحسين، مش أرقام حية من تيك توك.</p>' +
+      rows +
+      '<div class="rowline"><div class="grow"><b>خطة صيغ الأسبوع من غير تكرار</b><span>' + esc(plan) + '</span></div>' +
+      '<button class="btn" id="explorePlanCopy"><i data-lucide="copy"></i> نسخ الخطة</button>' +
+      '<button class="btn" id="exploreProRefresh"><i data-lucide="refresh-cw"></i> إعادة الحساب</button></div>';
+    if(window.lucide) lucide.createIcons();
+    var cp = document.getElementById("explorePlanCopy");
+    if(cp) cp.addEventListener("click", function(){
+      if(navigator.clipboard) navigator.clipboard.writeText(plan);
+      cp.textContent = "اتنسخت ✓";
+    });
+    var rf = document.getElementById("exploreProRefresh");
+    if(rf) rf.addEventListener("click", renderExplorePro);
+  }
+  renderExplorePro();
+  document.addEventListener("click", function(e){
+    if(e.target.closest('[data-view="explore"], .nav-item')) setTimeout(renderExplorePro, 350);
+  });
+})();
 </script>
 </body>
 </html>
