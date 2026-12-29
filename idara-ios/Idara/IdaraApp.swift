@@ -151,7 +151,7 @@ struct MoreView: View { @EnvironmentObject var s:Store; @State var page="الم�
                 Text("المشاهدات والمتابعون هيظهروا هنا من تحليلات تيك توك بعد الربط.").foregroundStyle(.secondary) })
         } else {
             card(VStack(alignment:.leading,spacing:8){ Text("الدعم ومصادر التصميم").font(.headline)
-                Text("التصميم من نظام المعاينة المعتمد، والبار Google Nav Bar (GNav). النشر وربط الحسابات والأداء والترندات الحية محاكاة موسومة لحد حساب تيك توك ومسار نشر مجرّب.").font(.subheadline).foregroundStyle(.secondary)
+                Text("مصادر التصميم: نظام المعاينة المعتمد؛ البار Google Nav Bar (GNav)؛ أنماط shadcn/ui وFramework7 وcmdk وSonner وNumberFlow مكيّفة أصلية في SwiftUI (مش مستوردة كحزم ويب)؛ أيقونات SF Symbols بنظام Apple HIG؛ حركة spring بنظام Emil Kowalski؛ مراجعة Impeccable ضد شكل AI. الأيقونة الكحلي من ملفك. النشر وربط الحسابات والأداء والترندات الحية محاكاة موسومة لحد حساب تيك توك ومسار نشر مجرّب.").font(.subheadline).foregroundStyle(.secondary)
                 Text("الحقوق محفوظة للمبرمج علاء عبد السلام").font(.footnote.bold()).foregroundStyle(.orange) })
         }
         card(VStack(alignment:.leading,spacing:6){ Text("خطة الأسبوع ٧×٥").font(.headline)
