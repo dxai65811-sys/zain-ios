@@ -1739,6 +1739,15 @@ a.btn{text-decoration:none}
         </div>
         <span class="preview-chip"><i data-lucide="settings"></i> إعدادات التطبيق</span>
       </div>
+      <div class="card" id="autoSettingsCard">
+        <h3><i data-lucide="wand-sparkles"></i> الإعدادات التلقائية</h3>
+        <p class="hint">زرار واحد يظبط كل حاجة بأفضل وضع: مظهر تلقائي، حركة وهابتك، لغة عربي وصوت عربي، ترجمة على الفيديو، منع تكرار، ترند على الخمسة، أفضل مواعيد، وتنبيهات الخمسة اليومية. تقدر تغيّر أي حاجة بعدها يدويًا.</p>
+        <div class="ctl-actions">
+          <button class="btn primary" id="autoSettingsBtn"><i data-lucide="sparkles"></i> ظبط كل حاجة تلقائيًا</button>
+          <span class="ctl-status" id="autoSettingsStatus"></span>
+        </div>
+        <div id="autoSettingsOut"></div>
+      </div>
       <div class="card">
         <h3><i data-lucide="palette"></i> المظهر</h3>
         <div class="rowline"><div class="grow"><b>وضع الألوان</b><span>تلقائي حسب جهازك، أو فاتح، أو ليلي</span></div>
@@ -7520,6 +7529,78 @@ window.__idaraNotifyResult = function(granted){
       btn.addEventListener("click",function(){ BONUSES[+btn.getAttribute("data-bonus")].run(); });
     });
   }
+})();
+</script>
+<script>
+/* ===== الإعدادات التلقائية: زرار واحد يظبط كل حاجة ===== */
+(function(){
+  var btn=document.getElementById("autoSettingsBtn"); if(!btn) return;
+  btn.addEventListener("click",function(){
+    var done=[];
+    function setLS(k,v){ try{ localStorage.setItem(k,v); }catch(_){} }
+    /* المظهر تلقائي */
+    var theme=document.getElementById("setTheme");
+    if(theme){ theme.value="auto"; theme.dispatchEvent(new Event("change")); }
+    setLS("idara-theme","auto"); done.push("المظهر: تلقائي حسب جهازك");
+    /* الحركة والهابتك */
+    var reduced=window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var motion=document.getElementById("setMotion");
+    if(motion && !reduced && localStorage.getItem("idara-motion")==="off") motion.click();
+    done.push(reduced?"الحركة: هادية احترامًا لإعداد جهازك":"الحركة: شغالة");
+    var hap=document.getElementById("setHaptics");
+    if(hap && localStorage.getItem("idara-haptics")==="off") hap.click();
+    done.push("الهابتك: شغال");
+    /* اللغة عربي */
+    var lang=document.getElementById("langSel");
+    if(lang && lang.value!=="ar"){ lang.value="ar"; lang.dispatchEvent(new Event("change")); }
+    done.push("اللغة: عربي");
+    /* الصوت: عربي/مصري لو موجود في الجهاز */
+    var voice=document.getElementById("voiceSel"), voiceNote="الصوت: الافتراضي (مفيش صوت عربي في الجهاز)";
+    if(voice){
+      var opts=[].slice.call(voice.options);
+      var pick=opts.filter(function(o){ return /ar[-_]EG/i.test(o.value+o.textContent); })[0]
+            || opts.filter(function(o){ return /^ar/i.test(o.value) || /عرب/.test(o.textContent); })[0];
+      if(pick){ voice.value=pick.value; voice.dispatchEvent(new Event("change"));
+        voiceNote="الصوت: "+pick.textContent.trim(); }
+    }
+    done.push(voiceNote);
+    /* ترجمة الفيديو ومنع التكرار */
+    var subs=document.getElementById("subsBtn");
+    if(subs && subs.getAttribute("aria-pressed")!=="true") subs.click();
+    done.push("ترجمة الفيديو: مفعّلة");
+    var dedup=document.getElementById("dedupSwitch");
+    if(dedup && dedup.getAttribute("aria-checked")!=="true") dedup.click();
+    done.push("فحص منع التكرار: شغال");
+    /* أنظمة الرعب والزمن الجميل */
+    try{
+      if(typeof state!=="undefined" && Array.isArray(state.systemsOn) && typeof SYSTEMS!=="undefined"){
+        SYSTEMS.forEach(function(s,i){ if(s.id==="horror"||s.id==="zaman") state.systemsOn[i]=true; });
+      }
+      if(typeof renderSystems==="function") renderSystems();
+    }catch(_){}
+    done.push("المحتوى: ٣ رعب + ٢ زمن جميل");
+    /* الترند على الخمسة */
+    var trend=document.getElementById("trendAutoAll");
+    if(trend) trend.click();
+    done.push("الترند: اتركّب الأنسب على الخمسة");
+    /* أفضل مواعيد + تنبيهات */
+    var best=document.getElementById("bestApply");
+    if(best) best.click();
+    done.push("المواعيد: أفضل ٥ مواعيد نشر اتطبقت");
+    if(localStorage.getItem("idara-auto-notify")!=="on"){
+      var notify=document.getElementById("autoNotify");
+      if(notify) notify.click();
+    }
+    done.push("تنبيهات الخمسة اليومية: شغالة (لو الإذن مرفوض فعّله من إعدادات الآيفون)");
+    if(window.__idaraSaveNow) window.__idaraSaveNow();
+    setLS("idara-auto-settings",new Date().toISOString());
+    var out=document.getElementById("autoSettingsOut");
+    if(out) out.innerHTML=done.map(function(d){
+      return '<div class="rowline"><span class="badge ok">✓</span><div class="grow"><b>'+d+'</b></div></div>';
+    }).join("");
+    document.getElementById("autoSettingsStatus").textContent="اتظبطت كل الإعدادات تلقائيًا واتحفظت";
+    if(typeof toast==="function") toast("الإعدادات التلقائية اتطبقت كلها","sparkles");
+  });
 })();
 </script>
 </body>
