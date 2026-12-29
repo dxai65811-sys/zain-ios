@@ -26,14 +26,14 @@ import pathlib, plistlib, sys
 app=pathlib.Path(sys.argv[1]); info=plistlib.load(open(app/'Info.plist','rb'))
 assert info['CFBundleIdentifier']=='com.dx.idara', info
 assert info['CFBundleDisplayName']=='إدارة المحتوى', info
-assert str(info['CFBundleShortVersionString'])=='1.0'
-assert str(info['CFBundleVersion'])=='1'
+assert str(info['CFBundleShortVersionString'])=='1.1'
+assert str(info['CFBundleVersion'])=='2'
 assert (app/'AppIcon60x60@2x.png').exists(), 'icon missing'
 assert (app/'Assets.car').exists(), 'Assets.car missing'
 binary=(app/info.get('CFBundleExecutable','Idara')).read_bytes()
 assert 'الحقوق محفوظة للمبرمج علاء عبد السلام'.encode() in binary, 'credit missing'
-print('verified Idara 1.0 build 1: icon, Assets.car, credit')
+print('verified Idara 1.1 build 2: icon, Assets.car, credit')
 PY
 mkdir -p Payload && cp -R "$APP" Payload/ && zip -qr Idara-unsigned.ipa Payload && rm -rf Payload
 ls -lh Idara-unsigned.ipa
-gh release create "idara-$(date +%Y%m%d%H%M%S)" Idara-unsigned.ipa --title "Idara 1.0 IPA" --notes "Unsigned إدارة المحتوى 1.0 build 1. Google Nav Bar GNav. Publishing/account linking/performance/live trends are labelled simulation until a TikTok account and tested publish path. Sign with AltStore, SideStore, or Xcode."
+gh release create "idara-$(date +%Y%m%d%H%M%S)" Idara-unsigned.ipa --title "Idara 1.1 IPA" --notes "Unsigned إدارة المحتوى 1.1 build 2, audit fixes. Google Nav Bar GNav. Publishing/account linking/performance/live trends are labelled simulation until a TikTok account and tested publish path. Sign with AltStore, SideStore, or Xcode."
