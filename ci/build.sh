@@ -4,6 +4,9 @@
 if [ -f ci/BUILD_TARGET ] && grep -qx zain ci/BUILD_TARGET; then
   exec bash zain-expressive-ios/ci/build-zain.sh
 fi
+if [ -f ci/BUILD_TARGET ] && grep -qx idara ci/BUILD_TARGET; then
+  exec bash idara-ios/ci/build-idara.sh
+fi
 if [ -f ci/BUILD_TARGET ] && grep -qx fajr ci/BUILD_TARGET; then
   exec bash fajr-ios/ci/build-fajr.sh
 fi
