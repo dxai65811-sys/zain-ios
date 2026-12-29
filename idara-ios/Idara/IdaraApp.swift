@@ -3,8 +3,9 @@ import UIKit
 import WebKit
 import AVKit
 import AVFoundation
+import UserNotifications
 
-// «إدارة المحتوى» 2.1 — نسخة الموقع نفسه بالكامل داخل التطبيق.
+// «إدارة المحتوى» 2.2 — نسخة الموقع نفسه بالكامل داخل التطبيق.
 // ملف index.html المدمج هو موقع المعاينة حرفيًا (نفس الأقسام والترتيب
 // والألوان والحركة والانترو وبار جوجل وكل الإضافات)، ومكتباته وخطوطه
 // مدمجة داخله فيعمل دون اتصال. الغلاف الأصلي يضيف: حفظ دائم لبيانات
@@ -205,6 +206,12 @@ struct SiteWebView: UIViewRepresentable {
                 try? json.write(to: Coordinator.backupURL, atomically: true, encoding: .utf8)
                 return
             }
+            if type == "scheduleAuto" {
+                let enabled = body["enabled"] as? Bool ?? false
+                let times = body["times"] as? [String] ?? []
+                scheduleAutoNotifications(enabled: enabled, times: times)
+                return
+            }
             if type == "listVideos" { sendVideoList(); return }
             if type == "clearBackup" {
                 try? FileManager.default.removeItem(at: Coordinator.backupURL)
@@ -337,6 +344,34 @@ struct SiteWebView: UIViewRepresentable {
             let dir = docs.appendingPathComponent("IdaraVideos", isDirectory: true)
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             return dir
+        }
+
+        // تنبيهات النظام التلقائي: ٥ تنبيهات يومية بمواعيد النشر
+        private func scheduleAutoNotifications(enabled: Bool, times: [String]) {
+            let center = UNUserNotificationCenter.current()
+            center.removePendingNotificationRequests(
+                withIdentifiers: (0..<5).map { "idara-auto-\($0)" })
+            guard enabled else { return }
+            center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                guard granted else { return }
+                let labels = ["رعب ١", "زمن جميل ١", "رعب ٢", "زمن جميل ٢", "رعب ٣"]
+                for (index, time) in times.prefix(5).enumerated() {
+                    let parts = time.split(separator: ":").compactMap { Int($0) }
+                    guard parts.count == 2 else { continue }
+                    let content = UNMutableNotificationContent()
+                    content.title = "إدارة المحتوى — فيديو \(index + 1) من ٥"
+                    content.body = "معاد \(labels[index]): افتح النظام التلقائي وولّد وانشر"
+                    content.sound = .default
+                    var date = DateComponents()
+                    date.hour = parts[0]
+                    date.minute = parts[1]
+                    let trigger = UNCalendarNotificationTrigger(
+                        dateMatching: date, repeats: true)
+                    center.add(UNNotificationRequest(
+                        identifier: "idara-auto-\(index)",
+                        content: content, trigger: trigger))
+                }
+            }
         }
 
         private func sendVideoList() {

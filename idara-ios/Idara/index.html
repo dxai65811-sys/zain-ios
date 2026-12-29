@@ -1764,8 +1764,57 @@ a.btn{text-decoration:none}
       <div class="card">
         <h3><i data-lucide="info"></i> عن التطبيق</h3>
         <div class="rowline"><div class="grow"><b>إدارة المحتوى</b><span>نظام الفيديوهات التلقائي — قصص رعب مصوّرة وحكايات الزمن الجميل، ٥ فيديوهات يوميًا</span></div>
-          <span class="src">2.1</span></div>
+          <span class="src">2.2</span></div>
         <div class="rowline"><div class="grow"><b>الحقوق محفوظة للمبرمج علاء عبد السلام</b><span>النشر التلقائي وربط الحسابات والترندات الحية محاكاة موسومة لحد حساب تيك توك ومسار نشر مجرّب</span></div></div>
+      </div>
+    </section>
+
+    <!-- ======== منصات النشر (إضافة التطبيق) ======== -->
+    <section class="view" id="view-platforms">
+      <div class="head">
+        <div>
+          <h1>منصات النشر</h1>
+          <p>انشر نفس الفيديو على كل المنصات من مكان واحد: كابشن مظبوط لكل منصة، مشاركة الملف، وفتح صفحة الرفع</p>
+        </div>
+        <span class="preview-chip"><i data-lucide="share-2"></i> نشر فعلي من جهازك</span>
+      </div>
+      <div class="sim-banner">
+        <b><i data-lucide="info"></i> النشر هنا فعلي من جهازك</b>
+        <p>الزرار بيشارك ملف الفيديو الحقيقي لتطبيق المنصة أو يفتح صفحة رفعها، والكابشن بيتنسخ مظبوطًا لحدود كل منصة. النشر التلقائي من غير ما تفتح المنصة محتاج حسابات مربوطة رسميًا وخادم — ده مش موجود لسه ومش هنمثّل إنه موجود.</p>
+      </div>
+      <div id="platformCards"></div>
+      <div class="card">
+        <h3><i data-lucide="link"></i> روابط منشوراتك</h3>
+        <p class="hint">بعد ما تنشر، الصق رابط المنشور هنا ويتحفظ في جهازك.</p>
+        <div id="publishedLinks"></div>
+      </div>
+    </section>
+
+    <!-- ======== النظام التلقائي (إضافة التطبيق) ======== -->
+    <section class="view" id="view-auto">
+      <div class="head">
+        <div>
+          <h1>النظام التلقائي</h1>
+          <p>٥ فيديوهات كل يوم (٣ رعب + ٢ زمن جميل) تتجهز وتتولد وتتحفظ في جهازك</p>
+        </div>
+        <span class="preview-chip"><i data-lucide="bot"></i> ٥ يوميًا</span>
+      </div>
+      <div class="card">
+        <h3><i data-lucide="zap"></i> توليد الخمسة دلوقتي</h3>
+        <p class="hint">النظام بيولّد فيديوهات النهارده الخمسة واحد ورا التاني بالقصة كاملة، وكل واحد يتحفظ تلقائيًا في «فيديوهاتي المنشأة». التوليد بيحصل في وقت الفيديو الحقيقي، فخلي التطبيق مفتوح لحد ما يخلص.</p>
+        <div class="rowline"><div class="grow"><b id="autoStatus">جاهز</b><span id="autoLog">لسه ما اتولدش حاجة النهارده من النظام التلقائي</span></div>
+        <button class="btn primary" id="autoRun"><i data-lucide="play"></i> ولّد الخمسة</button></div>
+      </div>
+      <div class="card">
+        <h3><i data-lucide="bell-ring"></i> تنبيهات يومية بمواعيد النشر</h3>
+        <p class="hint">فعّلها وهيوصلك تنبيه في كل معاد نشر عشان تولّد وتنشر. آيفون ما يسمحش لتطبيق يولّد فيديو في الخلفية من نفسه، فالتنبيه بيفتحك على النظام وانت تضغط زرار واحد.</p>
+        <div id="autoSlots"></div>
+        <div class="rowline"><div class="grow"><b>التنبيهات اليومية</b><span>٥ تنبيهات في المواعيد اللي فوق</span></div>
+        <button class="btn" id="autoNotify">…</button></div>
+      </div>
+      <div class="card">
+        <h3><i data-lucide="calendar-check"></i> سجل النظام</h3>
+        <div id="autoHistory"><div class="rowline"><div class="grow"><b>مفيش سجل لسه</b><span>أول تشغيل هيتسجل هنا بتاريخه</span></div></div></div>
       </div>
     </section>
 
@@ -1839,12 +1888,14 @@ var VIDEOS = [
 
 var NAV = [
   {id:"today", label:"لوحة اليوم", icon:"layout-dashboard", g:"الإنتاج"},
+  {id:"auto", label:"النظام التلقائي", icon:"bot", g:"الإنتاج"},
   {id:"systems", label:"أنظمة المحتوى", icon:"layers", count:"٢", g:"الإنتاج"},
   {id:"library", label:"المكتبة", icon:"library", g:"الإنتاج"},
   {id:"studio", label:"الاستوديو", icon:"pen-line", g:"الإنتاج"},
   {id:"schedule", label:"الجدولة", icon:"calendar-clock", g:"النشر"},
   {id:"publish", label:"التوليد والنشر", icon:"send", g:"النشر"},
   {id:"videos", label:"فيديوهاتي المنشأة", icon:"clapperboard", g:"النشر"},
+  {id:"platforms", label:"منصات النشر", icon:"share-2", g:"النشر"},
   {id:"week", label:"خطة الأسبوع", icon:"calendar-range", g:"النشر"},
   {id:"accounts", label:"ربط الحسابات", icon:"link", g:"النشر"},
   {id:"explore", label:"الاكسبلور والترندات", icon:"trending-up", g:"النمو"},
@@ -6634,7 +6685,7 @@ icons();
     localStorage.clear(); post({type:"clearBackup"}); location.reload();
   });
   /* --- فيديوهاتي المنشأة --- */
-  window.__idaraVideos = function(list){
+  window.__idaraVideos = function(list){ window.__idaraVideoList = list;
     var box = document.getElementById("myVideosList");
     var count = document.getElementById("myVideosCount");
     if(!box) return;
@@ -6666,6 +6717,151 @@ icons();
   var refresh = document.getElementById("myVideosRefresh");
   if(refresh) refresh.addEventListener("click", function(){ post({type:"listVideos"}); });
   post({type:"listVideos"});
+  /* --- منصات النشر: كابشن لكل منصة + مشاركة ملف حقيقي + روابط محفوظة --- */
+  var PLATFORMS = [
+    {id:"tiktok", n:"تيك توك", icon:"music-2", url:"https://www.tiktok.com/upload", tags:8, note:"ارفع من صفحة الرفع أو شارك الملف لتطبيق تيك توك"},
+    {id:"instagram", n:"إنستجرام ريلز", icon:"instagram", url:"https://www.instagram.com/", tags:12, note:"شارك الملف لتطبيق إنستجرام واختار ريلز"},
+    {id:"youtube", n:"يوتيوب شورتس", icon:"youtube", url:"https://www.youtube.com/upload", tags:5, note:"العنوان أول سطر، و#Shorts مضاف تلقائيًا"},
+    {id:"facebook", n:"فيسبوك ريلز", icon:"facebook", url:"https://www.facebook.com/", tags:8, note:"شارك الملف لتطبيق فيسبوك واختار ريلز"},
+    {id:"snapchat", n:"سناب شات سبوتلايت", icon:"ghost", url:"https://www.snapchat.com/", tags:6, note:"شارك الملف لتطبيق سناب شات"}
+  ];
+  function platformCaption(plat){
+    var v = (window.VIDEOS||[])[(window.state||{}).selected||0] || {};
+    var tags = (v.tags||"").split(" ").filter(Boolean).slice(0, plat.tags).join(" ");
+    if(plat.id === "youtube") return (v.hook||"") + "\n\n" + (v.caption||"") + "\n" + tags + " #Shorts";
+    return (v.caption||"") + "\n" + tags;
+  }
+  function renderPlatforms(){
+    var box = document.getElementById("platformCards"); if(!box) return;
+    box.innerHTML = PLATFORMS.map(function(pl){
+      return '<div class="card"><div class="rowline"><div class="grow"><b><i data-lucide="' + pl.icon + '"></i> ' + pl.n + '</b>' +
+        '<span>' + pl.note + '</span></div>' +
+        '<button class="btn" data-plat-copy="' + pl.id + '"><i data-lucide="copy"></i> نسخ الكابشن</button>' +
+        '<button class="btn primary" data-plat-share="' + pl.id + '"><i data-lucide="share-2"></i> مشاركة الفيديو</button>' +
+        '<a class="btn" href="' + pl.url + '" target="_blank" rel="noopener"><i data-lucide="external-link"></i> صفحة الرفع</a></div></div>';
+    }).join("");
+    if(window.lucide) lucide.createIcons();
+    box.querySelectorAll("[data-plat-copy]").forEach(function(b){
+      b.addEventListener("click", function(){
+        var pl = PLATFORMS.filter(function(x){ return x.id === b.getAttribute("data-plat-copy"); })[0];
+        if(navigator.clipboard) navigator.clipboard.writeText(platformCaption(pl));
+        b.textContent = "اتنسخ ✓";
+      });
+    });
+    box.querySelectorAll("[data-plat-share]").forEach(function(b){
+      b.addEventListener("click", function(){
+        var list = window.__idaraVideoList || [];
+        if(!list.length){ b.textContent = "ولّد فيديو الأول"; post({type:"listVideos"}); return; }
+        post({type:"shareVideo", name:list[0].name});
+      });
+    });
+    var links = {};
+    try{ links = JSON.parse(localStorage.getItem("idara-published-links") || "{}"); }catch(_){}
+    var lb = document.getElementById("publishedLinks");
+    if(lb){
+      lb.innerHTML = PLATFORMS.map(function(pl){
+        return '<div class="rowline"><div class="grow"><b>' + pl.n + '</b>' +
+          '<input class="field" data-link="' + pl.id + '" placeholder="الصق رابط المنشور هنا" value="' + esc(links[pl.id]||"") + '" style="width:100%;margin-top:6px"></div></div>';
+      }).join("");
+      lb.querySelectorAll("[data-link]").forEach(function(inp){
+        inp.addEventListener("change", function(){
+          links[inp.getAttribute("data-link")] = inp.value.trim();
+          localStorage.setItem("idara-published-links", JSON.stringify(links));
+        });
+      });
+    }
+  }
+  renderPlatforms();
+  /* --- النظام التلقائي: ٥ فيديوهات يوميًا + تنبيهات + سجل --- */
+  var AUTO_DEFAULT_TIMES = ["09:00","13:00","17:00","20:00","22:00"];
+  function autoTimes(){
+    try{ return JSON.parse(localStorage.getItem("idara-auto-times") || "null") || AUTO_DEFAULT_TIMES.slice(); }
+    catch(_){ return AUTO_DEFAULT_TIMES.slice(); }
+  }
+  function renderAuto(){
+    var slots = document.getElementById("autoSlots"); if(!slots) return;
+    var times = autoTimes();
+    var labels = ["رعب ١","زمن جميل ١","رعب ٢","زمن جميل ٢","رعب ٣"];
+    slots.innerHTML = times.map(function(t,i){
+      return '<div class="rowline"><div class="grow"><b>فيديو ' + (i+1) + ' — ' + labels[i] + '</b><span>معاد التنبيه والنشر</span></div>' +
+        '<input type="time" class="field" data-auto-time="' + i + '" value="' + t + '" style="max-width:130px"></div>';
+    }).join("");
+    slots.querySelectorAll("[data-auto-time]").forEach(function(inp){
+      inp.addEventListener("change", function(){
+        var ts = autoTimes(); ts[+inp.getAttribute("data-auto-time")] = inp.value;
+        localStorage.setItem("idara-auto-times", JSON.stringify(ts));
+        if(localStorage.getItem("idara-auto-notify") === "on")
+          post({type:"scheduleAuto", enabled:true, times:ts});
+      });
+    });
+    var btn = document.getElementById("autoNotify");
+    if(btn){
+      var on = localStorage.getItem("idara-auto-notify") === "on";
+      btn.textContent = on ? "شغالة — إيقاف" : "تفعيل التنبيهات";
+      btn.onclick = function(){
+        var nowOn = localStorage.getItem("idara-auto-notify") !== "on";
+        localStorage.setItem("idara-auto-notify", nowOn ? "on" : "off");
+        post({type:"scheduleAuto", enabled:nowOn, times:autoTimes()});
+        renderAuto();
+      };
+    }
+    var hist = [];
+    try{ hist = JSON.parse(localStorage.getItem("idara-auto-history") || "[]"); }catch(_){}
+    var hb = document.getElementById("autoHistory");
+    if(hb && hist.length){
+      hb.innerHTML = hist.slice(-7).reverse().map(function(x){
+        return '<div class="rowline"><div class="grow"><b>' + esc(x.date) + '</b><span>اتولد ' + x.count + ' فيديو من النظام التلقائي</span></div><span class="src">تم</span></div>';
+      }).join("");
+    }
+    var today = new Date().toISOString().slice(0,10);
+    var doneToday = hist.some(function(x){ return x.date === today; });
+    var log = document.getElementById("autoLog");
+    if(log && doneToday) log.textContent = "خمسة النهارده اتولدوا واتحفظوا في «فيديوهاتي المنشأة»";
+  }
+  var autoRunning = false;
+  function autoGenerateAll(){
+    if(autoRunning || !window.pubGenerate) return;
+    autoRunning = true;
+    var status = document.getElementById("autoStatus");
+    var log = document.getElementById("autoLog");
+    var btn = document.getElementById("autoRun");
+    if(btn) btn.disabled = true;
+    var i = 0, done = 0;
+    function next(){
+      if(i >= 5){
+        autoRunning = false;
+        if(btn) btn.disabled = false;
+        if(status) status.textContent = "خلص — " + done + " من ٥";
+        if(log) log.textContent = "كلهم محفوظين في «فيديوهاتي المنشأة»، شغّلهم أو انشرهم من «منصات النشر»";
+        var hist = [];
+        try{ hist = JSON.parse(localStorage.getItem("idara-auto-history") || "[]"); }catch(_){}
+        hist.push({date:new Date().toISOString().slice(0,10), count:done});
+        localStorage.setItem("idara-auto-history", JSON.stringify(hist.slice(-30)));
+        renderAuto();
+        return;
+      }
+      state.selected = i;
+      if(status) status.textContent = "بيولّد فيديو " + (i+1) + " من ٥…";
+      if(log) log.textContent = (VIDEOS[i]||{}).hook || "";
+      pubGenerate();
+      var wait = setInterval(function(){
+        if(window.pubState && !pubState.generating){
+          clearInterval(wait);
+          if(pubFiles[i]){ pubDownloadFile(); done++; }
+          i++; setTimeout(next, 900);
+        }
+      }, 700);
+    }
+    next();
+  }
+  var autoBtn = document.getElementById("autoRun");
+  if(autoBtn) autoBtn.addEventListener("click", autoGenerateAll);
+  renderAuto();
+
+  document.addEventListener("click", function(e){
+    if(e.target.closest('[data-view="platforms"]')) setTimeout(renderPlatforms, 350);
+  });
+
   /* --- نظام اكسبلور احترافي: مؤشر جاهزية + توقيت + خطة أسبوع --- */
   function exploreScore(v){
     var best = 0;
