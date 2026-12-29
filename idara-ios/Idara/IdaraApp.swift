@@ -47,6 +47,9 @@ struct Saved: Codable {
     var drafts: [String:Item] = [:]
     var appearance: String = "داكن"
     var motion: Bool = true
+    var motionCards: Bool = true
+    var motionPress: Bool = true
+    var motionIntro: Bool = true
     var voiceRate: Double = 0.45
     var metrics = Metrics()
     var published: [String:String] = [:]
@@ -63,6 +66,9 @@ struct Saved: Codable {
         drafts = try c.decodeIfPresent([String:Item].self, forKey:.drafts) ?? [:]
         appearance = try c.decodeIfPresent(String.self, forKey:.appearance) ?? "داكن"
         motion = try c.decodeIfPresent(Bool.self, forKey:.motion) ?? true
+        motionCards = try c.decodeIfPresent(Bool.self, forKey:.motionCards) ?? true
+        motionPress = try c.decodeIfPresent(Bool.self, forKey:.motionPress) ?? true
+        motionIntro = try c.decodeIfPresent(Bool.self, forKey:.motionIntro) ?? true
         voiceRate = try c.decodeIfPresent(Double.self, forKey:.voiceRate) ?? 0.45
         metrics = try c.decodeIfPresent(Metrics.self, forKey:.metrics) ?? Metrics()
         published = try c.decodeIfPresent([String:String].self, forKey:.published) ?? [:]
@@ -83,6 +89,10 @@ final class Store: ObservableObject {
     @Published var drafts: [String:Item] { didSet { save() } }
     @Published var appearance: String { didSet { save() } }
     @Published var motion: Bool { didSet { save() } }
+    @Published var motionCards: Bool { didSet { save() } }
+    @Published var motionPress: Bool { didSet { save() } }
+    @Published var motionIntro: Bool { didSet { save() } }
+    @Published var showIntro = true
     @Published var voiceRate: Double { didSet { save() } }
     @Published var metrics: Metrics { didSet { save() } }
     @Published var published: [String:String] { didSet { save() } }
@@ -107,6 +117,10 @@ final class Store: ObservableObject {
         drafts = saved.drafts
         appearance = saved.appearance
         motion = saved.motion
+        motionCards = saved.motionCards
+        motionPress = saved.motionPress
+        motionIntro = saved.motionIntro
+        showIntro = saved.motion && saved.motionIntro
         voiceRate = saved.voiceRate
         metrics = saved.metrics
         published = saved.published
@@ -121,6 +135,7 @@ final class Store: ObservableObject {
         s.today = today; s.ready = Array(ready); s.selectedID = selected.id
         s.appliedTrend = appliedTrend; s.votes = votes; s.history = Array(history)
         s.drafts = drafts; s.appearance = appearance; s.motion = motion
+        s.motionCards = motionCards; s.motionPress = motionPress; s.motionIntro = motionIntro
         s.voiceRate = voiceRate; s.metrics = metrics; s.published = published; s.supportID = supportID
         if let data = try? JSONEncoder().encode(s) { UserDefaults.standard.set(data, forKey:"idara.v2") }
     }
@@ -134,6 +149,9 @@ final class Store: ObservableObject {
         }
     }
 
+    var motionConfig: MotionConfig {
+        MotionConfig(master: motion, cards: motionCards, press: motionPress, intro: motionIntro)
+    }
     var libraryItems: [Item] { Library.all.map { drafts[$0.id] ?? $0 } }
     func trend(for item: Item) -> Trend? { trends.first { $0.name == appliedTrend[item.id] } }
     func captionPackage(_ item: Item) -> String {
@@ -228,11 +246,12 @@ struct Header: View { @Environment(\.palette) var p; let title: String; var sub 
     var body: some View { VStack(alignment:.leading,spacing:4){
         Text(title).font(.largeTitle.bold()).foregroundStyle(p.text)
         if !sub.isEmpty { Text(sub).font(.subheadline).foregroundStyle(p.sub) }
-    }.frame(maxWidth:.infinity,alignment:.leading) }
+    }.frame(maxWidth:.infinity,alignment:.leading).headerMotion() }
 }
-struct CardView<Content:View>: View { @Environment(\.palette) var p; @ViewBuilder var content: Content
+struct CardView<Content:View>: View { @Environment(\.palette) var p; var index = 0; @ViewBuilder var content: Content
     var body: some View { content.padding(14).frame(maxWidth:.infinity,alignment:.leading)
-        .background(p.card,in:RoundedRectangle(cornerRadius:18)) }
+        .background(p.card,in:RoundedRectangle(cornerRadius:18))
+        .cardMotion(index:index) }
 }
 struct SimLabel: View { let text: String
     var body: some View { Label(text,systemImage:"exclamationmark.triangle.fill").font(.caption.bold()).foregroundStyle(.orange)
@@ -249,6 +268,8 @@ extension View { func field() -> some View { modifier(FieldStyle()) } }
 struct RootView: View {
     @StateObject var s = Store()
     @Environment(\.colorScheme) var systemScheme
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Namespace var barPill
     let tabs = [("اليوم","house.fill",Color.green),("المكتبة","books.vertical.fill",Color.orange),
                 ("الاستوديو","wand.and.stars",Color.pink),("الاكسبلور","flame.fill",Color.red),
                 ("المزيد","ellipsis",Color.blue)]
@@ -260,22 +281,35 @@ struct RootView: View {
             Group{ switch s.tab {
                 case 0: TodayView(); case 1: LibraryView(); case 2: StudioView(); case 3: ExploreView(); default: MoreView()
             }}.environmentObject(s).padding(.bottom,86)
+            .id(s.tab)
+            .transition(.asymmetric(
+                insertion:.opacity.combined(with:.offset(y:18)),
+                removal:.opacity))
+            .animation(s.motion && !reduceMotion ? MotionCurve.section : nil, value:s.tab)
             if !s.toast.isEmpty {
                 Text(s.toast).font(.footnote.bold()).foregroundStyle(p.text).multilineTextAlignment(.center)
                     .padding(.horizontal,14).padding(.vertical,10)
                     .background(.ultraThinMaterial,in:Capsule()).padding(.horizontal,20).padding(.bottom,92)
-                    .transition(.move(edge:.bottom).combined(with:.opacity))
+                    .transition(.move(edge:.bottom).combined(with:.opacity).combined(with:.scale(scale:0.92)))
             }
             HStack(spacing:4){ ForEach(0..<5,id:\.self){ i in
                 Button{
-                    if s.motion { withAnimation(.spring(response:0.35,dampingFraction:0.82)){ s.tab=i } } else { s.tab=i }
+                    if s.motion && !reduceMotion { withAnimation(MotionCurve.bar){ s.tab=i } } else { s.tab=i }
                 } label:{
-                    HStack(spacing:6){ Image(systemName:tabs[i].1)
-                        if s.tab==i { Text(tabs[i].0).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8) } }
+                    HStack(spacing:6){
+                        Image(systemName:tabs[i].1)
+                            .symbolEffect(.bounce, value:s.tab==i)
+                        if s.tab==i { Text(tabs[i].0).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
+                            .transition(.opacity.combined(with:.offset(x:-6))) } }
                     .foregroundStyle(s.tab==i ? tabs[i].2 : p.sub)
                     .padding(.horizontal, s.tab==i ? 14 : 10).padding(.vertical,12)
                     .frame(minWidth:44, minHeight:44)
-                    .background(s.tab==i ? tabs[i].2.opacity(0.18) : .clear, in:Capsule())
+                    .background{
+                        if s.tab==i {
+                            Capsule().fill(tabs[i].2.opacity(0.18))
+                                .matchedGeometryEffect(id:"gnav-pill", in:barPill)
+                        }
+                    }
                     .contentShape(Capsule())
                 }
                 .accessibilityLabel(tabs[i].0)
@@ -283,11 +317,23 @@ struct RootView: View {
             }}.padding(8).background(p.card,in:Capsule())
             .overlay(Capsule().stroke(p.sub.opacity(0.18)))
             .padding(.horizontal,10).padding(.bottom,6)
+            if s.showIntro {
+                IntroView{
+                    if s.motion && !reduceMotion {
+                        withAnimation(MotionCurve.section){ s.showIntro = false }
+                    } else { s.showIntro = false }
+                }
+                .environmentObject(s)
+                .transition(.opacity.combined(with:.offset(y:-24)))
+                .zIndex(10)
+            }
         }
         .environment(\.palette,p)
+        .environment(\.motionConfig, s.motionConfig)
+        .buttonStyle(PressMotionStyle())
         .preferredColorScheme(s.appearance == "تلقائي" ? nil : (isDark ? .dark : .light))
         .environment(\.layoutDirection,.rightToLeft)
-        .animation(s.motion ? .easeInOut(duration:0.25) : nil, value:s.toast)
+        .animation(s.motion && !reduceMotion ? MotionCurve.toast : nil, value:s.toast)
     }
 }
 
@@ -296,23 +342,29 @@ struct RootView: View {
 struct TodayView: View { @EnvironmentObject var s:Store; @Environment(\.palette) var p
     var duplicates: Bool { Set(s.today.map { Library.normalized($0.title) }).count != s.today.count }
     var readyCount: Int { s.today.filter { s.ready.contains($0.id) }.count }
-    var body: some View { ScrollView{ VStack(spacing:14){
+    var body: some View { ScrollView{ LazyVStack(spacing:14){
         Header(title:"إدارة المحتوى", sub:"٥ فيديوهات اليوم · \(s.today.filter{$0.kind=="رعب"}.count) رعب + \(s.today.filter{$0.kind=="زمن جميل"}.count) زمن جميل")
         SimLabel(text:"النشر التلقائي محاكاة لحد ربط حساب تيك توك ومسار نشر مجرّب")
-        ForEach(s.today){ v in CardView{ VStack(alignment:.leading,spacing:8){
+        ForEach(Array(s.today.enumerated()),id:\.element.id){ i, v in CardView(index:i+1){ VStack(alignment:.leading,spacing:8){
             HStack{ Text(v.title).font(.headline).foregroundStyle(p.text); Spacer()
                 Text(v.kind).font(.caption.bold()).foregroundStyle(.orange) }
             Text(v.caption).font(.subheadline).foregroundStyle(p.sub)
             Text("الترند المركّب: \(s.appliedTrend[v.id] ?? "—")").font(.caption).foregroundStyle(.green)
             HStack(spacing:14){
-                Button(s.ready.contains(v.id) ? "جاهز ✓" : "تجهيز"){ s.toggleReady(v) }
+                Button{ if s.motion { withAnimation(MotionCurve.press){ s.toggleReady(v) } } else { s.toggleReady(v) } } label:{
+                    Label(s.ready.contains(v.id) ? "جاهز" : "تجهيز",
+                          systemImage:s.ready.contains(v.id) ? "checkmark.circle.fill" : "circle")
+                        .symbolEffect(.bounce, value:s.ready.contains(v.id))
+                }
                 Button("في الاستوديو"){ s.selected=v; s.tab=2 }
                 Button("نسخ الكابشن والترند"){ UIPasteboard.general.string = s.captionPackage(v); s.show("اتنسخ الكابشن مع هاشتاجات الترند") }
             }.font(.footnote.bold())
         }}}
-        CardView{ VStack(alignment:.leading,spacing:6){
+        CardView(index:6){ VStack(alignment:.leading,spacing:6){
             Text("فحص قبل النشر").font(.headline).foregroundStyle(p.text)
-            Text("الجاهز: \(readyCount) من ٥ · الترند: \(s.today.filter{ s.appliedTrend[$0.id] != nil }.count) من ٥ · \(duplicates ? "⚠️ فيه عناوين مكررة" : "لا عناوين مكررة") · السكربتات: \(s.today.allSatisfy{ $0.script.count > 40 } ? "كاملة" : "فيه سكربت قصير")")
+            HStack(spacing:4){ Text("الجاهز:"); AnimatedCount(value:readyCount); Text("من ٥ · الترند:") }
+                .font(.subheadline).foregroundStyle(p.sub)
+            Text("\(s.today.filter{ s.appliedTrend[$0.id] != nil }.count) من ٥ · \(duplicates ? "⚠️ فيه عناوين مكررة" : "لا عناوين مكررة") · السكربتات: \(s.today.allSatisfy{ $0.script.count > 40 } ? "كاملة" : "فيه سكربت قصير")")
                 .font(.subheadline).foregroundStyle(p.sub)
             Button("تجهيز اليوم اللي بعده من المكتبة"){ s.nextDay() }.font(.headline)
         }}
@@ -327,14 +379,15 @@ struct LibraryView: View { @EnvironmentObject var s:Store; @Environment(\.palett
         (filter=="الكل" || $0.kind==filter) &&
         (q.isEmpty || Library.normalized($0.title + " " + $0.script).contains(Library.normalized(q)))
     }}
-    var body: some View { ScrollView{ VStack(spacing:12){
+    var body: some View { ScrollView{ LazyVStack(spacing:12){
         Header(title:"المكتبة", sub:"\(s.libraryItems.count) عنصرًا · ٢١ رعب + ١٥ زمن جميل + ١٢ عام")
         TextField("ابحث بالعنوان أو السكربت…",text:$q).field()
         HStack{ ForEach(["الكل","رعب","زمن جميل","عام"],id:\.self){ f in
-            Button(f){filter=f}.font(.footnote.bold()).foregroundStyle(p.text).padding(8)
+            Button(f){ if s.motion { withAnimation(MotionCurve.bar){ filter=f } } else { filter=f } }
+                .font(.footnote.bold()).foregroundStyle(p.text).padding(8)
                 .background(filter==f ? Color.orange.opacity(0.35) : p.card, in:Capsule()) } }
         if items.isEmpty { Text("لا نتائج مطابقة").foregroundStyle(p.sub).padding(.top,20) }
-        ForEach(items){ v in CardView{ HStack{
+        ForEach(Array(items.enumerated()),id:\.element.id){ i, v in CardView(index:i+1){ HStack{
             VStack(alignment:.leading,spacing:2){ Text(v.title).font(.headline).foregroundStyle(p.text)
                 Text(v.kind).font(.caption).foregroundStyle(p.sub) }
             Spacer()
@@ -351,7 +404,7 @@ struct CoverView: View { let title: String; let kind: String
             LinearGradient(colors:[Color(red:0.16,green:0.05,blue:0.28),.black],startPoint:.top,endPoint:.bottom)
             Circle().fill(Color.yellow.opacity(0.9)).frame(width:54,height:54).offset(x:110,y:-230)
             VStack(spacing:14){
-                Image(systemName: kind == "رعب" ? "moon.stars.fill" : "book.fill").font(.system(size:44)).foregroundStyle(.yellow)
+                Image(systemName: kind == "رعب" ? "moon.stars.fill" : "book.fill").font(.system(size:44)).foregroundStyle(.yellow).coverPulse()
                 Text(title).font(.system(size:40,weight:.bold)).foregroundStyle(.white).multilineTextAlignment(.center).padding(.horizontal,24)
                 Text(kind).font(.headline).foregroundStyle(.orange)
                 Text("إدارة المحتوى").font(.subheadline.bold()).foregroundStyle(.white.opacity(0.75))
@@ -367,16 +420,18 @@ struct StudioView: View { @EnvironmentObject var s:Store; @Environment(\.palette
     var hook: Int { min(100, 35 + (title.contains("؟") || title.contains("سر") ? 20 : 5) + (words >= 25 ? 25 : words >= 12 ? 15 : 5) + (caption.contains("النهاية") ? 15 : 5) + (title.count <= 28 ? 5 : 0)) }
     var currentItem: Item { Item(id:s.selected.id,title:title,kind:s.selected.kind,script:script,caption:caption) }
     func load(_ item: Item) { title=item.title; script=item.script; caption=item.caption; loadedID=item.id; coverURL=nil; videoURL=nil; genError="" }
-    var body: some View { ScrollView{ VStack(spacing:14){
+    var body: some View { ScrollView{ LazyVStack(spacing:14){
         Header(title:"الاستوديو", sub:"محرر سكربت · صوت · غلاف · توليد ونشر")
         Menu("اختر فيديو من اليوم"){ ForEach(s.today){ v in Button(v.title){ s.selected=v } } }.font(.headline)
-        CardView{ VStack(alignment:.leading,spacing:10){
+        CardView(index:1){ VStack(alignment:.leading,spacing:10){
             TextField("العنوان",text:$title).field()
             TextField("الكابشن",text:$caption).field()
             TextEditor(text:$script).frame(height:140).scrollContentBackground(.hidden)
                 .foregroundStyle(p.text).padding(6).background(p.field,in:RoundedRectangle(cornerRadius:12))
-            Text("قوة الهوك: \(hook)٪ · \(words) كلمة · مدة نطق تقديرية: \(max(8, words*60/130)) ثانية")
+            HStack(spacing:4){ Text("قوة الهوك:"); AnimatedCount(value:hook,suffix:"٪")
+                Text("· \(words) كلمة · مدة نطق تقديرية: \(max(8, words*60/130)) ثانية") }
                 .font(.subheadline.bold()).foregroundStyle(.green)
+            HookBar(percent:hook)
             Text("عناوين بديلة: \(title)… ما حدث بعدها؟ · سر \(title) · لا تشاهد \(title) وحدك")
                 .font(.caption).foregroundStyle(p.sub)
             HStack(spacing:14){
@@ -387,7 +442,7 @@ struct StudioView: View { @EnvironmentObject var s:Store; @Environment(\.palette
                 Slider(value:$s.voiceRate, in:0.35...0.60) }
             Text("الأصوات من جهازك؛ العربي/المصري حسب المتاح على الآيفون.").font(.caption).foregroundStyle(p.sub)
         }}
-        CardView{ VStack(spacing:12){
+        CardView(index:2){ VStack(spacing:12){
             CoverView(title:title.isEmpty ? s.selected.title : title, kind:s.selected.kind)
                 .scaleEffect(0.52).frame(width:190,height:340).clipShape(RoundedRectangle(cornerRadius:20))
             HStack(spacing:14){
@@ -395,7 +450,7 @@ struct StudioView: View { @EnvironmentObject var s:Store; @Environment(\.palette
                 if let coverURL { ShareLink(item:coverURL){ Label("مشاركة الغلاف",systemImage:"square.and.arrow.up") } }
             }.font(.footnote.bold())
         }}
-        CardView{ VStack(alignment:.leading,spacing:10){
+        CardView(index:3){ VStack(alignment:.leading,spacing:10){
             Text("التوليد والنشر").font(.headline).foregroundStyle(p.text)
             Text("توليد ملف فيديو عمودي ٧٢٠×١٢٨٠ من السكربت: مشاهد مجمّعة وترجمة على الشاشة، صامت. توليد فيديو ذكاء اصطناعي متحرك غير متاح حاليًا.")
                 .font(.subheadline).foregroundStyle(p.sub)
@@ -517,10 +572,10 @@ enum VideoExporter {
 // MARK: - Explore
 
 struct ExploreView: View { @EnvironmentObject var s:Store; @Environment(\.palette) var p
-    var body: some View { ScrollView{ VStack(spacing:14){
+    var body: some View { ScrollView{ LazyVStack(spacing:14){
         Header(title:"الاكسبلور والترندات", sub:"بيركّب أنسب ترند تلقائيًا، وتقدر تغيّره يدويًا")
         SimLabel(text:"الترندات قاعدة مدمجة، مش بيانات حية من تيك توك")
-        ForEach(trends){ t in CardView{ VStack(alignment:.leading,spacing:6){
+        ForEach(Array(trends.enumerated()),id:\.element.id){ i, t in CardView(index:i+1){ VStack(alignment:.leading,spacing:6){
             Text(t.name).font(.headline).foregroundStyle(p.text)
             Text(t.format).font(.subheadline).foregroundStyle(p.sub)
             Text("\(t.tags) · \(t.sound)").font(.caption).foregroundStyle(.green)
@@ -530,7 +585,7 @@ struct ExploreView: View { @EnvironmentObject var s:Store; @Environment(\.palett
             }.font(.footnote.bold())
         }}}
         Button("إعادة التركيب التلقائي على فيديوهات اليوم"){ s.autoTrend(); s.show("اتركّب الترند تلقائيًا") }.font(.headline)
-        CardView{ VStack(alignment:.leading,spacing:6){
+        CardView(index:6){ VStack(alignment:.leading,spacing:6){
             Text("أفضل وقت نشر (تقديري)").font(.headline).foregroundStyle(p.text)
             Text("السبت–الأربعاء: ٧–١٠ مساءً · الخميس والجمعة: ٩–١٢ مساءً").font(.subheadline).foregroundStyle(p.sub)
             SimLabel(text:"تقدير عام، مش من بيانات حسابك") } }
@@ -555,11 +610,12 @@ struct MoreView: View { @EnvironmentObject var s:Store; @Environment(\.palette) 
         return "عام"
     }
     var winner: Item? { s.voteCandidates.max { (s.votes[$0.id] ?? 0) < (s.votes[$1.id] ?? 0) } }
-    var body: some View { ScrollView{ VStack(spacing:14){
+    var body: some View { ScrollView{ LazyVStack(spacing:14){
         Header(title:"المزيد")
         ScrollView(.horizontal,showsIndicators:false){ HStack{
             ForEach(["المسلسلات والتصويت","التعليقات","الأداء","الدعم والإعدادات"],id:\.self){ name in
-                Button(name){page=name}.font(.footnote.bold()).foregroundStyle(p.text).padding(10)
+                Button(name){ if s.motion { withAnimation(MotionCurve.bar){ page=name } } else { page=name } }
+                    .font(.footnote.bold()).foregroundStyle(p.text).padding(10)
                     .background(page==name ? Color.blue.opacity(0.35) : p.card, in:Capsule()) } } }
         if page == "المسلسلات والتصويت" {
             CardView{ VStack(alignment:.leading,spacing:8){
@@ -617,7 +673,12 @@ struct MoreView: View { @EnvironmentObject var s:Store; @Environment(\.palette) 
                 Picker("المظهر", selection:$s.appearance){
                     ForEach(["داكن","فاتح","تلقائي"],id:\.self){ Text($0) }
                 }.pickerStyle(.segmented)
-                Toggle("حركة البار والتنبيهات", isOn:$s.motion).foregroundStyle(p.text)
+                Toggle("نظام الحركة الكامل", isOn:$s.motion).foregroundStyle(p.text)
+                Toggle("حركة البطاقات والقوالب", isOn:$s.motionCards).foregroundStyle(p.text).disabled(!s.motion)
+                Toggle("حركة الضغط والهابتك", isOn:$s.motionPress).foregroundStyle(p.text).disabled(!s.motion)
+                Toggle("الانترو عند الفتح", isOn:$s.motionIntro).foregroundStyle(p.text).disabled(!s.motion)
+                Button("إعادة تشغيل الانترو"){ s.showIntro = true }.font(.footnote.bold()).disabled(!s.motion || !s.motionIntro)
+                Text("الحركة بتقف تلقائيًا مع تقليل الحركة في إعدادات الآيفون.").font(.caption).foregroundStyle(p.sub)
             }}
             CardView{ VStack(alignment:.leading,spacing:8){
                 Text("الدعم ومصادر التصميم").font(.headline).foregroundStyle(p.text)
@@ -627,13 +688,13 @@ struct MoreView: View { @EnvironmentObject var s:Store; @Environment(\.palette) 
                     Button("إنشاء طلب دعم"){ s.supportID = "IDARA-\(Int.random(in:1000...9999))"; s.show("اتعمل طلب الدعم") }
                         .font(.footnote.bold())
                 } else { Text("طلب الدعم: \(s.supportID)").font(.subheadline.bold()).foregroundStyle(.green) }
-                Text("مصادر التصميم: نظام المعاينة المعتمد؛ البار Google Nav Bar (GNav)؛ أنماط shadcn/ui وFramework7 وcmdk وSonner وNumberFlow مكيّفة أصلية في SwiftUI (مش مستوردة كحزم ويب)؛ أيقونات SF Symbols بنظام Apple HIG؛ حركة spring بنظام Emil Kowalski؛ مراجعة Impeccable ضد شكل AI. الأيقونة الكحلي من ملفك. النشر وربط الحسابات والأداء والترندات الحية محاكاة موسومة لحد حساب تيك توك ومسار نشر مجرّب.")
+                Text("مصادر التصميم: نظام المعاينة المعتمد؛ البار Google Nav Bar (GNav)؛ أنماط shadcn/ui وFramework7 وcmdk وSonner وNumberFlow مكيّفة أصلية في SwiftUI (مش مستوردة كحزم ويب)؛ أيقونات SF Symbols بنظام Apple HIG؛ نظام حركة كامل: بطاقات وقوالب متدرجة عند الظهور وتتسلّح من جديد مع التمرير وتبديل الأقسام، انتقالات أقسام، حبة بار متنقلة، ضغط وهابتك على كل ما يُضغط، عدّادات متحركة، شريط قوة هوك متحرك، وانترو سينمائي قابل للتخطي — قيم spring بنظام Emil Kowalski وتدرّج GSAP منقول من معاينة الموقع ومكيّف أصلية في SwiftUI (مش مستورد)، وبيقف مع تقليل الحركة في الجهاز؛ مراجعة Impeccable ضد شكل AI. الأيقونة الكحلي من ملفك. النشر وربط الحسابات والأداء والترندات الحية محاكاة موسومة لحد حساب تيك توك ومسار نشر مجرّب.")
                     .font(.subheadline).foregroundStyle(p.sub)
-                Text("إدارة المحتوى 1.1").font(.caption).foregroundStyle(p.sub)
+                Text("إدارة المحتوى 1.2").font(.caption).foregroundStyle(p.sub)
                 Text("الحقوق محفوظة للمبرمج علاء عبد السلام").font(.footnote.bold()).foregroundStyle(.orange)
             }}
         }
-        CardView{ VStack(alignment:.leading,spacing:6){
+        CardView(index:4){ VStack(alignment:.leading,spacing:6){
             Text("خطة الأسبوع ٧×٥ (بلا تكرار)").font(.headline).foregroundStyle(p.text)
             ForEach(Array(s.weekPlan.enumerated()),id:\.offset){ day, items in
                 Text("يوم \(day+1): \(items.map(\.title).joined(separator:" · "))")
