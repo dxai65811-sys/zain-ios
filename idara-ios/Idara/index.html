@@ -3731,26 +3731,23 @@ function loadVoices(){
     $("#voiceHint").textContent = "جهازك مفيهوش صوت عربي للنطق، فالعربي هيتنطق بصوت أجنبي ومش هيبقى مظبوط. الأصوات اللي تحت هي الموجودة فعليًا على جهازك.";
 }
 function speakText(text, lang){
-  if(!window.speechSynthesis){ toast("المتصفح ده مش بيدعم النطق", "info"); return null; }
-  speechSynthesis.cancel();
-  var u = new SpeechSynthesisUtterance(text);
-  u.lang = LANG_CODE[lang || state.lang] || "ar-EG";
-  var voices = speechSynthesis.getVoices();
-  var chosen = voices.filter(function(v){ return v.name === state.ttsVoiceName; })[0];
-  if(chosen && state.ttsManual) u.voice = chosen;
+  var rate = 0.92, pitch = 0.95;
+  if(state.ttsManual){ rate = Math.max(.75,Math.min(1.05,state.ttsRate));
+                       pitch = Math.max(.7,Math.min(1.1,state.ttsPitch)); }
   else {
-    var match = voices.filter(function(v){ return v.lang && v.lang.indexOf(lang || state.lang)===0; })[0];
-    if(match) u.voice = match;
+    if(state.voice==="horror"){ rate=.88; pitch=.82; }
+    if(state.voice==="story"){ rate=.92; pitch=.95; }
+    if(state.voice==="calm"){ rate=.92; pitch=.98; }
+    if(state.voice==="doc"){ rate=.88; pitch=.85; }
+    if(state.voice==="energy"){ rate=1.0; pitch=1.05; }
   }
-  if(state.ttsManual){ u.rate = Math.max(.75,Math.min(1.05,state.ttsRate)); u.pitch = Math.max(.7,Math.min(1.1,state.ttsPitch)); }
-  else {
-    if(state.voice==="horror"){ u.rate=.88; u.pitch=.82; }
-    if(state.voice==="story"){ u.rate=.92; u.pitch=.95; }
-    if(state.voice==="calm"){ u.rate=.92; u.pitch=.98; }
-    if(state.voice==="doc"){ u.rate=.88; u.pitch=.85; }
-    if(state.voice==="energy"){ u.rate=1.0; u.pitch=1.05; }
-  }
-  speechSynthesis.speak(u);
+  idaraStopSpeak();
+  var u = { onstart:null, onend:null, onerror:null };
+  idaraSpeak(text, {lang:LANG_CODE[lang || state.lang] || "ar-EG", rate:rate, pitch:pitch}, {
+    onstart:function(){ if(u.onstart) u.onstart(); },
+    onend:function(ev){ if(ev === "error"){ if(u.onerror) u.onerror(); }
+                        else if(u.onend) u.onend(); }
+  });
   return u;
 }
 /* replace the today-view speaker so studio voice settings apply there too */
@@ -4859,13 +4856,13 @@ function animPerson(ctx,o){
                  : breathe*0.004*h;
   var trem = o.tremble ? Math.sin(t*38 + seed)*o.tremble : 0;
   /* adult, broad proportions — not a big-head kids' cartoon */
-  var legLen = (child ? 0.38 : 0.43)*h;
-  var torso = (child ? 0.31 : 0.335)*h;
-  var headR = (child ? 0.098 : 0.082)*h;
+  var legLen = (child ? 0.40 : 0.46)*h;
+  var torso = (child ? 0.30 : 0.315)*h;
+  var headR = (child ? 0.082 : 0.068)*h;
   var widthScale = profile ? 0.72 : 1;
-  var shoulderW = (female ? 0.165 : child ? 0.155 : 0.205)*h*widthScale;
-  var waistW = (female ? 0.115 : child ? 0.115 : 0.140)*h*widthScale;
-  var hipW = (female ? 0.150 : 0.145)*h*widthScale;
+  var shoulderW = (female ? 0.125 : child ? 0.120 : 0.155)*h*widthScale;
+  var waistW = (female ? 0.090 : child ? 0.090 : 0.105)*h*widthScale;
+  var hipW = (female ? 0.115 : 0.110)*h*widthScale;
   var hipY = (o.hipY != null ? o.hipY : o.ground - legLen) + bob;
   var hipX = o.x + trem + (walk ? Math.sin(o.phase||0)*0.012*h : 0);
   var lean = (o.lean || 0)*h + (walk ? f*0.022*h : 0);
@@ -4905,15 +4902,15 @@ function animPerson(ctx,o){
     }
     var hipJointX = hipX + side*hipW*0.42;
     if(!robe || o.pose === "sit" || o.pose === "sit-talk"){
-      animSeg(ctx,hipJointX,hipY+0.01*h,kx,ky,0.118*h,0.092*h,o.pants,lightSide);
-      animSeg(ctx,kx,ky,fx,fy-0.035*h,0.088*h,0.062*h,o.pants,lightSide);
+      animSeg(ctx,hipJointX,hipY+0.01*h,kx,ky,0.090*h,0.070*h,o.pants,lightSide);
+      animSeg(ctx,kx,ky,fx,fy-0.035*h,0.068*h,0.050*h,o.pants,lightSide);
       /* trouser crease */
       ctx.strokeStyle = "rgba(255,255,255,.10)"; ctx.lineWidth = 0.007*h; ctx.lineCap="round";
       ctx.beginPath(); ctx.moveTo(kx+0.012*h,ky+0.02*h); ctx.lineTo(fx+0.010*h,fy-0.06*h); ctx.stroke();
     } else {
-      animSeg(ctx,kx,ky,fx,fy-0.035*h,0.082*h,0.058*h,o.pants,lightSide);
+      animSeg(ctx,kx,ky,fx,fy-0.035*h,0.064*h,0.048*h,o.pants,lightSide);
     }
-    animShoe(ctx,fx,fy,h,f,o.shoe || "#241812");
+    animShoe(ctx,fx,fy,h*0.82,f,o.shoe || "#241812");
   });
   /* ---- torso: broad shoulders tapering to the waist ---- */
   var chestLift = breathe*0.004*h;
@@ -5068,12 +5065,12 @@ function animPerson(ctx,o){
     /* far arm slightly darker for depth */
     var armCol = (side < 0 && !profile) ? animShade(o.shirt,-22) : o.shirt;
     var skinCol = (side < 0 && !profile) ? animShade(o.skin,-16) : o.skin;
-    animSeg(ctx,sx,sy,ex,ey,0.104*h,0.082*h,armCol,lightSide);
+    animSeg(ctx,sx,sy,ex,ey,0.078*h,0.062*h,armCol,lightSide);
     /* cuff */
     animSeg(ctx,ex+(hx-ex)*0.72,ey+(hy-ey)*0.72,ex+(hx-ex)*0.86,ey+(hy-ey)*0.86,
-            0.070*h,0.066*h,animShade(o.shirt,-30),lightSide);
-    animSeg(ctx,ex,ey,hx,hy,0.072*h,0.056*h,armCol,lightSide);
-    animHand(ctx,hx,hy,h,skinCol,spread,handAngle);
+            0.056*h,0.052*h,animShade(o.shirt,-30),lightSide);
+    animSeg(ctx,ex,ey,hx,hy,0.056*h,0.044*h,armCol,lightSide);
+    animHand(ctx,hx,hy,h*0.80,skinCol,spread,handAngle);
     if(o.cane && isGesture && o.pose !== "wave"){
       animSeg(ctx,hx,hy-0.01*h,hx+f*0.055*h,o.ground,0.020*h,0.016*h,"#4a3016",lightSide);
       ctx.strokeStyle = "#6e4a22"; ctx.lineWidth = 0.018*h; ctx.lineCap="round";
@@ -5097,7 +5094,7 @@ function animPerson(ctx,o){
     }
   });
   /* ---- neck + head ---- */
-  animSeg(ctx,shX,shY+0.01*h,headCX,headCY+headR*0.78,0.082*h,0.070*h,
+  animSeg(ctx,shX,shY+0.01*h,headCX,headCY+headR*0.78,0.060*h,0.052*h,
           animShade(o.skin,-20),lightSide);
   /* collar shadow on the neck */
   animEllipse(ctx,headCX,headCY+headR*0.92,headR*0.52,headR*0.20,"rgba(60,30,16,.35)");
@@ -5266,18 +5263,18 @@ function animPerson(ctx,o){
     /* almond white */
     ctx.fillStyle = "#f6efe4";
     ctx.beginPath();
-    ctx.moveTo(exx-headR*0.165,eyeY);
+    ctx.moveTo(exx-headR*0.145,eyeY);
     ctx.quadraticCurveTo(exx,eyeY-openH*1.55,exx+headR*0.165,eyeY);
-    ctx.quadraticCurveTo(exx,eyeY+openH*1.25,exx-headR*0.165,eyeY);
+    ctx.quadraticCurveTo(exx,eyeY+openH*1.25,exx-headR*0.145,eyeY);
     ctx.fill();
     if(blink < 0.85){
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(exx-headR*0.165,eyeY);
+      ctx.moveTo(exx-headR*0.145,eyeY);
       ctx.quadraticCurveTo(exx,eyeY-openH*1.55,exx+headR*0.165,eyeY);
-      ctx.quadraticCurveTo(exx,eyeY+openH*1.25,exx-headR*0.165,eyeY);
+      ctx.quadraticCurveTo(exx,eyeY+openH*1.25,exx-headR*0.145,eyeY);
       ctx.clip();
-      animEllipse(ctx,exx+look,eyeY,headR*0.078*wide,headR*0.102*wide,"#4a2c17");
+      animEllipse(ctx,exx+look,eyeY,headR*0.065*wide,headR*0.088*wide,"#4a2c17");
       animEllipse(ctx,exx+look,eyeY,headR*0.048*wide,headR*0.068*wide,"#120a06");
       animEllipse(ctx,exx+look+headR*0.035,eyeY-headR*0.045,headR*0.026,headR*0.026,
                   "rgba(255,255,255,.95)");
@@ -5286,7 +5283,7 @@ function animPerson(ctx,o){
     /* upper lash line + lid crease */
     ctx.strokeStyle = "rgba(30,16,10,.9)"; ctx.lineWidth = headR*0.055; ctx.lineCap="round";
     ctx.beginPath();
-    ctx.moveTo(exx-headR*0.165,eyeY);
+    ctx.moveTo(exx-headR*0.145,eyeY);
     ctx.quadraticCurveTo(exx,eyeY-openH*1.6-headR*0.01,exx+headR*0.165,eyeY);
     ctx.stroke();
     ctx.strokeStyle = "rgba(120,66,40,.45)"; ctx.lineWidth = headR*0.04;
@@ -5300,7 +5297,7 @@ function animPerson(ctx,o){
     var tilt = o.brow === "scared" ? inner*headR*0.13
              : o.brow === "happy" ? -headR*0.03 : inner*headR*0.02;
     ctx.strokeStyle = o.hairStyle === "white" ? "#ddd5c4" : animShade(o.hair,-6);
-    ctx.lineWidth = headR*0.088; ctx.lineCap="round";
+    ctx.lineWidth = headR*0.068; ctx.lineCap="round";
     ctx.beginPath();
     ctx.moveTo(exx-headR*0.23,browY - tilt*inner);
     ctx.quadraticCurveTo(exx,browY-headR*0.07,exx+headR*0.23,browY + tilt*inner);
@@ -6082,7 +6079,7 @@ function pubDraw(ctx,W,H,v,scenes,t,subs,opts){
   ctx.drawImage(animSprite("fog"),-W*0.1,ground-H*0.16,W*1.2,H*0.17);
   ctx.globalAlpha = 1;
   /* ---------- cast choreography ---------- */
-  var mainH = zaman ? H*0.50 : H*0.555;
+  var mainH = zaman ? H*0.52 : H*0.58;
   if(horror){
     var hx2, pose, facing = 1, heroMouth = mouth, brow = "normal", tremble = 0, look = 0.6;
     var shadowX = house.doorX, shadowH = H*0.50, shadowA = 0, shadowWave = false;
@@ -6124,10 +6121,10 @@ function pubDraw(ctx,W,H,v,scenes,t,subs,opts){
     }));
   } else if(zaman){
     if(scene.kind === "hook"){
-      var gpX = animLerp(W*1.05, W*0.70, animEaseOut(sceneT*1.1));
-      var kidX = animLerp(-W*0.06, W*0.20, animEaseOut(sceneT*1.2));
+      var gpX = animLerp(W*1.05, W*0.80, animEaseOut(sceneT*1.1));
+      var kidX = animLerp(-W*0.06, W*0.19, animEaseOut(sceneT*1.2));
       animPerson(ctx, animCast(ANIM_PEOPLE.grandma, {
-        x:W*0.45, ground:ground, h:mainH*0.94, pose: sceneT<0.4 ? "wave" : "talk",
+        x:W*0.50, ground:ground, h:mainH*0.94, pose: sceneT<0.4 ? "wave" : "talk",
         facing:1, time:elapsed, mouth: sceneT<0.4 ? 0.05 : mouth, brow:"happy", seed:3, look:0
       }));
       animPerson(ctx, animCast(ANIM_PEOPLE.grandpa, {
@@ -6141,37 +6138,37 @@ function pubDraw(ctx,W,H,v,scenes,t,subs,opts){
       }));
     } else if(scene.kind === "outro"){
       animPerson(ctx, animCast(ANIM_PEOPLE.grandpa, {
-        x:W*0.20, ground:ground, h:mainH*0.97, pose:"wave", facing:1,
+        x:W*0.19, ground:ground, h:mainH*0.97, pose:"wave", facing:1,
         time:elapsed, mouth:mouth, brow:"happy", seed:2, cane:true }));
       animPerson(ctx, animCast(ANIM_PEOPLE.grandma, {
-        x:W*0.44, ground:ground, h:mainH*0.94, pose:"wave", facing:1,
+        x:W*0.50, ground:ground, h:mainH*0.94, pose:"wave", facing:1,
         time:elapsed, mouth:0.05, brow:"happy", seed:3 }));
       animPerson(ctx, animCast(ANIM_PEOPLE.kid, {
-        x:W*0.68, ground:ground, h:mainH*0.66, pose:"wave", facing:1,
+        x:W*0.80, ground:ground, h:mainH*0.66, pose:"wave", facing:1,
         time:elapsed, mouth:0.05, brow:"happy", seed:4 }));
-      animRadio(ctx, W*0.45, ground - 16*s, W*0.20, elapsed, s);
+      animRadio(ctx, W*0.50, ground - 58*s, W*0.17, elapsed, s);
     } else {
       /* family seated around the radio; speaker rotates, others nod + sip tea */
       var speaker = lineIdx % 3;
       var seats = [
-        { p:ANIM_PEOPLE.grandpa, x:W*0.205, h:mainH*0.97, seed:2 },
-        { p:ANIM_PEOPLE.grandma, x:W*0.45, h:mainH*0.94, seed:3 },
-        { p:ANIM_PEOPLE.kid,     x:W*0.69, h:mainH*0.70, seed:4 }
+        { p:ANIM_PEOPLE.grandpa, x:W*0.19, h:mainH*0.97, seed:2 },
+        { p:ANIM_PEOPLE.grandma, x:W*0.50, h:mainH*0.94, seed:3 },
+        { p:ANIM_PEOPLE.kid,     x:W*0.80, h:mainH*0.70, seed:4 }
       ];
       seats.forEach(function(seat,i){
-        animChair(ctx, seat.x, ground, seat.h*0.40, s*1.55);
+        animChair(ctx, seat.x, ground, seat.h*0.30, s*1.30);
       });
       seats.forEach(function(seat,i){
         var isSpeaker = i === speaker;
         animPerson(ctx, animCast(seat.p, {
-          x:seat.x, ground:ground, hipY:ground - 96*s, h:seat.h,
+          x:seat.x, ground:ground, hipY:ground - 81*s, h:seat.h,
           pose: isSpeaker ? "sit-talk" : "sit", facing:1, time:elapsed,
           mouth: isSpeaker ? mouth : 0.05, brow:"happy", seed:seat.seed,
           nod: !isSpeaker, cup: !isSpeaker && i !== 2,
           legSwing: i === 2, look: isSpeaker ? 0 : (speaker-i)*0.5
         }));
       });
-      animRadio(ctx, W*0.45, ground - 16*s, W*0.20, elapsed, s);
+      animRadio(ctx, W*0.50, ground - 58*s, W*0.17, elapsed, s);
     }
   } else {
     /* generic presenter with floating idea bubbles */
@@ -6519,7 +6516,7 @@ function pubGenerate(){
   pubState._onVis = onVis;
   rec.onstop = function(){
     if(pubState._onVis){ document.removeEventListener("visibilitychange", pubState._onVis); pubState._onVis = null; }
-    if(pubState.narrating && window.speechSynthesis) speechSynthesis.cancel();
+    if(pubState.narrating) idaraStopSpeak();
     pubState.narrating = false;
     pubState.generating = false;
     if(pubState._wakeLock){ try{ pubState._wakeLock.release(); }catch(e){} pubState._wakeLock = null; }
@@ -6657,7 +6654,7 @@ function bindPublish(){
   $("#pubGen").addEventListener("click", pubGenerate);
   $("#pubCancel").addEventListener("click", function(){
     pubState.cancel = true;
-    if(pubState.narrating && window.speechSynthesis) speechSynthesis.cancel();
+    if(pubState.narrating) idaraStopSpeak();
     pubState.narrating = false;
   });
   $("#pubVoiceBtn").addEventListener("click", function(){ playCartoonVoice("pub"); });
@@ -6734,6 +6731,51 @@ function animScenesCached(mode){
   if(animPrev.scenesCache.key !== key)
     animPrev.scenesCache = { key:key, scenes:pubScenes(v, mode) };
   return animPrev.scenesCache.scenes;
+}
+/* one human-voice path: native iOS speech inside the app (works even in
+   silent mode, real Arabic voice), browser speech only as a web fallback */
+var __speakSeq = 0, __speakHandlers = {};
+window.__idaraSpeakEvent = function(id, event, charIndex){
+  var h = __speakHandlers[id]; if(!h) return;
+  if(event === "start" && h.onstart) h.onstart();
+  else if(event === "boundary" && h.onboundary) h.onboundary(charIndex || 0);
+  else if(event === "end" || event === "cancel" || event === "error"){
+    delete __speakHandlers[id];
+    if(h.onend) h.onend(event);
+  }
+};
+function idaraSpeak(text, opts, handlers){
+  opts = opts || {}; handlers = handlers || {};
+  var id = "sp" + (++__speakSeq);
+  if(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.idara){
+    __speakHandlers[id] = handlers;
+    try{
+      window.webkit.messageHandlers.idara.postMessage({
+        type:"speak", id:id, text:text,
+        lang:opts.lang || "ar-EG", rate:opts.rate || 0.92,
+        pitch:opts.pitch || 0.95,
+        voiceName:(state.ttsManual ? (state.ttsVoiceName || "") : "")
+      });
+      return id;
+    }catch(_){ delete __speakHandlers[id]; }
+  }
+  if(!window.speechSynthesis){ if(handlers.onend) handlers.onend("error"); return null; }
+  var u = new SpeechSynthesisUtterance(text);
+  u.lang = opts.lang || "ar-EG";
+  u.rate = opts.rate || 0.92; u.pitch = opts.pitch || 0.95; u.volume = 1;
+  var picked = animArabicVoice();
+  if(picked) u.voice = picked;
+  u.onstart = function(){ if(handlers.onstart) handlers.onstart(); };
+  u.onboundary = function(e){ if(handlers.onboundary) handlers.onboundary(e.charIndex || 0); };
+  u.onend = function(){ if(handlers.onend) handlers.onend("end"); };
+  u.onerror = function(){ if(handlers.onend) handlers.onend("error"); };
+  speechSynthesis.speak(u);
+  return id;
+}
+function idaraStopSpeak(){
+  __speakHandlers = {};
+  try{ window.webkit.messageHandlers.idara.postMessage({type:"stopSpeak"}); }catch(_){}
+  if(window.speechSynthesis) speechSynthesis.cancel();
 }
 function animVoiceStyle(){
   /* one fixed rate/pitch for the whole story — the voice never jumps
@@ -6820,7 +6862,7 @@ function animFinishVoice(msg){
 function stopCartoonVoice(silent){
   if(!animPrev.voice) return;
   animPrev.voice.cancelled = true;
-  if(window.speechSynthesis) speechSynthesis.cancel();
+  idaraStopSpeak();
   animFinishVoice(silent ? "" : "اتوقف تشغيل الصوت.");
 }
 function playCartoonVoice(target){
@@ -6861,19 +6903,16 @@ function playCartoonVoice(target){
     var words = animWords(scene).length;
     var style = voice.style;
     voice.estDur = Math.max(1.4, words/(2.0*style.rate) + 0.35);
-    var u = new SpeechSynthesisUtterance(animSpeakable(scene.text));
-    u.lang = (voice.pickedVoice && voice.pickedVoice.lang) || "ar-EG";
-    u.rate = style.rate; u.pitch = style.pitch; u.volume = 1;
-    if(voice.pickedVoice) u.voice = voice.pickedVoice;
-    u.onstart = function(){ voice.startedAt = performance.now(); };
-    u.onboundary = function(e){
-      if(e.charIndex != null && scene._chars){
+    var speakHandlers = {};
+    speakHandlers.onstart = function(){ voice.startedAt = performance.now(); };
+    speakHandlers.onboundary = function(charIndex){
+      if(scene._chars){
         voice.boundarySeen = true;
         voice.boundaryFrac = Math.max(voice.boundaryFrac,
-          animClamp(e.charIndex/scene._chars, 0, 1));
+          animClamp(charIndex/scene._chars, 0, 1));
       }
     };
-    u.onend = u.onerror = function(){
+    speakHandlers.onend = function(){
       if(voice.cancelled || animPrev.voice !== voice) return;
       voice.paused = true;
       /* one short, even breath between scenes; only hold longer if the
@@ -6888,9 +6927,11 @@ function playCartoonVoice(target){
         else animFinishVoice("خلص تشغيل المشهد بالصوت.");
       }, wait);
     };
-    speechSynthesis.speak(u);
+    idaraSpeak(animSpeakable(scene.text),
+      {lang:(voice.pickedVoice && voice.pickedVoice.lang) || "ar-EG",
+       rate:style.rate, pitch:style.pitch}, speakHandlers);
   }
-  speechSynthesis.cancel();
+  idaraStopSpeak();
   speakScene(0); /* inside the click handler so iOS allows the voice */
   return true;
 }
@@ -6898,22 +6939,20 @@ function playCartoonVoice(target){
    to the scenes, but the browser cannot record speechSynthesis into the
    file, so the file itself keeps the ambient track + karaoke timing */
 function pubNarrate(scenes){
-  if(!pubState.speech || !window.speechSynthesis) return;
-  speechSynthesis.cancel();
+  if(!pubState.speech) return;
+  idaraStopSpeak();
   var style = animVoiceStyle();
   var picked = animArabicVoice();
   scenes.forEach(function(scene){
-    var u = new SpeechSynthesisUtterance(animSpeakable(scene.text));
-    u.lang = (picked && picked.lang) || "ar-EG";
-    u.rate = style.rate; u.pitch = style.pitch; u.volume = 1;
-    if(picked) u.voice = picked;
-    speechSynthesis.speak(u);
+    idaraSpeak(animSpeakable(scene.text),
+      {lang:(picked && picked.lang) || "ar-EG", rate:style.rate, pitch:style.pitch}, {});
   });
   pubState.narrating = true;
 }
 function animLoop(ts){
   requestAnimationFrame(animLoop);
-  if(document.hidden || document.getElementById("intro")) return;
+  var _introEl = document.getElementById("intro");
+  if(document.hidden || (_introEl && _introEl.style.display !== "none")) return;
   if(ts - animPrev.lastDraw < 33) return; /* ~30fps, kind to the battery */
   animPrev.lastDraw = ts;
   if(state.selected !== animPrev.forIndex){

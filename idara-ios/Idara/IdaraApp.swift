@@ -112,14 +112,81 @@ struct SiteWebView: UIViewRepresentable {
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate,
                              WKScriptMessageHandler, WKDownloadDelegate,
-                             UNUserNotificationCenterDelegate {
+                             UNUserNotificationCenterDelegate,
+                             AVSpeechSynthesizerDelegate {
         var parent: SiteWebView
         weak var webView: WKWebView?
         var lastReloadToken = 0
         private var downloadDestination: URL?
         private var chunkedDownloads: [String: (name: String, mime: String, url: URL, handle: FileHandle, total: Int, received: Int)] = [:]
+        // الصوت البشري الأصلي: نطق iOS نفسه، يشتغل حتى لو الجهاز صامت
+        private let synthesizer = AVSpeechSynthesizer()
+        private var utteranceIds: [ObjectIdentifier: String] = [:]
 
-        init(parent: SiteWebView) { self.parent = parent }
+        init(parent: SiteWebView) {
+            self.parent = parent
+            super.init()
+            synthesizer.delegate = self
+        }
+
+        private func speakEvent(_ id: String, _ event: String, _ charIndex: Int = 0) {
+            DispatchQueue.main.async {
+                self.webView?.evaluateJavaScript(
+                    "window.__idaraSpeakEvent && window.__idaraSpeakEvent('\(id)','\(event)',\(charIndex))",
+                    completionHandler: nil)
+            }
+        }
+
+        private func nativeSpeak(body: [String: Any]) {
+            let id = body["id"] as? String ?? "s0"
+            let text = (body["text"] as? String ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { speakEvent(id, "error"); return }
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+            try? AVAudioSession.sharedInstance().setActive(true)
+            let utterance = AVSpeechUtterance(string: text)
+            let lang = body["lang"] as? String ?? "ar-EG"
+            let wantedName = body["voiceName"] as? String ?? ""
+            let voices = AVSpeechSynthesisVoice.speechVoices()
+            utterance.voice =
+                voices.first { $0.name == wantedName && !wantedName.isEmpty }
+                ?? AVSpeechSynthesisVoice(language: lang)
+                ?? AVSpeechSynthesisVoice(language: "ar-EG")
+                ?? AVSpeechSynthesisVoice(language: "ar-SA")
+                ?? voices.first { $0.language.hasPrefix("ar") }
+                ?? AVSpeechSynthesisVoice(language: "ar")
+            let jsRate = (body["rate"] as? NSNumber)?.floatValue ?? 0.92
+            utterance.rate = min(0.62, max(0.32, AVSpeechUtteranceDefaultSpeechRate * jsRate))
+            let jsPitch = (body["pitch"] as? NSNumber)?.floatValue ?? 0.95
+            utterance.pitchMultiplier = min(1.3, max(0.6, jsPitch))
+            utterance.volume = 1
+            utteranceIds[ObjectIdentifier(utterance)] = id
+            synthesizer.speak(utterance)
+        }
+
+        func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
+                               didStart utterance: AVSpeechUtterance) {
+            if let id = utteranceIds[ObjectIdentifier(utterance)] { speakEvent(id, "start") }
+        }
+        func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
+                               didFinish utterance: AVSpeechUtterance) {
+            if let id = utteranceIds.removeValue(forKey: ObjectIdentifier(utterance)) {
+                speakEvent(id, "end")
+            }
+        }
+        func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
+                               didCancel utterance: AVSpeechUtterance) {
+            if let id = utteranceIds.removeValue(forKey: ObjectIdentifier(utterance)) {
+                speakEvent(id, "cancel")
+            }
+        }
+        func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
+                               willSpeakRangeOfSpeechString characterRange: NSRange,
+                               utterance: AVSpeechUtterance) {
+            if let id = utteranceIds[ObjectIdentifier(utterance)] {
+                speakEvent(id, "boundary", characterRange.location)
+            }
+        }
 
         // نظام الحفظ في الجهاز: نسخة احتياطية من كل بيانات الموقع في
         // ملف داخل التطبيق، تُستعاد تلقائيًا لو مساحة المتصفح اتمسحت.
@@ -329,6 +396,11 @@ struct SiteWebView: UIViewRepresentable {
                 try? FileManager.default.removeItem(
                     at: Coordinator.videosURL.appendingPathComponent(safeFileName(name)))
                 sendVideoList(); return
+            }
+            if type == "speak" { nativeSpeak(body: body); return }
+            if type == "stopSpeak" {
+                synthesizer.stopSpeaking(at: .immediate)
+                return
             }
             if type == "haptic" {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
