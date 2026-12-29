@@ -1097,6 +1097,16 @@ html[data-theme="light"] #intro .intro-chip{color:#8a6420;border-color:rgba(138,
   .cmdk{padding:calc(64px + env(safe-area-inset-top,0px)) 12px 12px}
   .sheet-box button .lucide{color:var(--accent)}
 }
+.card-art{position:absolute;inset:auto 0 0 0;width:100%;height:72%;pointer-events:none}
+.thumb .sys,.thumb .hook,.thumb .play,.thumb .dur{position:relative;z-index:2}
+.thumb-v1 .hook{margin-top:14px}
+.thumb-v1 .play{top:auto;bottom:44px}
+.thumb-v2 .hook{text-align:center}
+.thumb-v2 .sys{align-self:center}
+.lib-art{position:relative;height:118px;border-radius:14px;overflow:hidden;margin-bottom:12px}
+.lib-art .card-art{height:100%}
+.lib-v1 .lib-art{height:150px}
+.lib-v2 .lib-art{height:92px}
 </style>
 </head>
 <body>
@@ -1491,6 +1501,24 @@ html[data-theme="light"] #intro .intro-chip{color:#8a6420;border-color:rgba(138,
         <div id="libFilters" style="display:flex;gap:8px;flex-wrap:wrap"></div>
       </div>
       <div class="systems lib-grid" id="libGrid"></div>
+    </section>
+
+    <!-- ======== القصص ======== -->
+    <section class="view" id="view-stories">
+      <div class="head">
+        <div>
+          <h1>القصص</h1>
+          <p>كل قصة بشخصياتها وأسلوبها وصوتها — الصورة اللي شايفها هي نفس شخصيات الفيديو</p>
+        </div>
+        <span class="preview-chip"><i data-lucide="book-open"></i> <span id="storiesCount">٤٨</span> قصة</span>
+      </div>
+      <div class="toolbar">
+        <label class="search"><i data-lucide="search"></i>
+          <input id="storiesSearch" type="search" placeholder="دوّر في القصص…" aria-label="بحث في القصص">
+        </label>
+        <div id="storiesFilters" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+      </div>
+      <div class="systems lib-grid" id="storiesGrid"></div>
     </section>
 
     <!-- ======== الحسابات ======== -->
@@ -2103,6 +2131,7 @@ var NAV = [
   {id:"today", label:"لوحة اليوم", icon:"layout-dashboard", g:"الإنتاج"},
   {id:"systems", label:"أنظمة المحتوى", icon:"layers", count:"٢", g:"الإنتاج"},
   {id:"library", label:"المكتبة", icon:"library", g:"الإنتاج"},
+  {id:"stories", label:"القصص", icon:"book-open", g:"الإنتاج"},
   {id:"studio", label:"الاستوديو", icon:"pen-line", g:"الإنتاج"},
   {id:"auto", label:"النظام التلقائي", icon:"bot", g:"الإنتاج"},
   {id:"bonuses", label:"البونصات العشرة", icon:"gift", count:"١٠", g:"الإنتاج"},
@@ -2245,6 +2274,80 @@ function renderPipeline(doneUpTo){
   icons();
 }
 
+function storyHash(str){
+  var h = 2166136261;
+  for(var i=0;i<str.length;i++){ h ^= str.charCodeAt(i); h = Math.imul(h,16777619); }
+  return (h >>> 0);
+}
+function storyPick(h,arr,shift){ return arr[(h >>> shift) % arr.length]; }
+var CAST_SKINS = ["#c98a5e","#b5764a","#d69c6e","#a5683e","#e0aa7a","#bd7f52"];
+var CAST_HAIRS = ["#1d120b","#2c1a0e","#120d0a","#3a2412","#4a2c14","#241812"];
+var CAST_SHIRTS = ["#24384a","#4a2432","#2c4a3a","#54401c","#38304e","#5e2c1c","#1e3a4a","#4a3a1c"];
+var CAST_PANTS = ["#2c2c38","#3a2c20","#22202a","#2c4258","#38302a","#1e2c2c"];
+var CAST_DRESSES = ["#5e2432","#24384a","#4a3a1c","#2c4a3a","#54304e","#6b3a1c"];
+function storyCast(v){
+  var h = storyHash((v.hook || "") + "|" + (v.sys || ""));
+  var heroStyle = storyPick(h,["jacket","blazer","galabeya","jacket"],3);
+  return {
+    hero: animCast(CAST.hero, {
+      skin: storyPick(h,CAST_SKINS,0), hair: storyPick(h,CAST_HAIRS,5),
+      shirt: storyPick(h,CAST_SHIRTS,8), pants: storyPick(h,CAST_PANTS,11),
+      hairStyle: storyPick(h,["short","short","cap"],14),
+      style: heroStyle, beard: (h >>> 17) % 3 === 0,
+      glasses: (h >>> 19) % 4 === 0, cheeks: (h >>> 21) % 5 === 0 }),
+    grandpa: animCast(CAST.grandpa, {
+      skin: storyPick(h,CAST_SKINS,2),
+      shirt: storyPick(h,["#6b5433","#4a3a24","#54401c","#3a3428","#5e4630"],6),
+      glasses: (h >>> 9) % 3 !== 0 }),
+    grandma: animCast(CAST.grandma, {
+      skin: storyPick(h,CAST_SKINS,4),
+      hair: storyPick(h,CAST_DRESSES,7), shirt: storyPick(h,CAST_DRESSES,10),
+      hairStyle: (h >>> 13) % 4 === 0 ? "bun" : "scarf" }),
+    kid: animCast(CAST.kid, {
+      skin: storyPick(h,CAST_SKINS,6), hair: storyPick(h,CAST_HAIRS,9),
+      shirt: storyPick(h,["#9a5426","#2c5e6b","#7a3a4a","#4a6b2c","#8a6b1c"],12),
+      hairStyle: (h >>> 15) % 3 === 0 ? "short" : "cap" }),
+    presenter: animCast(CAST.presenter, {
+      skin: storyPick(h,CAST_SKINS,1), hair: storyPick(h,CAST_HAIRS,4),
+      shirt: storyPick(h,CAST_SHIRTS,7), pants: storyPick(h,CAST_PANTS,10),
+      style: storyPick(h,["blazer","jacket","galabeya"],13),
+      beard: (h >>> 16) % 4 === 0, glasses: (h >>> 18) % 3 === 0 })
+  };
+}
+/* card art: each card draws its own characters, pose and layout */
+function cardArtSVG(title, sys, big){
+  var h = storyHash(title + "|" + sys);
+  var skin = storyPick(h,CAST_SKINS,0), hair = storyPick(h,CAST_HAIRS,5);
+  var shirt = storyPick(h,CAST_SHIRTS,8), dress = storyPick(h,CAST_DRESSES,10);
+  var zaman = sys.indexOf("الزمن") > -1, horror = sys.indexOf("رعب") > -1;
+  var flip = (h >>> 20) % 2 ? -1 : 1;
+  function person(cx,cy,r,sk,hr,sh,female,old){
+    var g = '<g transform="translate('+cx+','+cy+')">';
+    g += '<path d="M'+(-r*1.5)+' '+(r*2.6)+' Q0 '+(r*0.9)+' '+(r*1.5)+' '+(r*2.6)+' L'+(r*1.7)+' '+(r*4.4)+' L'+(-r*1.7)+' '+(r*4.4)+' Z" fill="'+sh+'"/>';
+    if(female) g += '<path d="M'+(-r*1.15)+' '+(r*1.5)+' Q'+(-r*1.35)+' '+(-r*1.2)+' 0 '+(-r*1.45)+' Q'+(r*1.35)+' '+(-r*1.2)+' '+(r*1.15)+' '+(r*1.5)+' Q0 '+(r*1.9)+' '+(-r*1.15)+' '+(r*1.5)+' Z" fill="'+hr+'"/>';
+    g += '<ellipse cx="0" cy="0" rx="'+(r*0.82)+'" ry="'+r+'" fill="'+sk+'"/>';
+    if(!female) g += '<path d="M'+(-r*0.85)+' '+(-r*0.25)+' Q'+(-r*0.9)+' '+(-r*1.25)+' 0 '+(-r*1.3)+' Q'+(r*0.9)+' '+(-r*1.25)+' '+(r*0.85)+' '+(-r*0.25)+' Q'+(r*0.4)+' '+(-r*0.75)+' 0 '+(-r*0.8)+' Q'+(-r*0.4)+' '+(-r*0.75)+' '+(-r*0.85)+' '+(-r*0.25)+' Z" fill="'+hr+'"/>';
+    if(old) g += '<path d="M'+(-r*0.7)+' '+(r*0.25)+' Q0 '+(r*1.7)+' '+(r*0.7)+' '+(r*0.25)+' Q0 '+(r*0.55)+' '+(-r*0.7)+' '+(r*0.25)+' Z" fill="#e6ddcb"/>';
+    g += '<circle cx="'+(-r*0.32)+'" cy="'+(-r*0.08)+'" r="'+(r*0.09)+'" fill="#1d120b"/>';
+    g += '<circle cx="'+(r*0.32)+'" cy="'+(-r*0.08)+'" r="'+(r*0.09)+'" fill="#1d120b"/>';
+    g += '<path d="M'+(-r*0.28)+' '+(r*0.42)+' Q0 '+(r*0.62)+' '+(r*0.28)+' '+(r*0.42)+'" stroke="#8a4434" stroke-width="'+(r*0.11)+'" fill="none" stroke-linecap="round"/>';
+    return g + '</g>';
+  }
+  var moon = horror
+    ? '<circle cx="'+(flip>0?168:32)+'" cy="34" r="17" fill="#f4e8c8" opacity=".9"/>'
+      + '<path d="M20 150 L52 96 L84 150 Z M118 150 L150 104 L182 150 Z" fill="rgba(0,0,0,.35)"/>'
+    : '<circle cx="'+(flip>0?168:32)+'" cy="34" r="15" fill="#e8c476" opacity=".85"/>';
+  var people = zaman
+    ? person(52,86,17,skin,"#e6ddcb","#6b5433",false,true)
+      + person(104,90,16,storyPick(h,CAST_SKINS,4),dress,dress,true,false)
+      + person(152,102,12,storyPick(h,CAST_SKINS,6),hair,storyPick(h,CAST_SHIRTS,12),false,false)
+    : person(flip>0?66:134,84,21,skin,hair,shirt,false,(h>>>17)%3===0)
+      + (horror ? '<ellipse cx="'+(flip>0?150:50)+'" cy="92" rx="17" ry="34" fill="rgba(8,6,16,.72)"/>'
+                  + '<circle cx="'+(flip>0?144:44)+'" cy="76" r="2.6" fill="#e8c476"/>'
+                  + '<circle cx="'+(flip>0?156:56)+'" cy="76" r="2.6" fill="#e8c476"/>' : "");
+  return '<svg class="card-art" viewBox="0 0 200 170" preserveAspectRatio="xMidYMax slice" aria-hidden="true">'
+    + moon + people + '</svg>';
+}
 /* ---------- queue ---------- */
 function statusOf(i){
   if(state.scheduled && state.ready[i]) return {cls:"scheduled", txt:"مجدول (محاكاة) · "+VIDEOS[i].time};
@@ -2255,7 +2358,8 @@ function renderQueue(){
   $("#queue").innerHTML = VIDEOS.map(function(v,i){
     var st = statusOf(i);
     return '<button class="vcard'+(state.ready[i]?" ready":"")+(state.selected===i?" selected":"")+'" data-vid="'+i+'" aria-label="'+esc(v.hook)+'">'
-      + '<div class="thumb" style="background:'+esc(v.color)+'">'
+      + '<div class="thumb thumb-v'+(storyHash(v.hook+v.sys)%3)+'" style="background:linear-gradient(168deg,'+esc(v.color)+' 0%,#120d1a 92%)">'
+      +   cardArtSVG(v.hook, v.sys)
       +   '<span class="sys">'+esc(v.sys)+'</span>'
       +   '<span class="play"><i data-lucide="play"></i></span>'
       +   '<div class="hook">'+esc(v.hook)+'</div>'
@@ -2843,6 +2947,71 @@ function renderLibFilters(){
     b.addEventListener("click", function(){ state.libFilter = b.dataset.libf; renderLibFilters(); renderLibrary(); });
   });
 }
+var storiesFilter = "الكل", storiesQuery = "";
+function storyCastLine(item){
+  var c = storyCast({hook:item.t, sys:item.sys || item.cat});
+  var zaman = item.cat.indexOf("الزمن") > -1;
+  if(zaman) return "الشخصيات: الجد والجدة والحفيد · الأصوات: رجل كبير وست وطفل";
+  var look = [];
+  if(c.hero.beard) look.push("بلحية");
+  if(c.hero.glasses) look.push("بنضارة");
+  if(c.hero.hairStyle === "cap") look.push("بكاب");
+  if(c.hero.style === "galabeya") look.push("بجلابية");
+  else if(c.hero.style === "blazer") look.push("ببدلة");
+  else look.push("بجاكيت");
+  return "البطل " + look.join(" ") + " · صوته خاص بالقصة دي";
+}
+function renderStories(){
+  var grid = $("#storiesGrid"); if(!grid) return;
+  var cats = ["الكل"];
+  LIBRARY.forEach(function(x){ if(cats.indexOf(x.cat) < 0) cats.push(x.cat); });
+  $("#storiesFilters").innerHTML = cats.map(function(c){
+    return '<button class="chip'+(storiesFilter===c?" on":"")+'" data-storyf="'+esc(c)+'">'+esc(c)+'</button>';
+  }).join("");
+  document.querySelectorAll("[data-storyf]").forEach(function(b){
+    b.addEventListener("click", function(){ storiesFilter = b.dataset.storyf; renderStories(); });
+  });
+  var list = LIBRARY.map(function(x,i){ return {x:x,i:i}; }).filter(function(o){
+    var okC = storiesFilter==="الكل" || o.x.cat===storiesFilter;
+    var okQ = !storiesQuery || o.x.t.indexOf(storiesQuery)>-1 || o.x.body.indexOf(storiesQuery)>-1;
+    return okC && okQ;
+  });
+  $("#storiesCount").textContent = arNum(list.length);
+  grid.innerHTML = list.length ? list.map(function(o){
+    var bg = o.x.cat.indexOf("رعب")>-1 ? "#24384a"
+           : o.x.cat.indexOf("الزمن")>-1 ? "#6b3a1c" : "#54401c";
+    return '<article class="lib-card lib-v'+(storyHash(o.x.t+o.x.cat)%3)+'">'
+      + '<div class="lib-art" style="background:linear-gradient(168deg,'+bg+' 0%,#120d1a 94%)">'
+      +   cardArtSVG(o.x.t, o.x.cat) + '</div>'
+      + '<div class="sys-meta"><span>'+esc(o.x.cat)+'</span><span>'+esc(o.x.dur)+'</span></div>'
+      + '<h3>'+esc(o.x.t)+'</h3><p>'+esc(o.x.body)+'</p>'
+      + '<p class="hint">'+esc(storyCastLine(o.x))+'</p>'
+      + '<div class="lib-actions">'
+      +   '<button class="btn primary" data-storyuse="'+o.i+'"><i data-lucide="wand-sparkles"></i> اعملها فيديو النهارده</button>'
+      + '</div></article>';
+  }).join("") : '<div class="empty">مفيش قصة بالاسم ده.</div>';
+  document.querySelectorAll("[data-storyuse]").forEach(function(b){
+    b.addEventListener("click", function(){
+      var item = LIBRARY[+b.dataset.storyuse];
+      if(VIDEOS.some(function(v){ return v.hook===item.t; })){
+        toast("«"+item.t+"» موجودة أصلًا في فيديوهات النهارده", "shield-check"); return;
+      }
+      var wantKind = item.cat==="رعب مصوّرة" ? "رعب" : item.cat==="الزمن الجميل" ? "زمن" : "";
+      var slotIdx = state.selected;
+      if(wantKind && sysKind(VIDEOS[slotIdx]) !== wantKind){
+        var found = VIDEOS.findIndex(function(v){ return sysKind(v)===wantKind; });
+        if(found > -1) slotIdx = found;
+      }
+      VIDEOS[slotIdx] = makeVideoFromItem(item, VIDEOS[slotIdx]);
+      state.selected = slotIdx; item.uses++;
+      state.ready[slotIdx] = false; state.scheduled = false;
+      renderQueue(); renderDetail(); renderSlots(); renderLibrary(); renderStories(); updateKpis();
+      toast("اتحطت «"+item.t+"» بشخصياتها وصوتها في فيديوهات النهارده", "book-open");
+      switchView("today");
+    });
+  });
+  icons();
+}
 function renderLibrary(){
   var list = LIBRARY.map(function(x,i){ return {x:x,i:i}; }).filter(function(o){
     var okC = state.libFilter==="الكل" || o.x.cat===state.libFilter;
@@ -2851,7 +3020,9 @@ function renderLibrary(){
   });
   $("#libCount").textContent = arNum(list.length);
   $("#libGrid").innerHTML = list.length ? list.map(function(o){
-    return '<article class="lib-card">'
+    return '<article class="lib-card lib-v'+(storyHash(o.x.t+o.x.cat)%3)+'">'
+      + '<div class="lib-art" style="background:linear-gradient(168deg,'+(o.x.cat.indexOf("رعب")>-1 ? "#24384a" : o.x.cat.indexOf("الزمن")>-1 ? "#6b3a1c" : "#54401c")+' 0%,#120d1a 94%)">'
+      +   cardArtSVG(o.x.t, o.x.cat) + '</div>'
       + '<div class="sys-meta"><span>'+o.x.cat+'</span><span>'+o.x.dur+'</span><span>استُخدم '+arNum(o.x.uses)+' مرة</span></div>'
       + '<h3>'+o.x.t+'</h3><p>'+o.x.body+'</p>'
       + '<div class="lib-actions">'
@@ -3260,6 +3431,13 @@ $("#restoreLocalInput").addEventListener("change", function(e){
   e.target.value = "";
 });
 $("#libSearch").addEventListener("input", function(e){ state.libQuery = e.target.value.trim(); renderLibrary(); });
+var storiesSearchEl = $("#storiesSearch");
+if(storiesSearchEl) storiesSearchEl.addEventListener("input", function(e){
+  storiesQuery = e.target.value.trim(); renderStories();
+});
+document.addEventListener("click", function(e){
+  if(e.target.closest('[data-view="stories"]')) setTimeout(renderStories, 60);
+});
 $("#dedupSwitch").addEventListener("click", function(){
   state.dedup = !state.dedup;
   this.setAttribute("aria-checked", state.dedup);
@@ -5967,6 +6145,7 @@ function pubDraw(ctx,W,H,v,scenes,t,subs,opts){
   /* تصميم الفيديو مأخوذ من نظام المحتوى نفسه: لونه وصيغته وهويته */
   var sysDef = (window.SYSTEMS || []).filter(function(x){ return x.n === v.sys; })[0] || {};
   var sysColor = sysDef.c || v.color || "#d4a94e";
+  var CAST = storyCast(v);
   var sysFmt = sysDef.fmt || "";
   var total = pubTotalDur(scenes), elapsed = t*total;
   var acc = 0, idx = scenes.length-1, sceneT = 1;
@@ -6168,7 +6347,7 @@ function pubDraw(ctx,W,H,v,scenes,t,subs,opts){
       shadowH = H*0.605; shadowA = 1;
     }
     animShadowFigure(ctx, shadowX, ground, shadowH, elapsed, shadowA, shadowWave);
-    animPerson(ctx, animCast(ANIM_PEOPLE.hero, {
+    animPerson(ctx, animCast(CAST.hero, {
       x:hx2, ground:ground, h:mainH, pose:pose, facing:facing,
       phase:hx2/W*22, time:elapsed, mouth:heroMouth, brow:brow,
       tremble:tremble, look:look, seed:1,
@@ -6178,27 +6357,27 @@ function pubDraw(ctx,W,H,v,scenes,t,subs,opts){
     if(scene.kind === "hook"){
       var gpX = animLerp(W*1.05, W*0.80, animEaseOut(sceneT*1.1));
       var kidX = animLerp(-W*0.06, W*0.19, animEaseOut(sceneT*1.2));
-      animPerson(ctx, animCast(ANIM_PEOPLE.grandma, {
+      animPerson(ctx, animCast(CAST.grandma, {
         x:W*0.50, ground:ground, h:mainH*0.94, pose: sceneT<0.4 ? "wave" : "talk",
         facing:1, time:elapsed, mouth: sceneT<0.4 ? 0.05 : mouth, brow:"happy", seed:3, look:0
       }));
-      animPerson(ctx, animCast(ANIM_PEOPLE.grandpa, {
+      animPerson(ctx, animCast(CAST.grandpa, {
         x:gpX, ground:ground, h:mainH*0.97, pose: sceneT<0.85 ? "walk" : "stand",
         facing:-1, phase:-gpX/W*24, time:elapsed, mouth:0.05, brow:"happy",
         seed:2, look:-0.4, cane:true, lean:-0.02
       }));
-      animPerson(ctx, animCast(ANIM_PEOPLE.kid, {
+      animPerson(ctx, animCast(CAST.kid, {
         x:kidX, ground:ground, h:mainH*0.62, pose: sceneT<0.8 ? "walk" : "wave",
         facing:1, phase:kidX/W*36, time:elapsed, mouth:0.05, brow:"happy", seed:4, look:0.3
       }));
     } else if(scene.kind === "outro"){
-      animPerson(ctx, animCast(ANIM_PEOPLE.grandpa, {
+      animPerson(ctx, animCast(CAST.grandpa, {
         x:W*0.19, ground:ground, h:mainH*0.97, pose:"wave", facing:1,
         time:elapsed, mouth:mouth, brow:"happy", seed:2, cane:true }));
-      animPerson(ctx, animCast(ANIM_PEOPLE.grandma, {
+      animPerson(ctx, animCast(CAST.grandma, {
         x:W*0.50, ground:ground, h:mainH*0.94, pose:"wave", facing:1,
         time:elapsed, mouth:0.05, brow:"happy", seed:3 }));
-      animPerson(ctx, animCast(ANIM_PEOPLE.kid, {
+      animPerson(ctx, animCast(CAST.kid, {
         x:W*0.80, ground:ground, h:mainH*0.66, pose:"wave", facing:1,
         time:elapsed, mouth:0.05, brow:"happy", seed:4 }));
       animRadio(ctx, W*0.50, ground - 58*s, W*0.17, elapsed, s);
@@ -6206,9 +6385,9 @@ function pubDraw(ctx,W,H,v,scenes,t,subs,opts){
       /* family seated around the radio; speaker rotates, others nod + sip tea */
       var speaker = lineIdx % 3;
       var seats = [
-        { p:ANIM_PEOPLE.grandpa, x:W*0.19, h:mainH*0.97, seed:2 },
-        { p:ANIM_PEOPLE.grandma, x:W*0.50, h:mainH*0.94, seed:3 },
-        { p:ANIM_PEOPLE.kid,     x:W*0.80, h:mainH*0.70, seed:4 }
+        { p:CAST.grandpa, x:W*0.19, h:mainH*0.97, seed:2 },
+        { p:CAST.grandma, x:W*0.50, h:mainH*0.94, seed:3 },
+        { p:CAST.kid,     x:W*0.80, h:mainH*0.70, seed:4 }
       ];
       seats.forEach(function(seat,i){
         animChair(ctx, seat.x, ground, seat.h*0.30, s*1.30);
@@ -6241,7 +6420,7 @@ function pubDraw(ctx,W,H,v,scenes,t,subs,opts){
               : scene.kind === "outro" ? "wave"
               : (lineIdx % 2 ? "point" : "talk");
     var pX = scene.kind === "hook" ? animLerp(-W*0.06, W*0.40, animEaseOut(sceneT*1.15)) : W*0.40;
-    animPerson(ctx, animCast(ANIM_PEOPLE.presenter, {
+    animPerson(ctx, animCast(CAST.presenter, {
       x:pX, ground:ground, h:mainH, pose:pPose, facing:1, phase:pX/W*22,
       time:elapsed, mouth: pPose === "walk" ? 0.05 : mouth, brow:"happy", seed:5, look:0.3
     }));
@@ -6840,14 +7019,17 @@ function characterVoice(v, sceneIdx){
                               pitch:animClamp(state.ttsPitch,0.7,1.1)};
   var zaman = v.sys.indexOf("الزمن") > -1;
   var horror = pubIsHorror(v);
+  var sh = storyHash((v.hook || "") + "|" + (v.sys || ""));
+  var dPitch = (((sh >>> 8) % 13) - 6) * 0.011;   /* each story sounds different */
+  var dRate  = (((sh >>> 16) % 9) - 4) * 0.009;
   if(zaman){
     var who = Math.max(0, sceneIdx - 1) % 3;
-    if(who === 0) return {gender:"male",   rate:0.86, pitch:0.82};  /* grandpa */
-    if(who === 1) return {gender:"female", rate:0.90, pitch:1.08};  /* grandma */
-    return {gender:"female", rate:0.98, pitch:1.28};                /* kid */
+    if(who === 0) return {gender:"male",   rate:0.86+dRate, pitch:0.82+dPitch};
+    if(who === 1) return {gender:"female", rate:0.90+dRate, pitch:1.08+dPitch};
+    return {gender:"female", rate:0.98+dRate, pitch:1.28+dPitch};
   }
-  if(horror) return {gender:"male", rate:0.87, pitch:0.80};
-  return {gender:"male", rate:0.92, pitch:0.95};
+  if(horror) return {gender:"male", rate:0.87+dRate, pitch:0.80+dPitch};
+  return {gender:"male", rate:0.92+dRate, pitch:0.95+dPitch};
 }
 window.__idaraVoices = function(list){
   window.__idaraNativeVoices = list || [];
