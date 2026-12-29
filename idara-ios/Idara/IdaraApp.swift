@@ -147,13 +147,28 @@ struct SiteWebView: UIViewRepresentable {
             let utterance = AVSpeechUtterance(string: text)
             let lang = body["lang"] as? String ?? "ar-EG"
             let wantedName = body["voiceName"] as? String ?? ""
+            let wantedGender = body["gender"] as? String ?? ""
             let voices = AVSpeechSynthesisVoice.speechVoices()
+            func voiceScore(_ v: AVSpeechSynthesisVoice) -> Int {
+                var score = 0
+                if v.language == "ar-EG" { score += 60 }
+                else if v.language == "ar-SA" { score += 40 }
+                else if v.language.hasPrefix("ar") { score += 25 }
+                else { return -1 }
+                switch v.quality {
+                case .premium: score += 50
+                case .enhanced: score += 35
+                default: break
+                }
+                if wantedGender == "female" && v.gender == .female { score += 45 }
+                if wantedGender == "male" && v.gender == .male { score += 45 }
+                return score
+            }
             utterance.voice =
                 voices.first { $0.name == wantedName && !wantedName.isEmpty }
+                ?? voices.filter { voiceScore($0) >= 0 }
+                    .max { voiceScore($0) < voiceScore($1) }
                 ?? AVSpeechSynthesisVoice(language: lang)
-                ?? AVSpeechSynthesisVoice(language: "ar-EG")
-                ?? AVSpeechSynthesisVoice(language: "ar-SA")
-                ?? voices.first { $0.language.hasPrefix("ar") }
                 ?? AVSpeechSynthesisVoice(language: "ar")
             let jsRate = (body["rate"] as? NSNumber)?.floatValue ?? 0.92
             utterance.rate = min(0.62, max(0.32, AVSpeechUtteranceDefaultSpeechRate * jsRate))
@@ -396,6 +411,26 @@ struct SiteWebView: UIViewRepresentable {
                 try? FileManager.default.removeItem(
                     at: Coordinator.videosURL.appendingPathComponent(safeFileName(name)))
                 sendVideoList(); return
+            }
+            if type == "listVoices" {
+                let items: [[String: String]] = AVSpeechSynthesisVoice.speechVoices()
+                    .filter { $0.language.hasPrefix("ar") }
+                    .map { v in
+                        ["name": v.name, "lang": v.language,
+                         "quality": v.quality == .premium ? "premium"
+                             : v.quality == .enhanced ? "enhanced" : "default",
+                         "gender": v.gender == .female ? "female"
+                             : v.gender == .male ? "male" : ""]
+                    }
+                if let data = try? JSONSerialization.data(withJSONObject: items),
+                   let json = String(data: data, encoding: .utf8) {
+                    DispatchQueue.main.async {
+                        self.webView?.evaluateJavaScript(
+                            "window.__idaraVoices && window.__idaraVoices(\(json))",
+                            completionHandler: nil)
+                    }
+                }
+                return
             }
             if type == "speak" { nativeSpeak(body: body); return }
             if type == "stopSpeak" {
