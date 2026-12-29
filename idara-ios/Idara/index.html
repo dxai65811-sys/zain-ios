@@ -1074,6 +1074,30 @@ html[data-theme="light"] #intro .intro-chip{color:#8a6420;border-color:rgba(138,
   .rowline{gap:10px}
 }
 </style>
+
+<style>
+/* ===== app chrome: phone-first, not a website shell ===== */
+.appbar{display:none}
+@media (max-width:760px){
+  .appbar{display:flex;align-items:center;gap:10px;position:fixed;top:0;inset-inline:0;z-index:65;
+    padding:calc(8px + env(safe-area-inset-top,0px)) 14px 8px;
+    background:color-mix(in srgb,var(--panel) 88%,transparent);
+    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+    border-bottom:1px solid var(--line)}
+  .appbar .brand-mark{width:38px;height:38px;border-radius:12px;flex:none}
+  .appbar .titles{flex:1;min-width:0}
+  .appbar b{display:block;font-size:16px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .appbar span{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .appbar .icon-btn{width:42px;height:42px;min-height:42px;border-radius:13px;flex:none;
+    display:grid;place-items:center;background:var(--panel2);border:1px solid var(--line);color:var(--text)}
+  main{padding-top:calc(74px + env(safe-area-inset-top,0px))}
+  .sec-no{display:none}
+  .head{margin-bottom:14px}
+  .preview-chip{font-size:11.5px;padding:4px 10px}
+  .cmdk{padding:calc(64px + env(safe-area-inset-top,0px)) 12px 12px}
+  .sheet-box button .lucide{color:var(--accent)}
+}
+</style>
 </head>
 <body>
 <div id="intro" role="presentation" aria-hidden="true">
@@ -1150,6 +1174,12 @@ html[data-theme="light"] #intro .intro-chip{color:#8a6420;border-color:rgba(138,
   play();
 })();
 </script>
+<header class="appbar">
+  <span class="brand-mark"><i data-lucide="clapperboard"></i></span>
+  <div class="titles"><b id="appBarTitle">إدارة المحتوى</b><span>٥ فيديوهات كل يوم · ٣ رعب + ٢ زمن جميل</span></div>
+  <button class="icon-btn" data-cmdk-open aria-label="بحث سريع"><i data-lucide="search"></i></button>
+  <button class="icon-btn" onclick="switchView('settings')" aria-label="الإعدادات"><i data-lucide="settings"></i></button>
+</header>
 <div class="app">
 
   <aside class="side">
@@ -2190,6 +2220,9 @@ function switchView(id){
   try{ localStorage.setItem("idara-view", id); }catch(_){}
   document.querySelectorAll(".view").forEach(function(v){ v.classList.toggle("active", v.id==="view-"+id); });
   var sheet = $("#moreSheet"); if(sheet) sheet.classList.remove("show");
+  var abt = $("#appBarTitle");
+  if(abt){ var navItem = NAV.filter(function(n){ return n.id===id; })[0];
+           abt.textContent = navItem ? navItem.label : "إدارة المحتوى"; }
   if(id==="publish" && window.renderPublish) renderPublish();
   renderNav();
   window.scrollTo(0,0);
