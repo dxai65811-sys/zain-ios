@@ -1107,6 +1107,20 @@ html[data-theme="light"] #intro .intro-chip{color:#8a6420;border-color:rgba(138,
 .lib-art .card-art{height:100%}
 .lib-v1 .lib-art{height:150px}
 .lib-v2 .lib-art{height:92px}
+@keyframes cardFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes cardIn{from{opacity:0;transform:translateY(16px) scale(.985)}to{opacity:1;transform:none}}
+.card-art{animation:cardFloat 5.2s ease-in-out infinite}
+.thumb-v1 .card-art{animation-duration:4.4s}
+.thumb-v2 .card-art{animation-duration:6s}
+.vcard,.lib-card{animation:cardIn .5s cubic-bezier(.22,.9,.3,1) both;transition:transform .18s ease}
+.vcard:nth-child(2),.lib-card:nth-child(2){animation-delay:.05s}
+.vcard:nth-child(3),.lib-card:nth-child(3){animation-delay:.1s}
+.vcard:nth-child(4),.lib-card:nth-child(4){animation-delay:.15s}
+.vcard:nth-child(5),.lib-card:nth-child(5){animation-delay:.2s}
+.lib-card:nth-child(6){animation-delay:.25s}
+.vcard:active,.lib-card:active{transform:scale(.975)}
+html[data-motion="off"] .card-art,html[data-motion="off"] .vcard,
+html[data-motion="off"] .lib-card{animation:none}
 </style>
 </head>
 <body>
@@ -1529,6 +1543,16 @@ html[data-theme="light"] #intro .intro-chip{color:#8a6420;border-color:rgba(138,
           <p>اربط حسابك باسمك، واتأكد منه على صفحته الرسمية، وانشر بمشاركة الفيديو لتطبيق المنصة</p>
         </div>
         <span class="preview-chip"><i data-lucide="link"></i> <span id="accCount">٠</span> من ٥ اسم محفوظ</span>
+      </div>
+      <div class="card" id="tiktokCard">
+        <h3><i data-lucide="music-2"></i> حساب تيك توك — الإعداد خطوة بخطوة</h3>
+        <p class="hint">١) اكتب اسم حسابك واحفظه تحت في بطاقة تيك توك. ٢) دوس «افتح حسابي واتأكد» عشان تشوف صفحتك الرسمية. ٣) اعمل الفيديو من «التوليد والنشر» وشاركه لتطبيق تيك توك، أو ارفعه من صفحة الرفع الرسمية. الكابشن والهاشتاجات بيتنسخوا جاهزين من حزمة النشر.</p>
+        <div class="lib-actions">
+          <button class="btn primary" id="ttVerify"><i data-lucide="badge-check"></i> افتح حسابي على تيك توك</button>
+          <button class="btn" id="ttUpload"><i data-lucide="upload"></i> صفحة رفع تيك توك</button>
+          <button class="btn" id="ttLaunch"><i data-lucide="rocket"></i> جهّز الحساب من Launch Kit</button>
+        </div>
+        <p class="hint" id="ttStatus" style="margin:8px 0 0"></p>
       </div>
       <div class="grid3" id="accGrid"></div>
       <div class="card" style="margin-top:14px">
@@ -3141,7 +3165,18 @@ function platformLinks(plat){
   for(var k in PLATFORM_LINKS) if(plat.indexOf(k) > -1) return PLATFORM_LINKS[k];
   return {profile:"https://www.tiktok.com/@", upload:"https://www.tiktok.com/upload"};
 }
+function tiktokAccount(){
+  return state.accounts.filter(function(a){ return a.plat.indexOf("تيك") > -1; })[0];
+}
+function renderTikTokCard(){
+  var st = $("#ttStatus"); if(!st) return;
+  var a = tiktokAccount();
+  st.textContent = a && a.connected
+    ? "حسابك المحفوظ: @" + a.handle + " — جاهز للتحقق والنشر بالمشاركة."
+    : "لسه مفيش حساب تيك توك محفوظ — اكتبه في بطاقة تيك توك تحت واحفظه.";
+}
 function renderAccounts(){
+  renderTikTokCard();
   $("#accGrid").innerHTML = state.accounts.map(function(a,i){
     return '<article class="sys-card">'
       + '<div class="sys-top"><span class="sys-ic" style="background:'+a.color+'"><i data-lucide="'+a.icon+'"></i></span>'
@@ -3463,6 +3498,13 @@ if(storiesSearchEl) storiesSearchEl.addEventListener("input", function(e){
 });
 document.addEventListener("click", function(e){
   if(e.target.closest('[data-view="stories"]')) setTimeout(renderStories, 60);
+  if(e.target.closest("#ttVerify")){
+    var a = tiktokAccount();
+    if(a && a.connected) window.open("https://www.tiktok.com/@" + encodeURIComponent(a.handle), "_blank");
+    else toast("احفظ اسم حساب تيك توك الأول في بطاقته تحت", "info");
+  }
+  if(e.target.closest("#ttUpload")) window.open("https://www.tiktok.com/upload", "_blank");
+  if(e.target.closest("#ttLaunch")) switchView("bonuses");
 });
 $("#dedupSwitch").addEventListener("click", function(){
   state.dedup = !state.dedup;
