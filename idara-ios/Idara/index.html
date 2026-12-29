@@ -1791,6 +1791,36 @@ a.btn{text-decoration:none}
     </section>
 
     <!-- ======== النظام التلقائي (إضافة التطبيق) ======== -->
+    <section class="view" id="view-bonuses">
+      <div class="head">
+        <div>
+          <h1>البونصات العشرة</h1>
+          <p>إضافات فعلية شغالة من هنا على طول، مش أسماء: كل بونص بيولّد أو ينسخ أو ينزّل حاجة حقيقية</p>
+        </div>
+        <span class="preview-chip"><i data-lucide="gift"></i> ١٠ بونصات</span>
+      </div>
+      <div class="card" id="launchKitCard">
+        <h3><i data-lucide="rocket"></i> بونص ١ · AI Page Launch Kit — إطلاق الصفحة</h3>
+        <p class="hint">اسم ويوزر وصورة وبايو وخطة أول نشر، كلها تتولد هنا وتتحفظ في جهازك. توفر اليوزر بيتعرف بس وقت إنشاء الحساب على المنصة.</p>
+        <div class="ctl-grid">
+          <div class="field" style="margin:0"><label for="lkNiche">مجال الصفحة</label>
+            <select id="lkNiche"><option value="horror">قصص رعب</option><option value="zaman">حكايات الزمن الجميل</option><option value="mix">رعب + زمن جميل</option></select></div>
+          <div class="field" style="margin:0"><label for="lkSeed">كلمة تحبها في الاسم (اختياري)</label>
+            <input id="lkSeed" type="text" placeholder="مثال: الليل"></div>
+        </div>
+        <div class="ctl-actions">
+          <button class="btn primary" id="lkGen"><i data-lucide="wand-sparkles"></i> ولّد حزمة الإطلاق</button>
+          <button class="btn" id="lkCopyAll"><i data-lucide="copy"></i> نسخ الحزمة كاملة</button>
+          <span class="ctl-status" id="lkStatus"></span>
+        </div>
+        <div id="lkOut"></div>
+      </div>
+      <div class="card">
+        <h3><i data-lucide="gift"></i> باقي البونصات التسعة</h3>
+        <div id="bonusList"></div>
+      </div>
+    </section>
+
     <section class="view" id="view-auto">
       <div class="head">
         <div>
@@ -1897,6 +1927,7 @@ var NAV = [
   {id:"library", label:"المكتبة", icon:"library", g:"الإنتاج"},
   {id:"studio", label:"الاستوديو", icon:"pen-line", g:"الإنتاج"},
   {id:"auto", label:"النظام التلقائي", icon:"bot", g:"الإنتاج"},
+  {id:"bonuses", label:"البونصات العشرة", icon:"gift", count:"١٠", g:"الإنتاج"},
   {id:"schedule", label:"الجدولة", icon:"calendar-clock", g:"النشر"},
   {id:"publish", label:"التوليد والنشر", icon:"send", g:"النشر"},
   {id:"videos", label:"فيديوهاتي المنشأة", icon:"clapperboard", g:"النشر"},
@@ -3021,9 +3052,9 @@ $("#approveBtn").addEventListener("click", function(){
 /* ---------- command palette (cmdk pattern) + section numbers ---------- */
 (function(){
   var order = {today:"٠١", systems:"٠٢", library:"٠٣", studio:"٠٤", auto:"٠٥",
-               schedule:"٠٦", publish:"٠٧", videos:"٠٨", platforms:"٠٩", week:"١٠",
-               accounts:"١١", explore:"١٢", engage:"١٣", series:"١٤", perf:"١٥",
-               alerts:"١٦", settings:"١٧", support:"١٨"};
+               bonuses:"٠٦", schedule:"٠٧", publish:"٠٨", videos:"٠٩", platforms:"١٠",
+               week:"١١", accounts:"١٢", explore:"١٣", engage:"١٤", series:"١٥",
+               perf:"١٦", alerts:"١٧", settings:"١٨", support:"١٩"};
   document.querySelectorAll(".view").forEach(function(v){
     var id = v.id.replace("view-",""), h = v.querySelector(".head h1");
     if(h && order[id] && !h.querySelector(".sec-no"))
@@ -7316,5 +7347,181 @@ window.__idaraNotifyResult = function(granted){
   },4000);
 })();
 </script>
+<script>
+/* ===== البونصات العشرة الفعلية + AI Page Launch Kit ===== */
+(function(){
+  var LK_KEY="idara-launch-kit";
+  var NAMES={
+    horror:["حكاية الساعة ١٢","باب الحكاية","همس الليل","البيت المهجور","حكاوي الضلمة","صوت من ورا الباب","ليالي الرعب","الغرفة المقفولة"],
+    zaman:["حكايات الزمن الجميل","راديو جدي","لمة زمان","ذكريات الطيبين","حكاية على الطبلية","أيام ما ترجعش","صوت الراديو","حنين زمان"],
+    mix:["حكاية الساعة ١٢","باب الحكاية","حكاوي الليل","بين الرعب والحنين","حكايات قبل النوم","الليل والحكاية","راديو وباب مقفول","حكاية كل ليلة"]
+  };
+  var LATIN={"حكاية":"hekaya","الساعة":"elsaa","باب":"bab","الحكاية":"elhekaya","همس":"hams","الليل":"ellail","البيت":"elbeit","المهجور":"elmahgour","حكاوي":"hakawi","الضلمة":"eldalma","صوت":"sout","ورا":"wara","ليالي":"layali","الرعب":"elroab","الغرفة":"elghorfa","المقفولة":"elmaqfoula","حكايات":"hekayat","الزمن":"elzaman","الجميل":"elgamil","راديو":"radio","جدي":"gedy","لمة":"lamma","زمان":"zaman","ذكريات":"zekrayat","الطيبين":"eltaybeen","على":"ala","الطبلية":"eltableya","أيام":"ayam","ما":"ma","ترجعش":"tergaash","صوت":"sout","حنين":"haneen","بين":"bein","والحنين":"welhaneen","قبل":"abl","النوم":"elnoum","والحكاية":"welhekaya","وباب":"webab","مقفول":"maqfoul","كل":"kol","ليلة":"leila","١٢":"12"};
+  function username(name){
+    var parts=name.split(/\s+/).map(function(w){ return LATIN[w]||""; }).filter(Boolean);
+    var base=parts.join(".")||"hekaya.ellail";
+    return [base, base.replace(/\./g,"_"), base+"12", "the."+base, base+".official"];
+  }
+  function bios(niche,name){
+    if(niche==="zaman") return [
+      "حكايات من الزمن الجميل كل يوم 📻 ذكريات وحنين وحكاية قبل النوم",
+      "راديو ولمة وذكريات ما تتنسيش ❤️ فيديو جديد كل يوم",
+      name+" | حكاية دافية من أيام الطيبين كل ليلة 🌙",
+      "لو وحشك زمان، مكانك هنا 📻 حكايات وذكريات يومية"];
+    if(niche==="mix") return [
+      "قصة رعب وحكاية حنين كل يوم 👻📻 حكاية الساعة ١٢ ما تتفوتش",
+      "بالليل رعب، وبالنهار ذكريات 🌙 ٥ فيديوهات كل يوم",
+      name+" | حكايات قبل النوم، رعب وحنين في مكان واحد",
+      "كل يوم ٥ حكايات: رعب يخوفك وحنين يرجعك زمان 👇"];
+    return [
+      "قصة رعب جديدة كل ليلة 👻 ما تسمعهاش لوحدك… حكاية الساعة ١٢",
+      "حكايات مرعبة قبل النوم 🌙 فيديو جديد كل يوم، تابعنا",
+      name+" | رعب وحكايات غامضة كل ليلة، النهاية عندك انت",
+      "لو قلبك ضعيف اقفل 👻 قصص رعب مصوّرة كل يوم"];
+  }
+  var kit=null;
+  try{ kit=JSON.parse(localStorage.getItem(LK_KEY)||"null"); }catch(_){}
+  function drawProfile(name,niche){
+    var c=document.createElement("canvas"); c.width=1080; c.height=1080;
+    var x=c.getContext("2d");
+    var g=x.createLinearGradient(0,0,1080,1080);
+    if(niche==="zaman"){ g.addColorStop(0,"#8a6420"); g.addColorStop(1,"#2b1f0e"); }
+    else if(niche==="mix"){ g.addColorStop(0,"#5b2333"); g.addColorStop(1,"#8a6420"); }
+    else { g.addColorStop(0,"#241a35"); g.addColorStop(1,"#0d0a12"); }
+    x.fillStyle=g; x.fillRect(0,0,1080,1080);
+    x.strokeStyle="#d4a94e"; x.lineWidth=10;
+    x.beginPath(); x.arc(540,470,300,0,Math.PI*2); x.stroke();
+    x.fillStyle="#d4a94e"; x.textAlign="center"; x.direction="rtl";
+    x.font="700 340px 'Amiri', serif";
+    x.fillText(niche==="zaman"?"📻":niche==="mix"?"🌙":"👻",540,600);
+    x.fillStyle="#fff"; x.font="700 92px 'Amiri', serif";
+    if(typeof wrapText==="function") wrapText(x,name,540,880,900,110);
+    else x.fillText(name,540,900);
+    return c;
+  }
+  function renderKit(){
+    var out=document.getElementById("lkOut"); if(!out||!kit) return;
+    var name=kit.names[kit.pickName||0];
+    var users=username(name);
+    var bioList=bios(kit.niche,name);
+    out.innerHTML=
+      '<p class="tip"><b>١ · اختر اسم الصفحة:</b></p>'
+      + kit.names.map(function(n,i){
+          return '<div class="rowline"><div class="grow"><b>'+esc(n)+'</b></div>'
+            +'<button class="btn '+(i===(kit.pickName||0)?"primary":"")+'" data-lk-name="'+i+'">'+(i===(kit.pickName||0)?"المختار ✓":"اختره")+'</button></div>';
+        }).join("")
+      + '<p class="tip"><b>٢ · يوزرات مقترحة لـ«'+esc(name)+'»</b> (التوفر يتعرف وقت إنشاء الحساب):</p>'
+      + users.map(function(u){
+          return '<div class="rowline"><div class="grow" dir="ltr" style="text-align:left"><b>@'+esc(u)+'</b></div>'
+            +'<button class="btn" data-lk-copy="@'+esc(u)+'"><i data-lucide="copy"></i> نسخ</button></div>';
+        }).join("")
+      + '<p class="tip"><b>٣ · اختر البايو:</b></p>'
+      + bioList.map(function(b,i){
+          return '<div class="rowline"><div class="grow"><b>'+esc(b)+'</b><span>'+arNum(b.length)+' حرف</span></div>'
+            +'<button class="btn" data-lk-copy="'+esc(b)+'"><i data-lucide="copy"></i> نسخ</button></div>';
+        }).join("")
+      + '<p class="tip"><b>٤ · صورة البروفايل:</b></p>'
+      + '<div class="rowline"><canvas id="lkCanvas" width="270" height="270" style="border-radius:18px;max-width:160px;width:160px;height:160px"></canvas>'
+      + '<div class="grow"><b>صورة ١٠٨٠×١٠٨٠ باسم «'+esc(name)+'»</b><span>تنزل على جهازك وتحطها صورة حسابك</span></div>'
+      + '<button class="btn primary" id="lkPic"><i data-lucide="download"></i> تنزيل الصورة</button></div>'
+      + '<p class="tip"><b>٥ · أول نشر:</b> ولّد أول فيديو من النظام التلقائي، انسخ كابشنه، وشاركه لتطبيق المنصة.</p>'
+      + '<div class="ctl-actions">'
+      + '<button class="btn primary" data-lk-go="auto"><i data-lucide="bot"></i> ولّد أول ٥ فيديوهات</button>'
+      + '<button class="btn" data-lk-go="platforms"><i data-lucide="share-2"></i> منصات النشر</button>'
+      + '<a class="btn" href="https://www.tiktok.com/upload" target="_blank" rel="noopener"><i data-lucide="external-link"></i> صفحة رفع تيك توك</a>'
+      + '<button class="btn" id="lkFirstCaption"><i data-lucide="copy"></i> نسخ كابشن أول فيديو</button></div>';
+    var cv=document.getElementById("lkCanvas");
+    if(cv){ var big=drawProfile(name,kit.niche); cv.getContext("2d").drawImage(big,0,0,270,270); }
+    if(window.lucide) lucide.createIcons();
+    out.querySelectorAll("[data-lk-name]").forEach(function(b){
+      b.addEventListener("click",function(){
+        kit.pickName=+b.getAttribute("data-lk-name");
+        try{ localStorage.setItem(LK_KEY,JSON.stringify(kit)); }catch(_){}
+        renderKit();
+      });
+    });
+    out.querySelectorAll("[data-lk-copy]").forEach(function(b){
+      b.addEventListener("click",function(){ copyText(b.getAttribute("data-lk-copy"),"اتنسخ — الصقه في حسابك"); });
+    });
+    out.querySelectorAll("[data-lk-go]").forEach(function(b){
+      b.addEventListener("click",function(){ switchView(b.getAttribute("data-lk-go")); });
+    });
+    var pic=document.getElementById("lkPic");
+    if(pic) pic.addEventListener("click",function(){
+      drawProfile(name,kit.niche).toBlob(function(blob){
+        if(!blob) return;
+        if(window.__idaraSaveBlob) window.__idaraSaveBlob(blob,"صورة-الصفحة-"+name+".png");
+        else { var a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+          a.download="صورة-الصفحة.png"; document.body.appendChild(a); a.click(); a.remove(); }
+        toast("اتنزلت صورة البروفايل ١٠٨٠×١٠٨٠","image");
+      },"image/png");
+    });
+    var fc=document.getElementById("lkFirstCaption");
+    if(fc) fc.addEventListener("click",function(){
+      copyText(VIDEOS[0].caption+"\n"+VIDEOS[0].tags,"اتنسخ كابشن أول فيديو");
+    });
+  }
+  var gen=document.getElementById("lkGen");
+  if(gen) gen.addEventListener("click",function(){
+    var niche=document.getElementById("lkNiche").value;
+    var seed=document.getElementById("lkSeed").value.trim();
+    var names=NAMES[niche].slice();
+    if(seed) names.unshift("حكاوي "+seed, seed+" والحكاية");
+    kit={niche:niche,seed:seed,names:names,pickName:0,at:new Date().toISOString()};
+    try{ localStorage.setItem(LK_KEY,JSON.stringify(kit)); }catch(_){}
+    renderKit();
+    document.getElementById("lkStatus").textContent="اتولدت حزمة الإطلاق واتحفظت في جهازك";
+    toast("حزمة إطلاق الصفحة جاهزة","rocket");
+  });
+  var copyAll=document.getElementById("lkCopyAll");
+  if(copyAll) copyAll.addEventListener("click",function(){
+    if(!kit){ toast("ولّد حزمة الإطلاق الأول","info"); return; }
+    var name=kit.names[kit.pickName||0];
+    copyText("اسم الصفحة: "+name+"\nاليوزر: @"+username(name)[0]
+      +"\nالبايو: "+bios(kit.niche,name)[0]
+      +"\nأول فيديو: "+VIDEOS[0].hook+"\nالكابشن: "+VIDEOS[0].caption+"\n"+VIDEOS[0].tags,
+      "اتنسخت حزمة الإطلاق كاملة");
+  });
+  if(kit){
+    var nicheEl=document.getElementById("lkNiche"); if(nicheEl) nicheEl.value=kit.niche||"horror";
+    var seedEl=document.getElementById("lkSeed"); if(seedEl) seedEl.value=kit.seed||"";
+    renderKit();
+  }
+
+  /* باقي البونصات: كل زرار بينفذ فعلًا */
+  var BONUSES=[
+    {icon:"zap",t:"بونص ٢ · تركيب الترند على الخمسة",d:"يركّب أنسب ترند على كل فيديو من غير تكرار",act:"ركّب دلوقتي",run:function(){
+      var b=document.getElementById("trendAutoAll"); if(b){ switchView("explore"); b.click(); } }},
+    {icon:"image",t:"بونص ٣ · غلاف ١٠٨٠×١٩٢٠",d:"ينزّل غلاف الفيديو المحدد بجودة كاملة",act:"نزّل الغلاف",run:function(){
+      var b=document.getElementById("thumbDownload"); if(b){ switchView("studio"); b.click(); } }},
+    {icon:"calendar-range",t:"بونص ٤ · خطة أسبوع كاملة",d:"٧ أيام × ٥ فيديوهات من المخزون من غير تكرار، تصدير CSV",act:"صدّر الخطة",run:function(){
+      switchView("week"); var b=document.getElementById("weekCsv"); if(b) b.click(); }},
+    {icon:"messages-square",t:"بونص ٥ · بنك ردود التعليقات",d:"ردود جاهزة مصنفة تنسخها على طول",act:"افتح الردود",run:function(){ switchView("engage"); }},
+    {icon:"list-video",t:"بونص ٦ · مولّد المسلسلات",d:"حوّل أي قصة لمسلسل ٢–٥ أجزاء بخطة وكابشنات",act:"اعمل مسلسل",run:function(){ switchView("series"); }},
+    {icon:"vote",t:"بونص ٧ · تصويت الجمهور",d:"٣ قصص مرشحة ونصوص تصويت جاهزة وحساب الفائزة",act:"ابدأ التصويت",run:function(){ switchView("series"); }},
+    {icon:"clock",t:"بونص ٨ · أفضل مواعيد نشر",d:"يطبق أفضل ٥ مواعيد على فيديوهات النهارده",act:"طبّق المواعيد",run:function(){
+      switchView("schedule");
+      setTimeout(function(){ var b=document.getElementById("bestApply"); if(b) b.click(); },450); }},
+    {icon:"shield-check",t:"بونص ٩ · فحص منع التكرار",d:"يفحص تشابه فيديوهات النهارده مع سجل الأيام السابقة",act:"افحص دلوقتي",run:function(){
+      switchView("library"); if(typeof runDedup==="function") runDedup(); }},
+    {icon:"save",t:"بونص ١٠ · نسخة احتياطية كاملة",d:"ينزّل نسخة JSON من كل شغلك تقدر تستعيدها أي وقت",act:"نزّل النسخة",run:function(){
+      if(window.__idaraSaveNow) window.__idaraSaveNow();
+      if(typeof exportLocal==="function") exportLocal(); }}
+  ];
+  var list=document.getElementById("bonusList");
+  if(list){
+    list.innerHTML=BONUSES.map(function(b,i){
+      return '<div class="rowline"><span class="badge ok"><i data-lucide="'+b.icon+'" style="width:14px;height:14px;vertical-align:-2px"></i></span>'
+        +'<div class="grow"><b>'+b.t+'</b><span>'+b.d+'</span></div>'
+        +'<button class="btn primary" data-bonus="'+i+'">'+b.act+'</button></div>';
+    }).join("");
+    if(window.lucide) lucide.createIcons();
+    list.querySelectorAll("[data-bonus]").forEach(function(btn){
+      btn.addEventListener("click",function(){ BONUSES[+btn.getAttribute("data-bonus")].run(); });
+    });
+  }
+})();
+</script>
 </body>
+
 </html>

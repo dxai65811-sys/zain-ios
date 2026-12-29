@@ -26,18 +26,18 @@ import pathlib, plistlib, sys
 app=pathlib.Path(sys.argv[1]); info=plistlib.load(open(app/'Info.plist','rb'))
 assert info['CFBundleIdentifier']=='com.dx.idara', info
 assert info['CFBundleDisplayName']=='إدارة المحتوى', info
-assert str(info['CFBundleShortVersionString'])=='2.6'
-assert str(info['CFBundleVersion'])=='11'
+assert str(info['CFBundleShortVersionString'])=='2.7'
+assert str(info['CFBundleVersion'])=='12'
 assert (app/'AppIcon60x60@2x.png').exists(), 'icon missing'
 assert (app/'Assets.car').exists(), 'Assets.car missing'
 binary=(app/info.get('CFBundleExecutable','Idara')).read_bytes()
 assert 'الحقوق محفوظة للمبرمج علاء عبد السلام'.encode() in binary, 'credit missing'
 site=(app/'index.html').read_bytes()
 assert len(site)>1500000, f'site missing/small: {len(site)}'
-for needle in ['إدارة المحتوى','الاكسبلور والترندات','المسلسلات والتصويت','التوليد والنشر','خطة الأسبوع','معاينة محاكاة','lucide 0.469.0 embedded','gsap 3.12.5 embedded','chart.js 4.4.1 embedded','فيديوهاتي المنشأة','view-settings','القصة كاملة','منصات النشر','view-platforms','idara-state-v2','idara-editor-drafts','realPerfCard','__idaraNotifyResult','__idaraSaveBlob','خطوات النظام الست']:
+for needle in ['إدارة المحتوى','الاكسبلور والترندات','المسلسلات والتصويت','التوليد والنشر','خطة الأسبوع','معاينة محاكاة','lucide 0.469.0 embedded','gsap 3.12.5 embedded','chart.js 4.4.1 embedded','فيديوهاتي المنشأة','view-settings','القصة كاملة','منصات النشر','view-platforms','idara-state-v2','idara-editor-drafts','realPerfCard','__idaraNotifyResult','__idaraSaveBlob','خطوات النظام الست','البونصات العشرة','AI Page Launch Kit']:
     assert needle.encode() in site, f'site section missing: {needle}'
-print('verified Idara 2.6 build 11: icon, Assets.car, credit, full website embedded', len(site))
+print('verified Idara 2.7 build 12: icon, Assets.car, credit, full website embedded', len(site))
 PY
 mkdir -p Payload && cp -R "$APP" Payload/ && zip -qr Idara-unsigned.ipa Payload && rm -rf Payload
 ls -lh Idara-unsigned.ipa
-gh release create "idara-$(date +%Y%m%d%H%M%S)" Idara-unsigned.ipa --title "Idara 2.6 IPA" --notes "Unsigned إدارة المحتوى 2.6 build 11: the approved website copied whole into the app (same sections, order, colours, motion, intro, Google Nav Bar and every addition), libraries and fonts embedded for offline use, persistent data, native download/share and haptics. Publishing/account linking/performance/live trends remain labelled simulation inside the site until a TikTok account and tested publish path. Sign with AltStore, SideStore, or Xcode."
+gh release create "idara-$(date +%Y%m%d%H%M%S)" Idara-unsigned.ipa --title "Idara 2.7 IPA" --notes "Unsigned إدارة المحتوى 2.7 build 12: the approved website copied whole into the app (same sections, order, colours, motion, intro, Google Nav Bar and every addition), libraries and fonts embedded for offline use, persistent data, native download/share and haptics. Publishing/account linking/performance/live trends remain labelled simulation inside the site until a TikTok account and tested publish path. Sign with AltStore, SideStore, or Xcode."
