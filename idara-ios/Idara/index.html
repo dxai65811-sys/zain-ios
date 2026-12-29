@@ -1526,14 +1526,14 @@ html[data-theme="light"] #intro .intro-chip{color:#8a6420;border-color:rgba(138,
       <div class="head">
         <div>
           <h1>ربط حسابات النشر</h1>
-          <p>ربط تجريبي داخل الصفحة بس — مش تسجيل دخول حقيقي ومش هينشر على أي حساب</p>
+          <p>اربط حسابك باسمك، واتأكد منه على صفحته الرسمية، وانشر بمشاركة الفيديو لتطبيق المنصة</p>
         </div>
         <span class="preview-chip"><i data-lucide="link"></i> <span id="accCount">٠</span> من ٥ اسم محفوظ</span>
       </div>
       <div class="grid3" id="accGrid"></div>
       <div class="card" style="margin-top:14px">
         <h3><i data-lucide="key-round"></i> إزاي الربط بيتم؟</h3>
-        <p class="hint" style="margin:0">هنا بتكتب اسم الحساب بس عشان تشوف الشكل، ومفيش أي اتصال بتيك توك أو ميتا أو جوجل. الربط الحقيقي لسه محتاج حسابك وتسجيل دخول رسمي بره المعاينة دي.</p>
+        <p class="hint" style="margin:0">الربط هنا فعلي في حدود اللي المنصات بتسمح بيه من غير موافقة مطوّر: اسم حسابك بيتحفظ، وزر «افتح حسابي واتأكد» بيفتح صفحتك الرسمية، و«صفحة الرفع الرسمية» بتوديك لرفع المنصة، والنشر من التطبيق بيتم بمشاركة الفيديو المنشأ لتطبيق المنصة. النشر التلقائي الكامل من غير ما تلمس حاجة محتاج موافقة رسمية من كل منصة على حساب مطوّر — ودي خطوة حسابك إنت.</p>
       </div>
     </section>
 
@@ -3130,6 +3130,17 @@ function runDedup(){
 }
 
 /* ---------- accounts ---------- */
+var PLATFORM_LINKS = {
+  "تيك توك": {profile:"https://www.tiktok.com/@", upload:"https://www.tiktok.com/upload"},
+  "انستجرام": {profile:"https://www.instagram.com/", upload:"https://www.instagram.com/"},
+  "يوتيوب": {profile:"https://www.youtube.com/@", upload:"https://www.youtube.com/upload"},
+  "فيسبوك": {profile:"https://www.facebook.com/", upload:"https://www.facebook.com/"},
+  "سناب شات": {profile:"https://www.snapchat.com/add/", upload:"https://www.snapchat.com/"}
+};
+function platformLinks(plat){
+  for(var k in PLATFORM_LINKS) if(plat.indexOf(k) > -1) return PLATFORM_LINKS[k];
+  return {profile:"https://www.tiktok.com/@", upload:"https://www.tiktok.com/upload"};
+}
 function renderAccounts(){
   $("#accGrid").innerHTML = state.accounts.map(function(a,i){
     return '<article class="sys-card">'
@@ -3142,7 +3153,10 @@ function renderAccounts(){
       + (a.connected
           ? '<div class="rowline" style="padding:8px 0"><span class="grow" style="font-size:13.5px">تفضيل نشر تلقائي (محاكاة)</span>'
             + '<button class="switch" role="switch" aria-checked="'+a.auto+'" data-acc-auto="'+i+'" aria-label="النشر التلقائي على '+a.plat+'"></button></div>'
-            + '<div class="lib-actions"><button class="btn" data-acc-off="'+i+'"><i data-lucide="unlink"></i> فك الربط</button></div>'
+            + '<div class="lib-actions">'
+            +   '<button class="btn primary" data-acc-verify="'+i+'"><i data-lucide="badge-check"></i> افتح حسابي واتأكد</button>'
+            +   '<button class="btn" data-acc-upload="'+i+'"><i data-lucide="upload"></i> صفحة الرفع الرسمية</button>'
+            +   '<button class="btn" data-acc-off="'+i+'"><i data-lucide="unlink"></i> فك الربط</button></div>'
           : '<div class="field" style="margin:0"><label for="acc-handle-'+i+'">اسم الحساب</label>'
             + '<input id="acc-handle-'+i+'" type="text" dir="ltr" placeholder="@حسابك" value="'+esc(a.handle)+'"></div>'
             + '<div class="lib-actions"><button class="btn primary" data-acc-on="'+i+'"><i data-lucide="link"></i> حفظ اسم الحساب</button></div>')
@@ -3159,6 +3173,18 @@ function renderAccounts(){
       state.accounts[i].connected = true;
       renderAccounts();
       toast("اتحفظ اسم حساب "+state.accounts[i].plat+" في الجهاز — النشر بمشاركة الفيديو لتطبيق المنصة", "link");
+    });
+  });
+  document.querySelectorAll("[data-acc-verify]").forEach(function(b){
+    b.addEventListener("click", function(){
+      var a = state.accounts[+b.dataset.accVerify];
+      window.open(platformLinks(a.plat).profile + encodeURIComponent(a.handle), "_blank");
+    });
+  });
+  document.querySelectorAll("[data-acc-upload]").forEach(function(b){
+    b.addEventListener("click", function(){
+      var a = state.accounts[+b.dataset.accUpload];
+      window.open(platformLinks(a.plat).upload, "_blank");
     });
   });
   document.querySelectorAll("[data-acc-off]").forEach(function(b){
