@@ -5,7 +5,7 @@ import AVKit
 import AVFoundation
 import UserNotifications
 
-// «إدارة المحتوى» 3.0 — نسخة الموقع نفسه بالكامل داخل التطبيق.
+// «إدارة المحتوى» 3.1 — نسخة الموقع نفسه بالكامل داخل التطبيق.
 // ملف index.html المدمج هو موقع المعاينة حرفيًا (نفس الأقسام والترتيب
 // والألوان والحركة والانترو وبار جوجل وكل الإضافات)، ومكتباته وخطوطه
 // مدمجة داخله فيعمل دون اتصال. الغلاف الأصلي يضيف: حفظ دائم لبيانات
@@ -117,7 +117,7 @@ struct SiteWebView: UIViewRepresentable {
         weak var webView: WKWebView?
         var lastReloadToken = 0
         private var downloadDestination: URL?
-        private var chunkedDownloads: [String: (name: String, mime: String, url: URL, handle: FileHandle)] = [:]
+        private var chunkedDownloads: [String: (name: String, mime: String, url: URL, handle: FileHandle, total: Int, received: Int)] = [:]
 
         init(parent: SiteWebView) { self.parent = parent }
 
@@ -137,6 +137,9 @@ struct SiteWebView: UIViewRepresentable {
                 var json = decodeURIComponent(escape(atob('\(b64)')));
                 var obj = JSON.parse(json);
                 Object.keys(obj).forEach(function(k){
+                  if (k === 'idara-cloud-server') return;
+                  if (k.indexOf('idara') !== 0 && k !== 'hakawi-launch-v1') return;
+                  if (typeof obj[k] !== 'string') return;
                   if (localStorage.getItem(k) === null) localStorage.setItem(k, obj[k]);
                 });
               } catch(_){}
@@ -148,28 +151,37 @@ struct SiteWebView: UIViewRepresentable {
         (function(){
           if (window.__idaraBridge) return; window.__idaraBridge = true;
           var lastHaptic = 0;
+          window.__idaraDlWait = {};
+          window.__idaraDownloadResult = function(id, ok, name){
+            var w = window.__idaraDlWait[id]; if (!w) return;
+            delete window.__idaraDlWait[id]; clearTimeout(w.t);
+            if (ok) w.res(name || true); else w.rej(new Error('native-save-failed'));
+          };
           window.__idaraSaveBlob = function(blob, name){
             return blob.arrayBuffer().then(function(buf){
               var bytes = new Uint8Array(buf);
               var id = 'dl' + Date.now() + Math.floor(Math.random()*1e6);
               var CH = 262144;
-              window.webkit.messageHandlers.idara.postMessage({
-                type:'downloadStart', id:id, name:name,
-                mime: blob.type || 'application/octet-stream', total: bytes.length
-              });
-              for (var off = 0; off < bytes.length; off += CH) {
-                var part = bytes.subarray(off, Math.min(off + CH, bytes.length));
-                var bin = '', S = 0x8000;
-                for (var i = 0; i < part.length; i += S) {
-                  bin += String.fromCharCode.apply(null, part.subarray(i, i + S));
-                }
+              return new Promise(function(res, rej){
+                var t = setTimeout(function(){ delete window.__idaraDlWait[id]; rej(new Error('native-save-timeout')); }, 120000);
+                window.__idaraDlWait[id] = {res:res, rej:rej, t:t};
                 window.webkit.messageHandlers.idara.postMessage({
-                  type:'downloadChunk', id:id, data: btoa(bin)
+                  type:'downloadStart', id:id, name:name,
+                  mime: blob.type || 'application/octet-stream', total: bytes.length
                 });
-              }
-              window.webkit.messageHandlers.idara.postMessage({type:'downloadEnd', id:id});
-              return true;
-            }).catch(function(){ return false; });
+                for (var off = 0; off < bytes.length; off += CH) {
+                  var part = bytes.subarray(off, Math.min(off + CH, bytes.length));
+                  var bin = '', S = 0x8000;
+                  for (var i = 0; i < part.length; i += S) {
+                    bin += String.fromCharCode.apply(null, part.subarray(i, i + S));
+                  }
+                  window.webkit.messageHandlers.idara.postMessage({
+                    type:'downloadChunk', id:id, data: btoa(bin)
+                  });
+                }
+                window.webkit.messageHandlers.idara.postMessage({type:'downloadEnd', id:id});
+              });
+            });
           };
           document.addEventListener('click', function(e){
             var btn = e.target.closest('button, a, [role="button"]');
@@ -196,34 +208,21 @@ struct SiteWebView: UIViewRepresentable {
                 xhr.onerror = reject; xhr.send();
               });
             }).then(function(blob){
-              return blob.arrayBuffer().then(function(buf){
-                var bytes = new Uint8Array(buf);
-                var id = 'dl' + Date.now() + Math.floor(Math.random()*1e6);
-                var CH = 262144;
-                window.webkit.messageHandlers.idara.postMessage({
-                  type:'downloadStart', id:id, name:name,
-                  mime: blob.type || 'application/octet-stream', total: bytes.length
-                });
-                for (var off = 0; off < bytes.length; off += CH) {
-                  var part = bytes.subarray(off, Math.min(off + CH, bytes.length));
-                  var bin = '', S = 0x8000;
-                  for (var i = 0; i < part.length; i += S) {
-                    bin += String.fromCharCode.apply(null, part.subarray(i, i + S));
-                  }
-                  window.webkit.messageHandlers.idara.postMessage({
-                    type:'downloadChunk', id:id, data: btoa(bin)
-                  });
-                }
-                window.webkit.messageHandlers.idara.postMessage({type:'downloadEnd', id:id});
-              });
-            }).catch(function(){});
+              return window.__idaraSaveBlob(blob, name);
+            }).catch(function(){
+              if (window.toast) toast('فشل حفظ الملف في الجهاز — جرّب تاني', 'triangle-alert');
+            });
           }, true);
           function dumpStorage(){
+            if (window.__idaraSuppressSave) return;
             try {
               if (localStorage.length === 0) return;
               var out = {};
               for (var i = 0; i < localStorage.length; i++) {
-                var k = localStorage.key(i); out[k] = localStorage.getItem(k);
+                var k = localStorage.key(i);
+                if (k === 'idara-cloud-server') continue;
+                if (k.indexOf('idara') !== 0 && k !== 'hakawi-launch-v1') continue;
+                out[k] = localStorage.getItem(k);
               }
               window.webkit.messageHandlers.idara.postMessage({type:'save', data: JSON.stringify(out)});
             } catch(_){}
@@ -275,33 +274,56 @@ struct SiteWebView: UIViewRepresentable {
             if type == "downloadStart",
                let id = body["id"] as? String,
                let name = body["name"] as? String {
+                let total = (body["total"] as? NSNumber)?.intValue ?? -1
                 let tmp = FileManager.default.temporaryDirectory
                     .appendingPathComponent("idara-dl-\(id)")
-                FileManager.default.createFile(atPath: tmp.path, contents: nil)
-                if let handle = try? FileHandle(forWritingTo: tmp) {
-                    chunkedDownloads[id] = (name, body["mime"] as? String ?? "", tmp, handle)
+                try? FileManager.default.removeItem(at: tmp)
+                guard total >= 0,
+                      FileManager.default.createFile(atPath: tmp.path, contents: nil),
+                      let handle = try? FileHandle(forWritingTo: tmp) else {
+                    downloadResult(id: id, ok: false, name: nil); return
                 }
+                chunkedDownloads[id] = (name, body["mime"] as? String ?? "", tmp, handle, total, 0)
                 return
             }
             if type == "downloadChunk",
                let id = body["id"] as? String,
                let data64 = body["data"] as? String,
                let data = Data(base64Encoded: data64),
-               let entry = chunkedDownloads[id] {
-                entry.handle.write(data)
+               var entry = chunkedDownloads[id] {
+                do {
+                    try entry.handle.write(contentsOf: data)
+                    entry.received += data.count
+                    chunkedDownloads[id] = entry
+                } catch {
+                    chunkedDownloads[id] = nil
+                    try? entry.handle.close()
+                    try? FileManager.default.removeItem(at: entry.url)
+                    downloadResult(id: id, ok: false, name: nil)
+                }
                 return
             }
-            if type == "downloadEnd", let id = body["id"] as? String,
-               let entry = chunkedDownloads.removeValue(forKey: id) {
+            if type == "downloadEnd", let id = body["id"] as? String {
+                guard let entry = chunkedDownloads.removeValue(forKey: id) else {
+                    downloadResult(id: id, ok: false, name: nil); return
+                }
                 try? entry.handle.close()
-                finishDownload(tempURL: entry.url, name: entry.name)
+                guard entry.received == entry.total else {
+                    try? FileManager.default.removeItem(at: entry.url)
+                    downloadResult(id: id, ok: false, name: nil); return
+                }
+                let saved = finishDownload(tempURL: entry.url, name: entry.name)
+                downloadResult(id: id, ok: saved != nil, name: saved)
                 return
             }
             if type == "playVideo", let name = body["name"] as? String {
                 playVideo(named: name); return
             }
             if type == "shareVideo", let name = body["name"] as? String {
-                presentShare(for: Coordinator.videosURL.appendingPathComponent(safeFileName(name))); return
+                let url = Coordinator.videosURL.appendingPathComponent(safeFileName(name))
+                if FileManager.default.fileExists(atPath: url.path) { presentShare(for: url) }
+                else { sendVideoList() }
+                return
             }
             if type == "deleteVideo", let name = body["name"] as? String {
                 try? FileManager.default.removeItem(
@@ -507,22 +529,36 @@ struct SiteWebView: UIViewRepresentable {
             return base.isEmpty ? "idara-file" : base
         }
 
-        private func finishDownload(tempURL: URL, name: String) {
+        private func downloadResult(id: String, ok: Bool, name: String?) {
+            let jsName = name.map { "'\($0.replacingOccurrences(of: "'", with: ""))'" } ?? "null"
+            DispatchQueue.main.async {
+                self.webView?.evaluateJavaScript(
+                    "window.__idaraDownloadResult && window.__idaraDownloadResult('\(id)', \(ok), \(jsName))",
+                    completionHandler: nil)
+            }
+        }
+
+        @discardableResult
+        private func finishDownload(tempURL: URL, name: String) -> String? {
             let safe = safeFileName(name)
             let ext = (safe as NSString).pathExtension.lowercased()
-            if ["mp4", "mov", "m4v", "webm"].contains(ext) {
-                let url = uniqueURL(in: Coordinator.videosURL, for: safe)
-                try? FileManager.default.moveItem(at: tempURL, to: url)
-                sendVideoList()
-            } else {
-                let url = uniqueDocumentsURL(for: safe)
-                try? FileManager.default.moveItem(at: tempURL, to: url)
-                presentShare(for: url)
+            let isVideo = ["mp4", "mov", "m4v", "webm"].contains(ext)
+            let url = isVideo ? uniqueURL(in: Coordinator.videosURL, for: safe)
+                              : uniqueDocumentsURL(for: safe)
+            do { try FileManager.default.moveItem(at: tempURL, to: url) }
+            catch {
+                do { try FileManager.default.copyItem(at: tempURL, to: url)
+                     try? FileManager.default.removeItem(at: tempURL) }
+                catch { return nil }
             }
+            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+            if isVideo { sendVideoList() } else { presentShare(for: url) }
+            return url.lastPathComponent
         }
 
         private func playVideo(named name: String) {
             let url = Coordinator.videosURL.appendingPathComponent(safeFileName(name))
+            guard FileManager.default.fileExists(atPath: url.path) else { sendVideoList(); return }
             if url.pathExtension.lowercased() == "webm" {
                 presentShare(for: url)
                 return

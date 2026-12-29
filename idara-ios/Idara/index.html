@@ -995,6 +995,85 @@ a.btn{text-decoration:none}
 #intro .intro-skip{position:absolute;bottom:max(52px,calc(env(safe-area-inset-bottom,0px) + 44px));left:0;right:0;
   text-align:center;font-size:12.5px;opacity:.55;font-weight:600}
 </style>
+
+<style>
+/* ===== UI repair layer 3.1: one coherent phone layout ===== */
+html{-webkit-text-size-adjust:100%;overflow-x:clip}
+body{overflow-x:clip;-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
+button{min-height:44px}
+.btn{justify-content:center;text-align:center;line-height:1.45}
+.field input,.field select,.field textarea,.search input,.poll-controls input{font-size:16px}
+main{padding-top:calc(26px + env(safe-area-inset-top,0px))}
+.view.active{animation:none}
+.card h3,.head h1{overflow-wrap:anywhere}
+.rowline .grow{min-width:min(170px,100%)}
+.ctl-actions .btn{flex:0 1 auto}
+img,canvas,video{max-width:100%}
+/* manual theme = same night-studio identity, not the old grey/green palette */
+html[data-theme="dark"]{--bg:#0d0a12;--panel:#17121f;--panel2:#1f1830;--line:#2c2340;
+  --text:#f4eee3;--muted:#a79db5;--accent:#d4a94e;--accent-ink:#241a05;
+  --accent-soft:rgba(212,169,78,.14);--chip:#241b36;color-scheme:dark}
+html[data-theme="light"]{--bg:#f2ecdf;--panel:#fffdf7;--panel2:#f3ecdc;--line:#e2d7bf;
+  --text:#221a10;--muted:#6f6350;--accent:#8a6420;--accent-ink:#fff8ea;
+  --accent-soft:rgba(138,100,32,.12);--chip:#efe6d2;color-scheme:light}
+html[data-theme="light"] body{background:
+  radial-gradient(900px 480px at 85% -10%, rgba(212,169,78,.20), transparent 60%),
+  radial-gradient(800px 420px at 0% 0%, rgba(122,46,63,.10), transparent 55%),var(--bg);
+  background-attachment:fixed}
+html[data-theme="dark"] body{background:
+  radial-gradient(900px 480px at 85% -10%, rgba(122,46,63,.28), transparent 60%),
+  radial-gradient(800px 420px at 0% 0%, rgba(212,169,78,.10), transparent 55%),var(--bg);
+  background-attachment:fixed}
+html[data-motion="off"] *,html[data-motion="off"] *::before,html[data-motion="off"] *::after{
+  animation-duration:.001s!important;transition-duration:.001s!important;scroll-behavior:auto!important}
+/* intro follows the chosen theme and the safe areas */
+#intro{padding:env(safe-area-inset-top,0px) 16px env(safe-area-inset-bottom,0px)}
+html[data-theme="light"] #intro{background:
+  radial-gradient(900px 520px at 85% -10%, rgba(212,169,78,.30), transparent 60%),
+  radial-gradient(800px 460px at 8% 105%, rgba(122,46,63,.16), transparent 55%),#f2ecdf;color:#221a10}
+html[data-theme="dark"] #intro{background:
+  radial-gradient(900px 520px at 85% -10%, rgba(122,46,63,.45), transparent 60%),
+  radial-gradient(800px 460px at 8% 105%, rgba(212,169,78,.16), transparent 55%),#0d0a12;color:#f4eee3}
+html[data-theme="light"] #intro .intro-chip{color:#8a6420;border-color:rgba(138,100,32,.5);background:rgba(138,100,32,.10)}
+#intro .film.top{top:env(safe-area-inset-top,0px)}
+#intro .film.bottom{bottom:env(safe-area-inset-bottom,0px)}
+#intro .intro-core{width:min(92vw,520px);padding:24px 12px}
+#intro .intro-ring{inset:auto;top:10px;left:calc(50% - 60px);margin:0}
+#intro h2{font-size:clamp(38px,11vw,60px)}
+#intro .intro-sub{line-height:1.8;padding:0 8px}
+#intro .intro-skip{bottom:calc(env(safe-area-inset-bottom,0px) + 48px)}
+/* more sheet: scrollable, never taller than the phone */
+.sheet{z-index:80}
+.sheet-box{max-height:82dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:10px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+.sheet-box::before{content:"";display:block;width:44px;height:5px;border-radius:99px;
+  background:var(--line);margin:2px auto 10px}
+.sheet-box button{min-height:50px}
+.sheet-box button.active{background:var(--accent-soft);color:var(--accent);font-weight:800}
+.cmdk{z-index:95;padding-top:calc(8vh + env(safe-area-inset-top,0px))}
+.toast{bottom:calc(104px + env(safe-area-inset-bottom,0px));z-index:96;text-align:center}
+.toastify.hk-toast{margin-bottom:calc(96px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 32px);text-align:center}
+@media (max-width:760px){
+  main{padding:calc(14px + env(safe-area-inset-top,0px)) 14px calc(126px + env(safe-area-inset-bottom,0px))}
+  .head h1{font-size:29px}
+  .head p{line-height:1.7}
+  .card{padding:16px}
+  .hero{padding:18px;border-radius:20px;gap:18px}
+  .stage{min-height:0;width:min(320px,100%);margin:0 auto;aspect-ratio:9/13.5}
+  .stage-hook{font-size:26px}
+  .gen-btn{width:100%;justify-content:center}
+  .gen-note{line-height:1.7}
+  .pipeline{gap:8px}
+  .kpi{padding:14px}
+  .kpi .val{font-size:26px}
+  .thumb .hook{font-size:18px}
+  .bottom-nav{height:68px}
+  .bottom-nav button.active{flex-grow:2.15}
+  .bottom-nav .g-lbl{font-size:13px}
+  .ctl-actions .btn{flex:1 1 auto}
+  .rowline{gap:10px}
+}
+</style>
 </head>
 <body>
 <div id="intro" role="presentation" aria-hidden="true">
@@ -1005,7 +1084,7 @@ a.btn{text-decoration:none}
     <h2><span class="w">إدارة</span> <span class="w">المحتوى</span></h2>
     <p class="intro-sub">قصص رعب مصوّرة · حكايات الزمن الجميل</p>
     <div class="intro-line"><i></i></div>
-    <span class="intro-chip"><i data-lucide="triangle-alert"></i> معاينة محاكاة · لا نشر فعلي</span>
+    <span class="intro-chip"><i data-lucide="clapperboard"></i> ٥ فيديوهات كل يوم</span>
   </div>
   <div class="intro-skip">اضغط في أي مكان للتخطي</div>
   <div class="film bottom"></div>
@@ -1014,34 +1093,61 @@ a.btn{text-decoration:none}
 (function(){
   var intro = document.getElementById('intro');
   if(!intro) return;
+  /* theme before first paint of the intro: manual choice wins over the system */
+  try{
+    var pref = localStorage.getItem('idara-theme') || 'auto';
+    var dark = pref === 'dark' || (pref === 'auto' &&
+      window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    if(localStorage.getItem('idara-motion') === 'off')
+      document.documentElement.setAttribute('data-motion','off');
+  }catch(_){}
   if(window.lucide) lucide.createIcons();
-  var done = false;
+  var tl = null, safety = null, playing = false;
   function finish(){
-    if(done) return; done = true;
+    playing = false;
+    if(safety){ clearTimeout(safety); safety = null; }
+    if(tl){ tl.kill(); tl = null; }
     document.documentElement.style.overflow = '';
-    if(intro.parentNode) intro.parentNode.removeChild(intro);
+    document.body.style.overflow = '';
+    intro.style.display = 'none';
+    intro.style.transform = '';
+    intro.style.opacity = '';
   }
-  if((window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || (function(){try{return localStorage.getItem('idara-motion')==='off';}catch(_){return false;}})()){ finish(); return; }
-  document.documentElement.style.overflow = 'hidden';
-  var safety = setTimeout(finish, 4000);
-  function dismiss(){ clearTimeout(safety); finish(); }
-  if(!window.gsap){ setTimeout(dismiss, 900); intro.addEventListener('pointerdown', dismiss); return; }
-  var tl = gsap.timeline({onComplete:function(){ clearTimeout(safety); finish(); }});
-  tl.from('#intro .film.top', {yPercent:-100, duration:.45, ease:'power3.out'}, 0)
-    .from('#intro .film.bottom', {yPercent:100, duration:.45, ease:'power3.out'}, 0)
-    .from('#intro .intro-mark', {scale:.55, rotate:-10, opacity:0, duration:.55, ease:'back.out(1.8)'}, .05)
-    .to('#intro .intro-mark', {rotate:-7, duration:.09, ease:'power2.in'}, .62)
-    .to('#intro .intro-mark', {rotate:0, duration:.16, ease:'back.out(3)'}, .71)
-    .fromTo('#intro .intro-ring', {scale:.55, opacity:.85}, {scale:1.9, opacity:0, duration:.65, ease:'power2.out'}, .71)
-    .from('#intro h2 .w', {y:26, opacity:0, duration:.5, stagger:.12, ease:'power3.out'}, .55)
-    .from('#intro .intro-sub', {y:14, opacity:0, duration:.45, ease:'power3.out'}, .85)
-    .from('#intro .intro-chip', {opacity:0, duration:.4}, 1.0)
-    .to('#intro .intro-line i', {scaleX:1, duration:.8, ease:'power2.inOut'}, .6)
-    .to('#intro .intro-core', {scale:.96, opacity:0, duration:.3, ease:'power2.in'}, 1.45)
-    .to('#intro', {yPercent:-100, duration:.55, ease:'power4.inOut'}, 1.55);
-  function skip(){ if(!done) tl.timeScale(3.2); }
-  intro.addEventListener('pointerdown', skip);
-  document.addEventListener('keydown', skip, {once:true});
+  function motionOff(){
+    try{ return localStorage.getItem('idara-motion') === 'off'; }catch(_){ return false; }
+  }
+  function play(){
+    if(playing) return;
+    if((window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || motionOff()){
+      finish(); return;
+    }
+    playing = true;
+    intro.style.display = 'grid';
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    safety = setTimeout(finish, 2800);
+    if(!window.gsap){ setTimeout(finish, 500); return; }
+    gsap.set('#intro .intro-core, #intro .intro-mark, #intro h2 .w, #intro .intro-sub, #intro .intro-chip',
+             {clearProps:'all'});
+    gsap.set('#intro .intro-line i', {scaleX:0});
+    gsap.set('#intro .intro-ring', {scale:.55, opacity:0});
+    tl = gsap.timeline({onComplete:finish});
+    tl.from('#intro .film.top', {yPercent:-100, duration:.4, ease:'power3.out'}, 0)
+      .from('#intro .film.bottom', {yPercent:100, duration:.4, ease:'power3.out'}, 0)
+      .from('#intro .intro-mark', {scale:.55, rotate:-10, opacity:0, duration:.5, ease:'back.out(1.8)'}, .05)
+      .fromTo('#intro .intro-ring', {scale:.55, opacity:.85},
+              {scale:1.9, opacity:0, duration:.6, ease:'power2.out'}, .5)
+      .from('#intro h2 .w', {y:24, opacity:0, duration:.45, stagger:.1, ease:'power3.out'}, .4)
+      .from('#intro .intro-sub', {y:12, opacity:0, duration:.4, ease:'power3.out'}, .65)
+      .to('#intro .intro-line i', {scaleX:1, duration:.7, ease:'power2.inOut'}, .45)
+      .from('#intro .intro-chip', {opacity:0, y:8, duration:.35, ease:'power2.out'}, .85)
+      .to('#intro', {yPercent:-100, duration:.5, ease:'power4.inOut'}, 1.35);
+  }
+  intro.addEventListener('pointerdown', finish);
+  document.addEventListener('keydown', function(){ if(playing) finish(); });
+  window.__idaraReplayIntro = play;
+  play();
 })();
 </script>
 <div class="app">
@@ -1049,7 +1155,7 @@ a.btn{text-decoration:none}
   <aside class="side">
     <div class="brand">
       <div class="brand-mark"><i data-lucide="clapperboard"></i></div>
-      <div><b>إدارة المحتوى</b><span>محاكاة نشر يومي</span></div>
+      <div><b>إدارة المحتوى</b><span>نظام فيديوهات يومي</span></div>
     </div>
     <button class="cmdk-open" data-cmdk-open><i data-lucide="search"></i> بحث سريع في الأقسام والإجراءات <kbd>Ctrl K</kbd></button>
     <nav id="sideNav"></nav>
@@ -1069,9 +1175,9 @@ a.btn{text-decoration:none}
           <div class="head">
             <div>
               <h1>فيديوهات النهارده</h1>
-              <p><span id="todayDate">النهارده</span> · ٥ فيديوهات عربية للمراجعة · محاكاة ٣ منصات</p>
+              <p><span id="todayDate">النهارده</span> · ٥ فيديوهات عربية للمراجعة · ٥ منصات نشر</p>
             </div>
-            <span class="preview-chip"><i data-lucide="triangle-alert"></i> معاينة محاكاة · لا نشر فعلي</span>
+            <span class="preview-chip"><i data-lucide="clapperboard"></i> ٥ فيديوهات كل يوم</span>
           </div>
       <div class="gen-row">
         <button class="gen-btn" id="genBtn"><i data-lucide="wand-sparkles"></i> محاكاة تجهيز ٥ فيديوهات النهارده</button>
@@ -1083,11 +1189,11 @@ a.btn{text-decoration:none}
       </div>
 
       <div class="sim-banner">
-        <b><i data-lucide="triangle-alert"></i> حالة الانطلاق: لسه مش جاهز للنشر التلقائي</b>
-        <p>الصفحة دي <strong>محاكاة للتجربة والمراجعة بس</strong>: جدولة النشر التلقائي وربط الحسابات وأرقام الأداء مش حقيقية ومش هتنشر أي حاجة على تيك توك من نفسها. اللي بيشتغل فعليًا جوه الصفحة: <strong>توليد ملف فيديو حقيقي من السكربت وتنزيله</strong> من قسم «التوليد والنشر» (مشاهد سينمائية متحركة بالكامل: شخصيات كبيرة بتتحرك وتتكلم وبُقّها وكلماتها بيتحركوا مع التعليق بصوت واحد ثابت، وصوت محيطي مولّد جوه الملف، وحزمة نشر يدوي لتيك توك)، محرر السكربت، أصوات جهازك، تنزيل غلاف PNG، تركيب الترند المناسب من قاعدة مدمجة (مش بيانات حية)، خطة أسبوع من المخزون، ردود تعليقات، خطط مسلسلات بأجزاء ونصوص تصويت جمهور، فحص التكرار، وحفظ نسخة محلية كملف تقدر تستعيدها.</p>
+        <b><i data-lucide="info"></i> حالة النظام بصراحة</b>
+        <p>اللي بيشتغل فعليًا في جهازك: <strong>توليد ٥ ملفات فيديو حقيقية وحفظها في «فيديوهاتي المنشأة»</strong>، كابشن وهاشتاجات لكل منصة، غلاف PNG، تركيب ترند من قاعدة مدمجة (مش بيانات حية)، خطة أسبوع و٣٠ يوم، ردود تعليقات، مسلسلات وتصويت، فحص تكرار، تنبيهات مواعيد، وحفظ ونسخ احتياطي في الجهاز. اللي لسه مش موجود: <strong>النشر التلقائي المباشر وربط الحسابات رسميًا وأرقام أداء حية</strong> — دول محتاجين حسابك مربوط رسميًا وخادم، فالنشر دلوقتي بمشاركة الفيديو لتطبيق المنصة بضغطة.</p>
         <ul>
-          <li>لسه محتاجين: حسم اسم الحساب، إنشاء حساب تيك توك، واعتمادك لعينة الفيديو.</li>
-          <li>الخطة الصح: نشر يدوي أول أسبوع ومراجعة النتائج، وبعدها نفكر في الأتمتة الحقيقية.</li>
+          <li>دورك: تعمل الحساب من حزمة الإطلاق، وتشارك كل فيديو لتطبيق منصته.</li>
+          <li>التعليق الصوتي بيشتغل في المعاينة، وملف الفيديو فيه الصوت المحيطي والكلمات المتحركة بتوقيت النطق.</li>
         </ul>
       </div>
 
@@ -1103,7 +1209,7 @@ a.btn{text-decoration:none}
           <div class="sub">تيك توك · ريلز · شورتس</div>
         </div>
         <div class="kpi">
-          <div class="lbl"><i data-lucide="layers"></i> أنظمة مختارة في المعاينة</div>
+          <div class="lbl"><i data-lucide="layers"></i> أنظمة مفضلة</div>
           <div class="val"><span id="kpiSys">٢</span><span style="color:var(--muted);font-size:18px"> / <span id="kpiSysTotal">٢٢</span></span></div>
           <div class="sub">رعب مصوّر + زمن جميل افتراضيًا</div>
         </div>
@@ -1118,7 +1224,7 @@ a.btn{text-decoration:none}
       <div class="focus-strip">
         <div class="grow">
           <b>البداية بالعربي — نظامان مختاران افتراضيًا</b>
-          <p>فيديوهات النهارده كلها من النظامين دول: تعليق وترجمة وكابشن بالعربي. باقي الأنظمة موجودة وتقدر تختار أي نظام منها في المعاينة وقت ما تحب.</p>
+          <p>فيديوهات النهارده كلها من النظامين دول: تعليق وترجمة وكابشن بالعربي. باقي الأنظمة موجودة، وزر «اعمل فيديو منه» بيحط أي نظام مكان الفيديو المحدد فعليًا.</p>
         </div>
         <span class="focus-chip" style="background:#5b2333"><i data-lucide="ghost"></i> قصص رعب مصوّرة</span>
         <span class="focus-chip" style="background:#8a6420"><i data-lucide="hourglass"></i> حكايات الزمن الجميل</span>
@@ -1135,7 +1241,7 @@ a.btn{text-decoration:none}
       <div class="head">
         <div>
           <h1>أنظمة المحتوى</h1>
-          <p><span id="sysCount">٢</span> نظام مختار في المعاينة من <span id="sysTotal">٢٢</span> · الرعب المصوّر والزمن الجميل مختاران افتراضيًا في المعاينة</p>
+          <p><span id="sysCount">٢</span> نظام مفضل من <span id="sysTotal">٢٢</span> · الرعب المصوّر والزمن الجميل شغالين في الخمسة اليومية</p>
         </div>
         <span class="preview-chip"><i data-lucide="layers"></i> <span id="sysChip">٢٢</span> نظام</span>
       </div>
@@ -1364,7 +1470,7 @@ a.btn{text-decoration:none}
           <h1>ربط حسابات النشر</h1>
           <p>ربط تجريبي داخل الصفحة بس — مش تسجيل دخول حقيقي ومش هينشر على أي حساب</p>
         </div>
-        <span class="preview-chip"><i data-lucide="link"></i> <span id="accCount">٠</span> من ٣ مربوط تجريبيًا</span>
+        <span class="preview-chip"><i data-lucide="link"></i> <span id="accCount">٠</span> من ٥ اسم محفوظ</span>
       </div>
       <div class="grid3" id="accGrid"></div>
       <div class="card" style="margin-top:14px">
@@ -1413,9 +1519,9 @@ a.btn{text-decoration:none}
         <div class="rowline"><div class="grow"><b>البحث السريع Ctrl+K للتنقل والإجراءات</b><span>نمط قائمة الأوامر، والتنفيذ خاص بالصفحة دي</span></div><span class="src">cmdk</span></div>
         <div class="rowline"><div class="grow"><b>التنبيهات المنبثقة</b><span>حزمة مدمجة داخل التطبيق وتشتغل من غير نت، بروح تنبيهات Sonner المكدّسة</span></div><span class="src">Toastify-js</span></div>
         <div class="rowline"><div class="grow"><b>رسم المشاهدات اليومية في الأداء</b><span>حزمة رسوم مدمجة داخل التطبيق — والأرقام نفسها محاكاة موسومة</span></div><span class="src">Chart.js</span></div>
-        <div class="rowline"><div class="grow"><b>متغيرات الظل ومنحنيات الحركة</b><span>حزمة متغيرات تصميم محمّلة فعليًا من CDN</span></div><span class="src">Open Props</span></div>
-        <div class="rowline"><div class="grow"><b>الأيقونات كلها — بما فيها أيقونات قسم التوليد والنشر وبار التنقل</b><span>حزمة أيقونات محمّلة فعليًا من CDN، ومفيش أيقونة مرسومة يدويًا في الصفحة</span></div><span class="src">Lucide</span></div>
-        <div class="rowline"><div class="grow"><b>حركة دخول الأقسام وبطاقات الفيديو</b><span>حزمة حركة محمّلة فعليًا من CDN، وتتوقف مع تقليل الحركة في الجهاز</span></div><span class="src">GSAP</span></div>
+        <div class="rowline"><div class="grow"><b>متغيرات الظل ومنحنيات الحركة</b><span>حزمة متغيرات تصميم مدمجة داخل التطبيق وتشتغل من غير نت</span></div><span class="src">Open Props</span></div>
+        <div class="rowline"><div class="grow"><b>الأيقونات كلها — بما فيها أيقونات قسم التوليد والنشر وبار التنقل</b><span>حزمة أيقونات مدمجة داخل التطبيق وتشتغل من غير نت</span></div><span class="src">Lucide</span></div>
+        <div class="rowline"><div class="grow"><b>حركة دخول الأقسام وبطاقات الفيديو</b><span>حزمة حركة مدمجة داخل التطبيق، وتتوقف مع تقليل الحركة في الجهاز</span></div><span class="src">GSAP</span></div>
         <div class="rowline"><div class="grow"><b>الخطوط: واجهة عربية وخط حكايات للعناوين</b><span>من Google Fonts</span></div><span class="src">Readex Pro + Amiri</span></div>
       </div>
 
@@ -1788,13 +1894,13 @@ a.btn{text-decoration:none}
           <span class="src">حفظ تلقائي</span></div>
         <div class="rowline"><div class="grow"><b>تصدير نسخة احتياطية</b><span>ملف JSON بكل بياناتك تقدر تحتفظ بيه</span></div>
           <button class="btn" id="setExport"><i data-lucide="download"></i> تصدير</button></div>
-        <div class="rowline"><div class="grow"><b>مسح كل البيانات</b><span>يرجع النظام لوضعه الأول — الفيديوهات المنشأة ما تتمسحش</span></div>
+        <div class="rowline"><div class="grow"><b>مسح كل البيانات</b><span>يرجع النظام لوضعه الأول — الفيديوهات المنشأة هتتمسح كمان</span></div>
           <button class="btn" id="setClear"><i data-lucide="trash-2"></i> مسح</button></div>
       </div>
       <div class="card">
         <h3><i data-lucide="info"></i> عن التطبيق</h3>
         <div class="rowline"><div class="grow"><b>إدارة المحتوى</b><span>نظام الفيديوهات التلقائي — قصص رعب مصوّرة وحكايات الزمن الجميل، ٥ فيديوهات يوميًا</span></div>
-          <span class="src">2.3</span></div>
+          <span class="src">3.1</span></div>
         <div class="rowline"><div class="grow"><b>الحقوق محفوظة للمبرمج علاء عبد السلام</b><span>النشر التلقائي وربط الحسابات والترندات الحية محاكاة موسومة لحد حساب تيك توك ومسار نشر مجرّب</span></div></div>
       </div>
     </section>
@@ -1847,7 +1953,7 @@ a.btn{text-decoration:none}
       </div>
       <div class="card">
         <h3><i data-lucide="gift"></i> باقي البونصات التسعة</h3>
-        <div id="bonusList"></div>
+        <div id="bonusList"></div><div id="bonusOut" style="margin-top:14px"></div>
       </div>
     </section>
 
@@ -2067,7 +2173,8 @@ function renderNav(){
     if(on) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current");
   });
   $("#moreBox").innerHTML = rest.map(function(n){
-    return '<button data-view="'+n.id+'"><i data-lucide="'+n.icon+'"></i>' + n.label + '</button>';
+    return '<button data-view="'+n.id+'"'+(state.view===n.id?' class="active" aria-current="page"':'')
+      +'><i data-lucide="'+n.icon+'"></i>' + n.label + '</button>';
   }).join("");
   document.querySelectorAll("#sideNav [data-view], #moreBox [data-view]").forEach(function(b){
     b.addEventListener("click", function(){
@@ -2078,14 +2185,22 @@ function renderNav(){
   icons();
 }
 function switchView(id){
+  if(!NAV.some(function(n){ return n.id===id; })) id = "today";
   state.view = id;
+  try{ localStorage.setItem("idara-view", id); }catch(_){}
   document.querySelectorAll(".view").forEach(function(v){ v.classList.toggle("active", v.id==="view-"+id); });
+  var sheet = $("#moreSheet"); if(sheet) sheet.classList.remove("show");
   if(id==="publish" && window.renderPublish) renderPublish();
   renderNav();
+  window.scrollTo(0,0);
   if(window.gsap && !reduced && localStorage.getItem("idara-motion")!=="off"){
-    gsap.from("#view-"+id+" > *", {y:14, opacity:0, duration:.45, stagger:.05, ease:"power3.out", clearProps:"all"});
+    var kids = Array.prototype.slice.call(
+      document.querySelectorAll("#view-"+id+" > *"), 0, 6);
+    gsap.killTweensOf(kids);
+    gsap.fromTo(kids, {y:12, opacity:0},
+      {y:0, opacity:1, duration:.38, stagger:.04, ease:"power3.out",
+       clearProps:"transform,opacity", overwrite:true});
   }
-  window.scrollTo({top:0, behavior: reduced ? "auto" : "smooth"});
 }
 
 /* ---------- pipeline ---------- */
@@ -2274,20 +2389,38 @@ function generate(){
 /* ---------- library -> video (full replacement) ---------- */
 function makeVideoFromItem(item, slot){
   var isHorror = item.cat==="رعب مصوّرة";
+  var isZaman = item.cat==="الزمن الجميل";
   var sentences = item.body.split(/[.؟!]/).map(function(x){ return x.trim(); }).filter(Boolean);
-  var lines = [item.t].concat(sentences);
-  var times = ["٠:٠٠","٠:١٢","٠:٣٠","٠:٤٨"];
+  var beats = isHorror
+    ? ["ومن الليلة دي، كل ما الهدوء يرجع، يرجع معاه نفس الإحساس إن في حد لسه واقف وبيسمع",
+       "لو حصل معاك موقف شبه ده، اكتبه في التعليقات… ويمكن قصتك تبقى قصة الليلة الجاية"]
+    : isZaman
+    ? ["الذكريات دي مش مجرد حكاية قديمة، دي ريحة بيت وضحكة ناس كانوا بيحبوا بعض بجد",
+       "قولنا في التعليقات: إيه أكتر حاجة وحشاك من أيام زمان؟"]
+    : ["والمفاجأة إن الحكاية دي لسه بتتكرر حوالينا كل يوم من غير ما ناخد بالنا",
+       "اكتب رأيك في التعليقات وشارك الفيديو مع حد هيهمه"];
+  var lines = [item.t].concat(sentences, beats);
+  var words = lines.join(" ").split(/\s+/).filter(Boolean).length;
+  var secs = Math.max(25, Math.round(words/2.0) + lines.length*2 + 4);
+  var dur = "٠:" + String(secs).padStart(2,"0");
+  if(secs >= 60) dur = Math.floor(secs/60) + ":" + String(secs%60).padStart(2,"0");
+  var acc = 0;
+  var script = lines.map(function(l){
+    var t = "٠:" + String(Math.min(59,acc)).padStart(2,"0");
+    acc += Math.max(4, Math.round(l.split(/\s+/).length/2.0) + 2);
+    return [t, l + (l.slice(-1)==="…"?"":".")];
+  });
   return {
-    sys: item.sys || (isHorror ? "قصص رعب مصوّرة" : item.cat==="الزمن الجميل" ? "حكايات الزمن الجميل" : "قصص قصيرة"),
+    sys: item.sys || (isHorror ? "قصص رعب مصوّرة" : isZaman ? "حكايات الزمن الجميل" : "قصص قصيرة"),
     hook: item.t,
-    dur: item.dur && item.dur.indexOf("ثانية")>-1 ? "٠:٥٨" : (item.dur || "٠:٥٨"),
+    dur: dur,
     color: item.color || (isHorror ? "#4a1f2b" : "#7a5a1e"),
     time: slot ? slot.time : "٠٩:٠٠",
     caption: item.body + (isHorror ? " تابعنا، كل ليلة قصة رعب جديدة 👻" : " تابعنا، كل يوم حكاية من الزمن الجميل 📻"),
     tags: isHorror ? "#قصص_رعب #رعب #حكايات_مرعبة #قصة_الليلة #اكسبلور"
       : item.cat==="الزمن الجميل" ? "#الزمن_الجميل #حكايات #ذكريات #زمن_الطيبين #حنين"
       : "#قصص #حكايات #اكسبلور",
-    script: lines.slice(0,4).map(function(l,i){ return [times[i]||"٠:٥٠", l + (l.slice(-1)==="…"?"":".")]; })
+    script: script
   };
 }
 function loadNextDay(){
@@ -2340,9 +2473,10 @@ function renderSystems(){
       + '<div class="sys-top"><span class="sys-ic" style="background:'+s.c+'"><i data-lucide="'+s.i+'"></i></span>'
       + '<button class="switch" role="switch" aria-checked="'+on+'" data-sys="'+x.i+'" aria-label="تفعيل نظام '+s.n+'"></button></div>'
       + '<h3>'+s.n+'</h3>'
-      + (s.featured ? '<div class="sys-meta"><span class="badge ok">اختيار افتراضي في المعاينة · عربي</span></div>' : '')
+      + (s.featured ? '<div class="sys-meta"><span class="badge ok">شغال في الخمسة اليومية · عربي</span></div>' : '')
       + '<p class="hook-ex">مثال: '+s.hook+'</p>'
       + '<div class="sys-meta"><span>'+s.cat+'</span><span>'+s.dur+'</span><span>'+s.fmt+'</span></div>'
+      + '<div class="lib-actions"><button class="btn" data-sys-use="'+x.i+'"><i data-lucide="film"></i> اعمل فيديو منه</button></div>'
       + '</article>';
   }).join("") : '<div class="empty">مفيش نظام بالاسم ده — جرّب كلمة تانية.</div>';
   document.querySelectorAll("[data-sys]").forEach(function(sw){
@@ -2350,8 +2484,28 @@ function renderSystems(){
       var i = +sw.dataset.sys;
       state.systemsOn[i] = !state.systemsOn[i];
       renderSystems(); updateKpis();
-      toast(state.systemsOn[i] ? "اتعلّم نظام «"+SYSTEMS[i].n+"» كمفضل في المعاينة" : "اتشال نظام «"+SYSTEMS[i].n+"» من مفضلة المعاينة",
+      toast(state.systemsOn[i] ? "اتعلّم نظام «"+SYSTEMS[i].n+"» كمفضل" : "اتشال نظام «"+SYSTEMS[i].n+"» من المفضلة",
             state.systemsOn[i] ? "toggle-right" : "toggle-left");
+    });
+  });
+  document.querySelectorAll("[data-sys-use]").forEach(function(b){
+    b.addEventListener("click", function(){
+      var s = SYSTEMS[+b.dataset.sysUse];
+      var slot = VIDEOS[state.selected];
+      var cleanHook = s.hook.replace(/[«»…]/g,"").trim();
+      VIDEOS[state.selected] = {
+        sys:s.n, hook:cleanHook, dur:s.dur, color:s.c, time:slot.time,
+        caption:cleanHook + " — تابعنا، فيديو جديد كل يوم من نظام «" + s.n + "». اكتب رأيك في التعليقات.",
+        tags:"#اكسبلور #" + s.n.replace(/\s+/g,"_") + " #فيديو_اليوم",
+        script:[["٠:٠٠",cleanHook+"."],
+                ["٠:١٠","النهارده من نظام "+s.n+" بنقدملك الفكرة دي بشكل بسيط ومباشر."],
+                ["٠:٢٥","ركز في التفصيلة اللي جاية، لأنها هي اللي هتفرق معاك فعلًا."],
+                ["٠:٤٠","لو عجبتك الفكرة اكتب في التعليقات، وهنكملها في فيديو جديد."]]
+      };
+      state.ready[state.selected] = false;
+      renderQueue(); renderDetail(); updateKpis();
+      toast("اتعمل فيديو من نظام «"+s.n+"» في مكان الفيديو المحدد", "film");
+      switchView("today");
     });
   });
   icons();
@@ -2549,21 +2703,32 @@ function generateVideoFile(){
   var rec = new MediaRecorder(stream, mime ? {mimeType:mime} : undefined);
   var chunks = [];
   rec.ondataavailable = function(e){ if(e.data.size) chunks.push(e.data); };
+  var clipFailed = false;
+  rec.onerror = function(){ clipFailed = true;
+    status.textContent = "حصل خطأ أثناء التسجيل — مفيش ملف اتحفظ، جرّب تاني.";
+    if(rec.state !== "inactive") rec.stop(); };
   rec.onstop = function(){
+    btn.disabled = false;
+    if(clipFailed) return;
     var ext = mime.indexOf("mp4") > -1 ? "mp4" : "webm";
     var blob = new Blob(chunks, {type: mime || "video/webm"});
+    if(!blob.size){ status.textContent = "التسجيل طلع فاضي — جرّب تاني."; return; }
     var clipName = "مشهد-" + arNum(state.selected+1) + "-" + (state.lang==="ar"?"عربي":state.lang) + "." + ext;
-    if(window.__idaraSaveBlob){ window.__idaraSaveBlob(blob, clipName); }
-    else {
+    if(window.__idaraSaveBlob){
+      status.textContent = "خلص المشهد — بيحفظه في جهازك…";
+      window.__idaraSaveBlob(blob, clipName).then(function(){
+        status.textContent = "اتأكد حفظ القصة كاملة في «فيديوهاتي المنشأة» — شغّلها من هناك داخل التطبيق.";
+        toast("اتحفظ المقطع السينمائي المتحرك", "film");
+      }).catch(function(){ status.textContent = "فشل حفظ المقطع في الجهاز — جرّب تاني."; });
+    } else {
       var a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = clipName;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+      status.textContent = "اتنزّل المقطع — شغّله من ملفاتك.";
+      toast("اتنزّل المقطع السينمائي المتحرك", "film");
     }
-    btn.disabled = false;
-    status.textContent = "اتحفظت القصة كاملة في «فيديوهاتي المنشأة» — شغّلها من هناك داخل التطبيق.";
-    toast("اتنزّل المقطع السينمائي المتحرك", "film");
   };
   var lines = state.lang === "ar" ? v.script.map(function(l){ return l[1]; })
     : txt.cap.split(/[.؟!]/).map(function(x){ return x.trim(); }).filter(Boolean);
@@ -2765,18 +2930,18 @@ function renderAccounts(){
   $("#accGrid").innerHTML = state.accounts.map(function(a,i){
     return '<article class="sys-card">'
       + '<div class="sys-top"><span class="sys-ic" style="background:'+a.color+'"><i data-lucide="'+a.icon+'"></i></span>'
-      + '<span class="badge '+(a.connected?"warn":"")+'">'+(a.connected?"مربوط تجريبيًا بس":"غير مربوط")+'</span></div>'
+      + '<span class="badge '+(a.connected?"warn":"")+'">'+(a.connected?"اسم محفوظ بس":"غير مربوط")+'</span></div>'
       + '<h3>'+a.plat+'</h3>'
       + '<p class="hook-ex">'+(a.connected
-          ? "اسم محفوظ في المعاينة: @"+esc(a.handle)+" · مفيش اتصال حقيقي بالمنصة ومفيش نشر بيحصل"
-          : "اكتب اسم الحساب عشان تشوف شكل الربط بس — ده مش تسجيل دخول ومش هينشر حاجة.")+'</p>'
+          ? "اسم محفوظ في الجهاز: @"+esc(a.handle)+" · مفيش اتصال حقيقي بالمنصة ومفيش نشر بيحصل"
+          : "اكتب اسم الحساب عشان يتحفظ هنا — ده مش تسجيل دخول ومش هينشر لوحده.")+'</p>'
       + (a.connected
           ? '<div class="rowline" style="padding:8px 0"><span class="grow" style="font-size:13.5px">تفضيل نشر تلقائي (محاكاة)</span>'
             + '<button class="switch" role="switch" aria-checked="'+a.auto+'" data-acc-auto="'+i+'" aria-label="النشر التلقائي على '+a.plat+'"></button></div>'
             + '<div class="lib-actions"><button class="btn" data-acc-off="'+i+'"><i data-lucide="unlink"></i> فك الربط</button></div>'
           : '<div class="field" style="margin:0"><label for="acc-handle-'+i+'">اسم الحساب</label>'
             + '<input id="acc-handle-'+i+'" type="text" dir="ltr" placeholder="@حسابك" value="'+esc(a.handle)+'"></div>'
-            + '<div class="lib-actions"><button class="btn primary" data-acc-on="'+i+'"><i data-lucide="link"></i> ربط الحساب</button></div>')
+            + '<div class="lib-actions"><button class="btn primary" data-acc-on="'+i+'"><i data-lucide="link"></i> حفظ اسم الحساب</button></div>')
       + '</article>';
   }).join("");
   $("#accCount").textContent = arNum(state.accounts.filter(function(a){ return a.connected; }).length);
@@ -2789,7 +2954,7 @@ function renderAccounts(){
       state.accounts[i].handle = handle;
       state.accounts[i].connected = true;
       renderAccounts();
-      toast("اتحفظ اسم حساب "+state.accounts[i].plat+" تجريبيًا — مفيش ربط حقيقي", "link");
+      toast("اتحفظ اسم حساب "+state.accounts[i].plat+" في الجهاز — النشر بمشاركة الفيديو لتطبيق المنصة", "link");
     });
   });
   document.querySelectorAll("[data-acc-off]").forEach(function(b){
@@ -2797,7 +2962,7 @@ function renderAccounts(){
       var i = +b.dataset.accOff;
       state.accounts[i].connected = false;
       renderAccounts();
-      toast("اتفك ربط "+state.accounts[i].plat, "unlink");
+      toast("اتمسح اسم حساب "+state.accounts[i].plat, "unlink");
     });
   });
   document.querySelectorAll("[data-acc-auto]").forEach(function(sw){
@@ -2860,10 +3025,10 @@ function renderAlerts(){
 
 /* ---------- support ---------- */
 var FAQ = [
-  ["ليه الفيديو ما اتنشرش في معاده؟","لأن دي معاينة محاكاة: الجدولة والتنبيهات والربط هنا مش بينشروا فعليًا. النشر الحقيقي هيبدأ يدويًا على حسابك بعد حسم الاسم واعتماد العينة."],
+  ["ليه الفيديو ما اتنشرش في معاده؟","لأن النشر التلقائي المباشر محتاج حساب مربوط رسميًا وخادم. دلوقتي النظام بيولّد ويحفظ وينبهك، وانت تشارك الفيديو لتطبيق المنصة بضغطة."],
   ["إزاي أربط حساباتي بأمان؟","قسم ربط الحسابات هنا تجريبي بس ومش بيتصل بأي منصة. الربط الحقيقي لسه محتاج حسابك وتسجيل دخول رسمي بره المعاينة، وما تبعتش كلمة سرك لأي حد."],
-  ["إيه النظامان المختاران افتراضيًا؟","قصص رعب مصوّرة وحكايات الزمن الجميل، بالعربي بالكامل. ده تركيز البداية، وباقي الأنظمة تقدر تختارها في المعاينة من قسم أنظمة المحتوى في أي وقت."],
-  ["هل ممكن المحتوى يتكرر؟","المخزون مكتوب مسبقًا ومحدود، فمن غير قصص جديدة هيخلص ويتكرر. عشان كده المكتبة موسعة لأكتر من أسبوع، وفحص التكرار هنا بيقارن عناوين اليوم بسجل الأيام اللي جهزتها في المعاينة وينبهك فوق ٦٠٪، وزر الاستخدام بيرفض العنوان الموجود أصلًا."],
+  ["إيه النظامان المختاران افتراضيًا؟","قصص رعب مصوّرة وحكايات الزمن الجميل، بالعربي بالكامل. ده تركيز البداية، وباقي الأنظمة تقدر تعمل منها فيديو فعلي من قسم أنظمة المحتوى بزر «اعمل فيديو منه»."],
+  ["هل ممكن المحتوى يتكرر؟","المخزون مكتوب مسبقًا ومحدود، فمن غير قصص جديدة هيخلص ويتكرر. عشان كده المكتبة موسعة لأكتر من أسبوع، وفحص التكرار هنا بيقارن عناوين اليوم بسجل الأيام اللي جهزتها في الجهاز وينبهك فوق ٦٠٪، وزر الاستخدام بيرفض العنوان الموجود أصلًا."],
   ["أقدر أغيّر صوت التعليق واللغة؟","العربي هو الافتراضي في كل حاجة: التعليق والترجمة والكابشن. ومن تفاصيل أي فيديو تقدر تختار صوت الراوي المرعب أو الحكواتي الدافئ، أو تترجم لثلاث لغات تانية لو حبيت."],
   ["الأرقام في قسم الأداء حقيقية؟","لا، كلها أمثلة محاكاة للشكل بس. الأرقام الحقيقية محتاجة حساب منشور عليه فعليًا وربط رسمي، ولسه ده ما حصلش."]
 ];
@@ -2945,13 +3110,17 @@ function bindPerf(){
 
 /* ---------- local save file (no server, no auto-save) ---------- */
 function renderAll(){
-  renderNav(); renderQueue(); renderDetail(); renderSystems(); renderWeek();
+  try{ var _lv = localStorage.getItem("idara-view");
+  if(_lv && NAV.some(function(n){ return n.id===_lv; })) state.view = _lv; }catch(_){}
+document.querySelectorAll(".view").forEach(function(v){
+  v.classList.toggle("active", v.id==="view-"+state.view); });
+renderNav(); renderQueue(); renderDetail(); renderSystems(); renderWeek();
   renderSlots(); renderLibrary(); renderAccounts(); renderAlerts(); updateKpis(); icons();
 }
 function exportLocal(){
   var data = {
     kind:"hakawi-preview-save", version:1, savedAt:new Date().toISOString(),
-    note:"نسخة محلية من معاينة محاكاة — مفيش نشر فعلي ومفيش حساب مربوط حقيقيًا",
+    note:"نسخة محلية من شغلك في الجهاز — النشر التلقائي المباشر لسه محتاج حساب مربوط رسميًا",
     videos:VIDEOS, ready:state.ready, scheduled:state.scheduled, selected:state.selected,
     systemsOn:state.systemsOn, plats:state.plats, auto:state.auto,
     lang:state.lang, voice:state.voice, subs:state.subs, dedup:state.dedup,
@@ -3909,7 +4078,7 @@ function renderChecklist(){
     {ok:plan.days.length>=4, warn:plan.days.length<7, title:"مخزون الأيام الجاية",
      sub:"الخطة الحالية تغطي "+arNum(plan.days.length)+" يوم من غير تكرار", view:"week", act:"خطة الأسبوع"},
     {ok:false, warn:true, title:"حساب النشر الحقيقي",
-     sub:accN ? "فيه "+arNum(accN)+" حساب مربوط تجريبيًا بس — النشر الحقيقي يدوي لحد ما يتربط رسميًا"
+     sub:accN ? "فيه "+arNum(accN)+" حساب اسم محفوظ بس — النشر الحقيقي يدوي لحد ما يتربط رسميًا"
               : "لسه مفيش حساب حقيقي — النشر الأول يدوي بعد حسم الاسم",
      view:"accounts", act:"الحسابات"}
   ];
@@ -4033,14 +4202,28 @@ function bindAdditions(){
     var c = document.createElement("canvas");
     c.width = 1080; c.height = 1920;
     drawCover(c.getContext("2d"), 1080, 1920);
-    var a = document.createElement("a");
-    a.href = c.toDataURL("image/png");
-    a.download = "غلاف-" + VIDEOS[state.selected].hook.slice(0,40) + ".png";
-    document.body.appendChild(a); a.click(); a.remove();
-    state.thumbDownloaded = true;
-    $("#thumbStatus").textContent = "اتنزّل الغلاف ١٠٨٠×١٩٢٠ PNG.";
-    renderChecklist();
-    toast("اتنزّل الغلاف بجودة كاملة", "image");
+    var name = "غلاف-" + VIDEOS[state.selected].hook.replace(/[\\/:*?"<>|]/g,"").slice(0,40) + ".png";
+    var done = function(){
+      state.thumbDownloaded = true;
+      $("#thumbStatus").textContent = "اتحفظ الغلاف ١٠٨٠×١٩٢٠ PNG.";
+      renderChecklist();
+      toast("اتحفظ الغلاف بجودة كاملة", "image");
+    };
+    if(window.__idaraSaveBlob && c.toBlob){
+      $("#thumbStatus").textContent = "بيحفظ الغلاف في جهازك…";
+      c.toBlob(function(blob){
+        if(!blob){ $("#thumbStatus").textContent = "فشل تجهيز الغلاف — جرّب تاني."; return; }
+        window.__idaraSaveBlob(blob, name).then(done).catch(function(){
+          $("#thumbStatus").textContent = "فشل حفظ الغلاف — جرّب تاني.";
+        });
+      }, "image/png");
+    } else {
+      var a = document.createElement("a");
+      a.href = c.toDataURL("image/png");
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      done();
+    }
   });
 
   $("#trendAutoAll").addEventListener("click", function(){
@@ -4451,7 +4634,8 @@ icons();
    All icons in this section are from the Lucide package loaded in <head>. */
 var pubState = { generating:false, cancel:false, audio:true, subs:true, speech:true, narrating:false,
                  captionCopiedFor:-1, opened:false, published:[], simulating:false };
-var pubFiles = {}; /* index -> {url, blob, ext, dur, res} */
+var pubFiles = {}; /* index -> {url, blob, ext, dur, res, hook, savedName} */
+window.pubFiles = pubFiles;
 var PUB_STARS = [];
 (function(){ var seed = 42;
   function rnd(){ seed = (seed*1103515245 + 12345) % 2147483648; return seed/2147483648; }
@@ -6168,6 +6352,8 @@ function renderPubChecklist(){
   icons();
 }
 function renderPublish(){
+  var _f = pubFiles[state.selected];
+  if(_f && _f.hook && _f.hook !== VIDEOS[state.selected].hook) delete pubFiles[state.selected];
   var chips = $("#pubChips"); if(!chips) return;
   chips.innerHTML = VIDEOS.map(function(v,i){
     return '<button class="vchip'+(state.selected===i?" active":"")+'" data-pubvid="'+i+'">'
@@ -6318,7 +6504,21 @@ function pubGenerate(){
   $("#pubCancel").style.display = "";
   $("#pubDownload").disabled = true;
   rec.ondataavailable = function(e){ if(e.data.size) chunks.push(e.data); };
+  rec.onerror = function(){
+    pubState.cancel = true;
+    status.textContent = "حصل خطأ أثناء التسجيل — مفيش ملف اتحفظ، جرّب تاني.";
+    if(rec.state !== "inactive") rec.stop();
+  };
+  var onVis = function(){
+    if(document.hidden && pubState.generating){
+      pubState.cancel = true;
+      status.textContent = "التوليد اتوقف لأن التطبيق اتقفل أو اتنقلت منه — افتحه وولّد تاني عشان الصوت والصورة ما يبوظوش.";
+    }
+  };
+  document.addEventListener("visibilitychange", onVis);
+  pubState._onVis = onVis;
   rec.onstop = function(){
+    if(pubState._onVis){ document.removeEventListener("visibilitychange", pubState._onVis); pubState._onVis = null; }
     if(pubState.narrating && window.speechSynthesis) speechSynthesis.cancel();
     pubState.narrating = false;
     pubState.generating = false;
@@ -6334,17 +6534,34 @@ function pubGenerate(){
     }
     var ext = mime.indexOf("mp4") > -1 ? "mp4" : "webm";
     var blob = new Blob(chunks, {type: mime || "video/webm"});
+    if(!blob.size){
+      status.textContent = "التسجيل طلع فاضي — مفيش ملف اتحفظ، جرّب تاني.";
+      pubPoster(); return;
+    }
     if(pubFiles[idx] && pubFiles[idx].url) URL.revokeObjectURL(pubFiles[idx].url);
-    pubFiles[idx] = {url: URL.createObjectURL(blob), blob:blob, ext:ext, dur:total, res:res};
+    pubFiles[idx] = {url: URL.createObjectURL(blob), blob:blob, ext:ext, dur:total, res:res,
+                     hook:VIDEOS[idx].hook, savedName:null};
     var saveName = VIDEOS[idx].hook.replace(/[\\/:*?"<>|]/g, "").slice(0, 60) + "." + ext;
-    pubFiles[idx].savedName = saveName;
-    if(window.__idaraSaveBlob) window.__idaraSaveBlob(blob, saveName);
     state.ready[idx] = true;
-    renderQueue(); updateKpis();
-    renderPublish();
-    status.textContent = "خلص التوليد الفعلي واتحفظ في «فيديوهاتي المنشأة» في جهازك: ملف " + ext.toUpperCase() + " مدته "
-      + arNum(Math.round(total)) + " ثانية وحجمه " + pubFmtSize(blob.size) + ".";
-    toast("اتولد ملف الفيديو الفعلي", "clapperboard");
+    renderQueue(); updateKpis(); renderPublish();
+    if(window.__idaraSaveBlob){
+      status.textContent = "خلص التوليد — بيحفظ الملف في جهازك دلوقتي…";
+      window.__idaraSaveBlob(blob, saveName).then(function(saved){
+        pubFiles[idx].savedName = (typeof saved === "string" && saved) ? saved : saveName;
+        renderPublish();
+        status.textContent = "خلص التوليد الفعلي واتأكد حفظه في «فيديوهاتي المنشأة»: ملف " + ext.toUpperCase()
+          + " مدته " + arNum(Math.round(total)) + " ثانية وحجمه " + pubFmtSize(blob.size) + ".";
+        toast("اتولد واتحفظ ملف الفيديو", "clapperboard");
+      }).catch(function(){
+        status.textContent = "الفيديو اتولد لكن حفظه في الجهاز فشل — اضغط «تنزيل/حفظ الملف» وحاول تاني قبل ما تقفل.";
+        toast("فشل حفظ الفيديو في الجهاز", "triangle-alert");
+        renderPublish();
+      });
+    } else {
+      status.textContent = "خلص التوليد الفعلي: ملف " + ext.toUpperCase() + " مدته "
+        + arNum(Math.round(total)) + " ثانية وحجمه " + pubFmtSize(blob.size) + " — نزّله من الزرار تحت.";
+      toast("اتولد ملف الفيديو الفعلي", "clapperboard");
+    }
   };
   var start = null, lastScene = -1;
   function frame(ts){
@@ -6374,9 +6591,14 @@ function pubDownloadFile(){
     return;
   }
   if(window.__idaraSaveBlob){
-    f.savedName = VIDEOS[state.selected].hook.replace(/[\\/:*?"<>|]/g, "").slice(0, 60) + "." + f.ext;
-    window.__idaraSaveBlob(f.blob, f.savedName);
-    toast("اتحفظ الفيديو في «فيديوهاتي المنشأة»", "clapperboard");
+    var nm = VIDEOS[state.selected].hook.replace(/[\\/:*?"<>|]/g, "").slice(0, 60) + "." + f.ext;
+    toast("بيحفظ الفيديو في جهازك…", "clapperboard");
+    window.__idaraSaveBlob(f.blob, nm).then(function(saved){
+      f.savedName = (typeof saved === "string" && saved) ? saved : nm;
+      f.hook = VIDEOS[state.selected].hook;
+      toast("اتأكد حفظ الفيديو في «فيديوهاتي المنشأة»", "clapperboard");
+      renderPublish();
+    }).catch(function(){ toast("فشل الحفظ — جرّب تاني", "triangle-alert"); });
     return;
   }
   var a = document.createElement("a");
@@ -6770,12 +6992,7 @@ icons();
   var themeSel = document.getElementById("setTheme");
   function applyTheme(v){
     var dark = v === "dark" || (v === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-    var r = document.documentElement.style;
-    if(v === "auto"){ ["--bg","--panel","--panel2","--line","--text","--muted","--chip"].forEach(function(k){ r.removeProperty(k); }); return; }
-    var vars = dark
-      ? {"--bg":"#101114","--panel":"#17191d","--panel2":"#1e2126","--line":"#2a2e35","--text":"#f2f3f0","--muted":"#9aa0a8","--chip":"#23262c"}
-      : {"--bg":"#f3f3ef","--panel":"#ffffff","--panel2":"#eceee8","--line":"#dddeda","--text":"#17191c","--muted":"#666c74","--chip":"#eef0ea"};
-    Object.keys(vars).forEach(function(k){ r.setProperty(k, vars[k]); });
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
   }
   if(themeSel){
     themeSel.value = localStorage.getItem("idara-theme") || "auto";
@@ -6798,31 +7015,36 @@ icons();
     });
   }
   bindToggle("setMotion", "idara-motion", function(on){
-    document.documentElement.style.setProperty("--idara-motion", on ? "1" : "0");
-    var st = document.getElementById("idara-motion-style");
-    if(!on && !st){
-      st = document.createElement("style"); st.id = "idara-motion-style";
-      st.textContent = "*,*::before,*::after{animation-duration:.001s!important;transition-duration:.001s!important}";
-      document.head.appendChild(st);
-    } else if(on && st){ st.remove(); }
+    if(on) document.documentElement.removeAttribute("data-motion");
+    else document.documentElement.setAttribute("data-motion","off");
   });
   bindToggle("setHaptics", "idara-haptics", function(){});
   var introBtn = document.getElementById("setIntro");
-  if(introBtn) introBtn.addEventListener("click", function(){ if(window.__idaraSaveNow) window.__idaraSaveNow(); location.reload(); });
+  if(introBtn) introBtn.addEventListener("click", function(){
+    if(window.__idaraSaveNow) window.__idaraSaveNow();
+    if(window.__idaraReplayIntro) window.__idaraReplayIntro();
+    else location.reload();
+  });
   /* --- الحفظ: تصدير ومسح --- */
   var exportBtn = document.getElementById("setExport");
   if(exportBtn) exportBtn.addEventListener("click", function(){
     if(window.__idaraSaveNow) window.__idaraSaveNow();
     var out = {};
-    for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); out[k]=localStorage.getItem(k); }
+    for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i);
+      if(k==="idara-cloud-server") continue;
+      if(k.indexOf("idara")!==0 && k!=="hakawi-launch-v1") continue;
+      out[k]=localStorage.getItem(k); }
     var a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:"application/json"}));
     a.download = "idara-backup.json"; document.body.appendChild(a); a.click(); a.remove();
   });
   var clearBtn = document.getElementById("setClear");
   if(clearBtn) clearBtn.addEventListener("click", function(){
-    if(!confirm("متأكد؟ هتتمسح كل بيانات النظام ويرجع لوضعه الأول.")) return;
-    localStorage.clear(); post({type:"clearBackup"}); post({type:"clearVideos"}); location.reload();
+    if(!confirm("متأكد؟ هتتمسح كل بيانات النظام والفيديوهات المنشأة ويرجع لوضعه الأول.")) return;
+    window.__idaraSuppressSave = true;
+    try{ localStorage.clear(); }catch(_){}
+    post({type:"clearBackup"}); post({type:"clearVideos"});
+    setTimeout(function(){ location.reload(); }, 250);
   });
   /* --- فيديوهاتي المنشأة --- */
   window.__idaraVideos = function(list){ window.__idaraVideoList = list;
@@ -6884,17 +7106,25 @@ icons();
     box.querySelectorAll("[data-plat-copy]").forEach(function(b){
       b.addEventListener("click", function(){
         var pl = PLATFORMS.filter(function(x){ return x.id === b.getAttribute("data-plat-copy"); })[0];
-        if(navigator.clipboard) navigator.clipboard.writeText(platformCaption(pl));
-        b.textContent = "اتنسخ ✓";
+        var txt = platformCaption(pl);
+        if(navigator.clipboard && navigator.clipboard.writeText)
+          navigator.clipboard.writeText(txt).then(function(){ b.textContent = "اتنسخ ✓"; })
+            .catch(function(){ b.textContent = "النسخ فشل"; });
+        else b.textContent = "النسخ مش متاح";
       });
     });
     box.querySelectorAll("[data-plat-share]").forEach(function(b){
       b.addEventListener("click", function(){
         var list = window.__idaraVideoList || [];
-        if(!list.length){ b.textContent = "ولّد فيديو الأول"; post({type:"listVideos"}); return; }
-        var hook = ((window.VIDEOS||[])[(window.state||{}).selected||0]||{}).hook || "";
-        var match = list.filter(function(x){ return hook && x.name.indexOf(hook.slice(0,40)) === 0; })[0];
-        post({type:"shareVideo", name:(match || list[0]).name});
+        var sel = (window.state||{}).selected||0;
+        var hook = ((window.VIDEOS||[])[sel]||{}).hook || "";
+        var pf = (window.pubFiles||{})[sel];
+        var exact = pf && pf.hook === hook && pf.savedName
+          ? list.filter(function(x){ return x.name === pf.savedName; })[0] : null;
+        var clean = hook.replace(/[\\/:*?"<>|]/g, "").slice(0,40);
+        var match = exact || list.filter(function(x){ return clean && x.name.indexOf(clean) === 0; })[0];
+        if(!match){ b.textContent = "ولّد الفيديو ده الأول"; post({type:"listVideos"}); return; }
+        post({type:"shareVideo", name:match.name});
       });
     });
     var links = {};
@@ -6955,12 +7185,15 @@ icons();
         return '<div class="rowline"><div class="grow"><b>' + esc(x.date) + '</b><span>اتولد ' + x.count + ' فيديو من النظام التلقائي</span></div><span class="src">تم</span></div>';
       }).join("");
     }
-    var today = new Date().toISOString().slice(0,10);
-    var doneToday = hist.some(function(x){ return x.date === today; });
+    var _now = new Date();
+    var today = _now.getFullYear() + "-" + String(_now.getMonth()+1).padStart(2,"0") + "-" + String(_now.getDate()).padStart(2,"0");
+    var doneToday = hist.some(function(x){ return x.date === today && x.count >= 5; });
     var log = document.getElementById("autoLog");
     if(log && doneToday) log.textContent = "خمسة النهارده اتولدوا واتحفظوا في «فيديوهاتي المنشأة»";
   }
   var autoRunning = false;
+  window.__idaraAutoRunning = function(){ return autoRunning; };
+  window.__idaraAutoLast = null;
   function autoGenerateAll(){
     if(autoRunning || !window.pubGenerate) return;
     if(!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream){
@@ -6980,12 +7213,16 @@ icons();
         if(window.renderQueue) renderQueue();
         if(window.renderDetail) renderDetail();
         autoRunning = false;
+        window.__idaraAutoLast = {at:Date.now(), count:done};
         if(btn) btn.disabled = false;
         if(status) status.textContent = "خلص — " + done + " من ٥";
-        if(log) log.textContent = "كلهم محفوظين في «فيديوهاتي المنشأة»، شغّلهم أو انشرهم من «منصات النشر»";
+        if(log) log.textContent = done === 5
+          ? "كلهم محفوظين في «فيديوهاتي المنشأة»، شغّلهم أو انشرهم من «منصات النشر»"
+          : "اللي ما اتحفظش ولّده يدويًا من «التوليد والنشر» — ما اتحسبش ناجح";
         var hist = [];
         try{ hist = JSON.parse(localStorage.getItem("idara-auto-history") || "[]"); }catch(_){}
-        var todayKey = new Date().toISOString().slice(0,10);
+        var _n = new Date();
+        var todayKey = _n.getFullYear() + "-" + String(_n.getMonth()+1).padStart(2,"0") + "-" + String(_n.getDate()).padStart(2,"0");
         hist = hist.filter(function(x){ return x.date !== todayKey; });
         hist.push({date:todayKey, count:done});
         localStorage.setItem("idara-auto-history", JSON.stringify(hist.slice(-30)));
@@ -6995,11 +7232,18 @@ icons();
       state.selected = i;
       if(status) status.textContent = "بيولّد فيديو " + (i+1) + " من ٥…";
       if(log) log.textContent = (VIDEOS[i]||{}).hook || "";
+      delete pubFiles[i]; /* never count an old file as this run's success */
+      var hookI = (VIDEOS[i]||{}).hook;
       pubGenerate();
+      var waited = 0;
       var wait = setInterval(function(){
-        if(window.pubState && !pubState.generating){
+        waited += 700;
+        var f = pubFiles[i];
+        var settled = window.pubState && !pubState.generating &&
+          (!f || f.savedName || waited > 20000);
+        if(settled || waited > 240000){
           clearInterval(wait);
-          if(pubFiles[i] && pubFiles[i].savedName){ done++; }
+          if(f && f.savedName && f.hook === hookI){ done++; }
           i++; setTimeout(next, 900);
         }
       }, 700);
@@ -7106,11 +7350,12 @@ icons();
   }
   var lastHash = "";
   function saveNow(){
+    if(window.__idaraSuppressSave) return;
     try{
       var s = JSON.stringify(snapshot());
       if(s === lastHash) return;
-      lastHash = s;
       localStorage.setItem(KEY, s);
+      lastHash = s;
     }catch(_){}
   }
   window.__idaraSaveNow = saveNow;
@@ -7121,19 +7366,37 @@ icons();
     var d; try{ d = JSON.parse(raw); }catch(_){ return false; }
     if(!d || !Array.isArray(d.videos) || d.videos.length!==5) return false;
     d.videos.forEach(function(v,i){ if(v && v.hook && Array.isArray(v.script)) VIDEOS[i]=v; });
-    if(Array.isArray(d.ready)) state.ready = d.ready.slice(0,5).map(Boolean);
+    if(Array.isArray(d.ready)){ state.ready = d.ready.slice(0,5).map(Boolean);
+      while(state.ready.length<5) state.ready.push(false); }
     state.scheduled = !!d.scheduled;
     state.selected = Math.min(4, Math.max(0, d.selected||0));
-    if(Array.isArray(d.systemsOn) && d.systemsOn.length) state.systemsOn = d.systemsOn.slice(0,SYSTEMS.length);
-    if(Array.isArray(d.plats)) state.plats = d.plats;
+    if(Array.isArray(d.systemsOn) && d.systemsOn.length){
+      var baseOn = state.systemsOn.slice();
+      state.systemsOn = SYSTEMS.map(function(_,i){ return i<d.systemsOn.length ? !!d.systemsOn[i] : !!baseOn[i]; });
+    }
+    if(Array.isArray(d.plats) && d.plats.length===state.plats.length &&
+       d.plats.every(function(x){ return x && typeof x.name==="string"; })) state.plats = d.plats;
     state.auto = d.auto!==false; state.lang = d.lang||"ar"; state.voice = d.voice||state.voice;
     state.subs = d.subs!==false; state.dedup = d.dedup!==false;
-    if(Array.isArray(d.accounts) && d.accounts.length) state.accounts = d.accounts;
-    if(Array.isArray(d.alertPrefs)) state.alertPrefs = d.alertPrefs;
+    if(Array.isArray(d.accounts) && d.accounts.length){
+      var savedAcc = d.accounts;
+      state.accounts = state.accounts.map(function(a){
+        var m = savedAcc.filter(function(x){ return x && x.plat===a.plat; })[0];
+        if(m){ a.handle = typeof m.handle==="string" ? m.handle : "";
+               a.connected = !!m.connected && !!a.handle; a.auto = m.auto!==false; }
+        return a;
+      });
+    }
+    if(Array.isArray(d.alertPrefs)){
+      var basePrefs = state.alertPrefs.slice();
+      state.alertPrefs = basePrefs.map(function(v,i){ return i<d.alertPrefs.length ? !!d.alertPrefs[i] : v; });
+    }
     if(Array.isArray(d.historyTitles)) state.historyTitles = d.historyTitles;
-    if(Array.isArray(d.trendApplied)) state.trendApplied = d.trendApplied;
-    if(Array.isArray(d.trendOptOut)) state.trendOptOut = d.trendOptOut;
-    if(Array.isArray(d.soundPick)) state.soundPick = d.soundPick;
+    function pad5(a, fill){ var out = Array.isArray(a) ? a.slice(0,5) : [];
+      while(out.length<5) out.push(fill); return out; }
+    state.trendApplied = pad5(d.trendApplied, null);
+    state.trendOptOut = pad5(d.trendOptOut, false);
+    state.soundPick = pad5(d.soundPick, null);
     state.ttsVoiceName = d.ttsVoiceName||""; state.ttsRate = d.ttsRate||state.ttsRate;
     state.ttsPitch = d.ttsPitch||state.ttsPitch; state.ttsManual = !!d.ttsManual;
     state.thumbDownloaded = !!d.thumbDownloaded; state.weekOffset = d.weekOffset||0;
@@ -7160,7 +7423,8 @@ icons();
         if(cands.length===3){ pollState.cands = cands; pollState.votes = d.poll.votes||[0,0,0]; }
       }
     }
-    if(Array.isArray(d.published) && typeof pubState!=="undefined") pubState.published = d.published;
+    if(Array.isArray(d.published) && typeof pubState!=="undefined")
+      pubState.published = d.published.filter(function(x){ return x && typeof x.hook==="string"; });
     window.__idaraRealPerf = Array.isArray(d.realPerf) ? d.realPerf : [];
     return true;
   }
@@ -7171,6 +7435,11 @@ icons();
       state.accounts.push({plat:parts[0], icon:parts[1], color:parts[2], handle:"", connected:false, auto:true});
   });
   var restored = restore();
+  ["فيسبوك ريلز|facebook|#1877f2","سناب شات سبوتلايت|ghost|#b8a600"].forEach(function(spec){
+    var parts = spec.split("|");
+    if(!state.accounts.some(function(a){ return a.plat===parts[0]; }))
+      state.accounts.push({plat:parts[0], icon:parts[1], color:parts[2], handle:"", connected:false, auto:true});
+  });
   function rerenderAll(){
     try{ renderNav(); }catch(_){}
     try{ renderQueue(); }catch(_){}
@@ -7216,7 +7485,7 @@ icons();
     var el = document.getElementById(id); if(!el) return;
     el.addEventListener("input", function(){
       var all = drafts();
-      all[state.selected] = {
+      all[VIDEOS[state.selected].hook] = {
         hook:document.getElementById("edHook").value,
         caption:document.getElementById("edCaption").value,
         tags:document.getElementById("edTags").value,
@@ -7229,7 +7498,7 @@ icons();
     var _renderStudio = renderStudio;
     renderStudio = function(){
       _renderStudio();
-      var d = drafts()[state.selected];
+      var d = drafts()[VIDEOS[state.selected].hook];
       var v = VIDEOS[state.selected];
       if(d && (d.hook!==v.hook || d.caption!==v.caption || d.tags!==v.tags)){
         document.getElementById("edHook").value = d.hook;
@@ -7492,10 +7761,13 @@ window.__idaraNotifyResult = function(granted){
     if(pic) pic.addEventListener("click",function(){
       drawProfile(name,kit.niche).toBlob(function(blob){
         if(!blob) return;
-        if(window.__idaraSaveBlob) window.__idaraSaveBlob(blob,"صورة-الصفحة-"+name+".png");
-        else { var a=document.createElement("a"); a.href=URL.createObjectURL(blob);
-          a.download="صورة-الصفحة.png"; document.body.appendChild(a); a.click(); a.remove(); }
-        toast("اتنزلت صورة البروفايل ١٠٨٠×١٠٨٠","image");
+        if(window.__idaraSaveBlob){
+          window.__idaraSaveBlob(blob,"صورة-الصفحة-"+name+".png").then(function(){
+            toast("اتحفظت صورة البروفايل ١٠٨٠×١٠٨٠ في جهازك","image");
+          }).catch(function(){ toast("فشل حفظ صورة البروفايل — جرّب تاني","triangle-alert"); });
+        } else { var a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+          a.download="صورة-الصفحة.png"; document.body.appendChild(a); a.click(); a.remove();
+          toast("اتنزلت صورة البروفايل ١٠٨٠×١٠٨٠","image"); }
       },"image/png");
     });
     var fc=document.getElementById("lkFirstCaption");
@@ -7530,25 +7802,175 @@ window.__idaraNotifyResult = function(granted){
     renderKit();
   }
 
-  /* باقي البونصات: كل زرار بينفذ فعلًا */
+  /* باقي البونصات التسعة كما في العرض: أدوات شغالة هنا، مش أسماء */
+  function bonusOut(html){
+    var o=document.getElementById("bonusOut"); if(!o) return null;
+    o.innerHTML=html;
+    if(window.lucide) lucide.createIcons();
+    o.scrollIntoView({behavior:"smooth",block:"nearest"});
+    return o;
+  }
+  function downloadText(name,text){
+    var blob=new Blob([text],{type:"text/plain;charset=utf-8"});
+    if(window.__idaraSaveBlob) return window.__idaraSaveBlob(blob,name);
+    var a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+    a.download=name; document.body.appendChild(a); a.click(); a.remove();
+    return Promise.resolve(true);
+  }
   var BONUSES=[
-    {icon:"zap",t:"بونص ٢ · تركيب الترند على الخمسة",d:"يركّب أنسب ترند على كل فيديو من غير تكرار",act:"ركّب دلوقتي",run:function(){
-      var b=document.getElementById("trendAutoAll"); if(b){ switchView("explore"); b.click(); } }},
-    {icon:"image",t:"بونص ٣ · غلاف ١٠٨٠×١٩٢٠",d:"ينزّل غلاف الفيديو المحدد بجودة كاملة",act:"نزّل الغلاف",run:function(){
-      var b=document.getElementById("thumbDownload"); if(b){ switchView("studio"); b.click(); } }},
-    {icon:"calendar-range",t:"بونص ٤ · خطة أسبوع كاملة",d:"٧ أيام × ٥ فيديوهات من المخزون من غير تكرار، تصدير CSV",act:"صدّر الخطة",run:function(){
-      switchView("week"); var b=document.getElementById("weekCsv"); if(b) b.click(); }},
-    {icon:"messages-square",t:"بونص ٥ · بنك ردود التعليقات",d:"ردود جاهزة مصنفة تنسخها على طول",act:"افتح الردود",run:function(){ switchView("engage"); }},
-    {icon:"list-video",t:"بونص ٦ · مولّد المسلسلات",d:"حوّل أي قصة لمسلسل ٢–٥ أجزاء بخطة وكابشنات",act:"اعمل مسلسل",run:function(){ switchView("series"); }},
-    {icon:"vote",t:"بونص ٧ · تصويت الجمهور",d:"٣ قصص مرشحة ونصوص تصويت جاهزة وحساب الفائزة",act:"ابدأ التصويت",run:function(){ switchView("series"); }},
-    {icon:"clock",t:"بونص ٨ · أفضل مواعيد نشر",d:"يطبق أفضل ٥ مواعيد على فيديوهات النهارده",act:"طبّق المواعيد",run:function(){
-      switchView("schedule");
-      setTimeout(function(){ var b=document.getElementById("bestApply"); if(b) b.click(); },450); }},
-    {icon:"shield-check",t:"بونص ٩ · فحص منع التكرار",d:"يفحص تشابه فيديوهات النهارده مع سجل الأيام السابقة",act:"افحص دلوقتي",run:function(){
-      switchView("library"); if(typeof runDedup==="function") runDedup(); }},
-    {icon:"save",t:"بونص ١٠ · نسخة احتياطية كاملة",d:"ينزّل نسخة JSON من كل شغلك تقدر تستعيدها أي وقت",act:"نزّل النسخة",run:function(){
-      if(window.__idaraSaveNow) window.__idaraSaveNow();
-      if(typeof exportLocal==="function") exportLocal(); }}
+    {icon:"map",t:"بونص ٢ · Niche Profit Map — خريطة المجالات المربحة",
+     d:"يقيّم الأنظمة بمخزونها وجمهورها ويحفظ اختيارك",act:"اعرض الخريطة",run:function(){
+      var demand={"قصص وحكايات":92,"ترفيهي":84,"تعليمي":78,"أعمال":74,"لايف ستايل":80};
+      var rows=SYSTEMS.map(function(x,i){
+        var stock=LIBRARY.filter(function(it){ return it.sys===x.n; }).length;
+        var score=Math.min(98,(demand[x.cat]||70)+(x.featured?6:0)+Math.min(6,stock));
+        return {n:x.n,cat:x.cat,score:score,stock:stock,i:i};
+      }).sort(function(a,b){ return b.score-a.score; }).slice(0,8);
+      var o=bonusOut('<h3><i data-lucide="map"></i> خريطة المجالات — تقدير داخلي من المخزون والجمهور، مش أرقام سوق حية</h3>'
+        +rows.map(function(r){
+          return '<div class="rowline"><div class="grow"><b>'+esc(r.n)+' — '+r.score+'/١٠٠</b>'
+            +'<span>'+esc(r.cat)+' · مخزون قصص جاهز: '+r.stock+'</span></div>'
+            +'<button class="btn" data-niche="'+r.i+'">اختاره</button></div>';
+        }).join(""));
+      if(o) o.querySelectorAll("[data-niche]").forEach(function(b){
+        b.addEventListener("click",function(){
+          var i=+b.getAttribute("data-niche");
+          state.systemsOn[i]=true;
+          try{ localStorage.setItem("idara-niche",SYSTEMS[i].n); }catch(_){}
+          if(typeof renderSystems==="function") renderSystems();
+          toast("اتحفظ مجالك المفضل: "+SYSTEMS[i].n,"map");
+        });
+      });
+    }},
+    {icon:"calendar-range",t:"بونص ٣ · 30-Day Auto Content Plan — خطة ٣٠ يوم",
+     d:"١٥٠ فيديو (٣ رعب + ٢ زمن جميل يوميًا) تنزل ملفًا",act:"نزّل الخطة",run:function(){
+      var horror=LIBRARY.filter(function(x){ return x.cat==="رعب مصوّرة"; });
+      var zaman=LIBRARY.filter(function(x){ return x.cat==="الزمن الجميل"; });
+      var lines=["خطة محتوى ٣٠ يوم — إدارة المحتوى","٥ فيديوهات يوميًا: ٣ رعب + ٢ زمن جميل",""];
+      for(var d=0;d<30;d++){
+        lines.push("يوم "+(d+1)+":");
+        for(var k=0;k<3;k++) lines.push("  رعب: "+horror[(d*3+k)%horror.length].t);
+        for(var j=0;j<2;j++) lines.push("  زمن جميل: "+zaman[(d*2+j)%zaman.length].t);
+      }
+      lines.push("","ملحوظة: المخزون الحالي "+(horror.length+zaman.length)
+        +" قصة، فالعناوين هتتكرر بعد ما يخلص — ضيف قصص جديدة من المكتبة قبلها.");
+      downloadText("خطة-٣٠-يوم.txt",lines.join("\n")).then(function(){
+        toast("اتحفظت خطة الـ٣٠ يوم في جهازك","calendar-range");
+      }).catch(function(){ toast("فشل حفظ الخطة — جرّب تاني","triangle-alert"); });
+    }},
+    {icon:"zap",t:"بونص ٤ · Viral Hooks Bank — بنك ٥٠+ خطاف",
+     d:"خطافات جاهزة مولّدة من قصص مكتبتك، تنسخها كلها",act:"ولّد وانسخ",run:function(){
+      var openers=["محدش هيصدق اللي حصل لما","استنى لآخر ثانية…","الغلطة اللي الكل بيقع فيها:",
+        "لو سمعت الصوت ده بالليل، ما تردش","الصورة دي فيها حاجة غلط","من ٤٠ سنة والسر ده مستخبي:"];
+      var hooks=[];
+      LIBRARY.forEach(function(it,i){ hooks.push(openers[i%openers.length]+" "+it.t); });
+      hooks=hooks.slice(0,54);
+      bonusOut('<h3><i data-lucide="zap"></i> بنك الخطافات — '+hooks.length+' خطاف</h3>'
+        +hooks.map(function(h){ return '<div class="rowline"><div class="grow"><b>'+esc(h)+'</b></div></div>'; }).join(""));
+      copyText(hooks.join("\n"),"اتنسخ بنك الخطافات كامل");
+    }},
+    {icon:"wallet",t:"بونص ٥ · Views to Money Playbook — من المشاهدات للفلوس",
+     d:"حاسبة تقديرية: مشاهدات وسعر إعلان ومنتج",act:"احسب",run:function(){
+      var o=bonusOut('<h3><i data-lucide="wallet"></i> حاسبة تقديرية — مش وعد بدخل</h3>'
+        +'<div class="ctl-grid" style="grid-template-columns:1fr 1fr">'
+        +'<div class="field"><label>مشاهدات شهرية متوقعة</label><input id="vmViews" type="number" value="500000"></div>'
+        +'<div class="field"><label>سعر كل ١٠٠٠ مشاهدة (جنيه)</label><input id="vmCpm" type="number" value="20"></div>'
+        +'<div class="field"><label>سعر منتجك/خدمتك (جنيه)</label><input id="vmPrice" type="number" value="199"></div>'
+        +'<div class="field"><label>نسبة اللي هيشتروا ٪</label><input id="vmConv" type="number" value="0.1" step="0.1"></div></div>'
+        +'<div class="ctl-actions"><button class="btn primary" id="vmCalc">احسب التقدير</button>'
+        +'<span class="ctl-status" id="vmOut"></span></div>'
+        +'<p class="tip">الطريق العملي: محتوى يومي ثابت ← جمهور ← منتج رقمي أو خدمة ← رابط في البايو ← إعادة نشر أفضل فيديو. الأرقام تقدير من مدخلاتك بس.</p>');
+      if(o) o.querySelector("#vmCalc").addEventListener("click",function(){
+        var v=+o.querySelector("#vmViews").value||0, c=+o.querySelector("#vmCpm").value||0;
+        var pr=+o.querySelector("#vmPrice").value||0, cv=+o.querySelector("#vmConv").value||0;
+        var ads=v/1000*c, sales=v*cv/100, prod=sales*pr;
+        o.querySelector("#vmOut").textContent="إعلانات ≈ "+Math.round(ads).toLocaleString("ar-EG")
+          +" جنيه + مبيعات ≈ "+Math.round(prod).toLocaleString("ar-EG")
+          +" جنيه ("+Math.round(sales)+" عملية) = "+Math.round(ads+prod).toLocaleString("ar-EG")+" جنيه/شهر تقديريًا";
+      });
+    }},
+    {icon:"trophy",t:"بونص ٦ · Winning Videos Tracker — متتبع الفيديوهات الرابحة",
+     d:"يرتّب أرقامك الحقيقية ويكرر صيغة الفائز",act:"اعرض الفائزين",run:function(){
+      var perf=(window.__idaraRealPerf||[]).slice().sort(function(a,b){ return (b.views||0)-(a.views||0); });
+      if(!perf.length){
+        bonusOut('<p class="tip">لسه مفيش أرقام حقيقية مدخلة. انشر يدويًا، وبعدين دخّل المشاهدات من قسم الأداء وهرتّبلك الفائزين هنا.</p>');
+        return;
+      }
+      bonusOut('<h3><i data-lucide="trophy"></i> الفائزون بأرقامك الحقيقية</h3>'
+        +perf.slice(0,5).map(function(x,i){
+          return '<div class="rowline"><div class="grow"><b>'+(i+1)+' · '+esc(x.title||x.hook||"فيديو")+'</b>'
+            +'<span>'+Number(x.views||0).toLocaleString("ar-EG")+' مشاهدة</span></div></div>';
+        }).join("")
+        +'<p class="tip">كرر صيغة الأول: نفس نوع الهوك والمدة وموعد النشر، بقصة جديدة.</p>');
+    }},
+    {icon:"list-checks",t:"بونص ٧ · Quick Start — بداية سريعة وقائمة فحص",
+     d:"خطوات الانطلاق محفوظة في جهازك خطوة خطوة",act:"افتح القائمة",run:function(){
+      var steps=["ولّد حزمة إطلاق الصفحة","اعمل الحساب بالاسم واليوزر والصورة والبايو",
+        "شغّل الإعدادات التلقائية","ولّد أول ٥ فيديوهات","شارك كل فيديو لتطبيق منصته",
+        "ثبّت تعليق التفاعل","دخّل أرقام أول يوم في الأداء"];
+      var done=[]; try{ done=JSON.parse(localStorage.getItem("idara-quickstart")||"[]"); }catch(_){}
+      var o=bonusOut('<h3><i data-lucide="list-checks"></i> بداية سريعة</h3>'
+        +steps.map(function(st,i){
+          return '<div class="rowline"><div class="grow"><b>'+st+'</b></div>'
+            +'<button class="btn" data-qs="'+i+'">'+(done[i]?"تم ✓":"علّم تم")+'</button></div>';
+        }).join(""));
+      if(o) o.querySelectorAll("[data-qs]").forEach(function(b){
+        b.addEventListener("click",function(){
+          var i=+b.getAttribute("data-qs"); done[i]=!done[i];
+          try{ localStorage.setItem("idara-quickstart",JSON.stringify(done)); }catch(_){}
+          b.textContent=done[i]?"تم ✓":"علّم تم";
+        });
+      });
+    }},
+    {icon:"wrench",t:"بونص ٨ · Troubleshooting — دليل حل المشاكل",
+     d:"يفحص جهازك فعليًا: تسجيل، أصوات، حفظ، فيديوهات",act:"افحص جهازي",run:function(){
+      var voices=(window.speechSynthesis?speechSynthesis.getVoices():[])
+        .filter(function(v){ return /^ar/i.test(v.lang); });
+      var checks=[
+        ["تسجيل الفيديو", !!window.MediaRecorder && !!HTMLCanvasElement.prototype.captureStream],
+        ["صوت عربي في الجهاز", voices.length>0],
+        ["حالة محفوظة في الجهاز", !!localStorage.getItem("idara-state-v2")],
+        ["فيديوهات منشأة محفوظة", (window.__idaraVideoList||[]).length>0],
+        ["تنبيهات يومية مفعّلة", localStorage.getItem("idara-auto-notify")==="on"]
+      ];
+      bonusOut('<h3><i data-lucide="wrench"></i> فحص جهازك دلوقتي</h3>'
+        +checks.map(function(c){
+          return '<div class="rowline"><span class="badge '+(c[1]?"ok":"warn")+'">'+(c[1]?"✓":"!")+'</span>'
+            +'<div class="grow"><b>'+c[0]+'</b><span>'+(c[1]?"شغال":"محتاج خطوة: "
+            +(c[0].indexOf("صوت")===0?"نزّل صوت عربي من إعدادات الآيفون ← تسهيلات الاستخدام ← المحتوى المنطوق"
+              :c[0].indexOf("تنبيه")===0?"فعّلها من النظام التلقائي ووافق على إذن الإشعارات"
+              :c[0].indexOf("فيديوهات")===0?"ولّد فيديو من التوليد والنشر وهيتحفظ هنا"
+              :"جرّب توليد فيديو قصير الأول"))+'</span></div></div>';
+        }).join(""));
+    }},
+    {icon:"briefcase",t:"بونص ٩ · AI Service Resell Guide — إعادة بيع الخدمة",
+     d:"باقات وأسعار مقترحة ورسالة بيع جاهزة للنسخ",act:"انسخ الدليل",run:function(){
+      var txt="باقات خدمة فيديوهات قصيرة بالذكاء الاصطناعي:\n"
+        +"١) أساسية: ١٥ فيديو شهريًا — سعر مقترح تبدأ بيه وتعدّله حسب سوقك\n"
+        +"٢) نمو: ٣٠ فيديو + كابشنات وهاشتاجات + أغلفة\n"
+        +"٣) كاملة: ١٥٠ فيديو (٥ يوميًا) + خطة شهر + ردود تعليقات\n\n"
+        +"رسالة بيع: أعملك محتوى فيديو قصير يومي لصفحتك: فكرة وسكربت وتصميم وكابشن جاهز للنشر. ابعتلي مجال صفحتك وأبعتلك عينة.";
+      bonusOut('<h3><i data-lucide="briefcase"></i> دليل إعادة البيع</h3><p class="tip" style="white-space:pre-line">'+esc(txt)+'</p>');
+      copyText(txt,"اتنسخ دليل إعادة البيع");
+    }},
+    {icon:"users",t:"بونص ١٠ · مجتمع صناع المحتوى",
+     d:"لوحة ملاحظاتك وخططك محفوظة — مفيش مجتمع خارجي مربوط",act:"افتح اللوحة",run:function(){
+      var notes=""; try{ notes=localStorage.getItem("idara-community-notes")||""; }catch(_){}
+      var o=bonusOut('<h3><i data-lucide="users"></i> لوحتك</h3>'
+        +'<p class="tip">بصراحة: مفيش مجتمع خارجي مربوط بالتطبيق. دي لوحة ملاحظاتك وخططك محفوظة في جهازك وتقدر تنزّلها وتشاركها بنفسك.</p>'
+        +'<div class="field"><label>ملاحظاتك وأفكارك</label>'
+        +'<textarea id="commNotes" placeholder="اكتب أفكارك وخططك هنا…">'+esc(notes)+'</textarea></div>'
+        +'<div class="ctl-actions"><button class="btn primary" id="commSave">احفظ</button>'
+        +'<button class="btn" id="commDl">نزّل نسخة</button></div>');
+      if(!o) return;
+      o.querySelector("#commSave").addEventListener("click",function(){
+        try{ localStorage.setItem("idara-community-notes",o.querySelector("#commNotes").value); }catch(_){}
+        toast("اتحفظت ملاحظاتك في جهازك","users");
+      });
+      o.querySelector("#commDl").addEventListener("click",function(){
+        downloadText("ملاحظاتي.txt",o.querySelector("#commNotes").value);
+      });
+    }}
   ];
   var list=document.getElementById("bonusList");
   if(list){
@@ -7588,7 +8010,7 @@ window.__idaraNotifyResult = function(granted){
     if(lang && lang.value!=="ar"){ lang.value="ar"; lang.dispatchEvent(new Event("change")); }
     done.push("اللغة: عربي");
     /* الصوت: عربي/مصري لو موجود في الجهاز */
-    var voice=document.getElementById("voiceSel"), voiceNote="الصوت: الافتراضي (مفيش صوت عربي في الجهاز)";
+    var voice=document.getElementById("ttsVoice"), voiceNote="الصوت: الافتراضي (مفيش صوت عربي في الجهاز)";
     if(voice){
       var opts=[].slice.call(voice.options);
       var pick=opts.filter(function(o){ return /ar[-_]EG/i.test(o.value+o.textContent); })[0]
@@ -7607,7 +8029,7 @@ window.__idaraNotifyResult = function(granted){
     /* أنظمة الرعب والزمن الجميل */
     try{
       if(typeof state!=="undefined" && Array.isArray(state.systemsOn) && typeof SYSTEMS!=="undefined"){
-        SYSTEMS.forEach(function(s,i){ if(s.id==="horror"||s.id==="zaman") state.systemsOn[i]=true; });
+        SYSTEMS.forEach(function(s,i){ if(s.n==="قصص رعب مصوّرة"||s.n==="حكايات الزمن الجميل") state.systemsOn[i]=true; });
       }
       if(typeof renderSystems==="function") renderSystems();
     }catch(_){}
@@ -7617,14 +8039,15 @@ window.__idaraNotifyResult = function(granted){
     if(trend) trend.click();
     done.push("الترند: اتركّب الأنسب على الخمسة");
     /* أفضل مواعيد + تنبيهات */
+    if(typeof injectBestTime==="function") injectBestTime();
     var best=document.getElementById("bestApply");
-    if(best) best.click();
-    done.push("المواعيد: أفضل ٥ مواعيد نشر اتطبقت");
+    if(best){ best.click(); done.push("المواعيد: أفضل ٥ مواعيد نشر اتطبقت على الخمسة"); }
+    else done.push("المواعيد: افتح الجدولة وطبّق أفضل المواعيد يدويًا");
     if(localStorage.getItem("idara-auto-notify")!=="on"){
       var notify=document.getElementById("autoNotify");
       if(notify) notify.click();
     }
-    done.push("تنبيهات الخمسة اليومية: شغالة (لو الإذن مرفوض فعّله من إعدادات الآيفون)");
+    done.push(localStorage.getItem("idara-auto-notify")==="on" ? "تنبيهات الخمسة: اتطلب إذن الآيفون — لو رفضته فعّله من الإعدادات ← إدارة المحتوى ← الإشعارات" : "تنبيهات الخمسة: فعّلها من النظام التلقائي");
     if(window.__idaraSaveNow) window.__idaraSaveNow();
     setLS("idara-auto-settings",new Date().toISOString());
     var out=document.getElementById("autoSettingsOut");
@@ -7675,18 +8098,21 @@ window.__idaraNotifyResult = function(granted){
     if(status) status.textContent="الفكرة والكتابة والتصميم جاهزين — بيولّد الخمسة دلوقتي، خلي التطبيق مفتوح";
     var gen=document.getElementById("autoRun");
     if(gen) gen.click();
-    var tries=0;
+    var tries=0, startedAt=Date.now();
     var iv=setInterval(function(){
       tries++;
-      var hist=[]; try{ hist=JSON.parse(localStorage.getItem("idara-auto-history")||"[]"); }catch(_){}
-      var today=new Date().toISOString().slice(0,10);
-      var done=hist.some(function(x){ return x.date===today && x.count>0; });
+      var last=window.__idaraAutoLast;
+      var done=!!(last && last.at>=startedAt && !(window.__idaraAutoRunning && window.__idaraAutoRunning()));
       var log=document.getElementById("autoLog");
-      if(done || (log && /اتولدوا/.test(log.textContent))){
-        clearInterval(iv); paint(6);
-        if(status) status.textContent="الخمسة اتولدوا واتحفظوا في «فيديوهاتي» — انسخ الكابشنات وشارك كل فيديو لتطبيق منصته، والردود جاهزة في قسم التعليقات";
-        if(typeof toast==="function") toast("النظام خلّص الخمسة — جاهزين للنشر","crown");
-      } else if(tries>240){ clearInterval(iv);
+      if(done){
+        clearInterval(iv);
+        var n=(window.__idaraAutoLast||{}).count||0;
+        paint(n>=5?6:4);
+        if(status) status.textContent = n>=5
+          ? "الخمسة اتولدوا واتأكد حفظهم في «فيديوهاتي» — انسخ الكابشنات وشارك كل فيديو لتطبيق منصته، والردود جاهزة في قسم التعليقات"
+          : "خلص التشغيل بـ"+n+" من ٥ محفوظين فعليًا — الباقي ولّده من «التوليد والنشر»";
+        if(typeof toast==="function") toast(n>=5?"النظام خلّص الخمسة — جاهزين للنشر":"التشغيل خلص جزئيًا","crown");
+      } else if(tries>300){ clearInterval(iv);
         if(status) status.textContent="التوليد لسه شغال — تابع حالته فوق ومتقفلش التطبيق";
       }
     },3000);
@@ -7701,27 +8127,51 @@ window.__idaraNotifyResult = function(granted){
   function snapshot(){
     if(window.__idaraSaveNow) window.__idaraSaveNow();
     var out={};
-    for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); out[k]=localStorage.getItem(k); }
-    return {app:"idara",version:"3.0",at:new Date().toISOString(),data:out};
+    for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i);
+      if(k==="idara-cloud-server") continue;
+      if(k.indexOf("idara")!==0 && k!=="hakawi-launch-v1") continue;
+      out[k]=localStorage.getItem(k); }
+    return {app:"idara",version:"3.1",at:new Date().toISOString(),data:out};
   }
   function restore(obj){
-    var data=(obj&&obj.data)?obj.data:obj;
-    if(!data||typeof data!=="object") throw new Error("bad file");
-    Object.keys(data).forEach(function(k){
-      if(typeof data[k]==="string") localStorage.setItem(k,data[k]);
+    if(!obj||typeof obj!=="object") throw new Error("bad file");
+    if(obj.app && obj.app!=="idara") throw new Error("bad app");
+    var data=(obj.data&&typeof obj.data==="object")?obj.data:obj;
+    var keys=Object.keys(data).filter(function(k){
+      return k!=="idara-cloud-server" && typeof data[k]==="string" &&
+        (k.indexOf("idara")===0 || k==="hakawi-launch-v1");
     });
+    if(!keys.length || keys.indexOf("idara-state-v2")===-1) throw new Error("bad file");
+    window.__idaraSuppressSave = true;
+    keys.forEach(function(k){ localStorage.setItem(k,data[k]); });
     localStorage.setItem("idara-cloud-restored",new Date().toISOString());
+  }
+  function validServer(cfg){
+    if(!cfg.url) return false;
+    try{ var u=new URL(cfg.url);
+      if(u.protocol!=="https:"){ if(syncStatus) syncStatus.textContent="لازم رابط https عشان رمز الدخول ما يتسربش"; return false; }
+      return true;
+    }catch(_){ if(syncStatus) syncStatus.textContent="رابط الخادم مش صحيح"; return false; }
+  }
+  function timedFetch(url,opt){
+    var ctl=("AbortController" in window)?new AbortController():null;
+    if(ctl){ opt.signal=ctl.signal; setTimeout(function(){ ctl.abort(); },20000); }
+    return fetch(url,opt);
   }
   var backup=document.getElementById("cloudBackup");
   if(backup) backup.addEventListener("click",function(){
     var blob=new Blob([JSON.stringify(snapshot(),null,2)],{type:"application/json"});
     var name="idara-cloud-backup.json";
-    if(window.__idaraSaveBlob) window.__idaraSaveBlob(blob,name);
+    var done=function(){
+      localStorage.setItem("idara-cloud-backup-at",new Date().toISOString());
+      if(status) status.textContent="اختر «حفظ في الملفات» ثم iCloud Drive من شاشة المشاركة";
+      if(typeof toast==="function") toast("نسخة السحابة جاهزة للحفظ في iCloud Drive","cloud-upload");
+    };
+    if(window.__idaraSaveBlob) window.__idaraSaveBlob(blob,name).then(done).catch(function(){
+      if(status) status.textContent="فشل تجهيز نسخة السحابة — جرّب تاني";
+    });
     else { var a=document.createElement("a"); a.href=URL.createObjectURL(blob);
-      a.download=name; document.body.appendChild(a); a.click(); a.remove(); }
-    localStorage.setItem("idara-cloud-backup-at",new Date().toISOString());
-    if(status) status.textContent="اختر «حفظ في الملفات» ثم iCloud Drive من شاشة المشاركة";
-    if(typeof toast==="function") toast("نسخة السحابة جاهزة للحفظ في iCloud Drive","cloud-upload");
+      a.download=name; document.body.appendChild(a); a.click(); a.remove(); done(); }
   });
   var restoreBtn=document.getElementById("cloudRestoreBtn");
   var restoreFile=document.getElementById("cloudRestoreFile");
@@ -7759,8 +8209,9 @@ window.__idaraNotifyResult = function(granted){
   if(push) push.addEventListener("click",function(){
     var cfg=cfgSave();
     if(!cfg.url){ if(syncStatus) syncStatus.textContent="حط رابط خادمك الأول"; return; }
+    if(!validServer(cfg)) return;
     if(syncStatus) syncStatus.textContent="بيرفع للسحابة…";
-    fetch(cfg.url,{method:"PUT",headers:headers(cfg),body:JSON.stringify(snapshot())})
+    timedFetch(cfg.url,{method:"PUT",headers:headers(cfg),body:JSON.stringify(snapshot())})
       .then(function(r){ if(!r.ok) throw new Error(r.status);
         localStorage.setItem("idara-cloud-sync-at",new Date().toISOString());
         if(syncStatus) syncStatus.textContent="اترفعت النسخة لخادمك ✓ "+new Date().toLocaleTimeString("ar-EG");
@@ -7772,8 +8223,9 @@ window.__idaraNotifyResult = function(granted){
   if(pull) pull.addEventListener("click",function(){
     var cfg=cfgSave();
     if(!cfg.url){ if(syncStatus) syncStatus.textContent="حط رابط خادمك الأول"; return; }
+    if(!validServer(cfg)) return;
     if(syncStatus) syncStatus.textContent="بينزّل من السحابة…";
-    fetch(cfg.url,{headers:headers(cfg)})
+    timedFetch(cfg.url,{headers:headers(cfg)})
       .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
       .then(function(obj){ restore(obj);
         if(syncStatus) syncStatus.textContent="اتنزلت النسخة — التطبيق هيعيد التحميل";
