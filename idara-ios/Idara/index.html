@@ -1764,7 +1764,7 @@ a.btn{text-decoration:none}
       <div class="card">
         <h3><i data-lucide="info"></i> عن التطبيق</h3>
         <div class="rowline"><div class="grow"><b>إدارة المحتوى</b><span>نظام الفيديوهات التلقائي — قصص رعب مصوّرة وحكايات الزمن الجميل، ٥ فيديوهات يوميًا</span></div>
-          <span class="src">2.2</span></div>
+          <span class="src">2.3</span></div>
         <div class="rowline"><div class="grow"><b>الحقوق محفوظة للمبرمج علاء عبد السلام</b><span>النشر التلقائي وربط الحسابات والترندات الحية محاكاة موسومة لحد حساب تيك توك ومسار نشر مجرّب</span></div></div>
       </div>
     </section>
@@ -5628,6 +5628,10 @@ function pubDraw(ctx,W,H,v,scenes,t,subs,opts){
   var horror = pubIsHorror(v);
   var zaman = v.sys.indexOf("الزمن") > -1;
   var kind = horror ? "horror" : zaman ? "zaman" : "generic";
+  /* تصميم الفيديو مأخوذ من نظام المحتوى نفسه: لونه وصيغته وهويته */
+  var sysDef = (window.SYSTEMS || []).filter(function(x){ return x.n === v.sys; })[0] || {};
+  var sysColor = sysDef.c || v.color || "#d4a94e";
+  var sysFmt = sysDef.fmt || "";
   var total = pubTotalDur(scenes), elapsed = t*total;
   var acc = 0, idx = scenes.length-1, sceneT = 1;
   for(var i=0;i<scenes.length;i++){
@@ -5653,9 +5657,9 @@ function pubDraw(ctx,W,H,v,scenes,t,subs,opts){
   ctx.translate(-W/2, -H*0.62);
   /* ---------- sky ---------- */
   var grad = ctx.createLinearGradient(0,-H*0.08,0,H);
-  grad.addColorStop(0, horror ? "#0a1024" : "#2a1c2e");
-  grad.addColorStop(0.42, horror ? "#16203c" : "#4a2c22");
-  grad.addColorStop(0.72, horror ? "#241a30" : "#5e3a1e");
+  grad.addColorStop(0, horror ? "#0a1024" : zaman ? "#2a1c2e" : sysColor);
+  grad.addColorStop(0.42, horror ? "#16203c" : zaman ? "#4a2c22" : "#1c1a26");
+  grad.addColorStop(0.72, horror ? "#241a30" : zaman ? "#5e3a1e" : "#14121e");
   grad.addColorStop(1, "#0a0710");
   ctx.fillStyle = grad;
   ctx.fillRect(-W*0.12, -H*0.10, W*1.24, H*1.2);
@@ -5974,9 +5978,11 @@ function pubDraw(ctx,W,H,v,scenes,t,subs,opts){
   ctx.font = "700 " + (24*s) + "px 'Readex Pro', sans-serif";
   var chipW = ctx.measureText(v.sys).width + 50*s;
   var chipBob = Math.sin(elapsed*2)*2.5*s;
-  ctx.fillStyle = "rgba(0,0,0,.48)";
+  ctx.fillStyle = sysColor;
+  ctx.globalAlpha = 0.88;
   ctx.beginPath(); ctx.roundRect((W-chipW)/2, 46*s + chipBob, chipW, 48*s, 24*s); ctx.fill();
-  ctx.strokeStyle = "rgba(212,169,78,.45)"; ctx.lineWidth = 2*s;
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 2*s;
   ctx.beginPath(); ctx.roundRect((W-chipW)/2, 46*s + chipBob, chipW, 48*s, 24*s); ctx.stroke();
   ctx.fillStyle = "#f4eee3";
   ctx.fillText(v.sys, W/2, 79*s + chipBob);
@@ -5984,6 +5990,20 @@ function pubDraw(ctx,W,H,v,scenes,t,subs,opts){
   ctx.font = "600 " + (21*s) + "px 'Readex Pro', sans-serif";
   ctx.fillStyle = "rgba(244,238,227,.8)";
   ctx.fillText("مشهد " + arNum(idx+1) + " من " + arNum(scenes.length), W*0.135, 79*s);
+  /* صيغة النظام تحت الشارة + شريط هوية جانبي بلون النظام + نقاط المشاهد */
+  if(sysFmt){
+    ctx.font = "500 " + (19*s) + "px 'Readex Pro', sans-serif";
+    ctx.fillStyle = "rgba(244,238,227,.75)";
+    ctx.fillText(sysFmt, W/2, 122*s + chipBob);
+  }
+  ctx.fillStyle = sysColor;
+  ctx.fillRect(W - 10*s, 0, 10*s, H);
+  for(var di=0; di<scenes.length; di++){
+    ctx.fillStyle = di === idx ? "#ffd76a" : "rgba(255,255,255,.35)";
+    ctx.beginPath();
+    ctx.arc(W/2 + (di - (scenes.length-1)/2) * 26*s, H*0.845, di === idx ? 7*s : 5*s, 0, 6.29);
+    ctx.fill();
+  }
   if(scene.kind === "hook"){
     animTitle(ctx, scene.text, sceneT, W/2, H*0.205, W*0.88, s, 54*s, "#ffffff");
     var lineW2 = 96*s*animEase(sceneT*1.6);
@@ -6014,7 +6034,7 @@ function pubDraw(ctx,W,H,v,scenes,t,subs,opts){
   if(dip > 0){ ctx.fillStyle = "rgba(0,0,0," + dip.toFixed(3) + ")"; ctx.fillRect(0,0,W,H); }
   /* progress */
   ctx.fillStyle = "rgba(255,255,255,.20)"; ctx.fillRect(0,H-7*s,W,7*s);
-  ctx.fillStyle = "#d4a94e"; ctx.fillRect(0,H-7*s,W*t,7*s);
+  ctx.fillStyle = sysColor; ctx.fillRect(0,H-7*s,W*t,7*s);
   animEllipse(ctx, W*t, H-3.5*s, 7*s, 7*s, "#ffd76a");
   return idx;
 }
