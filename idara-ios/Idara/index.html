@@ -1838,6 +1838,18 @@ a.btn{text-decoration:none}
         </div>
         <span class="preview-chip"><i data-lucide="bot"></i> ٥ يوميًا</span>
       </div>
+      <div class="card" id="fullSystemCard">
+        <h3><i data-lucide="crown"></i> انت تعمل حساب بس — والنظام يعمل الباقي</h3>
+        <p class="hint">الفكرة والكتابة والتصميم والتوليد وتجهيز النشر والردود من النظام. دورك: تعمل الحساب بالاسم واليوزر والصورة والبايو من حزمة الإطلاق، وبعدها زرار واحد يشغّل كل حاجة. النشر نفسه بيتم بمشاركة الفيديو لتطبيق المنصة لحد ما يتربط الحساب رسميًا.</p>
+        <div id="fullSystemSteps"></div>
+        <div class="ctl-actions">
+          <button class="btn" data-full-go="bonuses"><i data-lucide="rocket"></i> ١ · اعمل حسابك من حزمة الإطلاق</button>
+          <button class="btn primary" id="fullRunBtn"><i data-lucide="play"></i> ٢ · شغّل النظام كله</button>
+          <button class="btn" id="fullPublishPack"><i data-lucide="copy"></i> نسخ كابشنات الخمسة</button>
+          <button class="btn" data-full-go="engage"><i data-lucide="messages-square"></i> ردود التعليقات</button>
+          <span class="ctl-status" id="fullStatus"></span>
+        </div>
+      </div>
       <div class="card" id="autoStepsCard">
         <h3><i data-lucide="list-ordered"></i> خطوات النظام الست</h3>
         <p class="hint">النظام يفكر ويصنع وينشر: ٥ فيديوهات كل يوم، والنشر اليومي المنتظم هو اللي بيدفع الخوارزمية. كل خطوة تحت بحالتها الحقيقية من التطبيق دلوقتي.</p>
@@ -7600,6 +7612,63 @@ window.__idaraNotifyResult = function(granted){
     }).join("");
     document.getElementById("autoSettingsStatus").textContent="اتظبطت كل الإعدادات تلقائيًا واتحفظت";
     if(typeof toast==="function") toast("الإعدادات التلقائية اتطبقت كلها","sparkles");
+  });
+})();
+</script>
+<script>
+/* ===== النظام الكامل: فكرة وتنفيذ وتصميم ونشر ورد — المستخدم يعمل حساب بس ===== */
+(function(){
+  var STEPS=[
+    ["الفكرة","اختيار ٣ رعب + ٢ زمن جميل وتركيب الترند"],
+    ["الكتابة","سكريبت كامل وكابشن وهاشتاجات ودعوة تعليق"],
+    ["التصميم","غلاف ٩:١٦ ومشاهد متحركة وترجمة كاراوكي"],
+    ["التنفيذ","توليد الخمسة وحفظهم في جهازك تلقائيًا"],
+    ["النشر","كابشن كل منصة ومشاركة الفيديو لتطبيقها"],
+    ["الرد","ردود تعليقات جاهزة مصنفة وتعليق مثبت"]];
+  var box=document.getElementById("fullSystemSteps");
+  function paint(doneCount){
+    if(!box) return;
+    box.innerHTML=STEPS.map(function(s,i){
+      var done=i<doneCount;
+      return '<div class="rowline"><span class="badge '+(done?"ok":"")+'">'+(done?"✓":(i+1))+'</span>'
+        +'<div class="grow"><b>'+s[0]+'</b><span>'+s[1]+'</span></div>'
+        +'<span class="src">'+(done?"تم":"من النظام")+'</span></div>';
+    }).join("");
+  }
+  paint(0);
+  document.querySelectorAll("[data-full-go]").forEach(function(b){
+    b.addEventListener("click",function(){ switchView(b.getAttribute("data-full-go")); });
+  });
+  var pack=document.getElementById("fullPublishPack");
+  if(pack) pack.addEventListener("click",function(){
+    copyText(VIDEOS.map(function(v,i){
+      return "فيديو "+(i+1)+" — "+v.hook+"\n"+v.caption+"\n"+v.tags;
+    }).join("\n\n"),"اتنسخت كابشنات الخمسة للنشر");
+  });
+  var run=document.getElementById("fullRunBtn");
+  if(run) run.addEventListener("click",function(){
+    var status=document.getElementById("fullStatus");
+    /* إعدادات تلقائية + فكرة وترند */
+    var auto=document.getElementById("autoSettingsBtn"); if(auto) auto.click();
+    paint(3);
+    if(status) status.textContent="الفكرة والكتابة والتصميم جاهزين — بيولّد الخمسة دلوقتي، خلي التطبيق مفتوح";
+    var gen=document.getElementById("autoRun");
+    if(gen) gen.click();
+    var tries=0;
+    var iv=setInterval(function(){
+      tries++;
+      var hist=[]; try{ hist=JSON.parse(localStorage.getItem("idara-auto-history")||"[]"); }catch(_){}
+      var today=new Date().toISOString().slice(0,10);
+      var done=hist.some(function(x){ return x.date===today && x.count>0; });
+      var log=document.getElementById("autoLog");
+      if(done || (log && /اتولدوا/.test(log.textContent))){
+        clearInterval(iv); paint(6);
+        if(status) status.textContent="الخمسة اتولدوا واتحفظوا في «فيديوهاتي» — انسخ الكابشنات وشارك كل فيديو لتطبيق منصته، والردود جاهزة في قسم التعليقات";
+        if(typeof toast==="function") toast("النظام خلّص الخمسة — جاهزين للنشر","crown");
+      } else if(tries>240){ clearInterval(iv);
+        if(status) status.textContent="التوليد لسه شغال — تابع حالته فوق ومتقفلش التطبيق";
+      }
+    },3000);
   });
 })();
 </script>
