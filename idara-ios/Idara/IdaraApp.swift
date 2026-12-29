@@ -35,6 +35,22 @@ let trends = [
     Trend(name:"ذكريات زمان",format:"صورة قديمة وحنين",tags:"#ذكريات #زمان",sound:"لحن كلاسيكي",cta:"إيه أكتر ذكرى رجعتلك؟ 👇")
 ]
 
+struct ContentSystem: Identifiable, Hashable { let name: String; let about: String; let sample: String; var id: String { name } }
+let contentSystems: [ContentSystem] = [
+    ("قصص رعب مصوّرة","رعب ليلي بنهاية صادمة","البيت المهجور"),("حكايات الزمن الجميل","حنين وذكريات دافئة","راديو الجدة"),
+    ("رعب تاريخي","أسرار من الماضي المخيف","سر القلعة القديمة"),("أسرار البحار","غموض الأعماق والسفن","سفينة بلا طاقم"),
+    ("حقائق مذهلة","معلومة غريبة في دقيقة","حقيقة لا تعرفها"),("قصص الأنبياء والسير","عبرة وحكاية موثقة","حكاية وعبرة"),
+    ("أمثال شعبية","أصل المثل وحكايته","أصل المثل"),("ألغاز وذكاء","لغز للجمهور مع الحل","لغز الأسبوع"),
+    ("شخصيات تاريخية","سيرة في دقيقة","شخصية غيّرت التاريخ"),("أكلات من التراث","وصفة وحكاية","أكلة الجدات"),
+    ("حرف قديمة","مهن بتختفي","آخر صانع"),("أغاني لا تُنسى","حكاية أغنية","حكاية اللحن"),
+    ("أماكن لها حكاية","مكان وسره","حي له سر"),("حكمة الجدات","حكمة وتطبيقها","قالت الجدة"),
+    ("صورة وحكاية","قصة وراء صورة","الصورة القديمة"),("سؤال الجمهور","تفاعل وتصويت","اختر النهاية"),
+    ("تحفيز وتطوير","طاقة لليوم","ابدأ من جديد"),("قصص نجاح","من الصفر للقمة","رحلة نجاح"),
+    ("غرائب العالم","أغرب ما حدث","أغرب مكان"),("أسرار الكون","فضاء ودهشة","سر النجوم"),
+    ("حيوانات مذهلة","قدرات لا تصدق","أذكى حيوان"),("تاريخ مصر","حضارة وحكايات","سر الفراعنة"),
+    ("قصص أطفال","حكاية قبل النوم","الأرنب الشجاع"),("كوميديا خفيفة","موقف يضحك","موقف محرج")
+].map { ContentSystem(name:$0.0, about:$0.1, sample:$0.2) }
+
 struct Metrics: Codable { var views = ""; var likes = ""; var followers = ""; var note = "" }
 
 struct Saved: Codable {
@@ -51,6 +67,7 @@ struct Saved: Codable {
     var motionPress: Bool = true
     var motionIntro: Bool = true
     var voiceRate: Double = 0.45
+    var voiceID: String = ""
     var metrics = Metrics()
     var published: [String:String] = [:]
     var supportID: String = ""
@@ -70,6 +87,7 @@ struct Saved: Codable {
         motionPress = try c.decodeIfPresent(Bool.self, forKey:.motionPress) ?? true
         motionIntro = try c.decodeIfPresent(Bool.self, forKey:.motionIntro) ?? true
         voiceRate = try c.decodeIfPresent(Double.self, forKey:.voiceRate) ?? 0.45
+        voiceID = try c.decodeIfPresent(String.self, forKey:.voiceID) ?? ""
         metrics = try c.decodeIfPresent(Metrics.self, forKey:.metrics) ?? Metrics()
         published = try c.decodeIfPresent([String:String].self, forKey:.published) ?? [:]
         supportID = try c.decodeIfPresent(String.self, forKey:.supportID) ?? ""
@@ -94,6 +112,7 @@ final class Store: ObservableObject {
     @Published var motionIntro: Bool { didSet { save() } }
     @Published var showIntro = true
     @Published var voiceRate: Double { didSet { save() } }
+    @Published var voiceID: String { didSet { save() } }
     @Published var metrics: Metrics { didSet { save() } }
     @Published var published: [String:String] { didSet { save() } }
     @Published var supportID: String { didSet { save() } }
@@ -122,6 +141,7 @@ final class Store: ObservableObject {
         motionIntro = saved.motionIntro
         showIntro = saved.motion && saved.motionIntro
         voiceRate = saved.voiceRate
+        voiceID = saved.voiceID
         metrics = saved.metrics
         published = saved.published
         supportID = saved.supportID
@@ -136,7 +156,7 @@ final class Store: ObservableObject {
         s.appliedTrend = appliedTrend; s.votes = votes; s.history = Array(history)
         s.drafts = drafts; s.appearance = appearance; s.motion = motion
         s.motionCards = motionCards; s.motionPress = motionPress; s.motionIntro = motionIntro
-        s.voiceRate = voiceRate; s.metrics = metrics; s.published = published; s.supportID = supportID
+        s.voiceRate = voiceRate; s.voiceID = voiceID; s.metrics = metrics; s.published = published; s.supportID = supportID
         if let data = try? JSONEncoder().encode(s) { UserDefaults.standard.set(data, forKey:"idara.v2") }
     }
 
@@ -152,7 +172,19 @@ final class Store: ObservableObject {
     var motionConfig: MotionConfig {
         MotionConfig(master: motion, cards: motionCards, press: motionPress, intro: motionIntro)
     }
-    var libraryItems: [Item] { Library.all.map { drafts[$0.id] ?? $0 } }
+    var libraryItems: [Item] {
+        let base = Library.all.map { drafts[$0.id] ?? $0 }
+        let custom = drafts.values.filter { d in !Library.all.contains { $0.id == d.id } }
+            .sorted { $0.title < $1.title }
+        return base + custom
+    }
+    func useSystem(_ system: ContentSystem) {
+        let item = Item(id:"sys-\(contentSystems.firstIndex(of:system) ?? 0)", title:system.sample, kind:"عام",
+            script:"من نظام \(system.name): \(system.about). نبدأ حكاية \(system.sample) بهوك قوي في أول ثلاث ثوانٍ، ثم تصعيد، ونختم بسؤال للجمهور.",
+            caption:"\(system.sample)… من نظام \(system.name)")
+        drafts[item.id] = item; selected = item; tab = 2
+        show("اتفتح نظام «\(system.name)» في الاستوديو")
+    }
     func trend(for item: Item) -> Trend? { trends.first { $0.name == appliedTrend[item.id] } }
     func captionPackage(_ item: Item) -> String {
         var parts = [item.caption, item.tags]
@@ -215,7 +247,8 @@ final class Store: ObservableObject {
     func speak(_ text: String) {
         if synth.isSpeaking { synth.stopSpeaking(at:.immediate); show("اتوقف الصوت"); return }
         let u = AVSpeechUtterance(string:text)
-        u.voice = AVSpeechSynthesisVoice(language:"ar-EG") ?? AVSpeechSynthesisVoice(language:"ar-SA")
+        u.voice = AVSpeechSynthesisVoice(identifier:voiceID)
+            ?? AVSpeechSynthesisVoice(language:"ar-EG") ?? AVSpeechSynthesisVoice(language:"ar-SA")
         u.rate = Float(voiceRate)
         synth.speak(u)
     }
@@ -440,7 +473,12 @@ struct StudioView: View { @EnvironmentObject var s:Store; @Environment(\.palette
             }.font(.footnote.bold())
             HStack{ Text("سرعة الصوت").font(.caption).foregroundStyle(p.sub)
                 Slider(value:$s.voiceRate, in:0.35...0.60) }
-            Text("الأصوات من جهازك؛ العربي/المصري حسب المتاح على الآيفون.").font(.caption).foregroundStyle(p.sub)
+            Picker("الصوت", selection:$s.voiceID){
+                Text("تلقائي (مصري/عربي)").tag("")
+                ForEach(AVSpeechSynthesisVoice.speechVoices().filter{ $0.language.hasPrefix("ar") }, id:\.identifier){ v in
+                    Text("\(v.name) · \(v.language)").tag(v.identifier) }
+            }.foregroundStyle(p.text)
+            Text("الأصوات من جهازك؛ العربي/المصري حسب المتاح على الآيفون، وكل صوت تختاره يتحفظ.").font(.caption).foregroundStyle(p.sub)
         }}
         CardView(index:2){ VStack(spacing:12){
             CoverView(title:title.isEmpty ? s.selected.title : title, kind:s.selected.kind)
@@ -584,6 +622,17 @@ struct ExploreView: View { @EnvironmentObject var s:Store; @Environment(\.palett
                 Button("ركّبه على اليوم كله"){ s.applyTrend(t) }
             }.font(.footnote.bold())
         }}}
+        CardView(index:5){ VStack(alignment:.leading,spacing:8){
+            Text("بنك الهاشتاجات والأصوات").font(.headline).foregroundStyle(p.text)
+            ForEach(trends){ t in HStack{
+                VStack(alignment:.leading,spacing:2){
+                    Text(t.tags).font(.caption).foregroundStyle(.green)
+                    Text(t.sound).font(.caption).foregroundStyle(p.sub) }
+                Spacer()
+                Button("نسخ"){ UIPasteboard.general.string = "\(t.tags) \(t.cta)"; s.show("اتنسخت الهاشتاجات ودعوة التعليقات") }
+                    .font(.footnote.bold()) } }
+            Text("اقتراح محتوى: ابدأ بسؤال، اختم بطلب الجزء الثاني، وثبّت تعليق التصويت.").font(.caption).foregroundStyle(p.sub)
+        }}
         Button("إعادة التركيب التلقائي على فيديوهات اليوم"){ s.autoTrend(); s.show("اتركّب الترند تلقائيًا") }.font(.headline)
         CardView(index:6){ VStack(alignment:.leading,spacing:6){
             Text("أفضل وقت نشر (تقديري)").font(.headline).foregroundStyle(p.text)
@@ -595,7 +644,7 @@ struct ExploreView: View { @EnvironmentObject var s:Store; @Environment(\.palett
 // MARK: - More
 
 struct MoreView: View { @EnvironmentObject var s:Store; @Environment(\.palette) var p
-    @State var page = "المسلسلات والتصويت"; @State var comment = ""; @State var parts = 3
+    @State var page = "أنظمة المحتوى"; @State var comment = ""; @State var parts = 3
     @State var csvURL: URL?
     var reply: String {
         if comment.contains("الجزء") { return "الجزء التاني بكرة في نفس الميعاد 🔥" }
@@ -613,11 +662,22 @@ struct MoreView: View { @EnvironmentObject var s:Store; @Environment(\.palette) 
     var body: some View { ScrollView{ LazyVStack(spacing:14){
         Header(title:"المزيد")
         ScrollView(.horizontal,showsIndicators:false){ HStack{
-            ForEach(["المسلسلات والتصويت","التعليقات","الأداء","الدعم والإعدادات"],id:\.self){ name in
+            ForEach(["أنظمة المحتوى","المسلسلات والتصويت","التعليقات","الأداء","الدعم والإعدادات"],id:\.self){ name in
                 Button(name){ if s.motion { withAnimation(MotionCurve.bar){ page=name } } else { page=name } }
                     .font(.footnote.bold()).foregroundStyle(p.text).padding(10)
                     .background(page==name ? Color.blue.opacity(0.35) : p.card, in:Capsule()) } } }
-        if page == "المسلسلات والتصويت" {
+        if page == "أنظمة المحتوى" {
+            Text("\(contentSystems.count) نظام محتوى · اختر نظامًا ويتفتح في الاستوديو بسكربت جاهز للتعديل، ويتحفظ في مكتبتك")
+                .font(.subheadline).foregroundStyle(p.sub).frame(maxWidth:.infinity,alignment:.leading)
+            ForEach(Array(contentSystems.enumerated()),id:\.element.id){ i, system in
+                CardView(index:i+1){ HStack{
+                    VStack(alignment:.leading,spacing:2){
+                        Text(system.name).font(.headline).foregroundStyle(p.text)
+                        Text(system.about).font(.caption).foregroundStyle(p.sub) }
+                    Spacer()
+                    Button("استخدمه"){ s.useSystem(system) }.font(.footnote.bold())
+                }} }
+        } else if page == "المسلسلات والتصويت" {
             CardView{ VStack(alignment:.leading,spacing:8){
                 Text("مولّد مسلسل: \(s.selected.title)").font(.headline).foregroundStyle(p.text)
                 Stepper("عدد الأجزاء: \(parts)", value:$parts, in:2...5).foregroundStyle(p.text)
