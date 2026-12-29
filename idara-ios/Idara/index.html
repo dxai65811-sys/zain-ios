@@ -4898,12 +4898,23 @@ function animPerson(ctx,o){
   var waistW = (female ? 0.090 : child ? 0.090 : 0.105)*h*widthScale;
   var hipW = (female ? 0.115 : 0.110)*h*widthScale;
   var hipY = (o.hipY != null ? o.hipY : o.ground - legLen) + bob;
-  var hipX = o.x + trem + (walk ? Math.sin(o.phase||0)*0.012*h : 0);
+  var seated = (o.pose === "sit" || o.pose === "sit-talk");
+  var weightShift = seated ? Math.sin(t*0.55 + seed*3.1)*0.006*h
+                  : walk ? Math.sin(o.phase||0)*0.014*h
+                  : Math.sin(t*0.42 + seed*3.1)*0.010*h;
+  var hipX = o.x + trem + weightShift;
   var lean = (o.lean || 0)*h + (walk ? f*0.022*h : 0);
-  var shY = hipY - torso + (o.pose === "scared" ? -0.018*h : 0);
-  var shX = hipX + lean;
-  var nod = (o.nod ? Math.sin(t*2.6 + seed*5)*0.008*h : 0) + (o.mouth || 0)*0.005*h;
-  var headCX = shX + f*headR*0.22 + (o.headTilt || 0)*headR;
+  var speakLift = (o.mouth || 0)*0.006*h;
+  var shY = hipY - torso + (o.pose === "scared" ? -0.018*h : 0) - speakLift;
+  /* shoulders counter-sway against the hips; head lags behind both */
+  var shX = hipX + lean - weightShift*0.55
+          + Math.sin(t*1.7 + seed*2.7 - 0.6)*0.003*h;
+  var nod = (o.nod ? Math.sin(t*2.6 + seed*5)*0.008*h : 0)
+          + (o.mouth || 0)*Math.sin(t*7.3 + seed)*0.004*h;
+  var headLag = walk ? -Math.sin((o.phase||0)-0.7)*0.010*h
+                      : -weightShift*0.35;
+  var headCX = shX + f*headR*0.22 + (o.headTilt || 0)*headR + headLag
+             + Math.sin(t*0.9 + seed*4.2)*0.004*h;
   var headCY = shY - headR*1.42 + nod;
   var lightSide = 1; /* lantern / moon light from frame-right */
   /* soft contact shadow, stretched away from the light */
@@ -4957,8 +4968,10 @@ function animPerson(ctx,o){
     ctx.quadraticCurveTo(shX,shY-0.055*h-chestLift,shX+shoulderW*0.52,shY-0.042*h-chestLift);
     ctx.quadraticCurveTo(shX+shoulderW*0.98,shY-0.020*h-chestLift,shX+shoulderW-inset,shY+0.055*h);
     ctx.quadraticCurveTo(shX+shoulderW*0.92,shY+torso*0.42,shX+waistW,hipY-0.02*h);
-    ctx.quadraticCurveTo(shX+hemW,hemY-0.03*h,shX+hemW*0.96,hemY);
-    ctx.quadraticCurveTo(shX,hemY+0.022*h,shX-hemW*0.96,hemY);
+    var hemSway = (walk ? Math.sin((o.phase||0)-1.1)*0.016*h
+                        : Math.sin(t*1.35 + seed*2.2)*0.007*h) * (robe ? 1.5 : 0.7);
+    ctx.quadraticCurveTo(shX+hemW,hemY-0.03*h,shX+hemW*0.96+hemSway,hemY);
+    ctx.quadraticCurveTo(shX+hemSway,hemY+0.022*h,shX-hemW*0.96+hemSway,hemY);
     ctx.quadraticCurveTo(shX-hemW,hemY-0.03*h,shX-waistW,hipY-0.02*h);
     ctx.quadraticCurveTo(shX-shoulderW*0.92,shY+torso*0.42,shX-shoulderW+inset,shY+0.055*h);
     ctx.closePath();
@@ -5081,9 +5094,11 @@ function animPerson(ctx,o){
       handAngle = f*1.25;
     } else if((o.pose === "talk" || o.pose === "sit-talk") && isGesture){
       var base = o.pose === "sit-talk" ? 0.16*h : 0.11*h;
-      hx = shX + f*0.25*h + Math.sin(t*2.9 + seed*2)*0.040*h*gestureAmp;
-      hy = shY + base + Math.cos(t*3.9 + seed)*0.050*h*gestureAmp;
-      ex = shX + side*0.225*h; ey = shY + 0.215*h;
+      hx = shX + f*0.25*h + Math.sin(t*2.9 + seed*2)*0.048*h*gestureAmp;
+      hy = shY + base + Math.cos(t*3.9 + seed)*0.058*h*gestureAmp
+         - (o.mouth || 0)*0.02*h;
+      ex = shX + side*0.225*h + Math.sin(t*2.9 + seed*2 - 0.9)*0.020*h*gestureAmp;
+      ey = shY + 0.215*h + Math.cos(t*3.9 + seed - 0.9)*0.018*h*gestureAmp;
       handAngle = -0.5; spread = true;
     } else if(o.cane && isGesture){
       hx = shX + f*0.19*h; hy = shY + 0.28*h;
@@ -5285,7 +5300,8 @@ function animPerson(ctx,o){
   /* ---- face features ---- */
   var blinkCycle = animFract(t/4.3 + seed*0.37);
   var blink = blinkCycle < 0.028 ? Math.sin(blinkCycle/0.028*Math.PI) : 0;
-  var look = (o.look || 0)*headR*0.16;
+  var look = ((o.look || 0) + Math.sin(t*0.63 + seed*5.3)*0.35
+             + Math.sin(t*1.71 + seed)*0.12)*headR*0.16;
   var eyeY = headCY - headR*0.10;
   var eyes = profile ? [f*0.40] : [-0.37,0.37];
   eyes.forEach(function(exo){
@@ -5326,7 +5342,8 @@ function animPerson(ctx,o){
     ctx.quadraticCurveTo(exx,eyeY-headR*0.24,exx+headR*0.17,eyeY-headR*0.16);
     ctx.stroke();
     /* brow: tapered, expressive */
-    var browY = eyeY - headR*(o.brow === "scared" ? 0.46 : 0.38);
+    var browY = eyeY - headR*(o.brow === "scared" ? 0.46 : 0.38)
+              - (o.mouth || 0)*headR*0.05*Math.max(0,Math.sin(t*3.7 + seed));
     var inner = exo < 0 ? 1 : -1;
     var tilt = o.brow === "scared" ? inner*headR*0.13
              : o.brow === "happy" ? -headR*0.03 : inner*headR*0.02;
@@ -5384,9 +5401,13 @@ function animPerson(ctx,o){
   var mouth = animClamp(o.mouth || 0,0,1);
   var mx = headCX + (profile ? f*headR*0.52 : 0);
   var my = headCY + headR*(o.beard ? 0.60 : 0.66);
-  var mw = headR*(profile ? 0.24 : 0.335);
+  var viseme = mouth > 0.08
+    ? 0.78 + 0.30*Math.abs(Math.sin(t*5.1 + seed*3.3)) : 1;
+  var mw = headR*(profile ? 0.24 : 0.335)*viseme;
+  var jaw = mouth*headR*0.10;
+  my += jaw*0.5;
   if(mouth > 0.08){
-    var mh = headR*(0.05 + mouth*0.30);
+    var mh = headR*(0.05 + mouth*0.30) + jaw;
     ctx.fillStyle = "#4a1712";
     ctx.beginPath();
     ctx.moveTo(mx-mw,my);
