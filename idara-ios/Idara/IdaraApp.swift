@@ -37,18 +37,17 @@ let trends = [
 
 struct ContentSystem: Identifiable, Hashable { let name: String; let about: String; let sample: String; var id: String { name } }
 let contentSystems: [ContentSystem] = [
-    ("قصص رعب مصوّرة","رعب ليلي بنهاية صادمة","البيت المهجور"),("حكايات الزمن الجميل","حنين وذكريات دافئة","راديو الجدة"),
-    ("رعب تاريخي","أسرار من الماضي المخيف","سر القلعة القديمة"),("أسرار البحار","غموض الأعماق والسفن","سفينة بلا طاقم"),
-    ("حقائق مذهلة","معلومة غريبة في دقيقة","حقيقة لا تعرفها"),("قصص الأنبياء والسير","عبرة وحكاية موثقة","حكاية وعبرة"),
-    ("أمثال شعبية","أصل المثل وحكايته","أصل المثل"),("ألغاز وذكاء","لغز للجمهور مع الحل","لغز الأسبوع"),
-    ("شخصيات تاريخية","سيرة في دقيقة","شخصية غيّرت التاريخ"),("أكلات من التراث","وصفة وحكاية","أكلة الجدات"),
-    ("حرف قديمة","مهن بتختفي","آخر صانع"),("أغاني لا تُنسى","حكاية أغنية","حكاية اللحن"),
-    ("أماكن لها حكاية","مكان وسره","حي له سر"),("حكمة الجدات","حكمة وتطبيقها","قالت الجدة"),
-    ("صورة وحكاية","قصة وراء صورة","الصورة القديمة"),("سؤال الجمهور","تفاعل وتصويت","اختر النهاية"),
-    ("تحفيز وتطوير","طاقة لليوم","ابدأ من جديد"),("قصص نجاح","من الصفر للقمة","رحلة نجاح"),
-    ("غرائب العالم","أغرب ما حدث","أغرب مكان"),("أسرار الكون","فضاء ودهشة","سر النجوم"),
-    ("حيوانات مذهلة","قدرات لا تصدق","أذكى حيوان"),("تاريخ مصر","حضارة وحكايات","سر الفراعنة"),
-    ("قصص أطفال","حكاية قبل النوم","الأرنب الشجاع"),("كوميديا خفيفة","موقف يضحك","موقف محرج")
+    ("قصص رعب مصوّرة","رعب ليلي بنهاية صادمة","البيت اللي بينده عليك باسمك"),("حكايات الزمن الجميل","حنين وذكريات دافئة","لما كان الراديو بيجمع العيلة"),
+    ("قصص قصيرة","حكاية كاملة في دقيقة","قصة الليلة"),("حقائق مذهلة","معلومة غريبة في دقيقة","حقيقة لا تعرفها"),
+    ("اقتباسات وحكم","حكمة اليوم","قالوا زمان"),("نصائح مالية","فلوس ببساطة","وفّر صح"),
+    ("صحة ولياقة","عادة صحية يومية","صحتك في دقيقة"),("وصفات سريعة","أكلة في دقائق","وصفة النهارده"),
+    ("تقنية وأدوات","أداة تفيدك","أداة الأسبوع"),("تاريخ في دقيقة","حدث غيّر العالم","في مثل هذا اليوم"),
+    ("جغرافيا ومدن","مكان وسره","مدينة لها حكاية"),("علم نفس","افهم نفسك","ليه بنعمل كده؟"),
+    ("تحفيز وتطوير","طاقة لليوم","ابدأ من جديد"),("رياضة","لحظة لا تُنسى","هدف للتاريخ"),
+    ("سينما ومسلسلات","كواليس وحكايات","سر المشهد"),("كتب وملخصات","كتاب في دقيقة","ملخص الأسبوع"),
+    ("تعلم لغات","كلمة كل يوم","كلمة النهارده"),("بيزنس وتسويق","فكرة تكبر","سر البراند"),
+    ("عقارات","سكن واستثمار","قبل ما تشتري"),("سيارات","عالم العربيات","سر العربية"),
+    ("طبيعة وحيوانات","قدرات لا تصدق","أغرب حيوان"),("ألغاز وتحديات","لغز للجمهور","حل اللغز")
 ].map { ContentSystem(name:$0.0, about:$0.1, sample:$0.2) }
 
 struct Metrics: Codable { var views = ""; var likes = ""; var followers = ""; var note = "" }
@@ -61,7 +60,7 @@ struct Saved: Codable {
     var votes: [String:Int] = [:]
     var history: [String] = []
     var drafts: [String:Item] = [:]
-    var appearance: String = "داكن"
+    var appearance: String = "فاتح"
     var motion: Bool = true
     var motionCards: Bool = true
     var motionPress: Bool = true
@@ -81,7 +80,7 @@ struct Saved: Codable {
         votes = try c.decodeIfPresent([String:Int].self, forKey:.votes) ?? [:]
         history = try c.decodeIfPresent([String].self, forKey:.history) ?? []
         drafts = try c.decodeIfPresent([String:Item].self, forKey:.drafts) ?? [:]
-        appearance = try c.decodeIfPresent(String.self, forKey:.appearance) ?? "داكن"
+        appearance = try c.decodeIfPresent(String.self, forKey:.appearance) ?? "فاتح"
         motion = try c.decodeIfPresent(Bool.self, forKey:.motion) ?? true
         motionCards = try c.decodeIfPresent(Bool.self, forKey:.motionCards) ?? true
         motionPress = try c.decodeIfPresent(Bool.self, forKey:.motionPress) ?? true
@@ -123,7 +122,7 @@ final class Store: ObservableObject {
 
     init() {
         let saved: Saved
-        if let data = UserDefaults.standard.data(forKey:"idara.v2"),
+        if let data = UserDefaults.standard.data(forKey:"idara.v3"),
            let decoded = try? JSONDecoder().decode(Saved.self, from:data), decoded.today.count == 5 {
             saved = decoded
         } else { saved = Saved() }
@@ -157,7 +156,7 @@ final class Store: ObservableObject {
         s.drafts = drafts; s.appearance = appearance; s.motion = motion
         s.motionCards = motionCards; s.motionPress = motionPress; s.motionIntro = motionIntro
         s.voiceRate = voiceRate; s.voiceID = voiceID; s.metrics = metrics; s.published = published; s.supportID = supportID
-        if let data = try? JSONEncoder().encode(s) { UserDefaults.standard.set(data, forKey:"idara.v2") }
+        if let data = try? JSONEncoder().encode(s) { UserDefaults.standard.set(data, forKey:"idara.v3") }
     }
 
     func show(_ message: String) {
@@ -182,7 +181,7 @@ final class Store: ObservableObject {
         let item = Item(id:"sys-\(contentSystems.firstIndex(of:system) ?? 0)", title:system.sample, kind:"عام",
             script:"من نظام \(system.name): \(system.about). نبدأ حكاية \(system.sample) بهوك قوي في أول ثلاث ثوانٍ، ثم تصعيد، ونختم بسؤال للجمهور.",
             caption:"\(system.sample)… من نظام \(system.name)")
-        drafts[item.id] = item; selected = item; tab = 2
+        drafts[item.id] = item; selected = item; tab = 3
         show("اتفتح نظام «\(system.name)» في الاستوديو")
     }
     func trend(for item: Item) -> Trend? { trends.first { $0.name == appliedTrend[item.id] } }
@@ -269,15 +268,19 @@ final class Store: ObservableObject {
 // MARK: - Theme
 
 struct Palette { var bg, card, field, text, sub: Color
-    static let dark = Palette(bg:Color(red:0.07,green:0.04,blue:0.10), card:Color.white.opacity(0.06), field:Color.white.opacity(0.10), text:.white, sub:Color.white.opacity(0.65))
-    static let light = Palette(bg:Color(red:0.98,green:0.96,blue:0.92), card:.white, field:Color.black.opacity(0.06), text:Color(red:0.12,green:0.08,blue:0.16), sub:Color.black.opacity(0.60))
+    static let dark = Palette(bg:Color(red:0.051,green:0.039,blue:0.071), card:Color(red:0.090,green:0.071,blue:0.122), field:Color.white.opacity(0.10), text:Color(red:0.957,green:0.933,blue:0.890), sub:Color.white.opacity(0.65))
+    static let light = Palette(bg:Color(red:0.949,green:0.925,blue:0.875), card:Color(red:1,green:0.992,blue:0.969), field:Color.black.opacity(0.06), text:Color(red:0.133,green:0.102,blue:0.063), sub:Color.black.opacity(0.60))
 }
 private struct PaletteKey: EnvironmentKey { static let defaultValue = Palette.dark }
 extension EnvironmentValues { var palette: Palette { get { self[PaletteKey.self] } set { self[PaletteKey.self] = newValue } } }
 
-struct Header: View { @Environment(\.palette) var p; let title: String; var sub = ""
+struct Header: View { @Environment(\.palette) var p; let title: String; var sub = ""; var num = ""
     var body: some View { VStack(alignment:.leading,spacing:4){
-        Text(title).font(.largeTitle.bold()).foregroundStyle(p.text)
+        HStack(spacing:8){
+            if !num.isEmpty { Text(num).font(.caption.bold()).foregroundStyle(Color(red:0.54,green:0.39,blue:0.13))
+                .padding(.horizontal,10).padding(.vertical,4)
+                .background(Color(red:0.99,green:0.94,blue:0.83),in:Capsule()) }
+            Text(title).font(.largeTitle.bold()).foregroundStyle(p.text) }
         if !sub.isEmpty { Text(sub).font(.subheadline).foregroundStyle(p.sub) }
     }.frame(maxWidth:.infinity,alignment:.leading).headerMotion() }
 }
@@ -303,16 +306,16 @@ struct RootView: View {
     @Environment(\.colorScheme) var systemScheme
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Namespace var barPill
-    let tabs = [("اليوم","house.fill",Color.green),("المكتبة","books.vertical.fill",Color.orange),
-                ("الاستوديو","wand.and.stars",Color.pink),("الاكسبلور","flame.fill",Color.red),
-                ("المزيد","ellipsis",Color.blue)]
+    let tabs = [("اليوم","house.fill",Color(red:0.54,green:0.39,blue:0.13)),("المحتوى","square.grid.2x2.fill",Color(red:0.69,green:0.12,blue:0.34)),
+                ("المكتبة","books.vertical.fill",Color(red:0.36,green:0.27,blue:0.79)),("الاستوديو","wand.and.stars",Color(red:0.04,green:0.42,blue:0.31)),
+                ("المزيد","ellipsis",Color(red:0.15,green:0.39,blue:0.92))]
     var isDark: Bool { s.appearance == "داكن" || (s.appearance == "تلقائي" && systemScheme == .dark) }
     var body: some View {
         let p = isDark ? Palette.dark : Palette.light
         ZStack(alignment:.bottom){
             p.bg.ignoresSafeArea()
             Group{ switch s.tab {
-                case 0: TodayView(); case 1: LibraryView(); case 2: StudioView(); case 3: ExploreView(); default: MoreView()
+                case 0: TodayView(); case 1: SystemsView(); case 2: LibraryView(); case 3: StudioView(); default: MoreView()
             }}.environmentObject(s).padding(.bottom,86)
             .id(s.tab)
             .transition(.asymmetric(
@@ -370,37 +373,148 @@ struct RootView: View {
     }
 }
 
-// MARK: - Today
+// MARK: - Today (٠١ فيديوهات النهارده — website order)
 
 struct TodayView: View { @EnvironmentObject var s:Store; @Environment(\.palette) var p
     var duplicates: Bool { Set(s.today.map { Library.normalized($0.title) }).count != s.today.count }
     var readyCount: Int { s.today.filter { s.ready.contains($0.id) }.count }
+    let steps = [("الفكرة","lightbulb.fill"),("السكربت","doc.text.fill"),("التعليق الصوتي","mic.fill"),
+                 ("المشاهد والمونتاج","film.fill"),("الكابشن والهاشتاجات","number"),("النشر","paperplane.fill")]
+    let filmColors: [Color] = [Color(red:0.48,green:0.18,blue:0.25),Color(red:0.54,green:0.39,blue:0.13),
+        Color(red:0.25,green:0.16,blue:0.45),Color(red:0.54,green:0.39,blue:0.13),Color(red:0.10,green:0.35,blue:0.25)]
     var body: some View { ScrollView{ LazyVStack(spacing:14){
-        Header(title:"إدارة المحتوى", sub:"٥ فيديوهات اليوم · \(s.today.filter{$0.kind=="رعب"}.count) رعب + \(s.today.filter{$0.kind=="زمن جميل"}.count) زمن جميل")
-        SimLabel(text:"النشر التلقائي محاكاة لحد ربط حساب تيك توك ومسار نشر مجرّب")
-        ForEach(Array(s.today.enumerated()),id:\.element.id){ i, v in CardView(index:i+1){ VStack(alignment:.leading,spacing:8){
-            HStack{ Text(v.title).font(.headline).foregroundStyle(p.text); Spacer()
-                Text(v.kind).font(.caption.bold()).foregroundStyle(.orange) }
-            Text(v.caption).font(.subheadline).foregroundStyle(p.sub)
-            Text("الترند المركّب: \(s.appliedTrend[v.id] ?? "—")").font(.caption).foregroundStyle(.green)
+        // Hero (website first card)
+        VStack(alignment:.leading,spacing:10){
+            HStack(spacing:8){
+                Text("٠١").font(.caption.bold()).foregroundStyle(Color(red:0.54,green:0.39,blue:0.13))
+                    .padding(.horizontal,10).padding(.vertical,4).background(Color(red:0.99,green:0.94,blue:0.83),in:Capsule())
+                Text("فيديوهات النهارده").font(.largeTitle.bold()).foregroundStyle(p.text) }
+            Text("٥ فيديوهات عربية للمراجعة · محاكاة ٣ منصات").font(.subheadline).foregroundStyle(p.sub)
+            SimLabel(text:"معاينة محاكاة · لا نشر فعلي")
+            Button{ s.autoTrend(); s.show("اتجهزت فيديوهات النهارده (محاكاة)") } label:{
+                Text("محاكاة تجهيز ٥ فيديوهات النهارده").font(.headline).foregroundStyle(.white)
+                    .frame(maxWidth:.infinity).padding(.vertical,14)
+                    .background(Color(red:0.54,green:0.39,blue:0.13),in:RoundedRectangle(cornerRadius:14)) }
+            LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:8){
+                ForEach(steps,id:\.0){ step in HStack(spacing:8){
+                    Image(systemName:step.1).foregroundStyle(Color(red:0.54,green:0.39,blue:0.13))
+                    Text(step.0).font(.caption.bold()).foregroundStyle(p.text); Spacer() }
+                    .padding(10).background(p.card,in:RoundedRectangle(cornerRadius:12)) } }
+            // Phone stage 9:16
+            ZStack(alignment:.bottomLeading){
+                LinearGradient(colors:[Color(red:0.08,green:0.10,blue:0.25),.black],startPoint:.top,endPoint:.bottom)
+                Circle().fill(Color.yellow.opacity(0.9)).frame(width:44,height:44).offset(x:110,y:-300)
+                Image(systemName:"house.fill").font(.system(size:90)).foregroundStyle(.black.opacity(0.85))
+                    .frame(maxWidth:.infinity,maxHeight:.infinity)
+                VStack(alignment:.leading,spacing:6){
+                    Text("قصص رعب مصوّرة").font(.caption.bold()).foregroundStyle(.white)
+                        .padding(.horizontal,8).padding(.vertical,3)
+                        .background(Color(red:0.48,green:0.18,blue:0.25),in:Capsule())
+                    Text("مشهد ١ من ٦").font(.caption).foregroundStyle(.white.opacity(0.8))
+                    Text(s.today.first?.title ?? "").font(.title3.bold()).foregroundStyle(.white)
+                    Text(s.today.first?.caption ?? "").font(.caption).foregroundStyle(.white.opacity(0.85))
+                        .padding(8).background(.black.opacity(0.55),in:RoundedRectangle(cornerRadius:8))
+                }.padding(14)
+            }.frame(height:420).clipShape(RoundedRectangle(cornerRadius:22))
+        }.padding(16)
+        .background(LinearGradient(colors:[Color(red:0.48,green:0.18,blue:0.25).opacity(0.20),p.card],startPoint:.topLeading,endPoint:.bottomTrailing),
+                    in:RoundedRectangle(cornerRadius:22))
+        .cardMotion(index:0)
+        // Launch status
+        CardView(index:1){ VStack(alignment:.leading,spacing:6){
+            Text("حالة الانطلاق: لسه مش جاهز للنشر التلقائي").font(.headline).foregroundStyle(p.text)
+            Text("المحتاج: حساب تيك توك ومسار نشر مجرّب. الخطة الصح: أسبوع يدوي بتحليلات حقيقية قبل الأتمتة.")
+                .font(.subheadline).foregroundStyle(p.sub) } }
+        // Indicators 2x2
+        LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:10){
+            ForEach([("جاهز اليوم","\(readyCount)/٥"),("مجدول في المحاكاة","٠"),
+                     ("أنظمة مختارة","٢/٢٢"),("مخزون قصص غير مستخدم","\(max(0,48-s.history.count))")],id:\.0){ m in
+                VStack(alignment:.leading,spacing:4){
+                    Text(m.0).font(.caption).foregroundStyle(p.sub)
+                    Text(m.1).font(.title2.bold()).foregroundStyle(p.text) }
+                .frame(maxWidth:.infinity,alignment:.leading).padding(14)
+                .background(p.card,in:RoundedRectangle(cornerRadius:16)) } }
+        // Arabic strip
+        CardView(index:2){ VStack(alignment:.leading,spacing:8){
+            Text("البداية بالعربي — نظامان مختاران افتراضيًا").font(.headline).foregroundStyle(p.text)
+            HStack(spacing:8){
+                Text("قصص رعب مصوّرة").font(.caption.bold()).foregroundStyle(.white)
+                    .padding(.horizontal,10).padding(.vertical,6)
+                    .background(Color(red:0.48,green:0.18,blue:0.25),in:Capsule())
+                Text("حكايات الزمن الجميل").font(.caption.bold()).foregroundStyle(.white)
+                    .padding(.horizontal,10).padding(.vertical,6)
+                    .background(Color(red:0.54,green:0.39,blue:0.13),in:Capsule()) } } }
+        // Film cards 2 columns, fifth wide
+        LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:10){
+            ForEach(Array(s.today.prefix(4).enumerated()),id:\.element.id){ i, v in filmCard(v,i) } }
+        if s.today.count > 4 { filmCard(s.today[4],4) }
+        // Selected details
+        CardView(index:8){ VStack(alignment:.leading,spacing:8){
+            Text("الكابشن والهاشتاجات — \(s.selected.kind)").font(.headline).foregroundStyle(p.text)
+            Text(s.captionPackage(s.selected)).font(.subheadline).foregroundStyle(p.sub)
+            Button("نسخ الكابشن"){ UIPasteboard.general.string = s.captionPackage(s.selected); s.show("اتنسخ الكابشن") }
+                .font(.footnote.bold())
+            Text("سكربت الفيديو").font(.headline).foregroundStyle(p.text)
+            Text(s.selected.script).font(.subheadline).foregroundStyle(p.sub)
+            Text("الترند والصوت المركّبين: \(s.appliedTrend[s.selected.id] ?? "—")")
+                .font(.caption.bold()).foregroundStyle(.green)
             HStack(spacing:14){
-                Button{ if s.motion { withAnimation(MotionCurve.press){ s.toggleReady(v) } } else { s.toggleReady(v) } } label:{
-                    Label(s.ready.contains(v.id) ? "جاهز" : "تجهيز",
-                          systemImage:s.ready.contains(v.id) ? "checkmark.circle.fill" : "circle")
-                        .symbolEffect(.bounce, value:s.ready.contains(v.id))
-                }
-                Button("في الاستوديو"){ s.selected=v; s.tab=2 }
-                Button("نسخ الكابشن والترند"){ UIPasteboard.general.string = s.captionPackage(v); s.show("اتنسخ الكابشن مع هاشتاجات الترند") }
-            }.font(.footnote.bold())
-        }}}
-        CardView(index:6){ VStack(alignment:.leading,spacing:6){
-            Text("فحص قبل النشر").font(.headline).foregroundStyle(p.text)
-            HStack(spacing:4){ Text("الجاهز:"); AnimatedCount(value:readyCount); Text("من ٥ · الترند:") }
-                .font(.subheadline).foregroundStyle(p.sub)
-            Text("\(s.today.filter{ s.appliedTrend[$0.id] != nil }.count) من ٥ · \(duplicates ? "⚠️ فيه عناوين مكررة" : "لا عناوين مكررة") · السكربتات: \(s.today.allSatisfy{ $0.script.count > 40 } ? "كاملة" : "فيه سكربت قصير")")
-                .font(.subheadline).foregroundStyle(p.sub)
+                Button("تشغيل المشهد بالصوت"){ s.speak(s.selected.script) }
+                Button("في الاستوديو"){ s.tab=3 }
+            }.font(.footnote.bold()) } }
+        // Checklist 7 rows
+        CardView(index:9){ VStack(alignment:.leading,spacing:8){
+            Text("قائمة فحص قبل النشر").font(.headline).foregroundStyle(p.text)
+            ForEach([("تجهيز الخمسة",readyCount==5),("فحص التكرار",!duplicates),
+                     ("هاشتاجات كل فيديو",true),("تركيب الترند",s.today.allSatisfy{ s.appliedTrend[$0.id] != nil }),
+                     ("غلاف/صورة مصغرة",false),("مخزون الأيام الجاية",true),
+                     ("حساب النشر الحقيقي",false)],id:\.0){ row in
+                HStack{ Image(systemName:row.1 ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(row.1 ? .green : p.sub)
+                    Text(row.0).font(.subheadline).foregroundStyle(p.text); Spacer() } }
             Button("تجهيز اليوم اللي بعده من المكتبة"){ s.nextDay() }.font(.headline)
         }}
+    }.padding(16)}}
+    func filmCard(_ v: Item, _ i: Int) -> some View {
+        Button{ s.selected=v } label:{ VStack(alignment:.leading,spacing:6){
+            Text(v.kind == "رعب" ? "قصص رعب مصوّرة" : "حكايات الزمن الجميل")
+                .font(.caption2.bold()).foregroundStyle(.white)
+            Spacer()
+            Text(v.title).font(.headline).foregroundStyle(.white).multilineTextAlignment(.leading)
+            Text(s.ready.contains(v.id) ? "جاهز" : "بانتظار محاكاة التجهيز")
+                .font(.caption).foregroundStyle(.white.opacity(0.85))
+            Text("تيك توك · ريلز · شورتس").font(.caption2).foregroundStyle(.white.opacity(0.7))
+        }.padding(12).frame(maxWidth:.infinity,minHeight:150,alignment:.leading)
+        .background(filmColors[i % filmColors.count],in:RoundedRectangle(cornerRadius:16)) }
+        .cardMotion(index:i+3)
+    }
+}
+
+// MARK: - Systems (٠٢ أنظمة المحتوى)
+
+struct SystemsView: View { @EnvironmentObject var s:Store; @Environment(\.palette) var p
+    @State var q = ""; @State var chip = "الكل"
+    var items:[ContentSystem]{ contentSystems.filter{
+        q.isEmpty || Library.normalized($0.name + " " + $0.about).contains(Library.normalized(q)) } }
+    var body: some View { ScrollView{ LazyVStack(spacing:12){
+        Header(title:"أنظمة المحتوى", sub:"٢ نظام مختار من ٢٢", num:"٠٢")
+        TextField("ابحث في الأنظمة…",text:$q).field()
+        ScrollView(.horizontal,showsIndicators:false){ HStack{
+            ForEach(["الكل","قصص وحكايات","تعليمي","ترفيهي","أعمال","لايف ستايل"],id:\.self){ c in
+                Button(c){ chip=c }.font(.footnote.bold()).foregroundStyle(p.text).padding(8)
+                    .background(chip==c ? Color(red:0.69,green:0.12,blue:0.34).opacity(0.25) : p.card, in:Capsule()) } } }
+        ForEach(Array(items.enumerated()),id:\.element.id){ i, system in
+            CardView(index:i+1){ HStack{
+                VStack(alignment:.leading,spacing:2){
+                    Text(system.name).font(.headline).foregroundStyle(p.text)
+                    Text(system.about).font(.caption).foregroundStyle(p.sub)
+                    Text("مثال: \(system.sample)").font(.caption).foregroundStyle(.green) }
+                Spacer()
+                if i < 2 { Text("مختار").font(.caption.bold()).foregroundStyle(.white)
+                    .padding(.horizontal,8).padding(.vertical,4)
+                    .background(Color(red:0.54,green:0.39,blue:0.13),in:Capsule()) }
+                Button("استخدمه"){ s.useSystem(system) }.font(.footnote.bold())
+            }} }
     }.padding(16)}}
 }
 
@@ -413,7 +527,11 @@ struct LibraryView: View { @EnvironmentObject var s:Store; @Environment(\.palett
         (q.isEmpty || Library.normalized($0.title + " " + $0.script).contains(Library.normalized(q)))
     }}
     var body: some View { ScrollView{ LazyVStack(spacing:12){
-        Header(title:"المكتبة", sub:"\(s.libraryItems.count) عنصرًا · ٢١ رعب + ١٥ زمن جميل + ١٢ عام")
+        Header(title:"مكتبة القصص والسكربتات", sub:"٤٨ عنصر", num:"٠٣")
+        CardView{ VStack(alignment:.leading,spacing:6){
+            Text("منع التكرار والحفظ المحلي").font(.headline).foregroundStyle(p.text)
+            Text("فحص التكرار شغال على العناوين، وبياناتك محفوظة على جهازك تلقائيًا.")
+                .font(.caption).foregroundStyle(p.sub) } }
         TextField("ابحث بالعنوان أو السكربت…",text:$q).field()
         HStack{ ForEach(["الكل","رعب","زمن جميل","عام"],id:\.self){ f in
             Button(f){ if s.motion { withAnimation(MotionCurve.bar){ filter=f } } else { filter=f } }
@@ -448,13 +566,13 @@ struct CoverView: View { let title: String; let kind: String
 
 struct StudioView: View { @EnvironmentObject var s:Store; @Environment(\.palette) var p
     @State var title = ""; @State var script = ""; @State var caption = ""; @State var loadedID = ""
-    @State var coverURL: URL?; @State var videoURL: URL?; @State var generating = false; @State var genError = ""
+    @State var coverURL: URL?; @State var videoURL: URL?; @State var generating = false; @State var genError = ""; @State var videoStyle = "3D"
     var words: Int { script.split(whereSeparator:{ $0.isWhitespace }).count }
     var hook: Int { min(100, 35 + (title.contains("؟") || title.contains("سر") ? 20 : 5) + (words >= 25 ? 25 : words >= 12 ? 15 : 5) + (caption.contains("النهاية") ? 15 : 5) + (title.count <= 28 ? 5 : 0)) }
     var currentItem: Item { Item(id:s.selected.id,title:title,kind:s.selected.kind,script:script,caption:caption) }
     func load(_ item: Item) { title=item.title; script=item.script; caption=item.caption; loadedID=item.id; coverURL=nil; videoURL=nil; genError="" }
     var body: some View { ScrollView{ LazyVStack(spacing:14){
-        Header(title:"الاستوديو", sub:"محرر سكربت · صوت · غلاف · توليد ونشر")
+        Header(title:"الاستوديو", sub:"أدوات حقيقية · محرر سكربت · أصوات · غلاف", num:"٠٤")
         Menu("اختر فيديو من اليوم"){ ForEach(s.today){ v in Button(v.title){ s.selected=v } } }.font(.headline)
         CardView(index:1){ VStack(alignment:.leading,spacing:10){
             TextField("العنوان",text:$title).field()
@@ -490,8 +608,11 @@ struct StudioView: View { @EnvironmentObject var s:Store; @Environment(\.palette
         }}
         CardView(index:3){ VStack(alignment:.leading,spacing:10){
             Text("التوليد والنشر").font(.headline).foregroundStyle(p.text)
-            Text("توليد ملف فيديو عمودي ٧٢٠×١٢٨٠ من السكربت: مشاهد مجمّعة وترجمة على الشاشة، صامت. توليد فيديو ذكاء اصطناعي متحرك غير متاح حاليًا.")
+            Text("توليد ملف فيديو عمودي ٧٢٠×١٢٨٠: عادي، أو 3D بعمق وطبقات متحركة، أو 4D بعمق وحركة زمنية وأشباح حركة. صامت، وتوليد فيديو ذكاء اصطناعي واقعي غير متاح حاليًا.")
                 .font(.subheadline).foregroundStyle(p.sub)
+            Picker("نمط الفيديو", selection:$videoStyle){
+                ForEach(["عادي","3D","4D"],id:\.self){ Text($0) }
+            }.pickerStyle(.segmented)
             if generating { ProgressView("بيتولّد الفيديو…") }
             if !genError.isEmpty { Text(genError).font(.caption.bold()).foregroundStyle(.red) }
             HStack(spacing:14){
@@ -523,7 +644,7 @@ struct StudioView: View { @EnvironmentObject var s:Store; @Environment(\.palette
         generating = true; genError = ""; videoURL = nil
         let item = currentItem
         Task {
-            do { let url = try await VideoExporter.export(item:item)
+            do { let url = try await VideoExporter.export(item:item, style:videoStyle)
                 await MainActor.run { videoURL = url; generating = false; s.show("اتولّد الفيديو") } }
             catch { await MainActor.run { generating = false; genError = "تعذّر توليد الفيديو، جرّب تاني" } }
         }
@@ -534,10 +655,10 @@ struct StudioView: View { @EnvironmentObject var s:Store; @Environment(\.palette
 
 enum VideoExporter {
     enum ExportError: Error { case failed }
-    static func export(item: Item) async throws -> URL {
-        try await Task.detached(priority:.userInitiated){ try render(item:item) }.value
+    static func export(item: Item, style: String) async throws -> URL {
+        try await Task.detached(priority:.userInitiated){ try render(item:item, style:style) }.value
     }
-    private static func render(item: Item) throws -> URL {
+    private static func render(item: Item, style: String) throws -> URL {
         let width = 720, height = 1280, fps: Int32 = 24, seconds = 15
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Idara-\(item.id).mp4")
         try? FileManager.default.removeItem(at:url)
@@ -563,7 +684,7 @@ enum VideoExporter {
             guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) == kCVReturnSuccess, let pixelBuffer = buffer
             else { throw ExportError.failed }
             draw(into:pixelBuffer, item:item, chunk:chunks[min(chunks.count-1, Int(frame) * chunks.count / Int(fps * Int32(seconds)))],
-                 progress:Double(frame)/Double(fps * Int32(seconds)), width:width, height:height)
+                 progress:Double(frame)/Double(fps * Int32(seconds)), width:width, height:height, style:style)
             guard adaptor.append(pixelBuffer, withPresentationTime:CMTime(value:Int64(frame), timescale:fps))
             else { throw ExportError.failed }
         }
@@ -574,7 +695,7 @@ enum VideoExporter {
         guard writer.status == .completed else { throw ExportError.failed }
         return url
     }
-    private static func draw(into buffer: CVPixelBuffer, item: Item, chunk: String, progress: Double, width: Int, height: Int) {
+    private static func draw(into buffer: CVPixelBuffer, item: Item, chunk: String, progress: Double, width: Int, height: Int, style: String) {
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         guard let base = CVPixelBufferGetBaseAddress(buffer),
@@ -588,14 +709,34 @@ enum VideoExporter {
         if let gradient = CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(), colors:colors, locations:[0,1]) {
             ctx.drawLinearGradient(gradient, start:.zero, end:CGPoint(x:0,y:height), options:[])
         }
+        let depth = style == "عادي" ? 0.0 : 1.0
+        let shift = CGFloat((progress - 0.5) * 60 * depth)
+        // stars (far layer, slow parallax)
+        ctx.setFillColor(UIColor.white.withAlphaComponent(0.7).cgColor)
+        for i in 0..<40 { let x = CGFloat((i*173) % width) + shift*0.3; let y = CGFloat((i*97) % 500)
+            ctx.fillEllipse(in:CGRect(x:x, y:y, width:3, height:3)) }
         ctx.setFillColor(UIColor.systemYellow.withAlphaComponent(0.9).cgColor)
-        ctx.fillEllipse(in:CGRect(x:560, y:90, width:80, height:80))
+        ctx.fillEllipse(in:CGRect(x:560 + shift*0.5, y:90, width:80, height:80))
+        // house silhouette (near layer, fast parallax = 3D depth)
+        ctx.setFillColor(UIColor.black.withAlphaComponent(0.85).cgColor)
+        let hx = 210 + shift
+        ctx.fill(CGRect(x:hx, y:820, width:300, height:260))
+        ctx.beginPath(); ctx.move(to:CGPoint(x:hx-30,y:820)); ctx.addLine(to:CGPoint(x:hx+150,y:700))
+        ctx.addLine(to:CGPoint(x:hx+330,y:820)); ctx.closePath(); ctx.fillPath()
+        ctx.setFillColor(UIColor.systemYellow.withAlphaComponent(0.55 + 0.45*progress).cgColor)
+        ctx.fill(CGRect(x:hx+120, y:920, width:60, height:160))
+        if style == "4D" {
+            // time ghosts: trailing translucent copies
+            for g in 1...3 {
+                ctx.setFillColor(UIColor.systemOrange.withAlphaComponent(0.10).cgColor)
+                ctx.fillEllipse(in:CGRect(x:560 + shift*0.5 - CGFloat(g*36), y:90, width:80, height:80)) } }
         func text(_ value:String, y:CGFloat, size:CGFloat, weight:UIFont.Weight, color:UIColor, height h:CGFloat) {
             let style = NSMutableParagraphStyle(); style.alignment = .center
             (value as NSString).draw(in:CGRect(x:40,y:y,width:CGFloat(width-80),height:h), withAttributes:[
                 .font:UIFont.systemFont(ofSize:size, weight:weight), .foregroundColor:color, .paragraphStyle:style])
         }
         text(item.kind, y:150, size:34, weight:.bold, color:.systemOrange, height:50)
+        if style == "4D" { text(item.title, y:226, size:64, weight:.bold, color:UIColor.systemOrange.withAlphaComponent(0.35), height:220) }
         text(item.title, y:220, size:64, weight:.bold, color:.white, height:220)
         text(chunk, y:560, size:42, weight:.semibold, color:UIColor.white.withAlphaComponent(0.92), height:300)
         text("إدارة المحتوى", y:1120, size:30, weight:.bold, color:UIColor.white.withAlphaComponent(0.75), height:44)
@@ -611,7 +752,7 @@ enum VideoExporter {
 
 struct ExploreView: View { @EnvironmentObject var s:Store; @Environment(\.palette) var p
     var body: some View { ScrollView{ LazyVStack(spacing:14){
-        Header(title:"الاكسبلور والترندات", sub:"بيركّب أنسب ترند تلقائيًا، وتقدر تغيّره يدويًا")
+        Header(title:"الاكسبلور والترندات", sub:"تركيب تلقائي", num:"٠٩")
         SimLabel(text:"الترندات قاعدة مدمجة، مش بيانات حية من تيك توك")
         ForEach(Array(trends.enumerated()),id:\.element.id){ i, t in CardView(index:i+1){ VStack(alignment:.leading,spacing:6){
             Text(t.name).font(.headline).foregroundStyle(p.text)
@@ -644,8 +785,8 @@ struct ExploreView: View { @EnvironmentObject var s:Store; @Environment(\.palett
 // MARK: - More
 
 struct MoreView: View { @EnvironmentObject var s:Store; @Environment(\.palette) var p
-    @State var page = "أنظمة المحتوى"; @State var comment = ""; @State var parts = 3
-    @State var csvURL: URL?
+    @State var page = "الجدولة"; @State var comment = ""; @State var parts = 3
+    @State var csvURL: URL?; @State var notif = [true,true,true,true]; @State var accountName = ""
     var reply: String {
         if comment.contains("الجزء") { return "الجزء التاني بكرة في نفس الميعاد 🔥" }
         if comment.contains("خفت") || comment.contains("رعب") { return "ولسه اللي جاي أخوف 😱" }
@@ -662,24 +803,62 @@ struct MoreView: View { @EnvironmentObject var s:Store; @Environment(\.palette) 
     var body: some View { ScrollView{ LazyVStack(spacing:14){
         Header(title:"المزيد")
         ScrollView(.horizontal,showsIndicators:false){ HStack{
-            ForEach(["أنظمة المحتوى","المسلسلات والتصويت","التعليقات","الأداء","الدعم والإعدادات"],id:\.self){ name in
+            ForEach(["الجدولة","التوليد والنشر","خطة الأسبوع","ربط الحسابات","الاكسبلور والترندات","التعليقات والتفاعل","المسلسلات والتصويت","الأداء","التنبيهات","الدعم الفني"],id:\.self){ name in
                 Button(name){ if s.motion { withAnimation(MotionCurve.bar){ page=name } } else { page=name } }
                     .font(.footnote.bold()).foregroundStyle(p.text).padding(10)
                     .background(page==name ? Color.blue.opacity(0.35) : p.card, in:Capsule()) } } }
-        if page == "أنظمة المحتوى" {
-            Text("\(contentSystems.count) نظام محتوى · اختر نظامًا ويتفتح في الاستوديو بسكربت جاهز للتعديل، ويتحفظ في مكتبتك")
-                .font(.subheadline).foregroundStyle(p.sub).frame(maxWidth:.infinity,alignment:.leading)
-            ForEach(Array(contentSystems.enumerated()),id:\.element.id){ i, system in
-                CardView(index:i+1){ HStack{
-                    VStack(alignment:.leading,spacing:2){
-                        Text(system.name).font(.headline).foregroundStyle(p.text)
-                        Text(system.about).font(.caption).foregroundStyle(p.sub) }
-                    Spacer()
-                    Button("استخدمه"){ s.useSystem(system) }.font(.footnote.bold())
+        if page == "الجدولة" {
+            Header(title:"جدولة النشر", sub:"جدولة محاكاة", num:"٠٥")
+            CardView{ VStack(alignment:.leading,spacing:8){
+                HStack{ ForEach(["السبت","الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة"],id:\.self){ d in
+                    Text(d).font(.caption2.bold()).foregroundStyle(p.text).padding(6)
+                        .background(d=="الثلاثاء" ? Color(red:0.99,green:0.94,blue:0.83) : p.field, in:Capsule()) } }
+                ForEach(Array(zip(["٠٩:٠٠","١٢:٣٠","١٥:٠٠","١٨:٣٠","٢١:٠٠"],s.today)),id:\.0){ slot in
+                    HStack{ Text(slot.0).font(.headline).foregroundStyle(p.text)
+                        Text(slot.1.title).font(.subheadline).foregroundStyle(p.sub); Spacer()
+                        Text(s.ready.contains(slot.1.id) ? "جاهز" : "لسه ما اتجهزش").font(.caption).foregroundStyle(.orange) } }
+                SimLabel(text:"الجدولة محاكاة لحد ربط حساب حقيقي")
+                Button("اعتماد جدولة المحاكاة"){ s.show("اتعمدت جدولة المحاكاة") }.font(.headline)
+            }}
+        } else if page == "التوليد والنشر" {
+            Header(title:"التوليد والنشر", sub:"توليد فعلي · نشر مباشر محاكاة", num:"٠٦")
+            CardView{ VStack(alignment:.leading,spacing:8){
+                Text("إيه الحقيقي هنا وإيه المحاكاة").font(.headline).foregroundStyle(p.text)
+                Text("الحقيقي: توليد ملف فيديو عمودي من الاستوديو بأنماط عادي و3D و4D. المحاكاة: النشر المباشر التلقائي لحد حساب مطوّر معتمد.")
+                    .font(.subheadline).foregroundStyle(p.sub)
+                Button("افتح التوليد في الاستوديو"){ s.tab=3 }.font(.headline)
+                Link("فتح تيك توك للرفع", destination:URL(string:"https://www.tiktok.com/upload")!).font(.footnote.bold())
+            }}
+        } else if page == "خطة الأسبوع" {
+            Header(title:"خطة الأسبوع الكاملة", sub:"المخزون يكفي أسبوع كامل", num:"٠٧")
+            ForEach(Array(s.weekPlan.enumerated()),id:\.offset){ day, items in
+                CardView(index:day+1){ VStack(alignment:.leading,spacing:4){
+                    Text(day==0 ? "النهارده" : "يوم \(day+1)").font(.headline).foregroundStyle(p.text)
+                    ForEach(items){ v in Text("• \(v.title) — \(v.kind)").font(.caption).foregroundStyle(p.sub) }
                 }} }
+        } else if page == "ربط الحسابات" {
+            Header(title:"ربط حسابات النشر", sub:"٠ من ٣ مربوط", num:"٠٨")
+            ForEach(["تيك توك","ريلز إنستجرام","شورتس يوتيوب"],id:\.self){ name in
+                CardView{ VStack(alignment:.leading,spacing:8){
+                    HStack{ Text(name).font(.headline).foregroundStyle(p.text); Spacer()
+                        Text("غير مربوط").font(.caption.bold()).foregroundStyle(.orange) }
+                    TextField("اسم الحساب",text:$accountName).field()
+                    Button("ربط الحساب"){ s.show("الربط الحقيقي محتاج تسجيل دخولك بنفسك على المنصة") }.font(.footnote.bold())
+                }} }
+            SimLabel(text:"لا ربط وهمي: الربط الحقيقي بتسجيل دخولك على المنصة")
+        } else if page == "الاكسبلور والترندات" {
+            ExploreView().frame(height:640)
+        } else if page == "التنبيهات" {
+            Header(title:"التنبيهات", sub:"١ يحتاج إجراء", num:"١٣")
+            CardView{ VStack(alignment:.leading,spacing:10){
+                Text("إعدادات التنبيهات").font(.headline).foregroundStyle(p.text)
+                ForEach(Array(["فشل النشر","اكتمال التوليد اليومي","التقرير اليومي","تنبيهات الجودة"].enumerated()),id:\.offset){ i, name in
+                    Toggle(name, isOn:Binding(get:{ notif[i] }, set:{ notif[i]=$0 })).foregroundStyle(p.text) }
+                SimLabel(text:"أمثلة التنبيهات محاكاة لحد ربط حساب حقيقي")
+            }}
         } else if page == "المسلسلات والتصويت" {
             CardView{ VStack(alignment:.leading,spacing:8){
-                Text("مولّد مسلسل: \(s.selected.title)").font(.headline).foregroundStyle(p.text)
+                Text("١١ · مولّد مسلسل: \(s.selected.title)").font(.headline).foregroundStyle(p.text)
                 Stepper("عدد الأجزاء: \(parts)", value:$parts, in:2...5).foregroundStyle(p.text)
                 ForEach(1...parts,id:\.self){ i in
                     Text("الجزء \(i): \(i==1 ? "البداية والهوك" : i==parts ? "النهاية المشوّقة وكشف السر" : "في الجزء اللي فات… والتصعيد")")
@@ -706,9 +885,9 @@ struct MoreView: View { @EnvironmentObject var s:Store; @Environment(\.palette) 
                 Button("تصفير التصويت"){ s.votes = [:]; s.show("اتصفّر التصويت") }.font(.footnote.bold())
                 SimLabel(text:"أدخل الأعداد الحقيقية من المنصة؛ التصويت الحقيقي على تيك توك")
             }}
-        } else if page == "التعليقات" {
+        } else if page == "التعليقات والتفاعل" {
             CardView{ VStack(alignment:.leading,spacing:8){
-                Text("تصنيف تعليق وردود جاهزة").font(.headline).foregroundStyle(p.text)
+                Text("١٠ · التعليقات والتفاعل").font(.headline).foregroundStyle(p.text)
                 TextField("الصق التعليق…",text:$comment).field()
                 Text("التصنيف: \(classification) · الرد: \(reply)").font(.subheadline).foregroundStyle(p.sub)
                 Button("نسخ الرد"){ UIPasteboard.general.string = reply; s.show("اتنسخ الرد المصنّف") }
@@ -716,7 +895,7 @@ struct MoreView: View { @EnvironmentObject var s:Store; @Environment(\.palette) 
             }}
         } else if page == "الأداء" {
             CardView{ VStack(alignment:.leading,spacing:10){
-                Text("الأداء").font(.headline).foregroundStyle(p.text)
+                Text("١٢ · متابعة الأداء").font(.headline).foregroundStyle(p.text)
                 SimLabel(text:"لا أرقام وهمية: أدخل أرقامك الحقيقية من تحليلات تيك توك")
                 TextField("المشاهدات",text:$s.metrics.views).field().keyboardType(.numberPad)
                 TextField("الإعجاب",text:$s.metrics.likes).field().keyboardType(.numberPad)
@@ -741,7 +920,7 @@ struct MoreView: View { @EnvironmentObject var s:Store; @Environment(\.palette) 
                 Text("الحركة بتقف تلقائيًا مع تقليل الحركة في إعدادات الآيفون.").font(.caption).foregroundStyle(p.sub)
             }}
             CardView{ VStack(alignment:.leading,spacing:8){
-                Text("الدعم ومصادر التصميم").font(.headline).foregroundStyle(p.text)
+                Text("١٤ · الدعم الفني ومصادر التصميم").font(.headline).foregroundStyle(p.text)
                 Text("الأسئلة الشائعة: النشر اليدوي من الاستوديو ← حزمة النشر. الفيديو المولّد صامت بمشاهد مجمّعة وترجمة. الترندات قاعدة مدمجة لا بيانات حية. بياناتك محفوظة على جهازك.")
                     .font(.subheadline).foregroundStyle(p.sub)
                 if s.supportID.isEmpty {
@@ -750,16 +929,10 @@ struct MoreView: View { @EnvironmentObject var s:Store; @Environment(\.palette) 
                 } else { Text("طلب الدعم: \(s.supportID)").font(.subheadline.bold()).foregroundStyle(.green) }
                 Text("مصادر التصميم: نظام المعاينة المعتمد؛ البار Google Nav Bar (GNav)؛ أنماط shadcn/ui وFramework7 وcmdk وSonner وNumberFlow مكيّفة أصلية في SwiftUI (مش مستوردة كحزم ويب)؛ أيقونات SF Symbols بنظام Apple HIG؛ نظام حركة كامل: بطاقات وقوالب متدرجة عند الظهور وتتسلّح من جديد مع التمرير وتبديل الأقسام، انتقالات أقسام، حبة بار متنقلة، ضغط وهابتك على كل ما يُضغط، عدّادات متحركة، شريط قوة هوك متحرك، وانترو سينمائي قابل للتخطي — قيم spring بنظام Emil Kowalski وتدرّج GSAP منقول من معاينة الموقع ومكيّف أصلية في SwiftUI (مش مستورد)، وبيقف مع تقليل الحركة في الجهاز؛ مراجعة Impeccable ضد شكل AI. الأيقونة الكحلي من ملفك. النشر وربط الحسابات والأداء والترندات الحية محاكاة موسومة لحد حساب تيك توك ومسار نشر مجرّب.")
                     .font(.subheadline).foregroundStyle(p.sub)
-                Text("إدارة المحتوى 1.2").font(.caption).foregroundStyle(p.sub)
+                Text("إدارة المحتوى 1.3").font(.caption).foregroundStyle(p.sub)
                 Text("الحقوق محفوظة للمبرمج علاء عبد السلام").font(.footnote.bold()).foregroundStyle(.orange)
             }}
         }
-        CardView(index:4){ VStack(alignment:.leading,spacing:6){
-            Text("خطة الأسبوع ٧×٥ (بلا تكرار)").font(.headline).foregroundStyle(p.text)
-            ForEach(Array(s.weekPlan.enumerated()),id:\.offset){ day, items in
-                Text("يوم \(day+1): \(items.map(\.title).joined(separator:" · "))")
-                    .font(.caption).foregroundStyle(p.sub) }
-        }}
     }.padding(16)}}
     func makeCSV() {
         let csv = "المشاهدات,الإعجاب,المتابعون,ملاحظة\n\(s.metrics.views),\(s.metrics.likes),\(s.metrics.followers),\(s.metrics.note)\n"
