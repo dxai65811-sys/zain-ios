@@ -6790,7 +6790,7 @@ function idaraSpeak(text, opts, handlers){
         pitch:opts.pitch || 0.95,
         voiceName:(opts.voiceName != null ? opts.voiceName
           : (state.ttsManual ? (state.ttsVoiceName || "") : "")),
-        gender:opts.gender || 
+        gender:opts.gender || ""
       });
       return id;
     }catch(_){ delete __speakHandlers[id]; }
