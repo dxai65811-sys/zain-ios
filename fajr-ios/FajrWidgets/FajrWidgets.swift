@@ -76,6 +76,7 @@ enum FajrWidgetKind: String, CaseIterable {
     case tracking = "FajrTrackingWidget"
     case sun = "FajrSunPathWidget"
     case ramadan = "FajrRamadanWidget"
+    case mountain = "FajrMountainWidget"
 
     var displayName: String {
         switch self {
@@ -93,6 +94,7 @@ enum FajrWidgetKind: String, CaseIterable {
         case .tracking: return "متابعة الصلوات"
         case .sun: return "مسار الشمس"
         case .ramadan: return "رمضان"
+        case .mountain: return "فجر الجبل"
         }
     }
     var description: String {
@@ -111,6 +113,7 @@ enum FajrWidgetKind: String, CaseIterable {
         case .tracking: return "سجّل صلواتك الخمس من الويدجت"
         case .sun: return "مسار الشمس بين الشروق والمغرب"
         case .ramadan: return "العدّاد لرمضان ومواقيت الصيام"
+        case .mountain: return "الصلاة القادمة فوق الجبل وملخص صلوات اليوم"
         }
     }
     var families: [WidgetFamily] {
@@ -127,6 +130,8 @@ enum FajrWidgetKind: String, CaseIterable {
         case .tasbeeh, .salawat, .adhkar:
             return [.systemSmall, .systemMedium, .systemLarge,
                     .accessoryCircular, .accessoryRectangular, .accessoryInline]
+        case .mountain:
+            return [.systemSmall, .systemMedium, .systemLarge]
         case .qibla, .hijri, .ramadan, .sun, .ward:
             return [.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge,
                     .accessoryCircular, .accessoryRectangular, .accessoryInline]
@@ -134,7 +139,7 @@ enum FajrWidgetKind: String, CaseIterable {
     }
     var deepLink: URL {
         switch self {
-        case .times, .next, .qibla, .sun, .ramadan, .tracking:
+        case .times, .next, .qibla, .sun, .ramadan, .tracking, .mountain:
             return URL(string: "fajr://times")!
         case .adhkar, .tasbeeh:
             return URL(string: "fajr://adhkar")!
@@ -172,6 +177,7 @@ struct FajrSalawatWidget: Widget { var body: some WidgetConfiguration { fajrWidg
 struct FajrTrackingWidget: Widget { var body: some WidgetConfiguration { fajrWidget(.tracking) } }
 struct FajrSunPathWidget: Widget { var body: some WidgetConfiguration { fajrWidget(.sun) } }
 struct FajrRamadanWidget: Widget { var body: some WidgetConfiguration { fajrWidget(.ramadan) } }
+struct FajrMountainWidget: Widget { var body: some WidgetConfiguration { fajrWidget(.mountain) } }
 
 // MARK: - Live Activity / Dynamic Island
 
@@ -273,6 +279,7 @@ struct FajrWidgetsBundle: WidgetBundle {
         FajrTrackingWidget()
         FajrSunPathWidget()
         FajrRamadanWidget()
+        FajrMountainWidget()
         #if canImport(ActivityKit)
         FajrPrayerLiveActivity()
         #endif

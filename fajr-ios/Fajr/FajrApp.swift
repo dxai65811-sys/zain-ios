@@ -93,6 +93,7 @@ final class Store: ObservableObject {
     @AppStorage("fajr.widget.style") var widgetStyle = "solid"
     @AppStorage("fajr.widget.liveActivity") var widgetLiveActivity = false
     @AppStorage("fajr.barStyle") var barStyle = "google" // google (default, Sakina-style) / fajr glass option
+    @AppStorage("fajr.interfaceStyle") var interfaceStyle = "classic" // classic / liquidGlass
 
     @AppStorage("fajr.m.power") var motionPower = 70.0
     @AppStorage("fajr.adhkarCounts") var adhkarCountsRaw = ""
@@ -125,6 +126,7 @@ final class Store: ObservableObject {
     @Published var openSettingsPage: String? = nil
     @Published var replayIntro = false
 
+    var isLiquidGlass: Bool { interfaceStyle == "liquidGlass" }
     var palette: FajrPalette { FajrPalette.all[min(max(paletteID, 0), FajrPalette.all.count - 1)] }
     var method: CalculationMethod { CalculationMethod(rawValue: methodRaw) ?? .egyptian }
     var madhab: AsrMadhab { AsrMadhab(rawValue: madhabRaw) ?? .standard }
@@ -533,6 +535,11 @@ struct RootView: View {
     var body: some View {
         let theme = Theme(scheme: scheme)
         ZStack {
+            if store.isLiquidGlass {
+                LiquidGlassBackground(scheme: scheme)
+            } else {
+                theme.bg.ignoresSafeArea()
+            }
             VStack(spacing: 0) {
                 header(theme)
                 TabView(selection: $store.tab) {
@@ -547,11 +554,15 @@ struct RootView: View {
                            ? .spring(response: 0.42, dampingFraction: 0.9) : nil,
                            value: store.tab)
             }
-            .background(theme.bg)
+            .background(store.isLiquidGlass ? Color.clear : theme.bg)
             if store.innerPageCount == 0 && !store.focusWard && store.focusAdhkarCategory == nil {
                 VStack {
                     Spacer()
-                    Group { if store.barStyle == "fajr" { FajrTabBar() } else { GoogleNavBar() } }
+                    Group {
+                        if store.isLiquidGlass { LiquidGlassTabBar() }
+                        else if store.barStyle == "fajr" { FajrTabBar() }
+                        else { GoogleNavBar() }
+                    }
                         .padding(.bottom, 12)
                 }
                 .ignoresSafeArea(.keyboard)
@@ -600,6 +611,7 @@ struct RootView: View {
                 .transition(.opacity)
             }
         }
+        .environment(\.fajrInterfaceStyle, store.interfaceStyle)
         .sheet(isPresented: $store.showSearch) { QuickSearchSheet() }
         .sheet(isPresented: $store.showAssistant) { AssistantSheet() }
         .fullScreenCover(isPresented: $store.showStudio) { StudioSheet() }
@@ -631,6 +643,13 @@ struct RootView: View {
     }
 
     private func header(_ theme: Theme) -> some View {
+        if store.isLiquidGlass {
+            return AnyView(liquidGlassHeader(theme))
+        }
+        return AnyView(classicHeader(theme))
+    }
+
+    private func classicHeader(_ theme: Theme) -> some View {
         HStack(spacing: 12) {
             ZStack {
                 Circle().fill(LinearGradient(colors: [DS.green700, DS.green950],
@@ -651,6 +670,36 @@ struct RootView: View {
         .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8)
         .background(theme.bg)
     }
+
+    private func liquidGlassHeader(_ theme: Theme) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(LinearGradient(colors: [DS.amberLight, DS.green600, hexColor(0x2A7FFF)],
+                                         startPoint: .topLeading,
+                                         endPoint: .bottomTrailing))
+                    .frame(width: 46, height: 46)
+                    .overlay(Circle().stroke(Color.white.opacity(0.72), lineWidth: 1))
+                    .shadow(color: DS.green700.opacity(0.28), radius: 10, y: 5)
+                Text(store.tr("ف")).font(store.font(17, .bold)).foregroundColor(.white)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(titles[store.tab].0).font(store.font(21, .bold))
+                    .foregroundColor(theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.82)
+                Text(titles[store.tab].1).font(store.font(12.5))
+                    .foregroundColor(theme.ink2)
+                    .lineLimit(1).minimumScaleFactor(0.82)
+            }
+            Spacer(minLength: 4)
+            headerButton("magnifyingglass", theme) { store.showSearch = true }
+            headerButton("sparkles", theme) { store.showAssistant = true }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .liquidGlassSurface(radius: 30, scheme: scheme)
+        .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 6)
+    }
+
     private func headerButton(_ icon: String, _ theme: Theme,
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -658,9 +707,15 @@ struct RootView: View {
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundColor(theme.ink)
                 .frame(width: 42, height: 42)
-                .background(Circle().fill(theme.surface)
-                    .overlay(Circle().stroke(theme.border, lineWidth: 1)))
+                .background(
+                    Circle().fill(store.isLiquidGlass
+                                  ? Color.white.opacity(theme.dark ? 0.16 : 0.48)
+                                  : theme.surface)
+                        .overlay(Circle().stroke(store.isLiquidGlass
+                                                 ? Color.white.opacity(theme.dark ? 0.24 : 0.70)
+                                                 : theme.border, lineWidth: 1)))
         }
         .buttonStyle(PressStyle())
     }
+
 }

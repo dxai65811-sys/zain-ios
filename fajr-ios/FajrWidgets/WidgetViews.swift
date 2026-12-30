@@ -26,6 +26,7 @@ enum WTheme {
         case .tasbeeh, .adhkar: return violet
         case .qibla, .hijri: return green
         case .tracking: return teal
+        case .mountain: return Color(red: 0.08, green: 0.42, blue: 0.45)
         }
     }
 
@@ -73,6 +74,8 @@ struct FajrWidgetView: View {
                 circularView
             } else if family == .accessoryRectangular {
                 rectangularView
+            } else if kind == .mountain {
+                mountainView
             } else {
                 homeView
             }
@@ -82,6 +85,9 @@ struct FajrWidgetView: View {
         .containerBackground(for: .widget) {
             if isAccessory {
                 Color.clear
+            } else if kind == .mountain {
+                scheme == .dark
+                    ? Color(red: 0.05, green: 0.08, blue: 0.10) : Color.white
             } else {
                 WTheme.background(glass: s.glass, scheme: scheme, kind: kind)
             }
@@ -141,6 +147,7 @@ struct FajrWidgetView: View {
         case .tracking: return "checkmark.circle.fill"
         case .sun: return "sun.max.fill"
         case .ramadan: return "moon.fill"
+        case .mountain: return "mountain.2.fill"
         }
     }
 
@@ -160,6 +167,7 @@ struct FajrWidgetView: View {
         case .tracking: AnyView(trackingContent)
         case .sun: AnyView(sunContent)
         case .ramadan: AnyView(ramadanContent)
+        case .mountain: AnyView(mountainView)
         }
     }
 
@@ -570,6 +578,31 @@ struct FajrWidgetView: View {
         }
     }
 
+
+    private var mountainView: some View {
+        let parts = mountainTimeParts(s.timeString(s.nextTime))
+        return MountainWidgetFace(
+            timeText: parts.0, periodText: parts.1,
+            dateText: mountainDateText,
+            prayerName: s.nextPrayer.name,
+            remainingPrayers: max(0, 5 - s.prayedSet.count),
+            dark: scheme == .dark)
+    }
+
+    private func mountainTimeParts(_ text: String) -> (String, String) {
+        let pieces = text.split(separator: " ").map(String.init)
+        guard pieces.count > 1 else { return (text, "") }
+        return (pieces[0], pieces.dropFirst().joined(separator: " "))
+    }
+
+    private var mountainDateText: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ar")
+        formatter.timeZone = s.timeZone
+        formatter.dateFormat = "d MMMM EEEE"
+        return formatter.string(from: entry.date)
+    }
+
     // MARK: Lock screen
 
     private var circularView: some View {
@@ -596,6 +629,7 @@ struct FajrWidgetView: View {
         case .ramadan: return s.isRamadan ? "\(s.hijriDay)" : "\(s.daysToRamadan)"
         case .sun: return s.timeString(s.times.time(for: .maghrib))
         case .ward: return "\(s.bookmarkSurah)"
+        case .mountain: return s.timeString(s.nextTime)
         default: return s.timeString(s.nextTime)
         }
     }
@@ -610,6 +644,7 @@ struct FajrWidgetView: View {
         case .ramadan: return "رمضان"
         case .sun: return "مغرب"
         case .ward: return "سورة"
+        case .mountain: return s.nextPrayer.name
         default: return s.nextPrayer.name
         }
     }
@@ -652,6 +687,8 @@ struct FajrWidgetView: View {
         case .ramadan:
             return s.isRamadan ? "اليوم \(s.hijriDay) رمضان"
                 : "باقي \(s.daysToRamadan) يوم على رمضان"
+        case .mountain:
+            return "\(s.nextPrayer.name) \(s.timeString(s.nextTime)) • \(s.cityName)"
         }
     }
 

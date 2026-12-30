@@ -32,22 +32,132 @@ struct Theme {
     var barIdle: Color { dark ? Color.white.opacity(0.62) : hexColor(0x5D6E64) }
 }
 
+private struct FajrInterfaceStyleKey: EnvironmentKey {
+    static let defaultValue = "classic"
+}
+
+extension EnvironmentValues {
+    var fajrInterfaceStyle: String {
+        get { self[FajrInterfaceStyleKey.self] }
+        set { self[FajrInterfaceStyleKey.self] = newValue }
+    }
+}
+
+/// The second Fajr interface. Its translucent layers sit over a dawn
+/// gradient so cards, the header and the bar read as one glass system
+/// instead of a recoloured copy of the classic interface.
+struct LiquidGlassBackground: View {
+    let scheme: ColorScheme
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: scheme == .dark
+                    ? [hexColor(0x041711), hexColor(0x0A2A20), hexColor(0x12243A)]
+                    : [hexColor(0xEAF6F1), hexColor(0xFFF7E8), hexColor(0xDCEEFF)],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle()
+                .fill(DS.amber.opacity(scheme == .dark ? 0.34 : 0.42))
+                .frame(width: 280, height: 280)
+                .blur(radius: 52)
+                .offset(x: 150, y: -310)
+            Circle()
+                .fill(hexColor(0x2A9D8F).opacity(scheme == .dark ? 0.36 : 0.34))
+                .frame(width: 320, height: 320)
+                .blur(radius: 58)
+                .offset(x: -170, y: 80)
+            Circle()
+                .fill(hexColor(0x7C6BD9).opacity(scheme == .dark ? 0.30 : 0.26))
+                .frame(width: 260, height: 260)
+                .blur(radius: 56)
+                .offset(x: 165, y: 360)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+struct LiquidGlassSurface: ViewModifier {
+    let radius: CGFloat
+    let scheme: ColorScheme
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular,
+                                in: RoundedRectangle(cornerRadius: radius,
+                                                     style: .continuous))
+        } else {
+            content
+                .background(.ultraThinMaterial,
+                            in: RoundedRectangle(cornerRadius: radius,
+                                                 style: .continuous))
+                .background(
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .fill(LinearGradient(
+                            colors: [Color.white.opacity(scheme == .dark ? 0.16 : 0.46),
+                                     Color.white.opacity(scheme == .dark ? 0.05 : 0.18)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing)))
+                .overlay(
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .stroke(Color.white.opacity(scheme == .dark ? 0.24 : 0.72),
+                                lineWidth: 1))
+                .shadow(color: Color.black.opacity(scheme == .dark ? 0.32 : 0.13),
+                        radius: 18, y: 9)
+        }
+    }
+}
+
+extension View {
+    func liquidGlassSurface(radius: CGFloat, scheme: ColorScheme) -> some View {
+        modifier(LiquidGlassSurface(radius: radius, scheme: scheme))
+    }
+}
+
+private struct DSCardModifier: ViewModifier {
+    @Environment(\.fajrInterfaceStyle) private var interfaceStyle
+    let theme: Theme
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        if interfaceStyle == "liquidGlass" {
+            content
+                .background(.ultraThinMaterial,
+                            in: RoundedRectangle(cornerRadius: radius,
+                                                 style: .continuous))
+                .background(
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .fill(LinearGradient(
+                            colors: [Color.white.opacity(theme.dark ? 0.17 : 0.50),
+                                     Color.white.opacity(theme.dark ? 0.06 : 0.20)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing)))
+                .overlay(
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .stroke(Color.white.opacity(theme.dark ? 0.24 : 0.74),
+                                lineWidth: 1))
+                .shadow(color: Color.black.opacity(theme.dark ? 0.30 : 0.11),
+                        radius: 16, y: 8)
+        } else {
+            content.background(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(theme.surface)
+                    .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .stroke(theme.border, lineWidth: 1))
+                    .shadow(color: Color.black.opacity(theme.dark ? 0.25 : 0.05),
+                            radius: 10, x: 0, y: 4)
+            )
+        }
+    }
+}
+
 extension View {
     func dsCard(_ theme: Theme, radius: CGFloat = 20) -> some View {
-        self.background(
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(theme.surface)
-                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(theme.border, lineWidth: 1))
-                .shadow(color: Color.black.opacity(theme.dark ? 0.25 : 0.05),
-                        radius: 10, x: 0, y: 4)
-        )
+        modifier(DSCardModifier(theme: theme, radius: radius))
     }
 }
 
 struct SectionHead: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.fajrInterfaceStyle) private var interfaceStyle
     let title: String
     var badge: String? = nil
     var actionTitle: String? = nil
@@ -60,7 +170,12 @@ struct SectionHead: View {
             if let badge {
                 Text(badge).font(store.font(12, .semibold)).foregroundColor(theme.ink2)
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Capsule().fill(theme.surface2))
+                    .background(Capsule().fill(interfaceStyle == "liquidGlass"
+                                               ? Color.white.opacity(theme.dark ? 0.14 : 0.48)
+                                               : theme.surface2))
+                    .overlay(Capsule().stroke(interfaceStyle == "liquidGlass"
+                                              ? Color.white.opacity(theme.dark ? 0.22 : 0.68)
+                                              : Color.clear, lineWidth: 1))
             }
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
@@ -73,6 +188,7 @@ struct SectionHead: View {
 struct FajrButton: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.fajrInterfaceStyle) private var interfaceStyle
     enum Kind { case primary, amber, soft, glass }
     let title: String
     var icon: String? = nil
@@ -97,7 +213,9 @@ struct FajrButton: View {
         switch kind {
         case .primary: return DS.green800
         case .amber: return DS.amber
-        case .soft: return theme.surface2
+        case .soft:
+            return interfaceStyle == "liquidGlass"
+                ? Color.white.opacity(theme.dark ? 0.16 : 0.52) : theme.surface2
         case .glass: return Color.white.opacity(0.18)
         }
     }
@@ -113,6 +231,7 @@ struct FajrButton: View {
 struct ChipRow: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.fajrInterfaceStyle) private var interfaceStyle
     let options: [(String, String)]
     @Binding var selection: String
     var body: some View {
@@ -130,7 +249,13 @@ struct ChipRow: View {
                             .foregroundColor(selection == option.0 ? .white : theme.ink2)
                             .padding(.horizontal, 16).padding(.vertical, 9)
                             .background(Capsule().fill(selection == option.0
-                                                       ? theme.chipSelected : theme.surface2))
+                                                       ? theme.chipSelected
+                                                       : (interfaceStyle == "liquidGlass"
+                                                          ? Color.white.opacity(theme.dark ? 0.14 : 0.48)
+                                                          : theme.surface2)))
+                            .overlay(Capsule().stroke(interfaceStyle == "liquidGlass"
+                                                      ? Color.white.opacity(theme.dark ? 0.22 : 0.66)
+                                                      : Color.clear, lineWidth: 1))
                     }
                     .buttonStyle(PressStyle())
                 }
@@ -143,6 +268,7 @@ struct ChipRow: View {
 struct Segmented2: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.fajrInterfaceStyle) private var interfaceStyle
     let options: [(String, String)]
     @Binding var selection: String
     var onChange: (() -> Void)? = nil
@@ -162,7 +288,10 @@ struct Segmented2: View {
                         .foregroundColor(selection == option.0 ? theme.ink : theme.ink2)
                         .frame(maxWidth: .infinity).padding(.vertical, 9)
                         .background(Capsule().fill(selection == option.0
-                                                   ? theme.surface : Color.clear)
+                                                   ? (interfaceStyle == "liquidGlass"
+                                                      ? Color.white.opacity(theme.dark ? 0.22 : 0.72)
+                                                      : theme.surface)
+                                                   : Color.clear)
                             .shadow(color: selection == option.0
                                     ? Color.black.opacity(0.08) : Color.clear,
                                     radius: 4, y: 2))
@@ -172,7 +301,12 @@ struct Segmented2: View {
             }
         }
         .padding(4)
-        .background(Capsule().fill(theme.surface2))
+        .background(Capsule().fill(interfaceStyle == "liquidGlass"
+                                   ? Color.white.opacity(theme.dark ? 0.12 : 0.40)
+                                   : theme.surface2))
+        .overlay(Capsule().stroke(interfaceStyle == "liquidGlass"
+                                  ? Color.white.opacity(theme.dark ? 0.20 : 0.62)
+                                  : Color.clear, lineWidth: 1))
     }
 }
 
@@ -277,6 +411,7 @@ struct IconTile: View {
 
 struct ScreenScroll<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.fajrInterfaceStyle) private var interfaceStyle
     @ViewBuilder var content: Content
     var body: some View {
         ScrollView {
@@ -285,6 +420,7 @@ struct ScreenScroll<Content: View>: View {
                 .padding(.top, 6)
                 .padding(.bottom, 118)
         }
-        .background(Theme(scheme: scheme).bg)
+        .background(interfaceStyle == "liquidGlass"
+                    ? Color.clear : Theme(scheme: scheme).bg)
     }
 }

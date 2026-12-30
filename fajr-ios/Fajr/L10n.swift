@@ -44,6 +44,14 @@ enum L10n {
         .sorted { $0.0.count > $1.0.count }
 
     private static let rawPhrases: [(String, [String: String])] = [
+        ("الواجهات", ["en": "Interfaces", "tr": "Arayüzler", "fr": "Interfaces"]),
+        ("واجهتان", ["en": "2 interfaces", "tr": "2 arayüz", "fr": "2 interfaces"]),
+        ("الواجهة الحالية", ["en": "Current interface", "tr": "Mevcut arayüz", "fr": "Interface actuelle"]),
+        ("الواجهة الثانية", ["en": "Second interface", "tr": "İkinci arayüz", "fr": "Deuxième interface"]),
+        ("اختر واجهة وستتغير فجر كلها فورًا وتبقى بعد إعادة الفتح.", ["en": "Choose an interface and all of Fajr changes instantly and stays after reopening.", "tr": "Bir arayüz seçin; Fajr'ın tamamı anında değişir ve yeniden açıldıktan sonra kalır.", "fr": "Choisissez une interface : tout Fajr change aussitôt et reste après réouverture."]),
+        ("يعمل مع الواجهة الثانية", ["en": "works with the second interface", "tr": "ikinci arayüzle çalışır", "fr": "fonctionne avec la deuxième interface"]),
+        ("فجر الجبل", ["en": "Fajr Mountain", "tr": "Fajr Dağı", "fr": "Montagne Fajr"]),
+        ("ويدجت «فجر الجبل»: الصلاة القادمة فوق الجبل وملخص صلوات اليوم.", ["en": "Fajr Mountain widget: the next prayer over the mountain and a summary of today's prayers.", "tr": "Fajr Dağı widget'ı: dağın üzerinde sonraki namaz ve bugünkü namazların özeti.", "fr": "Widget Montagne Fajr : la prochaine prière sur la montagne et le résumé des prières du jour."]),
         ("انترو حروف الفجر", ["en": "Fajr Letters intro", "tr": "Fecr Harfleri açılışı", "fr": "Intro Lettres de Fajr"]),
         ("إعادة تشغيل شاشة البداية", ["en": "Replay the start screen", "tr": "Açılış ekranını tekrar oynat", "fr": "Rejouer l'écran de démarrage"]),
         ("اضغط للتخطي", ["en": "Tap to skip", "tr": "Atlamak için dokunun", "fr": "Touchez pour passer"]),
@@ -116,6 +124,7 @@ enum L10n {
         ("تدخل في إنجاز اليوم", ["en": "Counts toward today's achievement", "tr": "Bugünkü başarıya dahil", "fr": "Compte dans la réussite du jour"]),
         ("مصادر التصميم والخصوصية", ["en": "Design sources and privacy", "tr": "Tasarım kaynakları ve gizlilik", "fr": "Sources de design et confidentialité"]),
         ("من الحزم، لا من فراغ", ["en": "From packages, not from thin air", "tr": "Paketlerden, boşluktan değil", "fr": "Depuis des bibliothèques, pas de nulle part"]),
+        ("Material 3 · Apple HIG · Lucide · GSAP · Embla · Emil Kowalski · Impeccable · Magic UI · React Bits · Animate UI · Liquid Glass React · Motion · bezier-easing — أعيد تنفيذ أنماطها أصليًا في SwiftUI. حزم React ‏(cmdk وSonner وNumberFlow وAffectUI وdnd-kit) نُفّذت أنماطها بمكوّنات نظام فجر لا بحزمها الأصلية، وواجهة Liquid Glass تستخدم تأثير Apple الأصلي على iOS 26.", ["en": "Material 3 · Apple HIG · Lucide · GSAP · Embla · Emil Kowalski · Impeccable · Magic UI · React Bits · Animate UI · Liquid Glass React · Motion · bezier-easing — their patterns are recreated natively in SwiftUI. React packages (cmdk, Sonner, NumberFlow, AffectUI and dnd-kit) are recreated with Fajr components, not shipped as the original packages, and the Liquid Glass interface uses Apple's native effect on iOS 26.", "tr": "Material 3 · Apple HIG · Lucide · GSAP · Embla · Emil Kowalski · Impeccable · Magic UI · React Bits · Animate UI · Liquid Glass React · Motion · bezier-easing — desenleri SwiftUI'da yerel olarak yeniden oluşturuldu. React paketleri (cmdk, Sonner, NumberFlow, AffectUI ve dnd-kit) özgün paketler olarak değil Fajr bileşenleriyle yeniden oluşturuldu; Liquid Glass arayüzü iOS 26'da Apple'ın yerel etkisini kullanır.", "fr": "Material 3 · Apple HIG · Lucide · GSAP · Embla · Emil Kowalski · Impeccable · Magic UI · React Bits · Animate UI · Liquid Glass React · Motion · bezier-easing — leurs motifs sont recréés nativement en SwiftUI. Les bibliothèques React (cmdk, Sonner, NumberFlow, AffectUI et dnd-kit) sont recréées avec les composants de Fajr, pas livrées comme les bibliothèques d'origine, et l'interface Liquid Glass utilise l'effet natif d'Apple sur iOS 26."]),
         ("رفيقك من الفجر إلى العشاء", ["en": "your companion from Fajr to Isha", "tr": "İmsak'tan Yatsı'ya yoldaşınız", "fr": "votre compagnon de Fajr à Isha"]),
         ("تطبيق فجر", ["en": "Fajr app", "tr": "Fajr uygulaması", "fr": "Application Fajr"]),
         ("بطاقة فجر", ["en": "Fajr card", "tr": "Fajr kartı", "fr": "Carte Fajr"]),

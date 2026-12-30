@@ -130,6 +130,73 @@ struct FajrTabBar: View {
     }
 }
 
+/// Bar for the second interface: a floating glass capsule with a
+/// moving lens behind the selected section. On iOS 26 the capsule
+/// uses Apple's real Liquid Glass effect; older systems get the
+/// same geometry over ultra-thin material.
+struct LiquidGlassTabBar: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.colorScheme) private var scheme
+    @Namespace private var lensSpace
+
+    var body: some View {
+        let theme = Theme(scheme: scheme)
+        HStack(spacing: 2) {
+            ForEach(Array(FajrTabs.items.enumerated()), id: \.offset) { index, item in
+                let selected = store.tab == index
+                Button {
+                    guard !selected else { return }
+                    if store.motionActive && store.mBar { store.haptic() }
+                    withAnimation(store.motionActive && store.mBar
+                                  ? .spring(response: 0.45, dampingFraction: 0.78) : nil) {
+                        store.tab = index
+                    }
+                } label: {
+                    VStack(spacing: 3) {
+                        ZStack(alignment: .topTrailing) {
+                            AnimatedTabIcon(icon: item.icon, index: index,
+                                            selected: selected,
+                                            active: store.motionActive && store.mBar)
+                                .font(.system(size: 23, weight: selected ? .bold : .semibold))
+                            if index == 3 && !store.adhkarVisited {
+                                Circle().fill(DS.amber).frame(width: 8, height: 8)
+                                    .offset(x: 6, y: -3)
+                            }
+                        }
+                        Text(store.t(item.key))
+                            .font(store.font(11.5, selected ? .bold : .semibold))
+                            .lineLimit(1).minimumScaleFactor(0.72)
+                    }
+                    .foregroundColor(selected ? item.color : theme.barIdle)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
+                    .background {
+                        if selected {
+                            RoundedRectangle(cornerRadius: 27, style: .continuous)
+                                .fill(LinearGradient(
+                                    colors: [Color.white.opacity(scheme == .dark ? 0.24 : 0.78),
+                                             item.color.opacity(scheme == .dark ? 0.30 : 0.20)],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .overlay(RoundedRectangle(cornerRadius: 27, style: .continuous)
+                                    .stroke(Color.white.opacity(scheme == .dark ? 0.28 : 0.82),
+                                            lineWidth: 1))
+                                .padding(.horizontal, 3)
+                                .matchedGeometryEffect(id: "liquidGlassLens", in: lensSpace)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(store.t(item.key))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(5)
+        .liquidGlassSurface(radius: 34, scheme: scheme)
+        .padding(.horizontal, 14)
+    }
+}
+
 struct FajrGlassCapsule: ViewModifier {
     let scheme: ColorScheme
     func body(content: Content) -> some View {

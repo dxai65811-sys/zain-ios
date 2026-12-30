@@ -51,15 +51,15 @@ info = plistlib.load(open(app/'Info.plist','rb'))
 assert info['CFBundleIdentifier'] == 'com.dx.fajr', info
 assert info['CFBundleDisplayName'] == 'فجر', info
 assert info.get('NSLocationWhenInUseUsageDescription'), 'location usage description missing'
-assert str(info['CFBundleShortVersionString']) == '2.5', info['CFBundleShortVersionString']
-assert str(info['CFBundleVersion']) == '9', info['CFBundleVersion']
+assert str(info['CFBundleShortVersionString']) == '2.6', info['CFBundleShortVersionString']
+assert str(info['CFBundleVersion']) == '10', info['CFBundleVersion']
 appex = app / 'PlugIns/FajrWidgets.appex'
 assert appex.is_dir(), 'FajrWidgets.appex missing from archive'
 winfo = plistlib.load(open(appex / 'Info.plist', 'rb'))
 assert winfo.get('NSExtension', {}).get('NSExtensionPointIdentifier') == 'com.apple.widgetkit-extension', winfo.get('NSExtension')
 assert winfo.get('CFBundleIdentifier') == 'com.dx.fajr.widgets', winfo.get('CFBundleIdentifier')
-assert str(winfo.get('CFBundleShortVersionString')) == '2.5'
-assert str(winfo.get('CFBundleVersion')) == '9'
+assert str(winfo.get('CFBundleShortVersionString')) == '2.6'
+assert str(winfo.get('CFBundleVersion')) == '10'
 wexe = appex / winfo.get('CFBundleExecutable', 'FajrWidgets')
 assert wexe.exists() and wexe.stat().st_size > 100000, 'widget executable missing/small'
 wbinary = wexe.read_bytes()
@@ -67,7 +67,7 @@ for kind in [b'FajrTimesWidget', b'FajrNextPrayerWidget', b'FajrNoorWidget',
              b'FajrAyahWidget', b'FajrDuaWidget', b'FajrTasbeehWidget',
              b'FajrQiblaWidget', b'FajrAdhkarWidget', b'FajrWardWidget',
              b'FajrHijriWidget', b'FajrSalawatWidget', b'FajrTrackingWidget',
-             b'FajrSunPathWidget', b'FajrRamadanWidget',
+             b'FajrSunPathWidget', b'FajrRamadanWidget', b'FajrMountainWidget',
              b'com.dx.fajr.control.salawat']:
     assert kind in wbinary, f'widget kind missing from appex: {kind}'
 assert (appex / 'PrivacyInfo.xcprivacy').exists(), 'widget privacy manifest missing'
@@ -80,7 +80,7 @@ binary = (app/info.get('CFBundleExecutable','Fajr')).read_bytes()
 assert 'الحقوق محفوظة للمبرمج علاء عبد السلام'.encode() in binary, 'credit missing'
 # Swift string literals are not guaranteed plain UTF-8 in the binary;
 # section presence is verified from source before push, not here.
-print('verified Fajr 2.5 build 9: icon, Assets.car, quran 114/6236, credit, website sections, FajrWidgets.appex 14 kinds + control')
+print('verified Fajr 2.6 build 10: icon, Assets.car, quran 114/6236, credit, Interfaces section with Liquid Glass, FajrWidgets.appex 15 kinds incl. Fajr Mountain + control')
 PY
 # Ad-hoc sign appex + app WITH entitlements so the Mach-O carries the
 # App Group declaration for the resigning tool (Sakina build 99 lesson).
@@ -89,5 +89,5 @@ codesign --force --sign - --entitlements fajr-ios/Fajr/Fajr.entitlements "$APP" 
 mkdir -p Payload && cp -R "$APP" Payload/ && zip -qr Fajr-unsigned.ipa Payload && rm -rf Payload
 ls -lh Fajr-unsigned.ipa
 gh release create "fajr-$(date +%Y%m%d%H%M%S)" Fajr-unsigned.ipa \
-  --title "Fajr 2.5 IPA" \
-  --notes "Unsigned Fajr 2.5 build 9 (Fajr Letters intro, gradient settings icons, juz-grouped surah index; Google bar primary Sakina-style, Fajr glass bar in Settings; full widgets + studio). Sign with AltStore, SideStore, or Xcode. Widget data sharing needs the signer to preserve group.com.dx.fajr in app + extension."
+  --title "Fajr 2.6 IPA" \
+  --notes "Unsigned Fajr 2.6 build 10 (new Interfaces section in Settings: Fajr classic interface plus a second Liquid Glass interface with glass header, cards and bar; new Fajr Mountain widget with next prayer over the peaks and today's prayer summary; Google bar remains primary in the classic interface). Sign with AltStore, SideStore, or Xcode. Widget data sharing needs the signer to preserve group.com.dx.fajr in app + extension."

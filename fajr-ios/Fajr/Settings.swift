@@ -12,6 +12,21 @@ struct SettingsView: View {
     var body: some View {
         let theme = Theme(scheme: scheme)
         ScreenScroll {
+
+            group(store.tr("الواجهات"), "rectangle.3.group.fill", hexColor(0x2A7FFF), hexColor(0x14614A), store.tr("واجهتان"), theme) {
+                HStack(alignment: .top, spacing: 12) {
+                    interfaceCard(style: "classic", name: "Fajr",
+                                  subtitle: store.tr("الواجهة الحالية"), theme: theme)
+                    interfaceCard(style: "liquidGlass", name: "Liquid Glass",
+                                  subtitle: store.tr("الواجهة الثانية"), theme: theme)
+                }
+                .padding(16)
+                Text(store.tr("اختر واجهة وستتغير فجر كلها فورًا وتبقى بعد إعادة الفتح."))
+                    .font(store.font(12)).foregroundColor(theme.ink2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.bottom, 14)
+            }.cardMotion(0)
+
             group(store.tr("المظهر"), "paintpalette.fill", hexColor(0x2A9D6E), hexColor(0x0A4A36), store.tr("٥ إعدادات"), theme) {
                 row("paintpalette.fill", DS.amber, store.tr("الوضع"), theme) {
                     Segmented2(options: [("auto", store.tr("الجهاز")), ("light", store.tr("فاتح")), ("dark", store.tr("داكن"))],
@@ -19,17 +34,23 @@ struct SettingsView: View {
                         .frame(width: 220)
                 }
                 divider(theme)
-                VStack(alignment: .leading, spacing: 10) {
+                if store.isLiquidGlass {
                     rowLabel("rectangle.bottomthird.inset.filled", DS.green700,
-                             store.tr("شريط التنقل"), store.tr("بار جوجل هو الأساسي، وبار فجر الزجاجي خيار مضاف"), theme)
-                    Segmented2(options: [("google", store.tr("جوجل")), ("fajr", store.tr("فجر الزجاجي"))],
-                               selection: $store.barStyle) {
-                        store.showToast(store.barStyle == "google"
-                                        ? store.tr("بار جوجل هو الأساسي الآن")
-                                        : store.tr("بار فجر الزجاجي هو الأساسي الآن"))
+                             store.tr("شريط التنقل"),
+                             "Liquid Glass · " + store.tr("يعمل مع الواجهة الثانية"), theme)
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        rowLabel("rectangle.bottomthird.inset.filled", DS.green700,
+                                 store.tr("شريط التنقل"), store.tr("بار جوجل هو الأساسي، وبار فجر الزجاجي خيار مضاف"), theme)
+                        Segmented2(options: [("google", store.tr("جوجل")), ("fajr", store.tr("فجر الزجاجي"))],
+                                   selection: $store.barStyle) {
+                            store.showToast(store.barStyle == "google"
+                                            ? store.tr("بار جوجل هو الأساسي الآن")
+                                            : store.tr("بار فجر الزجاجي هو الأساسي الآن"))
+                        }
                     }
+                    .padding(16)
                 }
-                .padding(16)
                 divider(theme)
                 menuRow("textformat", hexColor(0x0B5CAD), store.tr("خط الواجهة"),
                         value: store.uiFontName == "rounded" ? store.tr("مستدير") : store.tr("النظام"),
@@ -354,6 +375,107 @@ struct SettingsView: View {
         }
     }
 
+
+    private func mountainTimeParts(_ text: String) -> (String, String) {
+        let pieces = text.split(separator: " ").map(String.init)
+        guard pieces.count > 1 else { return (text, "") }
+        return (pieces[0], pieces.dropFirst().joined(separator: " "))
+    }
+
+    private func mountainDateText() -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ar")
+        formatter.timeZone = store.city.timeZone
+        formatter.dateFormat = "d MMMM EEEE"
+        return formatter.string(from: Date())
+    }
+
+    private func interfaceCard(style: String, name: String, subtitle: String,
+                               theme: Theme) -> some View {
+        let selected = store.interfaceStyle == style
+        let liquid = style == "liquidGlass"
+        return Button {
+            guard !selected else { return }
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) {
+                store.interfaceStyle = style
+            }
+            store.haptic()
+            store.showToast(liquid ? "Liquid Glass" : store.tr("الواجهة الحالية"))
+        } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(liquid
+                              ? LinearGradient(colors: [hexColor(0xDCEEFF), hexColor(0xEAF6F1), hexColor(0xFFF0D6)],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                              : LinearGradient(colors: [hexColor(0xFAF7F0), hexColor(0xEFE6D2)],
+                                               startPoint: .top, endPoint: .bottom))
+                    if liquid {
+                        Circle().fill(DS.amber.opacity(0.55))
+                            .frame(width: 72, height: 72).blur(radius: 18)
+                            .offset(x: 48, y: -42)
+                        Circle().fill(hexColor(0x2A9D8F).opacity(0.45))
+                            .frame(width: 84, height: 84).blur(radius: 20)
+                            .offset(x: -52, y: 34)
+                    }
+                    VStack(spacing: 8) {
+                        Capsule()
+                            .fill(liquid ? Color.white.opacity(0.58) : DS.green800)
+                            .frame(height: 24)
+                            .overlay(Capsule().stroke(Color.white.opacity(liquid ? 0.8 : 0.15),
+                                                      lineWidth: 1))
+                        HStack(spacing: 8) {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(liquid ? Color.white.opacity(0.52) : theme.surface)
+                                .frame(height: 48)
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(liquid ? Color.white.opacity(0.42) : DS.green700)
+                                .frame(height: 48)
+                        }
+                        Capsule()
+                            .fill(liquid ? Color.white.opacity(0.62) : theme.surface)
+                            .frame(height: 26)
+                            .overlay(HStack(spacing: 16) {
+                                ForEach(0..<5, id: \.self) { index in
+                                    Circle()
+                                        .fill(index == 0 ? DS.orange : theme.ink3.opacity(0.55))
+                                        .frame(width: 7, height: 7)
+                                }
+                            })
+                    }
+                    .padding(12)
+                }
+                .frame(height: 118)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                HStack(spacing: 7) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name)
+                            .font(store.font(15, .bold)).foregroundColor(theme.ink)
+                            .lineLimit(1).minimumScaleFactor(0.78)
+                        Text(subtitle)
+                            .font(store.font(12)).foregroundColor(theme.ink2)
+                            .lineLimit(1).minimumScaleFactor(0.78)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 21))
+                        .foregroundColor(selected ? DS.green600 : theme.ink3)
+                }
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(selected ? DS.green600.opacity(theme.dark ? 0.22 : 0.10)
+                      : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .stroke(selected ? DS.green600 : theme.border,
+                        lineWidth: selected ? 2 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     private func prayerIcon(_ prayer: Prayer) -> String {
         switch prayer {
         case .fajr: return "sunrise.fill"
@@ -492,7 +614,34 @@ struct SettingsView: View {
 
     private func widgetPreviews(_ theme: Theme) -> some View {
         let next = store.nextPrayer()
+        let parts = mountainTimeParts(store.timeString(next.1))
+        let remaining = max(0, 5 - Prayer.allCases.filter { $0.isPrayer && store.prayed($0) }.count)
         return VStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "mountain.2.fill").foregroundColor(DS.green700)
+                    Text(store.tr("فجر الجبل")).font(store.font(15, .bold))
+                        .foregroundColor(theme.ink)
+                    Spacer()
+                    Text(store.tr("جديد")).font(store.font(11, .bold))
+                        .foregroundColor(hexColor(0x4A2E05))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Capsule().fill(DS.amberLight))
+                }
+                MountainWidgetFace(timeText: parts.0, periodText: parts.1,
+                                   dateText: mountainDateText(),
+                                   prayerName: store.t(next.0.rawValue),
+                                   remainingPrayers: remaining,
+                                   dark: theme.dark)
+                    .frame(height: 232)
+                    .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous)
+                        .stroke(theme.border, lineWidth: 1))
+                    .shadow(color: Color.black.opacity(theme.dark ? 0.35 : 0.12),
+                            radius: 14, y: 7)
+                Text(store.tr("ويدجت «فجر الجبل»: الصلاة القادمة فوق الجبل وملخص صلوات اليوم."))
+                    .font(store.font(12)).foregroundColor(theme.ink2)
+            }
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(store.tr("الصلاة القادمة")).font(store.font(13, .bold))
@@ -604,7 +753,7 @@ struct AboutSheet: View {
                              store.tr("مواقيت محسوبة فلكيًا على جهازك، مصحف كامل ١١٤ سورة و٦٢٣٦ آية، أذكار بعدّادات، قبلة حقيقية، ويدجتات، واستوديو فيديو عمودي."),
                              theme)
                     infoCard(store.tr("من الحزم، لا من فراغ"),
-                             store.tr("Material 3 · Apple HIG · Lucide · GSAP · Embla · Emil Kowalski · Impeccable — أعيد تنفيذ أنماطها أصليًا في SwiftUI. حزم React ‏(cmdk وSonner وNumberFlow وAffectUI) نُفّذت أنماطها بمكوّنات نظام فجر لا بحزمها الأصلية."),
+                             store.tr("Material 3 · Apple HIG · Lucide · GSAP · Embla · Emil Kowalski · Impeccable · Magic UI · React Bits · Animate UI · Liquid Glass React · Motion · bezier-easing — أعيد تنفيذ أنماطها أصليًا في SwiftUI. حزم React ‏(cmdk وSonner وNumberFlow وAffectUI وdnd-kit) نُفّذت أنماطها بمكوّنات نظام فجر لا بحزمها الأصلية، وواجهة Liquid Glass تستخدم تأثير Apple الأصلي على iOS 26."),
                              theme)
                     infoCard(store.tr("الخصوصية"),
                              store.tr("كل بياناتك على جهازك: المواقيت تُحسب محليًا، والموقع يُستخدم فقط لحساب المواقيت والقبلة ولا يُرسل لأي خادم."),
