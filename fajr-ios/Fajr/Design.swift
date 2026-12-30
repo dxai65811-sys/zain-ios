@@ -43,6 +43,17 @@ extension EnvironmentValues {
     }
 }
 
+private struct FajrTabIndexKey: EnvironmentKey {
+    static let defaultValue = -1
+}
+
+extension EnvironmentValues {
+    var fajrTabIndex: Int {
+        get { self[FajrTabIndexKey.self] }
+        set { self[FajrTabIndexKey.self] = newValue }
+    }
+}
+
 private struct FajrLiquidTintKey: EnvironmentKey {
     static let defaultValue = "dawn"
 }
@@ -94,6 +105,8 @@ enum LiquidTint {
 struct LiquidGlassBackground: View {
     let scheme: ColorScheme
     var tint: String = "dawn"
+    var animated: Bool = false
+    @State private var drift = false
 
     var body: some View {
         let dark = scheme == .dark
@@ -108,19 +121,34 @@ struct LiquidGlassBackground: View {
                 .fill(DS.amber.opacity(dark ? 0.30 : 0.46))
                 .frame(width: 280, height: 280)
                 .blur(radius: 52)
-                .offset(x: 150, y: -310)
+                .offset(x: drift ? 118 : 150, y: drift ? -282 : -310)
             Circle()
                 .fill(LiquidTint.accent(tint).opacity(dark ? 0.34 : 0.38))
                 .frame(width: 320, height: 320)
                 .blur(radius: 58)
-                .offset(x: -170, y: 80)
+                .offset(x: drift ? -138 : -170, y: drift ? 112 : 80)
             Circle()
                 .fill(hexColor(0x7C6BD9).opacity(dark ? 0.26 : 0.30))
                 .frame(width: 260, height: 260)
                 .blur(radius: 56)
-                .offset(x: 165, y: 360)
+                .offset(x: drift ? 132 : 165, y: drift ? 330 : 360)
         }
         .ignoresSafeArea()
+        .onAppear {
+            guard animated else { return }
+            withAnimation(.easeInOut(duration: 9).repeatForever(autoreverses: true)) {
+                drift = true
+            }
+        }
+        .onChange(of: animated) { on in
+            if on {
+                withAnimation(.easeInOut(duration: 9).repeatForever(autoreverses: true)) {
+                    drift = true
+                }
+            } else {
+                withAnimation(.easeOut(duration: 0.4)) { drift = false }
+            }
+        }
     }
 }
 

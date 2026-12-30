@@ -128,6 +128,7 @@ final class Store: ObservableObject {
     @Published var innerPageCount = 0
     @Published var openSettingsPage: String? = nil
     @Published var replayIntro = false
+    @Published var introFinished = false
 
     var isLiquidGlass: Bool { interfaceStyle == "liquidGlass" }
     var palette: FajrPalette { FajrPalette.all[min(max(paletteID, 0), FajrPalette.all.count - 1)] }
@@ -352,8 +353,9 @@ final class Store: ObservableObject {
     }
 }
 
-// MARK: - Card motion (website values: rise 22pt, scale .985,
-// stagger 0.055s, 0.55s back.out(1.4) approximated by spring)
+// MARK: - Card motion (packages-site entrance transferred natively:
+// rise 30pt, blur 7, scale .94, stagger 0.07s, spring overshoot;
+// re-armed on section entry and after the intro, never under it)
 
 struct ToastItem: Identifiable {
     let id = UUID()
@@ -364,39 +366,78 @@ struct ToastItem: Identifiable {
 struct CardMotion: ViewModifier {
     @EnvironmentObject var store: Store
     @Environment(\.fajrInterfaceStyle) private var interfaceStyle
+    @Environment(\.fajrTabIndex) private var tabIndex
     let index: Int
-    @State private var shown = false
+    @State private var progress = 0.0
     @State private var armTask: Task<Void, Never>?
+
+    private var isCurrentTab: Bool { tabIndex < 0 || tabIndex == store.tab }
 
     func body(content: Content) -> some View {
         let active = store.motionActive && store.mCards
-        let travel = 22 * store.motionPower / 70
+        let travel = 30 * store.motionPower / 70
+        let remaining = active ? 1 - progress : 0
         return content
-            .opacity(shown || !active ? 1 : 0)
-            .offset(y: shown || !active ? 0 : travel)
-            .scaleEffect(shown || !active ? 1
-                         : (interfaceStyle == "liquidGlass" ? 0.96 : 0.985))
-            .blur(radius: shown || !active || interfaceStyle != "liquidGlass" ? 0 : 5)
-            .onAppear { arm() }
+            .opacity(active ? progress : 1)
+            .offset(y: remaining * travel)
+            .scaleEffect(1 - remaining
+                         * (interfaceStyle == "liquidGlass" ? 0.06 : 0.03))
+            .blur(radius: remaining
+                  * (interfaceStyle == "liquidGlass" ? 7 : 3))
+            .onAppear {
+                // Cards inside the paged TabView appear before their
+                // section is ever shown, and the first page appears
+                // under the intro. Arming then burned the whole
+                // entrance unseen, which read as "no motion at all".
+                // A neighbouring page waits part-entered, so swiping
+                // towards it never reveals a blank page.
+                if isCurrentTab { arm() } else { reset(to: 0.25) }
+            }
             .onDisappear {
                 armTask?.cancel()
-                shown = false
+                progress = 0
+            }
+            .onChange(of: store.tab) { newTab in
+                if tabIndex < 0 || tabIndex == newTab {
+                    reset(to: 0.25)
+                    arm()
+                } else {
+                    armTask?.cancel()
+                    reset(to: 0.25)
+                }
+            }
+            .onChange(of: store.introFinished) { finished in
+                if finished && isCurrentTab { reset(to: 0); arm() }
+            }
+            .onChange(of: store.interfaceStyle) { _ in
+                reset(to: 0.25)
+                if isCurrentTab { arm() }
             }
             .onChange(of: store.motionOn) { _ in arm() }
             .onChange(of: store.mCards) { _ in arm() }
     }
 
+    private func reset(to value: Double) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { progress = value }
+    }
+
     private func arm() {
         armTask?.cancel()
-        guard store.motionActive && store.mCards else { shown = true; return }
-        let delay = Double(min(index, 12)) * 0.055 * store.speedFactor
-        let response = 0.55 * store.speedFactor
+        guard store.motionActive && store.mCards else { progress = 1; return }
+        guard store.introFinished else { reset(to: 0); return }
+        // Packages-site entrance transferred natively: BlurFade /
+        // AnimatedContent rise with blur and scale, staggered card
+        // by card, on a spring with a slight overshoot.
+        let delay = Double(min(index, 10)) * 0.07 * store.speedFactor
+        let response = 0.68 * store.speedFactor
         armTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 20_000_000)
+            try? await Task.sleep(nanoseconds: 30_000_000)
             guard !Task.isCancelled else { return }
             withAnimation(.spring(response: response,
-                                  dampingFraction: interfaceStyle == "liquidGlass" ? 0.78 : 0.72)
-                .delay(delay)) { shown = true }
+                                  dampingFraction: 0.80)
+                .delay(delay)) { progress = 1 }
         }
     }
 }
@@ -546,7 +587,8 @@ struct RootView: View {
         let theme = Theme(scheme: scheme)
         ZStack {
             if store.isLiquidGlass {
-                LiquidGlassBackground(scheme: scheme, tint: store.liquidTint)
+                LiquidGlassBackground(scheme: scheme, tint: store.liquidTint,
+                                      animated: store.motionActive)
             } else {
                 theme.bg.ignoresSafeArea()
             }
@@ -554,10 +596,15 @@ struct RootView: View {
                 header(theme)
                 TabView(selection: $store.tab) {
                     HomeView().tag(0)
+                        .environment(\.fajrTabIndex, 0)
                     PrayerTimesView().tag(1)
+                        .environment(\.fajrTabIndex, 1)
                     MushafView().tag(2)
+                        .environment(\.fajrTabIndex, 2)
                     AdhkarView().tag(3)
+                        .environment(\.fajrTabIndex, 3)
                     SettingsView().tag(4)
+                        .environment(\.fajrTabIndex, 4)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .animation(store.motionActive && store.mPage
@@ -617,6 +664,7 @@ struct RootView: View {
             }
             if showIntro {
                 FajrIntroView {
+                    store.introFinished = true
                     withAnimation(.easeOut(duration: 0.35)) { showIntro = false }
                     Notifications.requestAndReschedule(store: store)
                 }
@@ -651,6 +699,7 @@ struct RootView: View {
         .onChange(of: store.replayIntro) { replay in
             if replay {
                 store.replayIntro = false
+                store.introFinished = false
                 withAnimation(.easeIn(duration: 0.2)) { showIntro = true }
             }
         }
@@ -689,12 +738,17 @@ struct RootView: View {
                 Text(titles[store.tab].1).font(store.font(12.5))
                     .foregroundColor(theme.ink2)
             }
+            .id(store.tab)
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
             Spacer()
             headerButton("magnifyingglass", theme) { store.showSearch = true }
             headerButton("sparkles", theme) { store.showAssistant = true }
         }
         .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8)
         .background(theme.bg)
+        .animation(store.motionActive && store.mPage
+                   ? .spring(response: 0.5, dampingFraction: 0.82) : nil,
+                   value: store.tab)
     }
 
     private func liquidGlassHeader(_ theme: Theme) -> some View {
@@ -717,6 +771,8 @@ struct RootView: View {
                     .foregroundColor(theme.ink2)
                     .lineLimit(1).minimumScaleFactor(0.82)
             }
+            .id(store.tab)
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
             Spacer(minLength: 4)
             headerButton("magnifyingglass", theme) { store.showSearch = true }
             headerButton("sparkles", theme) { store.showAssistant = true }
@@ -724,6 +780,9 @@ struct RootView: View {
         .padding(.horizontal, 14).padding(.vertical, 10)
         .liquidGlassSurface(radius: 30, scheme: theme.scheme)
         .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 6)
+        .animation(store.motionActive && store.mPage
+                   ? .spring(response: 0.5, dampingFraction: 0.82) : nil,
+                   value: store.tab)
     }
 
     private func headerButton(_ icon: String, _ theme: Theme,

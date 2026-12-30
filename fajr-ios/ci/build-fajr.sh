@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fajr release build. (2.8 build 12: Liquid Glass deficiencies fixed.)
+# Fajr release build. (2.9 build 13: packages-site motion transferred.)
 set -euo pipefail
 : > fajr-build.log
 exec > >(tee -a fajr-build.log) 2>&1
@@ -51,15 +51,15 @@ info = plistlib.load(open(app/'Info.plist','rb'))
 assert info['CFBundleIdentifier'] == 'com.dx.fajr', info
 assert info['CFBundleDisplayName'] == 'فجر', info
 assert info.get('NSLocationWhenInUseUsageDescription'), 'location usage description missing'
-assert str(info['CFBundleShortVersionString']) == '2.8', info['CFBundleShortVersionString']
-assert str(info['CFBundleVersion']) == '12', info['CFBundleVersion']
+assert str(info['CFBundleShortVersionString']) == '2.9', info['CFBundleShortVersionString']
+assert str(info['CFBundleVersion']) == '13', info['CFBundleVersion']
 appex = app / 'PlugIns/FajrWidgets.appex'
 assert appex.is_dir(), 'FajrWidgets.appex missing from archive'
 winfo = plistlib.load(open(appex / 'Info.plist', 'rb'))
 assert winfo.get('NSExtension', {}).get('NSExtensionPointIdentifier') == 'com.apple.widgetkit-extension', winfo.get('NSExtension')
 assert winfo.get('CFBundleIdentifier') == 'com.dx.fajr.widgets', winfo.get('CFBundleIdentifier')
-assert str(winfo.get('CFBundleShortVersionString')) == '2.8'
-assert str(winfo.get('CFBundleVersion')) == '12'
+assert str(winfo.get('CFBundleShortVersionString')) == '2.9'
+assert str(winfo.get('CFBundleVersion')) == '13'
 wexe = appex / winfo.get('CFBundleExecutable', 'FajrWidgets')
 assert wexe.exists() and wexe.stat().st_size > 100000, 'widget executable missing/small'
 wbinary = wexe.read_bytes()
@@ -80,7 +80,7 @@ binary = (app/info.get('CFBundleExecutable','Fajr')).read_bytes()
 assert 'الحقوق محفوظة للمبرمج علاء عبد السلام'.encode() in binary, 'credit missing'
 # Swift string literals are not guaranteed plain UTF-8 in the binary;
 # section presence is verified from source before push, not here.
-print('verified Fajr 2.8 build 12: icon, Assets.car, quran 114/6236, credit, Interfaces section with Liquid Glass, FajrWidgets.appex 15 kinds incl. Fajr Mountain + control')
+print('verified Fajr 2.9 build 13: icon, Assets.car, quran 114/6236, credit, Interfaces section with Liquid Glass, FajrWidgets.appex 15 kinds incl. Fajr Mountain + control')
 PY
 # Ad-hoc sign appex + app WITH entitlements so the Mach-O carries the
 # App Group declaration for the resigning tool (Sakina build 99 lesson).
@@ -89,5 +89,5 @@ codesign --force --sign - --entitlements fajr-ios/Fajr/Fajr.entitlements "$APP" 
 mkdir -p Payload && cp -R "$APP" Payload/ && zip -qr Fajr-unsigned.ipa Payload && rm -rf Payload
 ls -lh Fajr-unsigned.ipa
 gh release create "fajr-$(date +%Y%m%d%H%M%S)" Fajr-unsigned.ipa \
-  --title "Fajr 2.8 IPA" \
-  --notes "Unsigned Fajr 2.8 build 12 (Liquid Glass deficiencies fixed: real glassEffect cards on iOS 26, dark mode follows appearance, five interface colours, selectable bar inside Liquid Glass, drag-to-reorder home sections, Noor Yawmak six cards with page dots, translucent hero/duas/studio, glass quick-access icons, inner screens in Liquid Glass identity, glass motion). Sign with AltStore, SideStore, or Xcode. Widget data sharing needs the signer to preserve group.com.dx.fajr in app + extension."
+  --title "Fajr 2.9 IPA" \
+  --notes "Unsigned Fajr 2.9 build 13 (packages-site motion transferred natively: BlurFade-style card entrance with rise, blur, scale and stagger, re-armed on every section entry and after the intro instead of playing unseen under it, header title transition, bar label transition, slow ambient drift in the Liquid Glass background). Sign with AltStore, SideStore, or Xcode. Widget data sharing needs the signer to preserve group.com.dx.fajr in app + extension."

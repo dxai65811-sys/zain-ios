@@ -44,6 +44,7 @@ struct GoogleNavBar: View {
                             Text(store.t(item.key))
                                 .font(store.font(14, .bold))
                                 .lineLimit(1).minimumScaleFactor(0.8)
+                                .transition(.opacity.combined(with: .scale(scale: 0.75)))
                         }
                     }
                     .foregroundColor(selected ? .white : theme.barIdle)
@@ -170,6 +171,7 @@ struct LiquidGlassTabBar: View {
                             Text(store.t(item.key))
                                 .font(store.font(14, .bold))
                                 .lineLimit(1).minimumScaleFactor(0.8)
+                                .transition(.opacity.combined(with: .scale(scale: 0.75)))
                         }
                     }
                     .foregroundColor(selected ? .white
