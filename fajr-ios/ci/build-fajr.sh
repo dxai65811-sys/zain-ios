@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fajr release build. (Rebuild trigger 2: 2.6 build 10 runs were lost in the queue.)
+# Fajr release build. (Rebuild trigger 3: 2.6 build 10 runs were lost in the queue.)
 set -euo pipefail
 : > fajr-build.log
 exec > >(tee -a fajr-build.log) 2>&1
