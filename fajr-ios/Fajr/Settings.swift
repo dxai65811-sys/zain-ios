@@ -435,10 +435,11 @@ struct SettingsView: View {
                         Capsule()
                             .fill(liquid ? Color.white.opacity(0.62) : theme.surface)
                             .frame(height: 26)
-                            .overlay(HStack(spacing: 16) {
-                                ForEach(0..<5, id: \.self) { index in
-                                    Circle()
-                                        .fill(index == 0 ? DS.orange : theme.ink3.opacity(0.55))
+                            .overlay(HStack(spacing: 10) {
+                                Capsule().fill(liquid ? DS.orange : theme.ink3.opacity(0.55))
+                                    .frame(width: liquid ? 34 : 7, height: 9)
+                                ForEach(0..<4, id: \.self) { _ in
+                                    Circle().fill(theme.ink3.opacity(0.55))
                                         .frame(width: 7, height: 7)
                                 }
                             })

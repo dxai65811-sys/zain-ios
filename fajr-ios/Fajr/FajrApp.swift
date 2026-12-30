@@ -536,7 +536,7 @@ struct RootView: View {
         let theme = Theme(scheme: scheme)
         ZStack {
             if store.isLiquidGlass {
-                LiquidGlassBackground(scheme: scheme)
+                LiquidGlassBackground(scheme: .light)
             } else {
                 theme.bg.ignoresSafeArea()
             }
@@ -612,9 +612,19 @@ struct RootView: View {
             }
         }
         .environment(\.fajrInterfaceStyle, store.interfaceStyle)
-        .sheet(isPresented: $store.showSearch) { QuickSearchSheet() }
-        .sheet(isPresented: $store.showAssistant) { AssistantSheet() }
-        .fullScreenCover(isPresented: $store.showStudio) { StudioSheet() }
+        .environment(\.colorScheme, store.isLiquidGlass ? .light : scheme)
+        .sheet(isPresented: $store.showSearch) {
+            QuickSearchSheet()
+                .environment(\.colorScheme, store.isLiquidGlass ? .light : scheme)
+        }
+        .sheet(isPresented: $store.showAssistant) {
+            AssistantSheet()
+                .environment(\.colorScheme, store.isLiquidGlass ? .light : scheme)
+        }
+        .fullScreenCover(isPresented: $store.showStudio) {
+            StudioSheet()
+                .environment(\.colorScheme, store.isLiquidGlass ? .light : scheme)
+        }
         .onChange(of: store.tab) { newTab in
             if newTab == 3 { store.adhkarVisited = true }
             store.previousTab = newTab
@@ -644,7 +654,7 @@ struct RootView: View {
 
     private func header(_ theme: Theme) -> some View {
         if store.isLiquidGlass {
-            return AnyView(liquidGlassHeader(theme))
+            return AnyView(liquidGlassHeader(Theme(scheme: .light)))
         }
         return AnyView(classicHeader(theme))
     }
@@ -696,7 +706,7 @@ struct RootView: View {
             headerButton("sparkles", theme) { store.showAssistant = true }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .liquidGlassSurface(radius: 30, scheme: scheme)
+        .liquidGlassSurface(radius: 30, scheme: .light)
         .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 6)
     }
 

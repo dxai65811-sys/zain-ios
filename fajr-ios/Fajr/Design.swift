@@ -51,23 +51,25 @@ struct LiquidGlassBackground: View {
 
     var body: some View {
         ZStack {
+            // Transferred from the packages preview: the Liquid Glass
+            // interface keeps its light dawn identity even when the
+            // classic interface is in dark mode.
             LinearGradient(
-                colors: scheme == .dark
-                    ? [hexColor(0x041711), hexColor(0x0A2A20), hexColor(0x12243A)]
-                    : [hexColor(0xEAF6F1), hexColor(0xFFF7E8), hexColor(0xDCEEFF)],
+                colors: [hexColor(0xDCEEFF), hexColor(0xEAF6F1),
+                         hexColor(0xFFF3DC), hexColor(0xE9E4FF)],
                 startPoint: .topLeading, endPoint: .bottomTrailing)
             Circle()
-                .fill(DS.amber.opacity(scheme == .dark ? 0.34 : 0.42))
+                .fill(DS.amber.opacity(0.46))
                 .frame(width: 280, height: 280)
                 .blur(radius: 52)
                 .offset(x: 150, y: -310)
             Circle()
-                .fill(hexColor(0x2A9D8F).opacity(scheme == .dark ? 0.36 : 0.34))
+                .fill(hexColor(0x2A9D8F).opacity(0.38))
                 .frame(width: 320, height: 320)
                 .blur(radius: 58)
                 .offset(x: -170, y: 80)
             Circle()
-                .fill(hexColor(0x7C6BD9).opacity(scheme == .dark ? 0.30 : 0.26))
+                .fill(hexColor(0x7C6BD9).opacity(0.30))
                 .frame(width: 260, height: 260)
                 .blur(radius: 56)
                 .offset(x: 165, y: 360)
@@ -93,14 +95,14 @@ struct LiquidGlassSurface: ViewModifier {
                 .background(
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .fill(LinearGradient(
-                            colors: [Color.white.opacity(scheme == .dark ? 0.16 : 0.46),
-                                     Color.white.opacity(scheme == .dark ? 0.05 : 0.18)],
+                            colors: [Color.white.opacity(0.62),
+                                     Color.white.opacity(0.28)],
                             startPoint: .topLeading, endPoint: .bottomTrailing)))
                 .overlay(
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .stroke(Color.white.opacity(scheme == .dark ? 0.24 : 0.72),
+                        .stroke(Color.white.opacity(0.88),
                                 lineWidth: 1))
-                .shadow(color: Color.black.opacity(scheme == .dark ? 0.32 : 0.13),
+                .shadow(color: hexColor(0x315C6B).opacity(0.16),
                         radius: 18, y: 9)
         }
     }
@@ -126,14 +128,18 @@ private struct DSCardModifier: ViewModifier {
                 .background(
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .fill(LinearGradient(
-                            colors: [Color.white.opacity(theme.dark ? 0.17 : 0.50),
-                                     Color.white.opacity(theme.dark ? 0.06 : 0.20)],
+                            colors: [Color.white.opacity(0.66),
+                                     Color.white.opacity(0.34)],
                             startPoint: .topLeading, endPoint: .bottomTrailing)))
                 .overlay(
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .stroke(Color.white.opacity(theme.dark ? 0.24 : 0.74),
+                        .stroke(Color.white.opacity(0.90),
                                 lineWidth: 1))
-                .shadow(color: Color.black.opacity(theme.dark ? 0.30 : 0.11),
+                .overlay(alignment: .top) {
+                    Capsule().fill(Color.white.opacity(0.55))
+                        .frame(height: 1).padding(.horizontal, radius)
+                }
+                .shadow(color: hexColor(0x315C6B).opacity(0.15),
                         radius: 16, y: 8)
         } else {
             content.background(

@@ -136,12 +136,14 @@ struct FajrTabBar: View {
 /// same geometry over ultra-thin material.
 struct LiquidGlassTabBar: View {
     @EnvironmentObject var store: Store
-    @Environment(\.colorScheme) private var scheme
-    @Namespace private var lensSpace
+    @Namespace private var pillSpace
 
     var body: some View {
-        let theme = Theme(scheme: scheme)
-        HStack(spacing: 2) {
+        // Transferred from the packages preview after its bar correction:
+        // a floating glass capsule carrying the Google Nav Bar shape —
+        // the selected section expands into its coloured pill with the
+        // label beside the icon, inactive sections stay icon-only.
+        HStack(spacing: 4) {
             ForEach(Array(FajrTabs.items.enumerated()), id: \.offset) { index, item in
                 let selected = store.tab == index
                 Button {
@@ -152,47 +154,43 @@ struct LiquidGlassTabBar: View {
                         store.tab = index
                     }
                 } label: {
-                    VStack(spacing: 3) {
+                    HStack(spacing: 7) {
                         ZStack(alignment: .topTrailing) {
                             AnimatedTabIcon(icon: item.icon, index: index,
                                             selected: selected,
                                             active: store.motionActive && store.mBar)
-                                .font(.system(size: 23, weight: selected ? .bold : .semibold))
+                                .font(.system(size: 21, weight: .semibold))
                             if index == 3 && !store.adhkarVisited {
                                 Circle().fill(DS.amber).frame(width: 8, height: 8)
                                     .offset(x: 6, y: -3)
                             }
                         }
-                        Text(store.t(item.key))
-                            .font(store.font(11.5, selected ? .bold : .semibold))
-                            .lineLimit(1).minimumScaleFactor(0.72)
-                    }
-                    .foregroundColor(selected ? item.color : theme.barIdle)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
-                    .background {
                         if selected {
-                            RoundedRectangle(cornerRadius: 27, style: .continuous)
-                                .fill(LinearGradient(
-                                    colors: [Color.white.opacity(scheme == .dark ? 0.24 : 0.78),
-                                             item.color.opacity(scheme == .dark ? 0.30 : 0.20)],
-                                    startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .overlay(RoundedRectangle(cornerRadius: 27, style: .continuous)
-                                    .stroke(Color.white.opacity(scheme == .dark ? 0.28 : 0.82),
-                                            lineWidth: 1))
-                                .padding(.horizontal, 3)
-                                .matchedGeometryEffect(id: "liquidGlassLens", in: lensSpace)
+                            Text(store.t(item.key))
+                                .font(store.font(14, .bold))
+                                .lineLimit(1).minimumScaleFactor(0.8)
                         }
                     }
-                    .contentShape(Rectangle())
+                    .foregroundColor(selected ? .white : hexColor(0x5D6E64))
+                    .padding(.horizontal, selected ? 18 : 13)
+                    .padding(.vertical, 13)
+                    .background {
+                        if selected {
+                            Capsule().fill(item.color)
+                                .overlay(Capsule().stroke(Color.white.opacity(0.35), lineWidth: 1))
+                                .shadow(color: item.color.opacity(0.35), radius: 10, y: 5)
+                                .matchedGeometryEffect(id: "liquidGlassPill", in: pillSpace)
+                        }
+                    }
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(store.t(item.key))
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(5)
-        .liquidGlassSurface(radius: 34, scheme: scheme)
+        .padding(6)
+        .liquidGlassSurface(radius: 34, scheme: .light)
         .padding(.horizontal, 14)
     }
 }
