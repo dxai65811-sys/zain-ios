@@ -158,7 +158,8 @@ struct StudioSheet: View {
                 }
                 .padding(20)
             }
-            .background(theme.bg)
+            .background(store.isLiquidGlass ? Color.clear : theme.bg)
+            .liquidSheetBackground()
             .navigationTitle(store.tr("استوديو فجر"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

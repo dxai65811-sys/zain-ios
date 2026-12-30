@@ -136,6 +136,7 @@ struct FajrTabBar: View {
 /// same geometry over ultra-thin material.
 struct LiquidGlassTabBar: View {
     @EnvironmentObject var store: Store
+    @Environment(\.colorScheme) private var scheme
     @Namespace private var pillSpace
 
     var body: some View {
@@ -171,7 +172,9 @@ struct LiquidGlassTabBar: View {
                                 .lineLimit(1).minimumScaleFactor(0.8)
                         }
                     }
-                    .foregroundColor(selected ? .white : hexColor(0x5D6E64))
+                    .foregroundColor(selected ? .white
+                                 : (scheme == .dark ? Color.white.opacity(0.72)
+                                                    : hexColor(0x5D6E64)))
                     .padding(.horizontal, selected ? 18 : 13)
                     .padding(.vertical, 13)
                     .background {
@@ -190,7 +193,7 @@ struct LiquidGlassTabBar: View {
             }
         }
         .padding(6)
-        .liquidGlassSurface(radius: 34, scheme: .light)
+        .liquidGlassSurface(radius: 34, scheme: scheme)
         .padding(.horizontal, 14)
     }
 }

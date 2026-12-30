@@ -156,7 +156,8 @@ struct QuickSearchSheet: View {
                     }
                 }
             }
-            .background(theme.surface)
+            .background(store.isLiquidGlass ? Color.clear : theme.surface)
+            .liquidSheetBackground()
             .navigationTitle(store.tr("بحث سريع"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -262,7 +263,8 @@ struct AssistantSheet: View {
                     .font(store.font(11)).foregroundColor(theme.ink3)
             }
             .padding(20)
-            .background(theme.bg)
+            .background(store.isLiquidGlass ? Color.clear : theme.bg)
+            .liquidSheetBackground()
             .navigationTitle(store.tr("مساعد فجر"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

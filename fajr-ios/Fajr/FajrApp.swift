@@ -94,6 +94,9 @@ final class Store: ObservableObject {
     @AppStorage("fajr.widget.liveActivity") var widgetLiveActivity = false
     @AppStorage("fajr.barStyle") var barStyle = "google" // google (default, Sakina-style) / fajr glass option
     @AppStorage("fajr.interfaceStyle") var interfaceStyle = "classic" // classic / liquidGlass
+    @AppStorage("fajr.liquidTint") var liquidTint = "dawn"
+    @AppStorage("fajr.liquidBar") var liquidBar = "google" // google / fajr glass, inside Liquid Glass
+    @AppStorage("fajr.homeOrder") var homeOrderRaw = "prayers,noor,achievement,duas,quick,studio"
 
     @AppStorage("fajr.m.power") var motionPower = 70.0
     @AppStorage("fajr.adhkarCounts") var adhkarCountsRaw = ""
@@ -360,6 +363,7 @@ struct ToastItem: Identifiable {
 
 struct CardMotion: ViewModifier {
     @EnvironmentObject var store: Store
+    @Environment(\.fajrInterfaceStyle) private var interfaceStyle
     let index: Int
     @State private var shown = false
     @State private var armTask: Task<Void, Never>?
@@ -370,7 +374,9 @@ struct CardMotion: ViewModifier {
         return content
             .opacity(shown || !active ? 1 : 0)
             .offset(y: shown || !active ? 0 : travel)
-            .scaleEffect(shown || !active ? 1 : 0.985)
+            .scaleEffect(shown || !active ? 1
+                         : (interfaceStyle == "liquidGlass" ? 0.96 : 0.985))
+            .blur(radius: shown || !active || interfaceStyle != "liquidGlass" ? 0 : 5)
             .onAppear { arm() }
             .onDisappear {
                 armTask?.cancel()
@@ -388,7 +394,8 @@ struct CardMotion: ViewModifier {
         armTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 20_000_000)
             guard !Task.isCancelled else { return }
-            withAnimation(.spring(response: response, dampingFraction: 0.72)
+            withAnimation(.spring(response: response,
+                                  dampingFraction: interfaceStyle == "liquidGlass" ? 0.78 : 0.72)
                 .delay(delay)) { shown = true }
         }
     }
@@ -400,9 +407,12 @@ extension View {
 
 struct PressStyle: ButtonStyle {
     @EnvironmentObject var store: Store
+    @Environment(\.fajrInterfaceStyle) private var interfaceStyle
     func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed && store.motionActive && store.mPress
         configuration.label
-            .scaleEffect(configuration.isPressed && store.motionActive && store.mPress ? 0.985 : 1)
+            .scaleEffect(pressed ? (interfaceStyle == "liquidGlass" ? 0.97 : 0.985) : 1)
+            .brightness(pressed && interfaceStyle == "liquidGlass" ? 0.06 : 0)
             .animation(.spring(response: 0.3, dampingFraction: 0.8), value: configuration.isPressed)
     }
 }
@@ -536,7 +546,7 @@ struct RootView: View {
         let theme = Theme(scheme: scheme)
         ZStack {
             if store.isLiquidGlass {
-                LiquidGlassBackground(scheme: .light)
+                LiquidGlassBackground(scheme: scheme, tint: store.liquidTint)
             } else {
                 theme.bg.ignoresSafeArea()
             }
@@ -559,7 +569,10 @@ struct RootView: View {
                 VStack {
                     Spacer()
                     Group {
-                        if store.isLiquidGlass { LiquidGlassTabBar() }
+                        if store.isLiquidGlass {
+                            if store.liquidBar == "fajr" { FajrTabBar() }
+                            else { LiquidGlassTabBar() }
+                        }
                         else if store.barStyle == "fajr" { FajrTabBar() }
                         else { GoogleNavBar() }
                     }
@@ -585,7 +598,7 @@ struct RootView: View {
                         }
                         .padding(.horizontal, 16).padding(.vertical, 13)
                         .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(DS.green900)
+                            .fill(store.isLiquidGlass ? DS.green900.opacity(0.72) : DS.green900)
                             .shadow(color: Color.black.opacity(0.25), radius: 14, y: 6))
                         .transition(.move(edge: .top).combined(with: .opacity))
                     }
@@ -595,11 +608,11 @@ struct RootView: View {
                 .zIndex(20)
             }
             if store.focusWard {
-                WardFocusView().zIndex(30)
+                WardFocusView().liquidSheetBackground().zIndex(30)
                     .transition(.opacity.combined(with: .scale(scale: 1.04)))
             }
             if let category = store.focusAdhkarCategory {
-                AdhkarFocusView(categoryIndex: category).zIndex(30)
+                AdhkarFocusView(categoryIndex: category).liquidSheetBackground().zIndex(30)
                     .transition(.opacity.combined(with: .scale(scale: 1.04)))
             }
             if showIntro {
@@ -612,18 +625,21 @@ struct RootView: View {
             }
         }
         .environment(\.fajrInterfaceStyle, store.interfaceStyle)
-        .environment(\.colorScheme, store.isLiquidGlass ? .light : scheme)
+        .environment(\.fajrLiquidTint, store.liquidTint)
         .sheet(isPresented: $store.showSearch) {
             QuickSearchSheet()
-                .environment(\.colorScheme, store.isLiquidGlass ? .light : scheme)
+                .environment(\.fajrInterfaceStyle, store.interfaceStyle)
+                .environment(\.fajrLiquidTint, store.liquidTint)
         }
         .sheet(isPresented: $store.showAssistant) {
             AssistantSheet()
-                .environment(\.colorScheme, store.isLiquidGlass ? .light : scheme)
+                .environment(\.fajrInterfaceStyle, store.interfaceStyle)
+                .environment(\.fajrLiquidTint, store.liquidTint)
         }
         .fullScreenCover(isPresented: $store.showStudio) {
             StudioSheet()
-                .environment(\.colorScheme, store.isLiquidGlass ? .light : scheme)
+                .environment(\.fajrInterfaceStyle, store.interfaceStyle)
+                .environment(\.fajrLiquidTint, store.liquidTint)
         }
         .onChange(of: store.tab) { newTab in
             if newTab == 3 { store.adhkarVisited = true }
@@ -654,7 +670,7 @@ struct RootView: View {
 
     private func header(_ theme: Theme) -> some View {
         if store.isLiquidGlass {
-            return AnyView(liquidGlassHeader(Theme(scheme: .light)))
+            return AnyView(liquidGlassHeader(theme))
         }
         return AnyView(classicHeader(theme))
     }
@@ -706,7 +722,7 @@ struct RootView: View {
             headerButton("sparkles", theme) { store.showAssistant = true }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .liquidGlassSurface(radius: 30, scheme: .light)
+        .liquidGlassSurface(radius: 30, scheme: theme.scheme)
         .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 6)
     }
 

@@ -43,39 +43,104 @@ extension EnvironmentValues {
     }
 }
 
+private struct FajrLiquidTintKey: EnvironmentKey {
+    static let defaultValue = "dawn"
+}
+
+extension EnvironmentValues {
+    var fajrLiquidTint: String {
+        get { self[FajrLiquidTintKey.self] }
+        set { self[FajrLiquidTintKey.self] = newValue }
+    }
+}
+
+/// Colour identities for the Liquid Glass interface (packages preview
+/// colour choice, transferred natively). Each tint drives the dawn
+/// background in light and dark.
+enum LiquidTint {
+    static let all: [(String, String, Color)] = [
+        ("dawn", "فجر", hexColor(0x2A9D8F)),
+        ("emerald", "زمردي", hexColor(0x1B7A5C)),
+        ("violet", "بنفسجي", hexColor(0x7C6BD9)),
+        ("amber", "كهرماني", hexColor(0xE39A2D)),
+        ("rose", "وردي", hexColor(0xD96C85))
+    ]
+    static func accent(_ id: String) -> Color {
+        all.first { $0.0 == id }?.2 ?? hexColor(0x2A9D8F)
+    }
+    static func lightColors(_ id: String) -> [Color] {
+        switch id {
+        case "emerald": return [hexColor(0xD9F2E4), hexColor(0xEAF6F1), hexColor(0xFFF3DC), hexColor(0xD8EFE9)]
+        case "violet": return [hexColor(0xE4DEFF), hexColor(0xF0EBFF), hexColor(0xFFE9F3), hexColor(0xDCEEFF)]
+        case "amber": return [hexColor(0xFFF0D6), hexColor(0xFFF7E8), hexColor(0xFFE4C4), hexColor(0xEAF6F1)]
+        case "rose": return [hexColor(0xFFE3EC), hexColor(0xFFF0F3), hexColor(0xFFF3DC), hexColor(0xE4DEFF)]
+        default: return [hexColor(0xDCEEFF), hexColor(0xEAF6F1), hexColor(0xFFF3DC), hexColor(0xE9E4FF)]
+        }
+    }
+    static func darkColors(_ id: String) -> [Color] {
+        switch id {
+        case "emerald": return [hexColor(0x06231A), hexColor(0x0A3527), hexColor(0x123528), hexColor(0x081F16)]
+        case "violet": return [hexColor(0x171233), hexColor(0x241A4D), hexColor(0x2E1A3D), hexColor(0x100C26)]
+        case "amber": return [hexColor(0x2A1C05), hexColor(0x3D2A0A), hexColor(0x2E2110), hexColor(0x1D1406)]
+        case "rose": return [hexColor(0x2E1220), hexColor(0x3D1A2C), hexColor(0x2A1A33), hexColor(0x1F0D18)]
+        default: return [hexColor(0x0A1E2E), hexColor(0x0D2A20), hexColor(0x2A2110), hexColor(0x171233)]
+        }
+    }
+}
+
 /// The second Fajr interface. Its translucent layers sit over a dawn
 /// gradient so cards, the header and the bar read as one glass system
 /// instead of a recoloured copy of the classic interface.
 struct LiquidGlassBackground: View {
     let scheme: ColorScheme
+    var tint: String = "dawn"
 
     var body: some View {
+        let dark = scheme == .dark
         ZStack {
-            // Transferred from the packages preview: the Liquid Glass
-            // interface keeps its light dawn identity even when the
-            // classic interface is in dark mode.
+            // The interface follows the chosen appearance (device /
+            // light / dark) and the chosen Liquid Glass colour.
             LinearGradient(
-                colors: [hexColor(0xDCEEFF), hexColor(0xEAF6F1),
-                         hexColor(0xFFF3DC), hexColor(0xE9E4FF)],
+                colors: dark ? LiquidTint.darkColors(tint)
+                             : LiquidTint.lightColors(tint),
                 startPoint: .topLeading, endPoint: .bottomTrailing)
             Circle()
-                .fill(DS.amber.opacity(0.46))
+                .fill(DS.amber.opacity(dark ? 0.30 : 0.46))
                 .frame(width: 280, height: 280)
                 .blur(radius: 52)
                 .offset(x: 150, y: -310)
             Circle()
-                .fill(hexColor(0x2A9D8F).opacity(0.38))
+                .fill(LiquidTint.accent(tint).opacity(dark ? 0.34 : 0.38))
                 .frame(width: 320, height: 320)
                 .blur(radius: 58)
                 .offset(x: -170, y: 80)
             Circle()
-                .fill(hexColor(0x7C6BD9).opacity(0.30))
+                .fill(hexColor(0x7C6BD9).opacity(dark ? 0.26 : 0.30))
                 .frame(width: 260, height: 260)
                 .blur(radius: 56)
                 .offset(x: 165, y: 360)
         }
         .ignoresSafeArea()
     }
+}
+
+/// Gives inner screens (search, assistant, studio, focus) the Liquid
+/// Glass identity instead of the classic flat background.
+struct LiquidSheetBackground: ViewModifier {
+    @Environment(\.fajrInterfaceStyle) private var interfaceStyle
+    @Environment(\.fajrLiquidTint) private var tint
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        if interfaceStyle == "liquidGlass" {
+            content.background(LiquidGlassBackground(scheme: scheme, tint: tint))
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func liquidSheetBackground() -> some View { modifier(LiquidSheetBackground()) }
 }
 
 struct LiquidGlassSurface: ViewModifier {
@@ -95,12 +160,13 @@ struct LiquidGlassSurface: ViewModifier {
                 .background(
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .fill(LinearGradient(
-                            colors: [Color.white.opacity(0.62),
-                                     Color.white.opacity(0.28)],
+                            colors: scheme == .dark
+                                ? [Color.white.opacity(0.16), Color.white.opacity(0.06)]
+                                : [Color.white.opacity(0.62), Color.white.opacity(0.28)],
                             startPoint: .topLeading, endPoint: .bottomTrailing)))
                 .overlay(
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .stroke(Color.white.opacity(0.88),
+                        .stroke(Color.white.opacity(scheme == .dark ? 0.28 : 0.88),
                                 lineWidth: 1))
                 .shadow(color: hexColor(0x315C6B).opacity(0.16),
                         radius: 18, y: 9)
@@ -121,25 +187,15 @@ private struct DSCardModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         if interfaceStyle == "liquidGlass" {
+            // Real Apple Liquid Glass on iOS 26 for every card, not
+            // only header/bar; material fallback below that.
             content
-                .background(.ultraThinMaterial,
-                            in: RoundedRectangle(cornerRadius: radius,
-                                                 style: .continuous))
-                .background(
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .fill(LinearGradient(
-                            colors: [Color.white.opacity(0.66),
-                                     Color.white.opacity(0.34)],
-                            startPoint: .topLeading, endPoint: .bottomTrailing)))
-                .overlay(
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .stroke(Color.white.opacity(0.90),
-                                lineWidth: 1))
+                .liquidGlassSurface(radius: radius, scheme: theme.scheme)
                 .overlay(alignment: .top) {
-                    Capsule().fill(Color.white.opacity(0.55))
+                    Capsule().fill(Color.white.opacity(theme.dark ? 0.30 : 0.55))
                         .frame(height: 1).padding(.horizontal, radius)
                 }
-                .shadow(color: hexColor(0x315C6B).opacity(0.15),
+                .shadow(color: hexColor(0x315C6B).opacity(theme.dark ? 0.30 : 0.15),
                         radius: 16, y: 8)
         } else {
             content.background(

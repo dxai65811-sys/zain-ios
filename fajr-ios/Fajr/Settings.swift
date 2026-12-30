@@ -25,6 +25,62 @@ struct SettingsView: View {
                     .font(store.font(12)).foregroundColor(theme.ink2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.bottom, 14)
+                if store.isLiquidGlass {
+                    divider(theme)
+                    VStack(alignment: .leading, spacing: 10) {
+                        rowLabel("paintpalette.fill", DS.amber,
+                                 store.tr("لون Liquid Glass"),
+                                 store.tr("لون خلفية الواجهة وزجاجها، فاتحًا وداكنًا"), theme)
+                        HStack(spacing: 12) {
+                            ForEach(LiquidTint.all, id: \.0) { tint in
+                                Button {
+                                    withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+                                        store.liquidTint = tint.0
+                                    }
+                                    store.haptic()
+                                } label: {
+                                    VStack(spacing: 5) {
+                                        Circle()
+                                            .fill(LinearGradient(colors: [tint.2.opacity(0.65), tint.2],
+                                                                 startPoint: .topLeading,
+                                                                 endPoint: .bottomTrailing))
+                                            .frame(width: 40, height: 40)
+                                            .overlay(Circle().stroke(
+                                                store.liquidTint == tint.0
+                                                ? DS.green700 : Color.white.opacity(0.6),
+                                                lineWidth: store.liquidTint == tint.0 ? 3 : 1))
+                                            .overlay {
+                                                if store.liquidTint == tint.0 {
+                                                    Image(systemName: "checkmark")
+                                                        .font(.system(size: 15, weight: .bold))
+                                                        .foregroundColor(.white)
+                                                }
+                                            }
+                                        Text(store.tr(tint.1))
+                                            .font(store.font(11, .semibold))
+                                            .foregroundColor(theme.ink2)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(PressStyle())
+                                .accessibilityLabel(store.tr(tint.1))
+                                .accessibilityAddTraits(store.liquidTint == tint.0 ? .isSelected : [])
+                            }
+                        }
+                    }
+                    .padding(16)
+                    divider(theme)
+                    VStack(alignment: .leading, spacing: 10) {
+                        rowLabel("rectangle.bottomthird.inset.filled", DS.green700,
+                                 store.tr("شريط التنقل"),
+                                 store.tr("بار جوجل على زجاج، أو بار فجر الزجاجي"), theme)
+                        Segmented2(options: [("google", store.tr("جوجل")),
+                                             ("fajr", store.tr("فجر الزجاجي"))],
+                                   selection: $store.liquidBar)
+                    }
+                    .padding(16)
+                }
             }.cardMotion(0)
 
             group(store.tr("المظهر"), "paintpalette.fill", hexColor(0x2A9D6E), hexColor(0x0A4A36), store.tr("٥ إعدادات"), theme) {
@@ -37,7 +93,7 @@ struct SettingsView: View {
                 if store.isLiquidGlass {
                     rowLabel("rectangle.bottomthird.inset.filled", DS.green700,
                              store.tr("شريط التنقل"),
-                             "Liquid Glass · " + store.tr("يعمل مع الواجهة الثانية"), theme)
+                             store.tr("يُختار من قسم الواجهات فوق"), theme)
                 } else {
                     VStack(alignment: .leading, spacing: 10) {
                         rowLabel("rectangle.bottomthird.inset.filled", DS.green700,

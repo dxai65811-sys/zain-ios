@@ -5,6 +5,8 @@ struct HomeView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.fajrInterfaceStyle) private var interfaceStyle
     @State private var duaPage = 0
+    @State private var noorPage: Int? = 0
+    @State private var draggingSection: String? = nil
     private var liquid: Bool { interfaceStyle == "liquidGlass" }
 
     var body: some View {
@@ -12,29 +14,118 @@ struct HomeView: View {
         ScreenScroll {
             hero.cardMotion(0)
             if liquid {
+                // Packages preview: home cards reorder by dragging.
+                // Long-press a section and drop it on another; the
+                // order persists. Classic interface keeps its order.
+                ForEach(Array(orderedSections.enumerated()), id: \.element) { index, id in
+                    sectionView(id, theme)
+                        .cardMotion(index + 1)
+                        .opacity(draggingSection == id ? 0.55 : 1)
+                        .draggable(id) {
+                            Text(sectionTitle(id))
+                                .font(store.font(15, .bold))
+                                .padding(.horizontal, 18).padding(.vertical, 12)
+                                .background(Capsule().fill(.ultraThinMaterial))
+                                .onAppear { draggingSection = id }
+                        }
+                        .dropDestination(for: String.self) { items, _ in
+                            guard let dragged = items.first, dragged != id else {
+                                draggingSection = nil; return false
+                            }
+                            moveSection(dragged, before: id)
+                            draggingSection = nil
+                            return true
+                        } isTargeted: { targeted in
+                            if !targeted { draggingSection = nil }
+                        }
+                }
+                Text(store.tr("اسحب أي قسم مطولًا لإعادة ترتيب الرئيسية"))
+                    .font(store.font(12)).foregroundColor(theme.ink3)
+                    .frame(maxWidth: .infinity, alignment: .center)
+            } else {
                 VStack(alignment: .leading, spacing: 12) {
-                    SectionHead(title: store.tr("الصلوات"),
-                                badge: store.tr("صلّيت \(store.achievement.prayed) من ٥"))
-                    prayerTracking(theme)
+                    SectionHead(title: store.tr("نور يومك"), actionTitle: store.tr("وِردي")) { store.tab = 3 }
+                    bento(theme)
                 }.cardMotion(1)
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHead(title: store.tr("إنجاز اليوم"), badge: store.tr("يُحسب مما تنجزه فعلًا"))
+                    AchievementCard()
+                }.cardMotion(2)
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHead(title: store.tr("أدعية"), badge: store.tr("اسحب للتنقل"))
+                    duasCarousel
+                }.cardMotion(3)
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHead(title: store.tr("وصول سريع"))
+                    quickAccess(theme)
+                }.cardMotion(4)
+                studioCard.cardMotion(5)
             }
+        }
+    }
+
+    private var orderedSections: [String] {
+        let all = ["prayers", "noor", "achievement", "duas", "quick", "studio"]
+        var order = store.homeOrderRaw.split(separator: ",").map(String.init)
+            .filter { all.contains($0) }
+        for id in all where !order.contains(id) { order.append(id) }
+        return order
+    }
+
+    private func sectionTitle(_ id: String) -> String {
+        switch id {
+        case "prayers": return store.tr("الصلوات")
+        case "noor": return store.tr("نور يومك")
+        case "achievement": return store.tr("إنجاز اليوم")
+        case "duas": return store.tr("أدعية")
+        case "quick": return store.tr("وصول سريع")
+        default: return store.tr("استوديو فجر")
+        }
+    }
+
+    private func moveSection(_ dragged: String, before target: String) {
+        var order = orderedSections
+        guard let from = order.firstIndex(of: dragged),
+              let to = order.firstIndex(of: target), from != to else { return }
+        order.remove(at: from)
+        order.insert(dragged, at: to)
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+            store.homeOrderRaw = order.joined(separator: ",")
+        }
+        store.haptic()
+    }
+
+    @ViewBuilder
+    private func sectionView(_ id: String, _ theme: Theme) -> some View {
+        switch id {
+        case "prayers":
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHead(title: store.tr("الصلوات"),
+                            badge: store.tr("صلّيت \(store.achievement.prayed) من ٥"))
+                prayerTracking(theme)
+            }
+        case "noor":
             VStack(alignment: .leading, spacing: 12) {
                 SectionHead(title: store.tr("نور يومك"), actionTitle: store.tr("وِردي")) { store.tab = 3 }
-                if liquid { noorCarousel(theme) } else { bento(theme) }
-            }.cardMotion(liquid ? 2 : 1)
+                noorCarousel(theme)
+            }
+        case "achievement":
             VStack(alignment: .leading, spacing: 12) {
                 SectionHead(title: store.tr("إنجاز اليوم"), badge: store.tr("يُحسب مما تنجزه فعلًا"))
                 AchievementCard()
-            }.cardMotion(liquid ? 3 : 2)
+            }
+        case "duas":
             VStack(alignment: .leading, spacing: 12) {
                 SectionHead(title: store.tr("أدعية"), badge: store.tr("اسحب للتنقل"))
                 duasCarousel
-            }.cardMotion(liquid ? 4 : 3)
+            }
+        case "quick":
             VStack(alignment: .leading, spacing: 12) {
                 SectionHead(title: store.tr("وصول سريع"))
                 quickAccess(theme)
-            }.cardMotion(liquid ? 5 : 4)
-            studioCard.cardMotion(liquid ? 6 : 5)
+            }
+        default:
+            studioCard
         }
     }
 
@@ -49,7 +140,10 @@ struct HomeView: View {
             let span = max(next.1.timeIntervalSince(previous), 1)
             let progress = min(max(context.date.timeIntervalSince(previous) / span, 0), 1)
             ZStack(alignment: .bottom) {
-                LinearGradient(colors: [DS.green950, DS.green800, hexColor(0x7A4A14)],
+                LinearGradient(colors: liquid
+                               ? [DS.green950.opacity(0.82), DS.green800.opacity(0.78),
+                                  hexColor(0x7A4A14).opacity(0.80)]
+                               : [DS.green950, DS.green800, hexColor(0x7A4A14)],
                                startPoint: .top, endPoint: .bottom)
                 Circle()
                     .fill(RadialGradient(colors: [DS.amberLight, DS.amber.opacity(0)],
@@ -99,6 +193,8 @@ struct HomeView: View {
                 .padding(22)
             }
             .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 36, style: .continuous)
+                .stroke(Color.white.opacity(liquid ? 0.45 : 0), lineWidth: 1))
             .shadow(color: DS.green950.opacity(0.35), radius: 18, y: 10)
         }
     }
@@ -144,7 +240,8 @@ struct HomeView: View {
     private func noorCarousel(_ theme: Theme) -> some View {
         let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
         let ayah = FajrData.ayahs[day % FajrData.ayahs.count]
-        return ScrollView(.horizontal, showsIndicators: false) {
+        return VStack(spacing: 10) {
+        ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
                 Button {
                     store.selectedAyahText = ayah.0
@@ -168,11 +265,15 @@ struct HomeView: View {
                     .padding(18)
                     .frame(width: 292, height: 218, alignment: .topLeading)
                     .background(RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .fill(LinearGradient(colors: [DS.green900, DS.green700],
+                        .fill(LinearGradient(colors: [DS.green900.opacity(0.84),
+                                                      DS.green700.opacity(0.80)],
                                              startPoint: .top, endPoint: .bottom)))
+                    .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .stroke(Color.white.opacity(0.40), lineWidth: 1))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
+                .id(0)
 
                 Button { store.tab = 2 } label: {
                     VStack(alignment: .leading, spacing: 10) {
@@ -194,6 +295,7 @@ struct HomeView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle()).dsCard(theme, radius: 28)
+                .id(1)
 
                 VStack(alignment: .leading, spacing: 10) {
                     Label(store.tr("سلسلة الأيام"), systemImage: "flame.fill")
@@ -208,13 +310,81 @@ struct HomeView: View {
                 .padding(18)
                 .frame(width: 232, height: 218, alignment: .topLeading)
                 .dsCard(theme, radius: 28)
+                .id(2)
+
+                Button { store.addSalawat() } label: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label(store.tr("الصلاة على النبي ﷺ"), systemImage: "heart.fill")
+                            .font(store.font(14, .bold)).foregroundColor(DS.orange)
+                        Text(store.tr("\(store.salawatToday()) / \(store.salawatGoal)"))
+                            .font(store.font(36, .bold)).foregroundColor(theme.ink)
+                            .contentTransition(store.mNumbers && store.motionActive
+                                               ? .numericText() : .identity)
+                        Text(store.tr("اضغط لزيادة العداد"))
+                            .font(store.font(13)).foregroundColor(theme.ink2)
+                        Spacer(minLength: 0)
+                        DSProgress(value: store.salawatGoal > 0
+                                   ? Double(store.salawatToday()) / Double(store.salawatGoal) : 0,
+                                   color: DS.amber, track: Color.white.opacity(0.55))
+                    }
+                    .padding(18)
+                    .frame(width: 232, height: 218, alignment: .topLeading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle()).dsCard(theme, radius: 28)
+                .id(3)
+
+                Button { store.tab = 3 } label: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label(store.tr("سبحة اليوم"), systemImage: "circle.dotted.circle")
+                            .font(store.font(14, .bold)).foregroundColor(DS.green700)
+                        Text(store.tr("\(store.tasbeehTodayCount())"))
+                            .font(store.font(40, .bold)).foregroundColor(theme.ink)
+                            .contentTransition(store.mNumbers && store.motionActive
+                                               ? .numericText() : .identity)
+                        Text(store.tr("من مجموع \(store.tasbeehTotal) تسبيحة"))
+                            .font(store.font(13)).foregroundColor(theme.ink2)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(18)
+                    .frame(width: 232, height: 218, alignment: .topLeading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle()).dsCard(theme, radius: 28)
+                .id(4)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Label(store.tr("إنجاز اليوم"), systemImage: "chart.bar.fill")
+                        .font(store.font(14, .bold)).foregroundColor(hexColor(0x5B5EA6))
+                    Text(store.tr("\(Int(store.achievement.value * 100))٪"))
+                        .font(store.font(40, .bold)).foregroundColor(theme.ink)
+                    Text(store.tr("صلّيت \(store.achievement.prayed) من ٥ صلوات"))
+                        .font(store.font(13)).foregroundColor(theme.ink2)
+                    Spacer(minLength: 0)
+                    DSProgress(value: store.achievement.value, color: DS.green600,
+                               track: Color.white.opacity(0.55))
+                }
+                .padding(18)
+                .frame(width: 232, height: 218, alignment: .topLeading)
+                .dsCard(theme, radius: 28)
+                .id(5)
             }
             .padding(.vertical, 2)
             .scrollTargetLayout()
         }
         .scrollTargetBehavior(.viewAligned)
+        .scrollPosition(id: $noorPage)
         .padding(.horizontal, -20)
         .contentMargins(.horizontal, 20, for: .scrollContent)
+        HStack(spacing: 6) {
+            ForEach(0..<6, id: \.self) { i in
+                Capsule()
+                    .fill(i == (noorPage ?? 0) ? DS.amber : Color.secondary.opacity(0.35))
+                    .frame(width: i == (noorPage ?? 0) ? 22 : 7, height: 7)
+                    .animation(.spring(response: 0.4, dampingFraction: 0.85), value: noorPage)
+            }
+        }
+        }
     }
 
     private func bento(_ theme: Theme) -> some View {
@@ -311,9 +481,13 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
                     .background(RoundedRectangle(cornerRadius: 28, style: .continuous)
                         .fill(LinearGradient(
-                            colors: index == 1
-                                ? [hexColor(0x5C3A10), hexColor(0x8A5A10)]
-                                : [DS.green900, DS.green700],
+                            colors: liquid
+                                ? (index == 1
+                                   ? [hexColor(0x5C3A10).opacity(0.84), hexColor(0x8A5A10).opacity(0.80)]
+                                   : [DS.green900.opacity(0.84), DS.green700.opacity(0.80)])
+                                : (index == 1
+                                   ? [hexColor(0x5C3A10), hexColor(0x8A5A10)]
+                                   : [DS.green900, DS.green700]),
                             startPoint: .top, endPoint: .bottom)))
                     .padding(.horizontal, 2)
                     .tag(index)
@@ -346,10 +520,12 @@ struct HomeView: View {
                     VStack(spacing: 9) {
                         Image(systemName: item.1)
                             .font(.system(size: 22, weight: .semibold))
-                            .foregroundColor(.white)
+                            .foregroundColor(liquid ? item.2 : .white)
                             .frame(width: 52, height: 52)
                             .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(item.2))
+                                .fill(item.2.opacity(liquid ? 0.20 : 1))
+                                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .stroke(item.2.opacity(liquid ? 0.45 : 0), lineWidth: 1)))
                         Text(item.0).font(store.font(13, .semibold))
                             .foregroundColor(theme.ink).lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -392,8 +568,12 @@ struct HomeView: View {
             }
             .padding(18)
             .background(RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(LinearGradient(colors: [DS.green950, DS.green800],
+                .fill(LinearGradient(colors: liquid
+                                     ? [DS.green950.opacity(0.84), DS.green800.opacity(0.80)]
+                                     : [DS.green950, DS.green800],
                                      startPoint: .topLeading, endPoint: .bottomTrailing)))
+            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .stroke(Color.white.opacity(liquid ? 0.40 : 0), lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
