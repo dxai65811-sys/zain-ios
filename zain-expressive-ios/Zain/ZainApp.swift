@@ -180,6 +180,7 @@ struct Mascot: View {
     var size: CGFloat = 74
     @State private var blink = false
     @State private var float = false
+    @State private var alive = true
     var body: some View {
         ZStack {
             Circle().fill(color).frame(width: size * 0.72, height: size * 0.72).offset(x: -size * 0.16, y: size * 0.1)
@@ -198,13 +199,14 @@ struct Mascot: View {
             withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) { float = true }
             blinkLoop()
         }
+        .onDisappear { alive = false }
     }
     func blinkLoop() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
             withAnimation(.easeInOut(duration: 0.09)) { blink = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
                 withAnimation(.easeInOut(duration: 0.09)) { blink = false }
-                if store.motionFull { blinkLoop() }
+                if store.motionFull && alive { blinkLoop() }
             }
         }
     }
@@ -229,17 +231,20 @@ struct RootView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) var scheme
     @Namespace private var barNS
+    @State private var showIntro = true
 
     var body: some View {
         let pal = Palette.of(scheme)
         ZStack(alignment: .bottom) {
             pal.bg.ignoresSafeArea()
-            page.id(store.tab)
-                .transition(store.motionOn
-                    ? .asymmetric(insertion: .opacity.combined(with: .offset(y: 18)),
-                                  removal: .opacity)
-                    : .identity)
-            tabBar(pal)
+            if !showIntro {
+                page.id(store.tab)
+                    .transition(store.motionOn
+                        ? .asymmetric(insertion: .opacity.combined(with: .offset(y: 18)),
+                                      removal: .opacity)
+                        : .identity)
+                tabBar(pal)
+            }
             if let toast = store.toast {
                 VStack {
                     Spacer()
@@ -251,6 +256,13 @@ struct RootView: View {
                         .padding(.bottom, 104)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if showIntro {
+                IntroView(pal: pal) {
+                    withAnimation(store.motionOn ? .easeInOut(duration: 0.45) : nil) { showIntro = false }
+                }
+                .transition(.opacity)
+                .zIndex(10)
             }
         }
         .animation(store.motionOn ? .spring(response: 0.45, dampingFraction: 0.85) : nil, value: store.tab)
@@ -331,4 +343,87 @@ func timeText(_ date: Date, tz: TimeZone) -> String {
 func countdownText(_ seconds: TimeInterval) -> String {
     let s = max(0, Int(seconds))
     return String(format: "%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+}
+
+// MARK: - Intro = the app icon itself: exact icon art (light/dark
+// asset variants) pops in with BlurFade spring, slogan rises under it,
+// and the icon's own progress bar fills below — ~2.0s, tap to skip,
+// hard cap 2.6s so entry can never hang.
+struct IntroView: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.colorScheme) var scheme
+    let pal: Palette
+    var onDone: () -> Void
+    @State private var iconIn = false
+    @State private var sloganIn = false
+    @State private var progress: CGFloat = 0
+    @State private var finished = false
+
+    // Icon lime, sampled from the icon art itself.
+    private var lime: Color { hexColor(0xCDEA3A) }
+
+    var body: some View {
+        ZStack {
+            pal.bg.ignoresSafeArea()
+            VStack(spacing: 30) {
+                Spacer()
+                Image("IntroIcon")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 196, height: 196)
+                    .clipShape(RoundedRectangle(cornerRadius: 44, style: .continuous))
+                    .shadow(color: .black.opacity(scheme == .dark ? 0.55 : 0.20),
+                            radius: 34, y: 20)
+                    .scaleEffect(iconIn ? 1 : 0.74)
+                    .blur(radius: iconIn ? 0 : 12)
+                    .opacity(iconIn ? 1 : 0)
+                VStack(spacing: 18) {
+                    Text("أذكارك ومواقيتك، رفيقك كل يوم")
+                        .zFont(16, .bold)
+                        .foregroundColor(pal.ink)
+                        .opacity(sloganIn ? 1 : 0)
+                        .blur(radius: sloganIn ? 0 : 6)
+                        .offset(y: sloganIn ? 0 : 14)
+                    // The icon's progress bar, filling.
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(pal.line)
+                            .frame(width: 168, height: 9)
+                        Capsule().fill(scheme == .dark ? lime : hexColor(0x0D0D0D))
+                            .frame(width: max(9, 168 * progress), height: 9)
+                    }
+                    .environment(\.layoutDirection, .leftToRight)
+                    .opacity(sloganIn ? 1 : 0)
+                }
+                Spacer()
+                Spacer()
+            }
+            .padding(.horizontal, 24)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { finish() }
+        .onAppear { play() }
+    }
+
+    func play() {
+        guard store.motionOn else {
+            iconIn = true; sloganIn = true; progress = 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { finish() }
+            return
+        }
+        withAnimation(.spring(response: 0.62, dampingFraction: 0.72)) { iconIn = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
+            withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) { sloganIn = true }
+            withAnimation(.easeInOut(duration: 1.25)) { progress = 1 }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { finish() }
+        // Hard cap: intro can never gate entry.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { finish() }
+    }
+
+    func finish() {
+        guard !finished else { return }
+        finished = true
+        store.haptic()
+        onDone()
+    }
 }
