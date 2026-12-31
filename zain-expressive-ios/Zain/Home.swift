@@ -28,21 +28,21 @@ struct HomeView: View {
         ("فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ", "سورة البقرة · ١٥٢"),
         ("وَقُل رَّبِّ اشْرَحْ لِي صَدْرِي ۝ وَيَسِّرْ لِي أَمْرِي", "سورة طه · ٢٥-٢٦"),
         ("إِنَّ اللَّهَ وَمَلَائِكَتَهُ يُصَلُّونَ عَلَى النَّبِيِّ", "سورة الأحزاب · ٥٦"),
-        ("وَمَن يَتَّقِ اللَّهَ يَجْعَل لَّهُ مَخْرَجًا ۝ وَيَرْزُقْهُ مِنْ حَيْثُ لَا يَحْتَسِبُ", "سورة الطلاق · ٢-٣"),
+        ("إِنَّ اللَّهَ يُحِبُّ الْمُتَوَكِّلِينَ", "سورة آل عمران · ١٥٩"),
         ("رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ", "سورة البقرة · ٢٠١"),
         ("لَا يُكَلِّفُ اللَّهُ نَفْسًا إِلَّا وُسْعَهَا", "سورة البقرة · ٢٨٦"),
         ("إِنَّمَا الْمُؤْمِنُونَ إِخْوَةٌ فَأَصْلِحُوا بَيْنَ أَخَوَيْكُمْ", "سورة الحجرات · ١٠"),
         ("وَقُلِ اعْمَلُوا فَسَيَرَى اللَّهُ عَمَلَكُمْ وَرَسُولُهُ وَالْمُؤْمِنُونَ", "سورة التوبة · ١٠٥"),
         ("أَلَمْ يَأْنِ لِلَّذِينَ آمَنُوا أَن تَخْشَعَ قُلُوبُهُمْ لِذِكْرِ اللَّهِ", "سورة الحديد · ١٦"),
-        ("يَا أَيُّهَا الَّذِينَ آمَنُوا اسْتَعِينُوا بِالصَّبْرِ وَالصَّلَاةِ ۚ إِنَّ اللَّهَ مَعَ الصَّابِرِينَ", "سورة البقرة · ١٥٣"),
+        ("وَاصْبِرْ فَإِنَّ اللَّهَ لَا يُضِيعُ أَجْرَ الْمُحْسِنِينَ", "سورة هود · ١١٥"),
         ("وَالضُّحَىٰ ۝ وَاللَّيْلِ إِذَا سَجَىٰ ۝ مَا وَدَّعَكَ رَبُّكَ وَمَا قَلَىٰ", "سورة الضحى · ١-٣"),
         ("إِنَّ رَبَّكَ لَبِالْمِرْصَادِ", "سورة الفجر · ١٤"),
-        ("فَإِنَّ مَعَ الْعُسْرِ يُسْرًا", "سورة الشرح · ٥"),
+        ("وَوَجَدَكَ ضَالًّا فَهَدَىٰ", "سورة الضحى · ٧"),
         ("وَلَسَوْفَ يُعْطِيكَ رَبُّكَ فَتَرْضَىٰ", "سورة الضحى · ٥"),
         ("قُلْ يَا عِبَادِيَ الَّذِينَ أَسْرَفُوا عَلَىٰ أَنفُسِهِمْ لَا تَقْنَطُوا مِن رَّحْمَةِ اللَّهِ", "سورة الزمر · ٥٣"),
         ("إِنَّ اللَّهَ يُحِبُّ الْمُحْسِنِينَ", "سورة البقرة · ١٩٥"),
         ("وَمَا تَوْفِيقِي إِلَّا بِاللَّهِ ۚ عَلَيْهِ تَوَكَّلْتُ وَإِلَيْهِ أُنِيبُ", "سورة هود · ٨٨"),
-        ("رَبِّ زِدْنِي عِلْمًا", "سورة طه · ١١٤"),
+        ("رَبِّ هَبْ لِي حُكْمًا وَأَلْحِقْنِي بِالصَّالِحِينَ", "سورة الشعراء · ٨٣"),
         ("إِنَّ اللَّهَ مَعَ الَّذِينَ اتَّقَوا وَّالَّذِينَ هُم مُّحْسِنُونَ", "سورة النحل · ١٢٨"),
         ("وَقُل رَّبِّ ارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا", "سورة الإسراء · ٢٤"),
         ("أَلَا إِنَّ أَوْلِيَاءَ اللَّهِ لَا خَوْفٌ عَلَيْهِمْ وَلَا هُمْ يَحْزَنُونَ", "سورة يونس · ٦٢"),
@@ -80,7 +80,7 @@ struct HomeView: View {
                 Button { store.go(4) } label: {
                     ZStack {
                         Circle().fill(store.accent).frame(width: 46, height: 46)
-                        Text(String(store.profileName.prefix(1)))
+                        Text(store.profileInitial)
                             .zFont(21, .heavy).foregroundColor(.black)
                     }
                 }
@@ -127,6 +127,15 @@ struct HomeView: View {
 
     func togglePrayerNotifications() {
         store.haptic()
+        if store.notifAuthorized == false {
+            // Denied at system level: explain/open settings instead of
+            // silently switching the in-app toggle off.
+            store.showToast("إذن الإشعارات مقفول من إعدادات الجهاز")
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url)
+            }
+            return
+        }
         if store.notifPrayer {
             store.notifPrayer = false
             Notifications.reschedule(store: store)
@@ -174,7 +183,12 @@ struct HomeView: View {
 
     // MARK: - Next prayer black card
     func nextPrayerCard(_ pal: Palette) -> some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
+        // Minute ticks plus the exact prayer boundary, so the card
+        // flips to the following prayer the moment it passes.
+        let boundary = store.calculator.nextAndPrevious(at: Date()).next.1
+        let ticks = (0...60).map { Date().addingTimeInterval(Double($0) * 60) }
+            + [boundary.addingTimeInterval(1)]
+        return TimelineView(.explicit(ticks.sorted())) { context in
             let now = context.date
             let pair = store.calculator.nextAndPrevious(at: now)
             let next = pair.next
@@ -231,7 +245,7 @@ struct HomeView: View {
                 }
                 .frame(height: 9)
                 VStack(alignment: .leading, spacing: 2) {
-                    TimelineView(.periodic(from: .now, by: 1)) { tick in
+                    TimelineView(.periodic(from: .now, by: store.tab == 0 ? 1 : 3600)) { tick in
                         Text(countdownText(next.1.timeIntervalSince(tick.date)))
                             .font(.system(size: 44, weight: .heavy, design: .rounded))
                             .foregroundColor(.white)
@@ -384,7 +398,9 @@ struct HomeView: View {
 
     // MARK: - Widget card
     func widgetCard(_ pal: Palette) -> some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
+        let boundary = store.calculator.nextAndPrevious(at: Date()).next.1
+        return TimelineView(.explicit([Date(), boundary.addingTimeInterval(1),
+                                       Date().addingTimeInterval(3600)])) { context in
             let next = store.calculator.nextAndPrevious(at: context.date).next
             Button { store.go(4) } label: {
             HStack(spacing: 16) {
@@ -424,7 +440,7 @@ struct HomeView: View {
         return VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 statTile(pal, icon: "flame.fill", color: hexColor(0xFF8A3D),
-                         value: "\(streakShown)", label: "أيام متتالية")
+                         value: "\(streakShown)", label: "أيام مكتملة")
                 statTile(pal, icon: "checkmark.circle.fill", color: hexColor(0x2FD08C),
                          value: "\(doneCount)/٥", label: "صلوات مكتملة")
                 statTile(pal, icon: "book.fill", color: hexColor(0x93C5FD),
@@ -695,7 +711,8 @@ struct CalendarSheet: View {
                 ForEach(times.ordered.filter { $0.prayer.isPrayer }, id: \.prayer) { item in
                     VStack(spacing: 3) {
                         Image(systemName: item.prayer.systemImage)
-                            .font(.system(size: 15, weight: .bold)).foregroundColor(store.accent)
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(store.accentText(scheme))
                         Text(item.prayer.name).zFont(11, .heavy).foregroundColor(pal.ink)
                         Text(timeText(item.time, tz: store.city.timeZone))
                             .zFont(10.5, .semibold).foregroundColor(pal.muted)

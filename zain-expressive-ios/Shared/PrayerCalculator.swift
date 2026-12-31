@@ -74,7 +74,10 @@ struct PrayerCalculator {
         // تعديل خطوط العرض العالية (قاعدة الزاوية): لو الشفق لا يكتمل.
         applyHighLatitudeAdjustment(&hours)
 
-        let tzOffset = Double(timeZone.secondsFromGMT(for: date)) / 3600
+        // Offset at local noon of THIS day, so DST transition days
+        // (London/Berlin/New York) use the right offset.
+        let tzOffset = Double(timeZone.secondsFromGMT(
+            for: startOfDay.addingTimeInterval(12 * 3600))) / 3600
         var result: [Prayer: Date] = [:]
         for prayer in Prayer.allCases {
             guard let value = hours[prayer] else { continue }

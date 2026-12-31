@@ -80,6 +80,12 @@ struct SettingsView: View {
             location.refreshAuthorization()
             Notifications.refreshAndSchedule(store: store)
         }
+        .onChange(of: store.tab) { _, tab in
+            if tab == 4 {
+                location.refreshAuthorization()
+                Notifications.refreshAndSchedule(store: store)
+            }
+        }
     }
 
     // MARK: - Row helpers
@@ -99,6 +105,7 @@ struct SettingsView: View {
             iconBadge(icon, color)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).zFont(16, .bold).foregroundColor(pal.ink)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(sub).zFont(12.5, .semibold).foregroundColor(pal.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -133,6 +140,7 @@ struct SettingsView: View {
                         .background(Capsule().fill(selected ? store.accent : pal.bg))
                 }
                 .buttonStyle(Pressable())
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
             }
         }
     }
@@ -140,7 +148,8 @@ struct SettingsView: View {
     func menuLabel(_ pal: Palette, _ value: String) -> some View {
         HStack(spacing: 5) {
             Text(value).zFont(14, .heavy).foregroundColor(pal.ink)
-                .lineLimit(1)
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: 150)
             Image(systemName: "chevron.up.chevron.down")
                 .font(.system(size: 12, weight: .bold)).foregroundColor(pal.muted)
         }
@@ -153,7 +162,7 @@ struct SettingsView: View {
             HStack(spacing: 12) {
                 ZStack {
                     Circle().fill(store.accent).frame(width: 52, height: 52)
-                    Text(String(store.profileName.prefix(1)))
+                    Text(store.profileInitial)
                         .zFont(24, .heavy).foregroundColor(.black)
                 }
                 VStack(alignment: .leading, spacing: 3) {
@@ -202,6 +211,7 @@ struct SettingsView: View {
                         }
                     }))
                     .labelsHidden().tint(store.accent)
+                    .accessibilityLabel("تنبيه الأذان")
             }
             Divider().overlay(pal.line)
             row(pal, icon: "book.fill", color: hexColor(0x2FD08C),
@@ -224,6 +234,7 @@ struct SettingsView: View {
                         }
                     }))
                     .labelsHidden().tint(store.accent)
+                    .accessibilityLabel("تذكير الأذكار")
             }
             Divider().overlay(pal.line)
             row(pal, icon: "timer", color: hexColor(0xE9C46A),
@@ -317,7 +328,9 @@ struct SettingsView: View {
         card(pal) {
             row(pal, icon: "mappin.and.ellipse", color: hexColor(0xFF7BAC),
                 title: "المدينة", sub: store.useCurrentLocation
-                    ? "موقعك الحالي للمواقيت والقبلة"
+                    ? (location.authorized
+                       ? "موقعك الحالي للمواقيت والقبلة"
+                       : "موقعك الحالي غير مفعّل — الحساب على آخر مدينة محفوظة")
                     : "مواقيت الصلاة والقبلة بتتحسب منها") {
                 Button { showCities = true } label: {
                     menuLabel(pal, store.cityName)
@@ -393,8 +406,10 @@ struct SettingsView: View {
                     applyCurrentLocation()
                     showCities = false
                     store.showToast(location.denied
-                        ? "إذن الموقع مقفول — فعّله من إعدادات الجهاز"
-                        : "موقعك الحالي")
+                        ? "إذن الموقع مقفول — الحساب لسه على آخر مدينة لحد ما تفعّله"
+                        : location.coordinate == nil
+                            ? "بنحدد موقعك — المواقيت هتتحدث أول ما يوصل"
+                            : "موقعك الحالي")
                 } label: {
                     Label("موقعي الحالي", systemImage: "location.fill")
                         .zFont(16, .heavy)
@@ -464,6 +479,8 @@ struct SettingsView: View {
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(Pressable())
+                    .accessibilityLabel("ثيم \(theme.name)")
+                    .accessibilityAddTraits(selected ? [.isSelected] : [])
                 }
             }
             .padding(.vertical, 4)
@@ -482,6 +499,7 @@ struct SettingsView: View {
                                   set: { store.fontScale = $0 }),
                    in: 0.85...1.3, step: 0.01)
                 .tint(store.accent)
+                .accessibilityLabel("حجم خط الأذكار")
             Text("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ")
                 .font(.system(size: 19 * store.fontScale, weight: .semibold, design: .serif))
                 .foregroundColor(pal.ink)
@@ -494,14 +512,18 @@ struct SettingsView: View {
                 Toggle("", isOn: Binding(get: { store.mHaptics },
                                           set: { store.mHaptics = $0 }))
                     .labelsHidden().tint(store.accent)
+                    .accessibilityLabel("اهتزاز الضغط")
             }
         }
     }
 
     // MARK: - Widget
     func widgetCard(_ pal: Palette) -> some View {
-        let next = store.calculator.nextAndPrevious(at: Date()).next
-        return card(pal) {
+        let boundary = store.calculator.nextAndPrevious(at: Date()).next.1
+        return TimelineView(.explicit([Date(), boundary.addingTimeInterval(1),
+                                       Date().addingTimeInterval(3600)])) { context in
+        let next = store.calculator.nextAndPrevious(at: context.date).next
+        card(pal) {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("الصلاة القادمة").zFont(11, .heavy).foregroundColor(store.accent)
@@ -516,23 +538,24 @@ struct SettingsView: View {
             .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(pal.card))
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("ذكر اليوم").zFont(11, .heavy).foregroundColor(store.accent)
+                    Text("ذكر اليوم").zFont(11, .heavy).foregroundColor(store.accentText(scheme))
                     Text(dhikrOfDay.0).zFont(14, .heavy).foregroundColor(pal.ink)
                     Text("\(dhikrOfDay.1) · بيتبدل كل يوم").zFont(11, .semibold).foregroundColor(pal.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(14)
                 .background(RoundedRectangle(cornerRadius: 20).fill(pal.bg))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("مواقيت اليوم").zFont(11, .heavy).foregroundColor(store.accent)
+                    Text("مواقيت اليوم").zFont(11, .heavy).foregroundColor(store.accentText(scheme))
                     Text(store.cityName).zFont(14, .heavy).foregroundColor(pal.ink)
                     Text("الخمس صلوات").zFont(11, .semibold).foregroundColor(pal.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(14)
                 .background(RoundedRectangle(cornerRadius: 20).fill(pal.bg))
             }
-            Text("اضغط مطولًا على الشاشة الرئيسية ← + ← اختر «زين» ← اختر الحجم ← إضافة. فيه ويدجت صلاة قادمة وذكر يوم ومواقيت، وكمان لشاشة القفل. لو التوقيع شال مجموعة التطبيق، الويدجت هيرجع لمواقيت القاهرة الافتراضية.")
+            Text("دي معاينة تقريبية لشكل الويدجت، مش نسخة مطابقة. اضغط مطولًا على الشاشة الرئيسية ← + ← اختر «زين» ← اختر الحجم ← إضافة. فيه ويدجت صلاة قادمة وذكر يوم ومواقيت، وكمان لشاشة القفل. لو التوقيع شال مجموعة التطبيق، الويدجت هيرجع لمواقيت القاهرة الافتراضية.")
                 .zFont(13, .semibold).foregroundColor(pal.muted)
                 .fixedSize(horizontal: false, vertical: true)
+        }
         }
     }
 
@@ -544,7 +567,14 @@ struct SettingsView: View {
             ("اللهم صلِّ وسلم على نبينا محمد", "١٠ مرات"),
             ("حسبنا الله ونعم الوكيل", "٧ مرات"),
             ("رضيت بالله ربًا وبالإسلام دينًا", "٣ مرات"),
-            ("بسم الله الذي لا يضر مع اسمه شيء", "٣ مرات")
+            ("بسم الله الذي لا يضر مع اسمه شيء", "٣ مرات"),
+            ("سبحان الله", "٣٣ مرة"),
+            ("الحمد لله", "٣٣ مرة"),
+            ("الله أكبر", "٣٣ مرة"),
+            ("يا حي يا قيوم برحمتك أستغيث", "مرة"),
+            ("حسبي الله لا إله إلا هو", "٧ مرات"),
+            ("اللهم إني أسألك العافية", "٣ مرات"),
+            ("لا حول ولا قوة إلا بالله", "١٠ مرات")
         ]
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = store.city.timeZone
@@ -564,6 +594,7 @@ struct SettingsView: View {
                                   set: { store.mushafFontSize = $0 }),
                    in: 20...38, step: 1)
                 .tint(store.accent)
+                .accessibilityLabel("حجم خط المصحف")
             Text("﴿ أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ ﴾")
                 .font(.system(size: store.mushafFontSize, weight: .semibold, design: .serif))
                 .foregroundColor(pal.ink)
@@ -667,9 +698,38 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Reset
+    // MARK: - Reset + backup
     func resetCard(_ pal: Palette) -> some View {
         card(pal) {
+            row(pal, icon: "square.and.arrow.up.fill", color: hexColor(0x6EC3F5),
+                title: "نسخة احتياطية",
+                sub: "صدّر تقدمك وإعداداتك، أو استورد نسخة نسختها قبل كده") {
+                EmptyView()
+            }
+            HStack(spacing: 10) {
+                ShareLink(item: store.exportBackup()) {
+                    Label("تصدير", systemImage: "square.and.arrow.up")
+                        .zFont(15, .heavy).foregroundColor(.black)
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(Capsule().fill(store.accent))
+                }
+                .buttonStyle(Pressable())
+                Button {
+                    if let text = UIPasteboard.general.string,
+                       store.importBackup(text) {
+                        store.showToast("اتستوردت النسخة الاحتياطية")
+                    } else {
+                        store.showToast("انسخ النسخة الاحتياطية الأول وبعدين اضغط استيراد")
+                    }
+                } label: {
+                    Label("استيراد من النسخ", systemImage: "square.and.arrow.down")
+                        .zFont(15, .heavy).foregroundColor(pal.ink)
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(Capsule().fill(pal.bg))
+                }
+                .buttonStyle(Pressable())
+            }
+            Divider().overlay(pal.line)
             row(pal, icon: "trash.fill", color: hexColor(0xFF6B6B),
                 title: "تصفير التقدم",
                 sub: "الأذكار والسبحة والمهام والسلسلة وعلامة القراءة والمفضلة") {

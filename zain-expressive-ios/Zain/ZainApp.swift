@@ -164,7 +164,8 @@ final class Store: ObservableObject {
         if set.contains(p.rawValue) { set.remove(p.rawValue) } else { set.insert(p.rawValue) }
         donePrayersRaw = set.sorted().joined(separator: ",")
         var history = doneHistory
-        if set.isEmpty { history.remove(dayKeyInCity()) } else { history.insert(dayKeyInCity()) }
+        // A streak day means all five prayers done, not just one tap.
+        if set.count >= 5 { history.insert(dayKeyInCity()) } else { history.remove(dayKeyInCity()) }
         doneHistoryRaw = history.sorted().joined(separator: ",")
         haptic(.medium)
     }
@@ -200,10 +201,12 @@ final class Store: ObservableObject {
         counts = counts.filter { !$0.key.hasPrefix("v2-\(cat)-") }
         adhkarCounts = counts
     }
-    /// Morning + evening, each dhikr weighted equally (a 100x dhikr no
-    /// longer swallows the whole percentage).
+    /// All four categories (morning, evening, after prayer, duas),
+    /// each dhikr weighted equally (a 100x dhikr no longer swallows
+    /// the whole percentage).
     var dailyAdhkarProgress: Double {
-        let lists = [AdhkarData.morning, AdhkarData.evening]
+        let lists = [AdhkarData.morning, AdhkarData.evening,
+                     AdhkarData.afterPrayer, AdhkarData.duas]
         var sum = 0.0; var total = 0
         for (cat, list) in lists.enumerated() {
             for (idx, item) in list.enumerated() {
@@ -241,6 +244,63 @@ final class Store: ObservableObject {
         bookmarkAyah = 1
         favoriteSurahsRaw = ""
         objectWillChange.send()
+    }
+    /// Accent darkened enough to read as text on a light background
+    /// (lime/gold/sky on cream were low contrast).
+    func accentText(_ scheme: ColorScheme) -> Color {
+        if scheme == .dark { return accent }
+        let rgb = theme.rgb
+        let f = 0.52
+        return Color(red: rgb.0 * f, green: rgb.1 * f, blue: rgb.2 * f)
+    }
+    var profileInitial: String {
+        let trimmed = profileName.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? "ز" : String(trimmed.prefix(1))
+    }
+    func exportBackup() -> String {
+        let dict: [String: String] = [
+            "profileName": profileName, "cityName": cityName,
+            "latitude": "\(latitude)", "longitude": "\(longitude)",
+            "methodRaw": methodRaw, "madhabRaw": madhabRaw,
+            "themeID": "\(themeID)", "appearance": appearance,
+            "bookmarkSurah": "\(bookmarkSurah)", "bookmarkAyah": "\(bookmarkAyah)",
+            "favoriteSurahsRaw": favoriteSurahsRaw,
+            "doneHistoryRaw": doneHistoryRaw,
+            "adhkarCountsRaw": adhkarCountsRaw, "adhkarDay": adhkarDay,
+            "tasbeehTotal": "\(tasbeehTotal)", "tasbeehRounds": "\(tasbeehRounds)",
+            "mushafFontSize": "\(mushafFontSize)", "fontScale": "\(fontScale)"
+        ]
+        if let data = try? JSONEncoder().encode(dict),
+           let text = String(data: data, encoding: .utf8) { return text }
+        return "{}"
+    }
+    @discardableResult
+    func importBackup(_ text: String) -> Bool {
+        guard let data = text.data(using: .utf8),
+              let dict = try? JSONDecoder().decode([String: String].self, from: data),
+              dict["cityName"] != nil else { return false }
+        profileName = dict["profileName"] ?? profileName
+        cityName = dict["cityName"] ?? cityName
+        latitude = Double(dict["latitude"] ?? "") ?? latitude
+        longitude = Double(dict["longitude"] ?? "") ?? longitude
+        methodRaw = dict["methodRaw"] ?? methodRaw
+        madhabRaw = dict["madhabRaw"] ?? madhabRaw
+        themeID = Int(dict["themeID"] ?? "") ?? themeID
+        appearance = dict["appearance"] ?? appearance
+        bookmarkSurah = Int(dict["bookmarkSurah"] ?? "") ?? bookmarkSurah
+        bookmarkAyah = Int(dict["bookmarkAyah"] ?? "") ?? bookmarkAyah
+        favoriteSurahsRaw = dict["favoriteSurahsRaw"] ?? favoriteSurahsRaw
+        doneHistoryRaw = dict["doneHistoryRaw"] ?? doneHistoryRaw
+        adhkarCountsRaw = dict["adhkarCountsRaw"] ?? adhkarCountsRaw
+        adhkarDay = dict["adhkarDay"] ?? adhkarDay
+        tasbeehTotal = Int(dict["tasbeehTotal"] ?? "") ?? tasbeehTotal
+        tasbeehRounds = Int(dict["tasbeehRounds"] ?? "") ?? tasbeehRounds
+        mushafFontSize = Double(dict["mushafFontSize"] ?? "") ?? mushafFontSize
+        fontScale = Double(dict["fontScale"] ?? "") ?? fontScale
+        useCurrentLocation = false
+        applySettingsChange()
+        objectWillChange.send()
+        return true
     }
     func bellOn(_ p: Prayer) -> Bool { !bellOffRaw.split(separator: ",").contains(Substring(p.rawValue)) }
     func toggleBell(_ p: Prayer) {
@@ -323,12 +383,24 @@ extension View {
     }
 }
 
-// MARK: - Motion: BlurFade stagger, re-armed on every section entry
+// MARK: - Motion: BlurFade stagger, re-armed on every section entry.
+// Pages stay alive (scroll/search state survives tab switches), so a
+// card replays only when ITS page becomes the active tab, and never
+// replays just because it scrolled off and back on.
+private struct ZainPageKey: EnvironmentKey { static let defaultValue = -1 }
+extension EnvironmentValues {
+    var zainPage: Int {
+        get { self[ZainPageKey.self] }
+        set { self[ZainPageKey.self] = newValue }
+    }
+}
 struct BlurFade: ViewModifier {
     @EnvironmentObject var store: Store
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.zainPage) var page
     let index: Int
     @State private var shown = false
+    @State private var playedForTab = -2
     func body(content: Content) -> some View {
         let level = reduceMotion ? "off" : store.motionLevel
         let full = level == "full"
@@ -338,14 +410,19 @@ struct BlurFade: ViewModifier {
             .blur(radius: !full || shown ? 0 : 8)
             .offset(y: !active || shown ? 0 : (full ? 26 : 10))
             .scaleEffect(!full || shown ? 1 : 0.97)
-            .onAppear {
-                guard active else { shown = true; return }
-                shown = false
-                let delay = min(Double(index) * (full ? 0.07 : 0.035), full ? 0.42 : 0.18)
-                withAnimation(.spring(response: full ? 0.55 : 0.42, dampingFraction: 0.85)
-                    .delay(delay)) { shown = true }
-            }
-            .onDisappear { shown = false }
+            .onAppear { playIfNeeded(active: active, full: full) }
+            .onChange(of: store.tab) { _, _ in playIfNeeded(active: active, full: full) }
+    }
+    func playIfNeeded(active: Bool, full: Bool) {
+        // Cards on hidden pages stay ready; they play on entry.
+        guard page == -1 || page == store.tab else { shown = false; playedForTab = -2; return }
+        guard playedForTab != store.tab else { return }
+        playedForTab = store.tab
+        guard active else { shown = true; return }
+        shown = false
+        let delay = min(Double(index) * (full ? 0.07 : 0.035), full ? 0.42 : 0.18)
+        withAnimation(.spring(response: full ? 0.55 : 0.42, dampingFraction: 0.85)
+            .delay(delay)) { shown = true }
     }
 }
 extension View {
@@ -428,36 +505,52 @@ struct ZainApp: App {
     }
 }
 
+/// Toast overlay reused inside sheets too, so confirmations are not
+/// hidden behind the tasbeeh / reader sheets.
+struct ToastOverlay: View {
+    @EnvironmentObject var store: Store
+    var body: some View {
+        if let toast = store.toast {
+            VStack {
+                Spacer()
+                Text(toast).zFont(14, .bold)
+                    .foregroundColor(.black)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 18).padding(.vertical, 12)
+                    .background(Capsule().fill(store.accent))
+                    .shadow(radius: 12, y: 6)
+                    .padding(.horizontal, 24).padding(.bottom, 104)
+            }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .allowsHitTesting(false)
+        }
+    }
+}
+
 struct RootView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) var scheme
     @Namespace private var barNS
     @State private var showIntro = true
+    @StateObject private var rootLocation = LocationHelper()
 
     var body: some View {
         let pal = Palette.of(scheme)
         ZStack(alignment: .bottom) {
             pal.bg.ignoresSafeArea()
             if !showIntro {
-                page.id(store.tab)
-                    .transition(store.motionOn
-                        ? .asymmetric(insertion: .opacity.combined(with: .offset(y: 18)),
-                                      removal: .opacity)
-                        : .identity)
+                // All pages stay alive: scroll position, mushaf search
+                // and the loaded mushaf survive tab switches.
+                ZStack {
+                    pageView(0) { HomeView() }
+                    pageView(1) { AdhkarView() }
+                    pageView(2) { MushafView() }
+                    pageView(3) { TimesView() }
+                    pageView(4) { SettingsView() }
+                }
                 tabBar(pal)
             }
-            if let toast = store.toast {
-                VStack {
-                    Spacer()
-                    Text(toast).zFont(14, .bold)
-                        .foregroundColor(.black)
-                        .padding(.horizontal, 18).padding(.vertical, 12)
-                        .background(Capsule().fill(store.accent))
-                        .shadow(radius: 12, y: 6)
-                        .padding(.bottom, 104)
-                }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
+            ToastOverlay()
             if showIntro {
                 IntroView(pal: pal) {
                     withAnimation(store.motionOn ? .easeInOut(duration: 0.45) : nil) { showIntro = false }
@@ -468,10 +561,17 @@ struct RootView: View {
             }
         }
         .animation(store.motionOn ? .spring(response: 0.45, dampingFraction: 0.85) : nil, value: store.tab)
+        .onAppear { refreshCurrentLocation() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            refreshCurrentLocation()
+        }
+        .onChange(of: rootLocation.coordinate?.latitude) { _, _ in applyRootLocation() }
+        .onChange(of: rootLocation.coordinate?.longitude) { _, _ in applyRootLocation() }
         .sheet(isPresented: $store.showTasbeeh) {
             ZStack(alignment: .topLeading) {
                 Palette.of(scheme).bg.ignoresSafeArea()
                 TasbeehView().environmentObject(store).padding(.top, 54)
+                ToastOverlay().environmentObject(store)
                 Button { store.showTasbeeh = false } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 15, weight: .heavy))
@@ -488,14 +588,32 @@ struct RootView: View {
         }
     }
 
-    @ViewBuilder var page: some View {
-        switch store.tab {
-        case 1: AdhkarView()
-        case 2: MushafView()
-        case 3: TimesView()
-        case 4: SettingsView()
-        default: HomeView()
-        }
+    func pageView<Content: View>(_ index: Int,
+                                 @ViewBuilder content: () -> Content) -> some View {
+        content()
+            .environment(\.zainPage, index)
+            .opacity(store.tab == index ? 1 : 0)
+            .allowsHitTesting(store.tab == index)
+            .accessibilityHidden(store.tab != index)
+            .zIndex(store.tab == index ? 1 : 0)
+    }
+
+    /// "Current location" must not go stale after travelling: refresh
+    /// silently on launch/foreground when permission already exists.
+    /// Never prompts here.
+    func refreshCurrentLocation() {
+        guard store.useCurrentLocation else { return }
+        rootLocation.refreshAuthorization()
+        if rootLocation.authorized { rootLocation.requestLocation() }
+    }
+    func applyRootLocation() {
+        guard store.useCurrentLocation, let coordinate = rootLocation.coordinate else { return }
+        let moved = abs(store.latitude - coordinate.latitude) > 0.01
+            || abs(store.longitude - coordinate.longitude) > 0.01
+        store.latitude = coordinate.latitude
+        store.longitude = coordinate.longitude
+        store.cityName = "موقعي الحالي"
+        if moved { store.applySettingsChange() } else { store.syncShared() }
     }
 
     func tabBar(_ pal: Palette) -> some View {
@@ -687,7 +805,20 @@ struct IntroView: View {
     }
 
     func play() {
-        guard store.motionOn else {
+        let reduce = UIAccessibility.isReduceMotionEnabled
+        if store.motionLevel == "light" && !reduce {
+            // Light: gentle fade, no blur/pop, shorter.
+            withAnimation(.easeOut(duration: 0.45)) { squareIn = true }
+            dotsIn = [true, true, true, true]
+            withAnimation(.easeOut(duration: 0.45).delay(0.15)) { counterIn = true }
+            withAnimation(.easeInOut(duration: 0.8).delay(0.25)) { value = 62 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) {
+                withAnimation(.easeOut(duration: 0.4)) { sloganIn = true; hintIn = true }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { finish() }
+            return
+        }
+        guard store.motionOn && !reduce else {
             squareIn = true; dotsIn = [true, true, true, true]
             counterIn = true; sloganIn = true; hintIn = true; value = 62
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { finish() }

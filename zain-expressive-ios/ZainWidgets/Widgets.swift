@@ -19,7 +19,14 @@ struct ZainProvider: TimelineProvider {
         ("اللهم صلِّ وسلم على نبينا محمد", "١٠ مرات"),
         ("حسبنا الله ونعم الوكيل", "٧ مرات"),
         ("رضيت بالله ربًا وبالإسلام دينًا", "٣ مرات"),
-        ("بسم الله الذي لا يضر مع اسمه شيء", "٣ مرات")
+        ("بسم الله الذي لا يضر مع اسمه شيء", "٣ مرات"),
+        ("سبحان الله", "٣٣ مرة"),
+        ("الحمد لله", "٣٣ مرة"),
+        ("الله أكبر", "٣٣ مرة"),
+        ("يا حي يا قيوم برحمتك أستغيث", "مرة"),
+        ("حسبي الله لا إله إلا هو", "٧ مرات"),
+        ("اللهم إني أسألك العافية", "٣ مرات"),
+        ("لا حول ولا قوة إلا بالله", "١٠ مرات")
     ]
 
     func makeEntry(at date: Date) -> ZainEntry {
@@ -128,6 +135,12 @@ struct DhikrWidgetView: View {
     var entry: ZainEntry
     @Environment(\.widgetFamily) var family
     @Environment(\.colorScheme) var scheme
+    var titleColor: Color {
+        scheme == .dark ? entry.accent
+            : Color(red: SharedStore.savedAccent.0 * 0.52,
+                    green: SharedStore.savedAccent.1 * 0.52,
+                    blue: SharedStore.savedAccent.2 * 0.52)
+    }
     var body: some View {
         Group {
             if family == .accessoryRectangular {
@@ -139,7 +152,7 @@ struct DhikrWidgetView: View {
                 Text(entry.dhikr.0)
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("ذكر اليوم").font(.caption.bold()).foregroundColor(entry.accent)
+                    Text("ذكر اليوم").font(.caption.bold()).foregroundColor(titleColor)
                     Text(entry.dhikr.0).font(.headline.bold())
                         .foregroundColor(scheme == .dark ? .white : Color(red: 13/255, green: 13/255, blue: 13/255))
                         .lineLimit(3)
@@ -168,6 +181,12 @@ struct TimesWidgetView: View {
         scheme == .dark ? .white.opacity(0.7)
                         : Color(red: 111/255, green: 111/255, blue: 106/255)
     }
+    var titleColor: Color {
+        scheme == .dark ? entry.accent
+            : Color(red: SharedStore.savedAccent.0 * 0.52,
+                    green: SharedStore.savedAccent.1 * 0.52,
+                    blue: SharedStore.savedAccent.2 * 0.52)
+    }
     var body: some View {
         Group {
             if family == .accessoryRectangular {
@@ -181,12 +200,12 @@ struct TimesWidgetView: View {
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("مواقيت اليوم — \(entry.city)")
-                        .font(.caption.bold()).foregroundColor(entry.accent)
+                        .font(.caption.bold()).foregroundColor(titleColor)
                     HStack(spacing: 6) {
                         ForEach(entry.today.ordered.filter { $0.prayer.isPrayer }, id: \.prayer) { item in
                             VStack(spacing: 2) {
                                 Text(item.prayer.name).font(.caption2.bold())
-                                    .foregroundColor(item.prayer == entry.next ? entry.accent : muted)
+                                    .foregroundColor(item.prayer == entry.next ? titleColor : muted)
                                 Text(widgetTimeText(item.time)).font(.caption.bold())
                                     .foregroundColor(ink)
                             }

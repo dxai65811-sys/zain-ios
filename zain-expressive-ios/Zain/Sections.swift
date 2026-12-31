@@ -3,29 +3,6 @@ import UIKit
 
 // Zain 4.0 — Adhkar / Tasbeeh / Times+Qibla (same preview system as Home).
 
-private enum ExtraAdhkar {
-    static let afterPrayer: [DhikrItem] = [
-        .init(text: "أَسْتَغْفِرُ اللَّهَ", count: 3, source: "حصن المسلم"),
-        .init(text: "اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ، تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ", count: 1, source: "حصن المسلم"),
-        .init(text: "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، اللَّهُمَّ لَا مَانِعَ لِمَا أَعْطَيْتَ، وَلَا مُعْطِيَ لِمَا مَنَعْتَ، وَلَا يَنْفَعُ ذَا الْجَدِّ مِنْكَ الْجَدُّ", count: 1, source: "حصن المسلم"),
-        .init(text: "سُبْحَانَ اللَّهِ", count: 33, source: "حصن المسلم"),
-        .init(text: "الْحَمْدُ لِلَّهِ", count: 33, source: "حصن المسلم"),
-        .init(text: "اللَّهُ أَكْبَرُ", count: 33, source: "حصن المسلم"),
-        .init(text: "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ", count: 1, source: "حصن المسلم"),
-        .init(text: "اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ", count: 1, source: "رواه أبو داود")
-    ]
-    static let duas: [DhikrItem] = [
-        .init(text: "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ", count: 1, source: "حصن المسلم"),
-        .init(text: "اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ", count: 3, source: "حصن المسلم"),
-        .init(text: "اللَّهُمَّ اغْفِرْ لِي ذَنْبِي كُلَّهُ، دِقَّهُ وَجِلَّهُ، وَأَوَّلَهُ وَآخِرَهُ، وَعَلَانِيَتَهُ وَسِرَّهُ", count: 1, source: "حصن المسلم"),
-        .init(text: "يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ", count: 3, source: "حصن المسلم"),
-        .init(text: "اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي", count: 3, source: "حصن المسلم"),
-        .init(text: "رَبِّ اشْرَحْ لِي صَدْرِي وَيَسِّرْ لِي أَمْرِي", count: 1, source: "حصن المسلم"),
-        .init(text: "اللَّهُمَّ لَا سَهْلَ إِلَّا مَا جَعَلْتَهُ سَهْلًا، وَأَنْتَ تَجْعَلُ الْحَزْنَ إِذَا شِئْتَ سَهْلًا", count: 1, source: "حصن المسلم"),
-        .init(text: "حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ", count: 7, source: "آل عمران ١٧٣")
-    ]
-}
-
 // MARK: - Adhkar
 struct AdhkarView: View {
     @EnvironmentObject var store: Store
@@ -39,8 +16,8 @@ struct AdhkarView: View {
     var items: [DhikrItem] {
         switch store.adhkarCat {
         case 1: return AdhkarData.evening
-        case 2: return ExtraAdhkar.afterPrayer
-        case 3: return ExtraAdhkar.duas
+        case 2: return AdhkarData.afterPrayer
+        case 3: return AdhkarData.duas
         default: return AdhkarData.morning
         }
     }
@@ -56,7 +33,7 @@ struct AdhkarView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("حصنك اليومي").zFont(13, .heavy).foregroundColor(pal.muted)
                 Text("الأذكار").zFont(32, .heavy).foregroundColor(pal.ink)
-                Text("اضغط على الذكر مع كل مرة تقوله، والعدد هيقل لحد ما يخلص.")
+                Text("مختارات موثقة من حصن المسلم. اضغط على الذكر مع كل مرة تقوله، والعدد هيقل لحد ما يخلص.")
                     .zFont(14, .semibold).foregroundColor(pal.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -97,8 +74,8 @@ struct AdhkarView: View {
         let list: [DhikrItem]
         switch cat {
         case 1: list = AdhkarData.evening
-        case 2: list = ExtraAdhkar.afterPrayer
-        case 3: list = ExtraAdhkar.duas
+        case 2: list = AdhkarData.afterPrayer
+        case 3: list = AdhkarData.duas
         default: list = AdhkarData.morning
         }
         guard !list.isEmpty else { return 0 }
@@ -290,7 +267,7 @@ struct TasbeehView: View {
                         store.haptic()
                         withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
                             store.tasbeehPhrase = idx
-                            store.tasbeehCount = 0
+                            // Switching phrase keeps your current count.
                         }
                     } label: {
                         Text(p).zFont(15, .bold)
@@ -307,12 +284,15 @@ struct TasbeehView: View {
 
     func bigCircle(_ pal: Palette) -> some View {
         let fraction = Double(count) / Double(max(store.tasbeehTarget, 1))
-        return HStack {
+        return GeometryReader { geo in
+            let diameter = min(geo.size.width, 300)
+            let scale = diameter / 300
+            HStack {
             Spacer()
             ZStack {
-                if bursting && store.motionFull {
+                if bursting && store.motionFull && !UIAccessibility.isReduceMotionEnabled {
                     ForEach(0..<18, id: \.self) { i in
-                        let radius = 112 + 28 * burstProgress
+                        let radius = (112 + 28 * burstProgress) * scale
                         Circle()
                             .fill(i % 3 == 0 ? store.accent
                                   : (i % 3 == 1 ? hexColor(0xFF8A3D) : hexColor(0x93C5FD)))
@@ -322,11 +302,11 @@ struct TasbeehView: View {
                             .opacity(1 - burstProgress)
                     }
                 }
-                Circle().stroke(pal.line, lineWidth: 14).frame(width: 300, height: 300)
+                Circle().stroke(pal.line, lineWidth: 14 * scale).frame(width: diameter, height: diameter)
                 Circle()
                     .trim(from: 0, to: min(fraction, 1))
-                    .stroke(store.accent, style: StrokeStyle(lineWidth: 14, lineCap: .round))
-                    .frame(width: 300, height: 300)
+                    .stroke(store.accent, style: StrokeStyle(lineWidth: 14 * scale, lineCap: .round))
+                    .frame(width: diameter, height: diameter)
                     .rotationEffect(.degrees(-90))
                     .animation(store.motionOn ? .spring(response: 0.35, dampingFraction: 0.8) : nil,
                                value: count)
@@ -343,13 +323,16 @@ struct TasbeehView: View {
                         Text("من \(store.tasbeehTarget)").zFont(15, .semibold)
                             .foregroundColor(.white.opacity(0.6))
                     }
-                    .frame(width: 262, height: 262)
+                    .frame(width: 262 * scale, height: 262 * scale)
                     .background(Circle().fill(pal.card))
                 }
                 .buttonStyle(Pressable())
+                .accessibilityLabel("عدّ التسبيح، \(count) من \(store.tasbeehTarget)")
             }
             Spacer()
+            }
         }
+        .frame(height: 300)
     }
 
     func tap() {
@@ -364,7 +347,7 @@ struct TasbeehView: View {
             store.haptic(.heavy)
             store.showToast("أتممت جولة كاملة من \(phrase)")
             store.tasbeehCount = 0
-            if store.motionFull {
+            if store.motionFull && !UIAccessibility.isReduceMotionEnabled {
                 burstProgress = 0
                 bursting = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
@@ -384,7 +367,10 @@ struct TasbeehView: View {
                         store.haptic()
                         withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
                             store.tasbeehTarget = target
-                            if count > target { store.tasbeehCount = 0 }
+                            if count >= target {
+                                store.tasbeehRounds += count / target
+                                store.tasbeehCount = count % target
+                            }
                         }
                     } label: {
                         Text("\(target)").zFont(17, .heavy)
@@ -425,8 +411,12 @@ struct TasbeehView: View {
         .sheet(isPresented: $showCustomTarget) {
             VStack(spacing: 20) {
                 Text("هدف مخصص").zFont(24, .heavy)
-                Text("\(customTarget)").font(.system(size: 54, weight: .heavy, design: .rounded))
-                Stepper("الهدف", value: $customTarget, in: 1...10000, step: 1)
+                TextField("الهدف", value: $customTarget, format: .number)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.center)
+                    .font(.system(size: 54, weight: .heavy, design: .rounded))
+                    .accessibilityLabel("الهدف المخصص")
+                Stepper("الهدف", value: $customTarget, in: 1...10000, step: 10)
                     .labelsHidden()
                 HStack(spacing: 10) {
                     ForEach([10, 50, 200, 1000], id: \.self) { value in
@@ -438,7 +428,10 @@ struct TasbeehView: View {
                 }
                 Button("حفظ الهدف") {
                     store.tasbeehTarget = customTarget
-                    if count > customTarget { store.tasbeehCount = 0 }
+                    if count >= customTarget {
+                        store.tasbeehRounds += count / customTarget
+                        store.tasbeehCount = count % customTarget
+                    }
                     showCustomTarget = false
                     store.haptic()
                 }
@@ -516,8 +509,10 @@ struct TimesView: View {
             compass(pal).blurFade(3)
             qiblaInfo(pal).blurFade(4)
         }
-        .onAppear { location.startHeading() }
-        .onDisappear { location.stopHeading() }
+        .onAppear { if store.tab == 3 { location.startHeading() } }
+        .onChange(of: store.tab) { _, tab in
+            if tab == 3 { location.startHeading() } else { location.stopHeading() }
+        }
         .onChange(of: aligned) { _, nowAligned in
             if nowAligned && !wasAligned { store.haptic(.medium) }
             wasAligned = nowAligned
@@ -537,9 +532,13 @@ struct TimesView: View {
     }
 
     func timesCard(_ pal: Palette) -> some View {
-        let today = store.prayerTimes(on: Date())
-        let next = store.calculator.nextAndPrevious(at: Date()).next.0
-        return VStack(spacing: 0) {
+        // Rebuild exactly at the next prayer boundary so "next" flips
+        // on time even while standing on this screen.
+        let boundary = store.calculator.nextAndPrevious(at: Date()).next.1
+        return TimelineView(.explicit([Date(), boundary.addingTimeInterval(1)])) { context in
+        let today = store.prayerTimes(on: context.date)
+        let next = store.calculator.nextAndPrevious(at: context.date).next.0
+        VStack(spacing: 0) {
             ForEach(Array(today.ordered.enumerated()), id: \.element.prayer) { idx, item in
                 let isNext = item.prayer == next
                 HStack(spacing: 12) {
@@ -587,6 +586,7 @@ struct TimesView: View {
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(pal.tile))
+        }
     }
 
     func bellTap(_ prayer: Prayer) {
@@ -609,18 +609,21 @@ struct TimesView: View {
     }
 
     func compass(_ pal: Palette) -> some View {
+        GeometryReader { geo in
+        let diameter = min(geo.size.width, 320)
+        let scale = diameter / 320
         HStack {
             Spacer()
             ZStack {
-                Circle().fill(pal.card).frame(width: 320, height: 320)
+                Circle().fill(pal.card).frame(width: diameter, height: diameter)
                     .overlay(Circle().stroke(pal.line, lineWidth: 1))
                 // One Canvas layer for all 72 ticks, rotated as a whole.
                 Canvas { context, size in
                     let center = CGPoint(x: size.width / 2, y: size.height / 2)
                     for i in 0..<72 {
                         let angle = Double(i) * 5 * .pi / 180
-                        let outer = 150.0
-                        let length = i % 6 == 0 ? 16.0 : 9.0
+                        let outer = 150.0 * Double(scale)
+                        let length = (i % 6 == 0 ? 16.0 : 9.0) * Double(scale)
                         let inner = outer - length
                         var path = Path()
                         path.move(to: CGPoint(x: center.x + sin(angle) * inner,
@@ -633,14 +636,14 @@ struct TimesView: View {
                                        lineWidth: i % 18 == 0 ? 3 : 2)
                     }
                 }
-                .frame(width: 320, height: 320)
+                .frame(width: diameter, height: diameter)
                 .rotationEffect(.degrees(-heading))
                 ForEach(Array(["ش", "ق", "ج", "غ"].enumerated()), id: \.offset) { idx, label in
                     let angle = Double(idx) * 90 - heading
                     Text(label).zFont(17, .heavy)
                         .foregroundColor(idx == 0 ? store.accent : .white.opacity(0.55))
                         .rotationEffect(.degrees(-angle))
-                        .offset(y: -112)
+                        .offset(y: -112 * scale)
                         .rotationEffect(.degrees(angle))
                 }
                 VStack(spacing: 2) {
@@ -650,7 +653,7 @@ struct TimesView: View {
                         .foregroundColor(aligned ? hexColor(0x2FD08C) : store.accent)
                 }
                 .rotationEffect(.degrees(-(bearing - heading)))
-                .offset(y: -84)
+                .offset(y: -84 * scale)
                 .rotationEffect(.degrees(bearing - heading))
                 Image(systemName: "location.north.fill")
                     .font(.system(size: 46))
@@ -662,7 +665,9 @@ struct TimesView: View {
                     .overlay(Circle().stroke(store.accent, lineWidth: 3))
             }
             Spacer()
+            }
         }
+        .frame(height: 320)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(aligned ? "باتجاه القبلة" : "القبلة على درجة \(Int(bearing.rounded()))")
     }
@@ -685,14 +690,21 @@ struct TimesView: View {
                     value: "\(Int(heading.rounded()))° · \(compassDirectionName(heading))")
             infoRow(pal, label: "المسافة للكعبة من \(sourceName)",
                     value: "\(Int(effectiveCalculator.distanceToKaabaKm.rounded())) كم")
+            if location.authorized && (!location.usingTrueHeading || location.headingAccuracy > 25) {
+                Text("دقة البوصلة ضعيفة دلوقتي — حرّك الجهاز على شكل رقم ٨ بعيد عن المعادن لمعايرتها، والدرجة ممكن تنحرف لحد ما تثبت.")
+                    .zFont(13, .semibold).foregroundColor(hexColor(0xFF8A3D))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if !store.useCurrentLocation {
                 Button {
                     store.useCurrentLocation = true
                     location.requestPermission()
                     syncCurrentLocation()
                     store.showToast(location.denied
-                        ? "إذن الموقع مقفول — فعّله من إعدادات الجهاز"
-                        : "القبلة والمواقيت من موقعك الحالي")
+                        ? "إذن الموقع مقفول — الحساب لسه على مدينتك لحد ما تفعّله"
+                        : location.coordinate == nil
+                            ? "بنحدد موقعك — المواقيت هتتحدث أول ما يوصل"
+                            : "القبلة والمواقيت من موقعك الحالي")
                 } label: {
                     Label("استخدم موقعي الحالي", systemImage: "location.fill")
                         .zFont(15, .heavy).foregroundColor(.black)

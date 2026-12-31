@@ -6,8 +6,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "4.6"
-    CURRENT_PROJECT_VERSION: "8"
+    MARKETING_VERSION: "4.7"
+    CURRENT_PROJECT_VERSION: "9"
 targets:
   Zain:
     type: application
@@ -30,7 +30,9 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSLocationWhenInUseUsageDescription: يستخدم زين موقعك لحساب مواقيت الصلاة واتجاه القبلة بدقة.
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: IntroIcon
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:

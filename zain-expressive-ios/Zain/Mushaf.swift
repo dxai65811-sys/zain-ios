@@ -47,9 +47,12 @@ enum MushafData {
         (67, 1), (78, 1)
     ]
 
+    /// Juz containing the START of the surah (Al-Baqarah starts in
+    /// juz 1 even though juz 2 and 3 also begin inside it).
     static func juz(ofSurah n: Int) -> Int {
         var result = 1
-        for (index, start) in juzStarts.enumerated() where start.surah <= n {
+        for (index, start) in juzStarts.enumerated()
+        where start.surah < n || (start.surah == n && start.ayah == 1) {
             result = index + 1
         }
         return result
@@ -61,6 +64,12 @@ enum MushafData {
             let v = scalar.value
             if (0x064B...0x0652).contains(Int(v)) || v == 0x0670 || v == 0x0640 {
                 continue
+            }
+            if (0x0660...0x0669).contains(Int(v)) {
+                out.append(String(Int(v) - 0x0660)); continue
+            }
+            if (0x06F0...0x06F9).contains(Int(v)) {
+                out.append(String(Int(v) - 0x06F0)); continue
             }
             switch scalar {
             case "إ", "أ", "آ", "ٱ": out.append("ا")
@@ -76,6 +85,9 @@ enum MushafData {
 final class QuranStore: ObservableObject {
     @Published var surahs: [Surah] = []
     @Published var loadFailed = false
+    /// Normalized full text per surah, built once on load so ayah
+    /// search does not rescan/normalize 6236 ayahs per keystroke.
+    private(set) var normalizedText: [Int: String] = [:]
     private var started = false
 
     func load() {
@@ -89,7 +101,12 @@ final class QuranStore: ObservableObject {
                decoded.count == 114 {
                 result = decoded
             }
+            var index: [Int: String] = [:]
+            for surah in result {
+                index[surah.n] = MushafData.normalized(surah.ayahs.joined(separator: " "))
+            }
             DispatchQueue.main.async {
+                self.normalizedText = index
                 self.surahs = result
                 self.loadFailed = result.isEmpty
             }
@@ -117,10 +134,12 @@ struct MushafView: View {
         if !query.isEmpty {
             let needle = MushafData.normalized(query)
             list = list.filter { surah in
-                String(surah.n) == query
+                String(surah.n) == needle
                     || MushafData.normalized(MushafData.name(surah.n)).contains(needle)
                     || MushafData.normalized(surah.name).contains(needle)
                     || surah.en.lowercased().contains(query.lowercased())
+                    || (needle.count >= 3
+                        && (quran.normalizedText[surah.n]?.contains(needle) ?? false))
             }
         }
         return list
@@ -158,7 +177,7 @@ struct MushafView: View {
             } else if filtered.isEmpty {
                 Text(tab == 2 && search.isEmpty
                      ? "لسه مفيش سور مفضلة — اضغط القلب جنب أي سورة."
-                     : "مفيش سورة بالاسم أو الرقم ده.")
+                     : "مفيش نتيجة بالاسم أو الرقم أو الكلمة دي.")
                     .zFont(14, .semibold).foregroundColor(pal.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .blurFade(4)
@@ -169,6 +188,11 @@ struct MushafView: View {
             }
         }
         .onAppear { quran.load() }
+        .onChange(of: search) { _, value in
+            // Searching from the ajza tab shows surah results, so move
+            // the selected tab to match what is on screen.
+            if !value.isEmpty && tab == 1 { tab = 0 }
+        }
         .sheet(item: $reading) { surah in
             SurahReader(surah: surah, initialAyah: readingAyah)
                 .environmentObject(store)
@@ -220,7 +244,7 @@ struct MushafView: View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 16, weight: .bold)).foregroundColor(pal.muted)
-            TextField("ابحث باسم السورة أو رقمها", text: $search)
+            TextField("ابحث باسم السورة أو رقمها أو كلمة من آية", text: $search)
                 .zFont(16, .semibold).foregroundColor(pal.ink)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
@@ -344,17 +368,23 @@ struct SurahReader: View {
     @Environment(\.dismiss) var dismiss
     let surah: Surah
     let initialAyah: Int
+    @State private var furthestSeen = 0
+    @State private var explicitBookmark = false
 
     private var displayAyahs: [String] {
         surah.ayahs.enumerated().map { index, text in
             // The basmala is shown once as a heading: strip its copy
             // from ayah 1 where the data embeds it, keep it where it
-            // IS ayah 1 (Al-Fatiha), and At-Tawba has none.
-            if index == 0 && surah.n != 1 && text.hasPrefix(MushafData.basmala) {
-                return String(text.dropFirst(MushafData.basmala.count))
-                    .trimmingCharacters(in: .whitespaces)
-            }
-            return text
+            // IS ayah 1 (Al-Fatiha), and At-Tawba has none. Compare
+            // normalized words: the data's diacritic order differs
+            // from the code constant, so a raw hasPrefix never matched.
+            guard index == 0, surah.n != 1, surah.n != 9 else { return text }
+            let words = text.split(separator: " ").map(String.init)
+            guard words.count > 4,
+                  MushafData.normalized(words.prefix(4).joined(separator: " "))
+                    == MushafData.normalized(MushafData.basmala)
+            else { return text }
+            return words.dropFirst(4).joined(separator: " ")
         }
     }
 
@@ -378,6 +408,9 @@ struct SurahReader: View {
                             ForEach(Array(displayAyahs.enumerated()), id: \.offset) { idx, text in
                                 ayahCard(pal, number: idx + 1, text: text)
                                     .id(idx + 1)
+                                    .onAppear {
+                                        if idx + 1 > furthestSeen { furthestSeen = idx + 1 }
+                                    }
                             }
                             Text("صدق الله العظيم")
                                 .zFont(15, .heavy).foregroundColor(pal.muted)
@@ -387,19 +420,30 @@ struct SurahReader: View {
                         .padding(.horizontal, 20).padding(.vertical, 16)
                     }
                     .onAppear {
-                        if initialAyah > 1 {
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                                withAnimation(store.motionOn ? .easeInOut(duration: 0.45) : nil) {
-                                    proxy.scrollTo(initialAyah, anchor: .top)
-                                }
+                        guard initialAyah > 1 else { return }
+                        // Lazy lists need repeated unanimated jumps to
+                        // land on a far ayah reliably.
+                        for delay in [0.05, 0.3, 0.7] {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                                proxy.scrollTo(initialAyah, anchor: .top)
                             }
                         }
                     }
                 }
             }
+            ToastOverlay().environmentObject(store)
         }
         .environment(\.layoutDirection, .rightToLeft)
         .presentationDetents([.large])
+        .onDisappear {
+            // Resume where reading actually stopped, unless the user
+            // explicitly placed the bookmark during this session.
+            if !explicitBookmark && furthestSeen > 0
+                && (store.bookmarkSurah != surah.n || furthestSeen > store.bookmarkAyah) {
+                store.bookmarkSurah = surah.n
+                store.bookmarkAyah = furthestSeen
+            }
+        }
     }
 
     func header(_ pal: Palette) -> some View {
@@ -476,6 +520,7 @@ struct SurahReader: View {
                 }
                 Spacer()
                 Button {
+                    explicitBookmark = true
                     store.setBookmark(surah: surah.n, ayah: number)
                     store.showToast("اتحفظت علامة القراءة — سورة \(MushafData.name(surah.n)) آية \(number)")
                 } label: {

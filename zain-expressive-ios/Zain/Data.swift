@@ -50,6 +50,34 @@ enum AdhkarData {
         .init(text: "اللَّهُمَّ مَا أَمْسَى بِي مِنْ نِعْمَةٍ أَوْ بِأَحَدٍ مِنْ خَلْقِكَ فَمِنْكَ وَحْدَكَ لَا شَرِيكَ لَكَ، فَلَكَ الْحَمْدُ وَلَكَ الشُّكْرُ", count: 1, source: "رواه أبو داود"),
         .init(text: "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ", count: 100, source: "متفق عليه"),
     ]
+    static let afterPrayer: [DhikrItem] = [
+        .init(text: "أَسْتَغْفِرُ اللَّهَ", count: 3, source: "رواه مسلم"),
+        .init(text: "اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ، تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ", count: 1, source: "رواه مسلم"),
+        .init(text: "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، اللَّهُمَّ لَا مَانِعَ لِمَا أَعْطَيْتَ، وَلَا مُعْطِيَ لِمَا مَنَعْتَ، وَلَا يَنْفَعُ ذَا الْجَدِّ مِنْكَ الْجَدُّ", count: 1, source: "متفق عليه"),
+        .init(text: "اللَّهُ لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَّهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَن ذَا الَّذِي يَشْفَعُ عِندَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ", count: 1, source: "آية الكرسي · البقرة ٢٥٥"),
+        .init(text: "قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُن لَّهُ كُفُوًا أَحَدٌ", count: 1, source: "سورة الإخلاص"),
+        .init(text: "قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ۝ مِن شَرِّ مَا خَلَقَ ۝ وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِن شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ ۝ وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ", count: 1, source: "سورة الفلق"),
+        .init(text: "قُلْ أَعُوذُ بِرَبِّ النَّاسِ ۝ مَلِكِ النَّاسِ ۝ إِلَهِ النَّاسِ ۝ مِن شَرِّ الْوَسْوَاسِ الْخَنَّاسِ ۝ الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ ۝ مِنَ الْجِنَّةِ وَالنَّاسِ", count: 1, source: "سورة الناس"),
+        .init(text: "سُبْحَانَ اللَّهِ", count: 33, source: "رواه مسلم"),
+        .init(text: "الْحَمْدُ لِلَّهِ", count: 33, source: "رواه مسلم"),
+        .init(text: "اللَّهُ أَكْبَرُ", count: 33, source: "رواه مسلم"),
+        .init(text: "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ", count: 1, source: "تمام المائة · رواه مسلم"),
+        .init(text: "اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ", count: 1, source: "رواه أبو داود والنسائي")
+    ]
+    static let duas: [DhikrItem] = [
+        .init(text: "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ", count: 1, source: "سورة البقرة · ٢٠١"),
+        .init(text: "اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ", count: 3, source: "رواه الترمذي"),
+        .init(text: "اللَّهُمَّ اغْفِرْ لِي ذَنْبِي كُلَّهُ، دِقَّهُ وَجِلَّهُ، وَأَوَّلَهُ وَآخِرَهُ، وَعَلَانِيَتَهُ وَسِرَّهُ", count: 1, source: "رواه مسلم"),
+        .init(text: "يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ", count: 3, source: "رواه الترمذي"),
+        .init(text: "اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي", count: 3, source: "رواه الترمذي"),
+        .init(text: "رَبِّ اشْرَحْ لِي صَدْرِي وَيَسِّرْ لِي أَمْرِي", count: 1, source: "سورة طه · ٢٥"),
+        .init(text: "اللَّهُمَّ لَا سَهْلَ إِلَّا مَا جَعَلْتَهُ سَهْلًا، وَأَنْتَ تَجْعَلُ الْحَزْنَ إِذَا شِئْتَ سَهْلًا", count: 1, source: "رواه ابن حبان"),
+        .init(text: "حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ", count: 7, source: "سورة آل عمران · ١٧٣"),
+        .init(text: "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْهَمِّ وَالْحَزَنِ، وَالْعَجْزِ وَالْكَسَلِ، وَالْبُخْلِ وَالْجُبْنِ، وَضَلَعِ الدَّيْنِ، وَغَلَبَةِ الرِّجَالِ", count: 1, source: "رواه البخاري"),
+        .init(text: "رَبَّنَا اغْفِرْ لَنَا ذُنُوبَنَا وَإِسْرَافَنَا فِي أَمْرِنَا وَثَبِّتْ أَقْدَامَنَا وَانصُرْنَا عَلَى الْقَوْمِ الْكَافِرِينَ", count: 1, source: "سورة آل عمران · ١٤٧"),
+        .init(text: "اللَّهُمَّ إِنِّي أَسْأَلُكَ الْجَنَّةَ وَأَعُوذُ بِكَ مِنَ النَّارِ", count: 3, source: "رواه أبو داود"),
+        .init(text: "رَبِّ هَبْ لِي مِن لَّدُنكَ ذُرِّيَّةً طَيِّبَةً ۖ إِنَّكَ سَمِيعُ الدُّعَاءِ", count: 1, source: "سورة آل عمران · ٣٨")
+    ]
     static let phrases = ["سبحان الله", "الحمد لله", "الله أكبر", "لا إله إلا الله",
                           "أستغفر الله", "سبحان الله وبحمده", "اللهم صلِّ على محمد ﷺ"]
 }
@@ -74,7 +102,7 @@ enum Notifications {
                 }
             case .notDetermined:
                 store.notifAsked = true
-                center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
                     DispatchQueue.main.async {
                         store.notifAuthorized = granted
                         if granted { reschedule(store: store) }
@@ -111,7 +139,22 @@ enum Notifications {
         }
     }
 
+    private static var lastSignature = ""
+    private static var lastScheduledAt = Date.distantPast
     static func reschedule(store: Store) {
+        // Dedupe: foreground/settings entries with unchanged inputs
+        // must not wipe and rebuild the whole schedule every time.
+        let signature = [store.dayKeyInCity(), store.cityName,
+                         "\(store.latitude)", "\(store.longitude)",
+                         store.methodRaw, store.madhabRaw,
+                         "\(store.minuteAdjustment)", "\(store.notifPrayer)",
+                         "\(store.notifAdhkar)", "\(store.remindBefore)",
+                         "\(store.adhkarReminderDelay)", store.adhanSound,
+                         store.bellOffRaw].joined(separator: "|")
+        if signature == lastSignature,
+           Date().timeIntervalSince(lastScheduledAt) < 3600 { return }
+        lastSignature = signature
+        lastScheduledAt = Date()
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         guard store.notifPrayer || store.notifAdhkar else { return }
@@ -143,17 +186,27 @@ enum Notifications {
             }
             if store.notifAdhkar {
                 // Tied to the prayers themselves, not fixed clock times.
-                events.append(Event(
-                    date: times.time(for: .fajr).addingTimeInterval(Double(store.adhkarReminderDelay) * 60),
-                    id: "zain-\(store.dayKeyInCity(day))-adhkar-morning",
-                    title: "أذكار الصباح", body: "حصنك اليومي في زين"))
-                events.append(Event(
-                    date: times.time(for: .maghrib).addingTimeInterval(Double(store.adhkarReminderDelay) * 60),
-                    id: "zain-\(store.dayKeyInCity(day))-adhkar-evening",
-                    title: "أذكار المساء", body: "حصنك اليومي في زين"))
+                // At delay 0 the adhan notification already fires that
+                // minute, so do not double-notify.
+                let morningCovered = store.adhkarReminderDelay == 0
+                    && store.notifPrayer && store.bellOn(.fajr)
+                let eveningCovered = store.adhkarReminderDelay == 0
+                    && store.notifPrayer && store.bellOn(.maghrib)
+                if !morningCovered {
+                    events.append(Event(
+                        date: times.time(for: .fajr).addingTimeInterval(Double(store.adhkarReminderDelay) * 60),
+                        id: "zain-\(store.dayKeyInCity(day))-adhkar-morning",
+                        title: "أذكار الصباح", body: "حصنك اليومي في زين"))
+                }
+                if !eveningCovered {
+                    events.append(Event(
+                        date: times.time(for: .maghrib).addingTimeInterval(Double(store.adhkarReminderDelay) * 60),
+                        id: "zain-\(store.dayKeyInCity(day))-adhkar-evening",
+                        title: "أذكار المساء", body: "حصنك اليومي في زين"))
+                }
             }
         }
-        let upcoming = events.filter { $0.date > Date() }
+        let upcoming = events.filter { $0.date > Date().addingTimeInterval(20) }
             .sorted { $0.date < $1.date }
             .prefix(62)
         for event in upcoming {
@@ -161,7 +214,11 @@ enum Notifications {
             content.title = event.title
             content.body = event.body
             content.sound = store.adhanSound == "none" ? nil : .default
-            let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: event.date)
+            var comps = cal.dateComponents([.year, .month, .day, .hour, .minute, .second],
+                                           from: event.date)
+            // Fire at the city's wall time even when the phone is in
+            // another time zone.
+            comps.timeZone = store.city.timeZone
             center.add(UNNotificationRequest(
                 identifier: event.id, content: content,
                 trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
@@ -178,6 +235,8 @@ final class LocationHelper: NSObject, ObservableObject, CLLocationManagerDelegat
     /// button instead of auto-prompting on every entry.
     @Published var needsPermission = false
     @Published var authorized = false
+    @Published var headingAccuracy: Double = -1
+    @Published var usingTrueHeading = false
     private let manager = CLLocationManager()
     private var wantsHeading = false
     private var smoothedHeading: Double? = nil
@@ -216,25 +275,17 @@ final class LocationHelper: NSObject, ObservableObject, CLLocationManagerDelegat
         }
     }
 
-    /// Called when the qibla screen appears. iOS is asked only the very
-    /// first time; an already-authorized app never prompts again, and
-    /// after "Allow Once" / a refusal we wait for the user's own tap.
+    /// Called when the qibla screen appears. Never prompts by itself:
+    /// permission is requested only from the user's own tap on
+    /// "تفعيل البوصلة", so entering the section stays calm.
     func startHeading() {
         wantsHeading = true
         refreshStatus()
-        switch status {
-        case .authorizedWhenInUse, .authorizedAlways:
+        if status == .authorizedWhenInUse || status == .authorizedAlways {
             beginHeading()
             manager.requestLocation()
-        case .notDetermined:
-            if !UserDefaults.standard.bool(forKey: Self.askedKey) {
-                UserDefaults.standard.set(true, forKey: Self.askedKey)
-                manager.requestWhenInUseAuthorization()
-            }
-        case .denied, .restricted:
-            break
-        @unknown default:
-            break
+        } else if status == .notDetermined {
+            needsPermission = true
         }
     }
 
@@ -286,6 +337,8 @@ final class LocationHelper: NSObject, ObservableObject, CLLocationManagerDelegat
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        headingAccuracy = newHeading.headingAccuracy
+        usingTrueHeading = newHeading.trueHeading >= 0
         let raw = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
         guard raw >= 0 else { return }
         // Circular smoothing so the dial settles instead of jittering,
