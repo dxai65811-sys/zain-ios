@@ -6,7 +6,7 @@ publish_log() {
   local rc=$?
   if [ "$rc" -ne 0 ]; then
     sleep 2
-    gh release create "log-zain-$(date +%Y%m%d%H%M%S)-$RANDOM" zain-build.log --title "Zain build log" --notes "Unsigned Zain 4.8 build 10 (4.7 audit fixes: tasbeeh custom target can no longer crash on zero, Taif/Dammam/Sharjah time zones fixed and zone persisted with the city, notification schedule prioritised (~9 days adhan) with background top-up, foreground banners and tap routing, complete validated backup with confirmation, compass never claims alignment before a real heading, denied location restores the chosen city, next-prayer cards never freeze, bookmark only moves with real scrolling inside its surah, mushaf search shows and opens the matching ayah, pages mount on first visit, cards do not replay on scroll, RTL widgets with deep links and all sizes, separate adhkar sound, equal-category adhkar progress, small-screen and contrast fixes, settings buttons land correctly, adhan rounds up, Hijri adjustment, cached parsing, Arabic localisation and numerals, accessibility labels, widget privacy manifest). Intro every launch kept, bar to 62% like the icon. Sign with AltStore, SideStore, or Xcode." || true
+    gh release create "log-zain-$(date +%Y%m%d%H%M%S)-$RANDOM" zain-build.log --title "Zain build log" --notes "Unsigned Zain 4.9 build 11 (new sections update from the approved preview: adhkar redesigned with black current-dhikr card and lime circular counter, expanding category tabs, bento today achievement, inline tasbeeh 33/100/500 and progress rows; prayer times hero with live countdown and ruler, city/method row, timeline with passed prayers, qibla and Hijri calendar entry; Google Nav Bar like the preview, selected section expands into a lime pill with label beside icon, others icon-only; intro like the icon every launch, bar to 62%). Sign with AltStore, SideStore, or Xcode." || true
   fi
   exit "$rc"
 }
@@ -47,8 +47,8 @@ app = pathlib.Path(sys.argv[1])
 info = plistlib.load(open(app/'Info.plist','rb'))
 assert info['CFBundleIdentifier'] == 'com.dx.zain', info
 assert info['CFBundleDisplayName'] == 'زين', info
-assert str(info['CFBundleShortVersionString']) == '4.8'
-assert str(info['CFBundleVersion']) == '10'
+assert str(info['CFBundleShortVersionString']) == '4.9'
+assert str(info['CFBundleVersion']) == '11'
 assert (app/'AppIcon60x60@2x.png').exists(), 'icon missing'
 appex = app/'PlugIns/ZainWidgets.appex'
 assert appex.is_dir(), 'widget missing'
@@ -67,10 +67,10 @@ car = (app/'Assets.car').read_bytes() if (app/'Assets.car').exists() else b''
 assert len(car) > 100000, 'Assets.car missing/small'
 if b'IntroIcon' not in car and b'IntroIcon' not in binary:
     print('warning: IntroIcon name not found verbatim in Assets.car/binary')
-print('verified Zain 4.8 build 10 icon intro mushaf 114/6236 widget credit')
+print('verified Zain 4.9 build 11 icon intro mushaf 114/6236 widget credit')
 PY
 codesign --force --sign - --entitlements zain-expressive-ios/ZainWidgets/ZainWidgets.entitlements "$APP/PlugIns/ZainWidgets.appex" || true
 codesign --force --sign - --entitlements zain-expressive-ios/Zain/Zain.entitlements "$APP" || true
 mkdir -p Payload && cp -R "$APP" Payload/ && zip -qr Zain-unsigned.ipa Payload && rm -rf Payload
 ls -lh Zain-unsigned.ipa
-gh release create "zain-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa --title "Zain 4.8 ExpressiveUI IPA" --notes "Unsigned Zain 4.8 build 10 (4.7 audit fixes: tasbeeh custom target can no longer crash on zero, Taif/Dammam/Sharjah time zones fixed and zone persisted with the city, notification schedule prioritised (~9 days adhan) with background top-up, foreground banners and tap routing, complete validated backup with confirmation, compass never claims alignment before a real heading, denied location restores the chosen city, next-prayer cards never freeze, bookmark only moves with real scrolling inside its surah, mushaf search shows and opens the matching ayah, pages mount on first visit, cards do not replay on scroll, RTL widgets with deep links and all sizes, separate adhkar sound, equal-category adhkar progress, small-screen and contrast fixes, settings buttons land correctly, adhan rounds up, Hijri adjustment, cached parsing, Arabic localisation and numerals, accessibility labels, widget privacy manifest). Intro every launch kept, bar to 62% like the icon. Sign with AltStore, SideStore, or Xcode."
+gh release create "zain-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa --title "Zain 4.9 ExpressiveUI IPA" --notes "Unsigned Zain 4.9 build 11 (new sections update from the approved preview: adhkar redesigned with black current-dhikr card and lime circular counter, expanding category tabs, bento today achievement, inline tasbeeh 33/100/500 and progress rows; prayer times hero with live countdown and ruler, city/method row, timeline with passed prayers, qibla and Hijri calendar entry; Google Nav Bar like the preview, selected section expands into a lime pill with label beside icon, others icon-only; intro like the icon every launch, bar to 62%). Sign with AltStore, SideStore, or Xcode."

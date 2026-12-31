@@ -8,6 +8,7 @@ struct AdhkarView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) var scheme
     @State private var showResetConfirm = false
+    @State private var currentIdx = 0
 
     private let cats: [(String, String)] = [
         ("الصباح", "sun.max.fill"), ("المساء", "moon.fill"),
@@ -42,9 +43,14 @@ struct AdhkarView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .blurFade(0)
             catTabs(pal).blurFade(1)
-            progressCard(pal).blurFade(2)
+            currentCard(pal).blurFade(2)
+            bentoRow(pal).blurFade(3)
+            tasbeehMini(pal).blurFade(4)
+            SectionTitle(title: "كل الأذكار", action: "إعادة من جديد") {
+                showResetConfirm = true
+            }.blurFade(5)
             ForEach(Array(items.enumerated()), id: \.offset) { idx, item in
-                dhikrCard(pal, idx: idx, item: item).blurFade(idx + 3)
+                dhikrRow(pal, idx: idx, item: item).blurFade(idx + 6)
             }
         }
         .confirmationDialog("إعادة أذكار \(cats[min(max(store.adhkarCat, 0), 3)].0) من جديد؟",
@@ -69,19 +75,316 @@ struct AdhkarView: View {
                     store.haptic()
                     withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
                         store.adhkarCat = idx
+                        currentIdx = firstUnfinished(cat: idx)
                     }
                 } label: {
-                    VStack(spacing: 5) {
+                    HStack(spacing: 7) {
                         Image(systemName: cat.1).font(.system(size: 18, weight: .bold))
-                        Text(cat.0).zFont(13, .heavy)
+                        if selected {
+                            Text(cat.0).zFont(14, .heavy).lineLimit(1).fixedSize()
+                        }
                     }
                     .foregroundColor(selected ? .black : pal.ink)
-                    .frame(maxWidth: .infinity).padding(.vertical, 13)
-                    .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(selected ? store.accent : pal.tile))
+                    .padding(.horizontal, selected ? 18 : 15)
+                    .frame(height: 50)
+                    .background(Capsule().fill(selected ? store.accent : pal.tile))
+                    .overlay(Capsule().stroke(selected ? Color.clear : pal.line, lineWidth: 1))
+                }
+                .buttonStyle(Pressable())
+                .accessibilityLabel(cat.0)
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    func firstUnfinished(cat: Int) -> Int {
+        let list: [DhikrItem]
+        switch cat {
+        case 1: list = AdhkarData.evening
+        case 2: list = AdhkarData.afterPrayer
+        case 3: list = AdhkarData.duas
+        default: list = AdhkarData.morning
+        }
+        return list.indices.first {
+            store.adhkarCount(cat: cat, index: $0) < list[$0].count
+        } ?? 0
+    }
+
+    var safeIdx: Int { min(max(currentIdx, 0), max(items.count - 1, 0)) }
+
+    /// Black "current dhikr" card with the big lime circular counter
+    /// from the preview: tap the circle to count, it advances to the
+    /// next unfinished dhikr by itself.
+    func currentCard(_ pal: Palette) -> some View {
+        let idx = safeIdx
+        let item = items[idx]
+        let done = current[idx]
+        let remaining = max(item.count - done, 0)
+        let fraction = min(Double(done) / Double(max(item.count, 1)), 1)
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("الذكر الحالي").zFont(13, .heavy).foregroundColor(store.accent)
+                Spacer()
+                Text("\(arNum(idx + 1)) من \(arNum(items.count))")
+                    .zFont(12, .bold).foregroundColor(.white.opacity(0.55))
+            }
+            Text(item.text)
+                .font(.system(size: 21 * store.fontScale, weight: .semibold, design: .serif))
+                .foregroundColor(.white).lineSpacing(7)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 18) {
+                Button { tapCurrent() } label: {
+                    ZStack {
+                        Circle().stroke(Color.white.opacity(0.16), lineWidth: 10)
+                        Circle().trim(from: 0, to: fraction)
+                            .stroke(store.accent,
+                                    style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                        VStack(spacing: 0) {
+                            Text(remaining == 0 ? "✓" : arNum(remaining))
+                                .font(.system(size: 34, weight: .heavy, design: .rounded))
+                                .foregroundColor(.white)
+                            Text(remaining == 0 ? "تم" : "متبقّي")
+                                .zFont(11, .bold).foregroundColor(.white.opacity(0.6))
+                        }
+                    }
+                    .frame(width: 118, height: 118)
+                    .contentShape(Circle())
+                }
+                .buttonStyle(Pressable())
+                .accessibilityLabel(remaining == 0 ? "الذكر مكتمل" : "عدّ الذكر، متبقّي \(remaining)")
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(item.source).zFont(12, .bold)
+                        .foregroundColor(.white.opacity(0.55))
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        if done > 0 {
+                            Button {
+                                store.haptic()
+                                store.setAdhkarCount(cat: store.adhkarCat, index: idx,
+                                                     value: done - 1)
+                            } label: {
+                                Label("تراجع", systemImage: "arrow.uturn.backward")
+                                    .zFont(12.5, .heavy).foregroundColor(.white)
+                                    .padding(.horizontal, 13).padding(.vertical, 8)
+                                    .background(Capsule().fill(Color.white.opacity(0.14)))
+                            }
+                            .buttonStyle(Pressable())
+                        }
+                        Button {
+                            UIPasteboard.general.string = item.text
+                            store.haptic()
+                            store.showToast("اتنسخ الذكر")
+                        } label: {
+                            Label("نسخ", systemImage: "doc.on.doc")
+                                .zFont(12.5, .heavy).foregroundColor(.white)
+                                .padding(.horizontal, 13).padding(.vertical, 8)
+                                .background(Capsule().fill(Color.white.opacity(0.14)))
+                        }
+                        .buttonStyle(Pressable())
+                    }
+                    Button {
+                        store.haptic()
+                        withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
+                            currentIdx = (idx + 1) % max(items.count, 1)
+                        }
+                    } label: {
+                        Label("الذكر اللي بعده", systemImage: "chevron.left")
+                            .zFont(12.5, .heavy).foregroundColor(.black)
+                            .padding(.horizontal, 13).padding(.vertical, 8)
+                            .background(Capsule().fill(store.accent))
+                    }
+                    .buttonStyle(Pressable())
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(pal.card))
+        .animation(store.motionOn ? .spring(response: 0.35, dampingFraction: 0.8) : nil,
+                   value: done)
+    }
+
+    func tapCurrent() {
+        let idx = safeIdx
+        let item = items[idx]
+        let done = current[idx]
+        guard done < item.count else {
+            withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
+                currentIdx = firstUnfinished(cat: store.adhkarCat)
+            }
+            return
+        }
+        store.haptic()
+        let next = done + 1
+        withAnimation(store.motionOn ? .spring(response: 0.35, dampingFraction: 0.8) : nil) {
+            store.setAdhkarCount(cat: store.adhkarCat, index: idx, value: next)
+        }
+        if next >= item.count {
+            store.haptic(.medium)
+            let after = items.indices.first {
+                $0 != idx && store.adhkarCount(cat: store.adhkarCat, index: $0) < items[$0].count
+            }
+            if let after {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                    withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
+                        currentIdx = after
+                    }
+                }
+            } else {
+                store.showToast("أتممت أذكار \(cats[min(max(store.adhkarCat, 0), 3)].0) كلها — تقبل الله")
+            }
+        }
+    }
+
+    /// Bento: today's achievement (all four categories, equal
+    /// weight) with an animated percent, beside this category.
+    func bentoRow(_ pal: Palette) -> some View {
+        let today = (0..<4).reduce(0.0) { $0 + progressFor(cat: $1) } / 4
+        let doneCount = items.indices.filter { current[$0] >= items[$0].count }.count
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("إنجاز اليوم").zFont(13, .heavy).foregroundColor(pal.muted)
+                Text("\(arNum(Int(today * 100)))٪")
+                    .font(.system(size: 38, weight: .heavy, design: .rounded))
+                    .foregroundColor(pal.ink)
+                    .contentTransition(.numericText())
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(pal.bg)
+                        Capsule().fill(store.accent).frame(width: geo.size.width * today)
+                    }
+                }
+                .frame(height: 8)
+            }
+            .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(pal.tile))
+            VStack(alignment: .leading, spacing: 6) {
+                Text("أذكار \(cats[min(max(store.adhkarCat, 0), 3)].0)")
+                    .zFont(13, .heavy).foregroundColor(pal.muted)
+                Text("\(arNum(doneCount)) من \(arNum(items.count))")
+                    .font(.system(size: 38, weight: .heavy, design: .rounded))
+                    .foregroundColor(pal.ink)
+                    .contentTransition(.numericText())
+                Text(progress >= 1 ? "أتممتها كلها، تقبل الله"
+                     : progress == 0 ? "لسه ما بدأتش — يلا بينا" : "كمّل، انت في الطريق")
+                    .zFont(12.5, .semibold).foregroundColor(pal.muted)
+            }
+            .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(pal.tile))
+        }
+        .animation(store.motionOn ? .spring(response: 0.45, dampingFraction: 0.85) : nil,
+                   value: today)
+    }
+
+    /// Inline tasbeeh from the preview: progress circle, phrase
+    /// switcher and 33/100/500 targets, sharing the saved count.
+    func tasbeehMini(_ pal: Palette) -> some View {
+        let target = min(max(store.tasbeehTarget, 1), 10000)
+        let phrase = AdhkarData.phrases[min(max(store.tasbeehPhrase, 0),
+                                             AdhkarData.phrases.count - 1)]
+        let fraction = min(Double(store.tasbeehCount) / Double(target), 1)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("السبحة").zFont(16, .heavy).foregroundColor(pal.ink)
+                Spacer()
+                Button {
+                    store.haptic()
+                    store.showTasbeeh = true
+                } label: {
+                    Label("افتح السبحة", systemImage: "arrow.up.left")
+                        .zFont(12.5, .heavy).foregroundColor(pal.muted)
                 }
                 .buttonStyle(Pressable())
             }
+            HStack(spacing: 18) {
+                Button { tapTasbeehMini(target: target, phrase: phrase) } label: {
+                    ZStack {
+                        Circle().stroke(pal.bg, lineWidth: 9)
+                        Circle().trim(from: 0, to: fraction)
+                            .stroke(store.accent,
+                                    style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                        VStack(spacing: 0) {
+                            Text(arNum(store.tasbeehCount))
+                                .font(.system(size: 30, weight: .heavy, design: .rounded))
+                                .foregroundColor(pal.ink)
+                            Text("من \(arNum(target))").zFont(11, .bold)
+                                .foregroundColor(pal.muted)
+                        }
+                    }
+                    .frame(width: 104, height: 104)
+                    .contentShape(Circle())
+                }
+                .buttonStyle(Pressable())
+                .accessibilityLabel("عدّ التسبيح، \(store.tasbeehCount) من \(target)")
+                VStack(alignment: .leading, spacing: 10) {
+                    Button {
+                        store.haptic()
+                        withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
+                            store.tasbeehPhrase =
+                                (store.tasbeehPhrase + 1) % AdhkarData.phrases.count
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(phrase)
+                                .font(.system(size: 17, weight: .bold, design: .serif))
+                                .foregroundColor(pal.ink).lineLimit(1)
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(pal.muted)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 9)
+                        .background(Capsule().fill(pal.bg))
+                    }
+                    .buttonStyle(Pressable())
+                    .accessibilityLabel("تغيير ذكر السبحة")
+                    HStack(spacing: 8) {
+                        ForEach([33, 100, 500], id: \.self) { t in
+                            let selected = store.tasbeehTarget == t
+                            Button {
+                                store.haptic()
+                                withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
+                                    store.tasbeehTarget = t
+                                    if store.tasbeehCount >= t {
+                                        store.tasbeehRounds += store.tasbeehCount / t
+                                        store.tasbeehCount = store.tasbeehCount % t
+                                    }
+                                }
+                            } label: {
+                                Text(arNum(t)).zFont(14, .heavy)
+                                    .foregroundColor(selected ? .black : pal.ink)
+                                    .padding(.horizontal, 15).padding(.vertical, 9)
+                                    .background(Capsule().fill(selected ? store.accent : pal.bg))
+                            }
+                            .buttonStyle(Pressable())
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(pal.tile))
+        .animation(store.motionOn ? .spring(response: 0.35, dampingFraction: 0.8) : nil,
+                   value: store.tasbeehCount)
+    }
+
+    func tapTasbeehMini(target: Int, phrase: String) {
+        store.haptic()
+        store.rolloverIfNeeded()
+        withAnimation(store.motionOn ? .spring(response: 0.3, dampingFraction: 0.65) : nil) {
+            store.tasbeehCount += 1
+        }
+        store.tasbeehTotal += 1
+        if store.tasbeehCount >= target {
+            store.tasbeehRounds += 1
+            store.haptic(.heavy)
+            store.showToast("أتممت جولة كاملة من \(phrase)")
+            store.tasbeehCount = 0
         }
     }
 
@@ -100,142 +403,66 @@ struct AdhkarView: View {
         return sum / Double(list.count)
     }
 
-    func progressCard(_ pal: Palette) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
-                Mascot(color: store.accent, eyeColor: .black, size: 54)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("أذكار \(cats[min(max(store.adhkarCat, 0), 3)].0)")
-                        .zFont(19, .heavy).foregroundColor(.white)
-                    Text(progress == 0 ? "لسه ما بدأتش — يلا بينا"
-                         : progress >= 1 ? "أتممتها كلها، تقبل الله" : "كمّل، انت في الطريق")
-                        .zFont(13, .semibold).foregroundColor(.white.opacity(0.65))
-                }
-                Spacer()
-                Text("\(arNum(Int(progress * 100)))٪").zFont(24, .heavy).foregroundColor(store.accent)
-            }
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.16))
-                    Capsule().fill(store.accent).frame(width: geo.size.width * progress)
-                }
-            }
-            .frame(height: 9)
-            HStack(spacing: 10) {
-                Button {
-                    store.haptic()
-                    showResetConfirm = true
-                } label: {
-                    Label("إعادة من جديد", systemImage: "arrow.counterclockwise")
-                        .zFont(14, .heavy).foregroundColor(.black)
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(Capsule().fill(store.accent))
-                }
-                .buttonStyle(Pressable())
-                Button {
-                    store.haptic()
-                    store.showTasbeeh = true
-                } label: {
-                    Label("السبحة", systemImage: "circle.dotted")
-                        .zFont(14, .heavy).foregroundColor(.white)
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(Capsule().fill(Color.white.opacity(0.16)))
-                }
-                .buttonStyle(Pressable())
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(pal.card))
-    }
-
-    func dhikrCard(_ pal: Palette, idx: Int, item: DhikrItem) -> some View {
+    func dhikrRow(_ pal: Palette, idx: Int, item: DhikrItem) -> some View {
         let doneCount = current[idx]
         let remaining = max(item.count - doneCount, 0)
         let finished = remaining == 0
-        return VStack(alignment: .leading, spacing: 12) {
-            Button {
-                guard !finished else { return }
-                store.haptic()
-                let next = doneCount + 1
-                withAnimation(store.motionOn ? .spring(response: 0.35, dampingFraction: 0.8) : nil) {
-                    store.setAdhkarCount(cat: store.adhkarCat, index: idx, value: next)
-                }
-                if next >= item.count { store.haptic(.medium) }
-                if progress >= 1 {
-                    store.showToast("أتممت أذكار \(cats[min(max(store.adhkarCat, 0), 3)].0) كلها — تقبل الله")
-                }
-            } label: {
+        let isCurrent = idx == safeIdx
+        return Button {
+            store.haptic()
+            withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
+                currentIdx = idx
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 12) {
-                    Text(item.text)
-                        .font(.system(size: 19 * store.fontScale, weight: .semibold, design: .serif))
-                        .foregroundColor(finished ? pal.muted : pal.ink)
-                        .multilineTextAlignment(.leading).lineSpacing(6)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(item.text)
+                            .font(.system(size: 16.5 * store.fontScale, weight: .semibold, design: .serif))
+                            .foregroundColor(finished ? pal.muted : pal.ink)
+                            .multilineTextAlignment(.leading).lineSpacing(5)
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(item.source).zFont(11, .bold).foregroundColor(pal.muted)
+                    }
                     Spacer(minLength: 0)
                     ZStack {
-                        Circle().fill(finished ? store.accent : pal.bg)
-                            .frame(width: 56, height: 56)
+                        Circle().fill(finished ? store.accent
+                                      : isCurrent ? pal.card : pal.bg)
+                            .frame(width: 50, height: 50)
                         if finished {
                             Image(systemName: "checkmark")
-                                .font(.system(size: 21, weight: .heavy)).foregroundColor(.black)
+                                .font(.system(size: 18, weight: .heavy)).foregroundColor(.black)
                         } else {
                             VStack(spacing: 0) {
-                                Text(arNum(remaining)).zFont(19, .heavy).foregroundColor(pal.ink)
-                                Text("متبقّي").zFont(9, .bold).foregroundColor(pal.muted)
+                                Text(arNum(remaining)).zFont(16, .heavy)
+                                    .foregroundColor(isCurrent ? .white : pal.ink)
+                                Text("متبقّي").zFont(8.5, .bold)
+                                    .foregroundColor(isCurrent ? .white.opacity(0.6) : pal.muted)
                             }
                         }
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(Pressable())
-            .accessibilityLabel(finished ? "ذكر مكتمل" : "عدّ الذكر، متبقّي \(remaining)")
-            HStack(spacing: 8) {
-                Text(item.source).zFont(11.5, .bold).foregroundColor(pal.muted)
-                Spacer()
-                if doneCount > 0 {
-                    Button {
-                        store.haptic()
-                        store.setAdhkarCount(cat: store.adhkarCat, index: idx,
-                                             value: doneCount - 1)
-                    } label: {
-                        Label("تراجع", systemImage: "arrow.uturn.backward")
-                            .zFont(12, .heavy).foregroundColor(pal.ink)
-                            .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(Capsule().fill(pal.bg))
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(pal.bg)
+                        Capsule().fill(store.accent)
+                            .frame(width: geo.size.width
+                                   * min(Double(doneCount) / Double(max(item.count, 1)), 1))
                     }
-                    .buttonStyle(Pressable())
                 }
-                Button {
-                    UIPasteboard.general.string = item.text
-                    store.haptic()
-                    store.showToast("اتنسخ الذكر")
-                } label: {
-                    Image(systemName: "doc.on.doc")
-                        .font(.system(size: 13, weight: .bold)).foregroundColor(pal.ink)
-                        .frame(width: 34, height: 34)
-                        .background(Circle().fill(pal.bg))
-                }
-                .buttonStyle(Pressable())
-                .accessibilityLabel("نسخ الذكر")
+                .frame(height: 6)
             }
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(pal.bg)
-                    Capsule().fill(store.accent)
-                        .frame(width: geo.size.width * min(Double(doneCount) / Double(max(item.count, 1)), 1))
-                }
-            }
-            .frame(height: 7)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(pal.tile))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(isCurrent ? store.accent : pal.line, lineWidth: isCurrent ? 2 : 1))
+            .contentShape(Rectangle())
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(pal.tile))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
-            .stroke(finished ? store.accent : pal.line, lineWidth: finished ? 2 : 1))
-        .opacity(finished ? 0.85 : 1)
+        .buttonStyle(Pressable())
+        .accessibilityLabel(finished ? "ذكر مكتمل" : "اختيار الذكر، متبقّي \(remaining)")
+        .accessibilityAddTraits(isCurrent ? [.isSelected] : [])
     }
 }
 
@@ -498,6 +725,7 @@ struct TimesView: View {
     @Environment(\.colorScheme) var scheme
     @StateObject private var location = LocationHelper()
     @State private var wasAligned = false
+    @State private var showCalendar = false
 
     var effectiveCalculator: PrayerCalculator {
         if store.useCurrentLocation, let coordinate = location.coordinate {
@@ -532,10 +760,14 @@ struct TimesView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .blurFade(0)
-            timesCard(pal).blurFade(1)
-            SectionTitle(title: "القبلة").blurFade(2)
-            compass(pal).blurFade(3)
-            qiblaInfo(pal).blurFade(4)
+            heroCard(pal).blurFade(1)
+            cityMethodRow(pal).blurFade(2)
+            SectionTitle(title: "مواقيت اليوم").blurFade(3)
+            timesCard(pal).blurFade(4)
+            SectionTitle(title: "القبلة").blurFade(5)
+            compass(pal).blurFade(6)
+            qiblaInfo(pal).blurFade(7)
+            calendarEntry(pal).blurFade(8)
         }
         .onAppear { if store.tab == 3 { location.startHeading() } }
         .onChange(of: store.tab) { _, tab in
@@ -547,6 +779,119 @@ struct TimesView: View {
         }
         .onChange(of: location.coordinate?.latitude) { _, _ in syncCurrentLocation() }
         .onChange(of: location.coordinate?.longitude) { _, _ in syncCurrentLocation() }
+        .sheet(isPresented: $showCalendar) {
+            CalendarSheet().environmentObject(store)
+        }
+    }
+
+    /// Black next-prayer hero with live countdown and progress
+    /// ruler, as approved in the preview.
+    func heroCard(_ pal: Palette) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let pair = store.calculator.nextAndPrevious(at: context.date)
+            let next = pair.next
+            let prevTime = pair.previous?.1 ?? next.1.addingTimeInterval(-3600)
+            let total = max(next.1.timeIntervalSince(prevTime), 1)
+            let elapsed = min(max(context.date.timeIntervalSince(prevTime) / total, 0), 1)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("الصلاة القادمة").zFont(13, .heavy)
+                            .foregroundColor(store.accent)
+                        Text(next.0.name).zFont(34, .heavy).foregroundColor(.white)
+                        Text(timeText(next.1, tz: store.city.timeZone))
+                            .zFont(15, .semibold).foregroundColor(.white.opacity(0.65))
+                    }
+                    Spacer()
+                    Mascot(color: store.accent, eyeColor: .black, size: 58)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(countdownText(next.1.timeIntervalSince(context.date)))
+                        .font(.system(size: 40, weight: .heavy, design: .rounded))
+                        .foregroundColor(.white)
+                        .monospacedDigit()
+                    Text("متبقّي").zFont(13, .bold).foregroundColor(.white.opacity(0.6))
+                }
+                HStack(spacing: 3) {
+                    ForEach(0..<28, id: \.self) { i in
+                        let lit = Double(i) / 28 <= elapsed
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(lit ? store.accent : Color.white.opacity(0.18))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: i % 7 == 0 ? 20 : 13)
+                    }
+                }
+                .frame(height: 20)
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(pal.card))
+        }
+    }
+
+    func cityMethodRow(_ pal: Palette) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "location.fill")
+                .font(.system(size: 17, weight: .bold)).foregroundColor(store.accentText(scheme))
+                .frame(width: 42, height: 42)
+                .background(Circle().fill(pal.bg))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(sourceName).zFont(16, .heavy).foregroundColor(pal.ink)
+                Text(store.method.name).zFont(12.5, .semibold)
+                    .foregroundColor(pal.muted).lineLimit(1)
+            }
+            Spacer()
+            Button {
+                store.haptic()
+                store.go(4)
+            } label: {
+                Text("تغيير").zFont(13, .heavy).foregroundColor(.black)
+                    .padding(.horizontal, 15).padding(.vertical, 9)
+                    .background(Capsule().fill(store.accent))
+            }
+            .buttonStyle(Pressable())
+            .accessibilityLabel("تغيير المدينة وطريقة الحساب من الإعدادات")
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(pal.tile))
+    }
+
+    func calendarEntry(_ pal: Palette) -> some View {
+        Button {
+            store.haptic()
+            showCalendar = true
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(.white).frame(width: 46, height: 46)
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(pal.line, lineWidth: 1))
+                    VStack(spacing: 3) {
+                        ForEach(0..<2, id: \.self) { _ in
+                            HStack(spacing: 3) {
+                                ForEach(0..<4, id: \.self) { _ in
+                                    Circle().fill(hexColor(0xFF8A3D)).frame(width: 4, height: 4)
+                                }
+                            }
+                        }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("التقويم الهجري").zFont(16, .heavy).foregroundColor(pal.ink)
+                    Text("الشهر الهجري ومواقيت أي يوم").zFont(12.5, .semibold)
+                        .foregroundColor(pal.muted)
+                }
+                Spacer()
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 14, weight: .heavy)).foregroundColor(pal.muted)
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(pal.tile))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Pressable())
+        .accessibilityLabel("فتح التقويم الهجري")
     }
 
     func syncCurrentLocation() {
@@ -580,10 +925,13 @@ struct TimesView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.prayer.name)
                             .zFont(17, isNext ? .heavy : .bold)
-                            .foregroundColor(isNext ? .black : pal.ink)
+                            .foregroundColor(isNext ? .black
+                                             : item.time <= context.date ? pal.muted : pal.ink)
                         if isNext {
                             Text("الصلاة القادمة").zFont(11, .bold)
                                 .foregroundColor(Color.black.opacity(0.6))
+                        } else if item.time <= context.date && item.prayer.isPrayer {
+                            Text("عدّت").zFont(11, .bold).foregroundColor(pal.muted)
                         }
                     }
                     Spacer()

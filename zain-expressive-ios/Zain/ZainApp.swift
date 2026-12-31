@@ -865,39 +865,47 @@ struct RootView: View {
         if moved { store.applySettingsChange() } else { store.syncShared() }
     }
 
+    /// Google Nav Bar, exactly like the approved preview: floating
+    /// black capsule clear of the screen edges, only the selected
+    /// section expands into a lime pill with its label beside the
+    /// icon, the rest stay icon-only, pill slides between sections.
     func tabBar(_ pal: Palette) -> some View {
         let items = [("house.fill", "الرئيسية"), ("book.fill", "الأذكار"),
                      ("book.pages.fill", "المصحف"), ("clock.fill", "المواقيت"),
                      ("gearshape.fill", "الإعدادات")]
         return HStack(spacing: 4) {
             ForEach(0..<5, id: \.self) { i in
+                let selected = store.tab == i
                 Button { store.go(i) } label: {
-                    ZStack {
-                        if store.tab == i {
+                    HStack(spacing: 7) {
+                        Image(systemName: items[i].0)
+                            .font(.system(size: 20, weight: .bold))
+                        if selected {
+                            Text(items[i].1).zFont(14, .heavy).lineLimit(1)
+                                .fixedSize()
+                                .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                        }
+                    }
+                    .foregroundColor(selected ? .black : .white.opacity(0.72))
+                    .padding(.horizontal, selected ? 18 : 14)
+                    .frame(height: 52)
+                    .background {
+                        if selected {
                             Capsule().fill(store.accent)
                                 .matchedGeometryEffect(id: "barInd", in: barNS)
                         }
-                        VStack(spacing: 2) {
-                            Image(systemName: items[i].0)
-                                .font(.system(size: 19, weight: .bold))
-                            Text(items[i].1).zFont(10, .heavy).lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                        }
-                        .foregroundColor(store.tab == i ? .black : .white.opacity(0.72))
-                        .scaleEffect(store.tab == i && store.motionFull ? 1.06 : 1)
                     }
-                    .frame(maxWidth: .infinity).frame(height: 52)
-                    .contentShape(Rectangle())
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(Pressable())
                 .accessibilityLabel(items[i].1)
-                .accessibilityAddTraits(store.tab == i ? [.isSelected] : [])
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
             }
         }
         .padding(7)
         .background(Capsule().fill(pal.nav).shadow(color: .black.opacity(0.28), radius: 22, y: 10))
         .overlay(Capsule().stroke(pal.line.opacity(0.9), lineWidth: 1))
-        .padding(.horizontal, 22).padding(.bottom, 12)
+        .padding(.horizontal, 18).padding(.bottom, 12)
     }
 }
 
