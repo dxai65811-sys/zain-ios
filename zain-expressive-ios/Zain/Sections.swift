@@ -565,10 +565,24 @@ struct TimesView: View {
                     value: "\(Int(heading.rounded()))° · \(compassDirectionName(heading))")
             infoRow(pal, label: "المسافة للكعبة من \(store.cityName)",
                     value: "\(Int(store.calculator.distanceToKaabaKm.rounded())) كم")
-            if location.denied {
-                Text("إذن الموقع مقفول — فعّله من إعدادات الجهاز عشان البوصلة تتحرك معاك. الدرجة اللي فوق محسوبة من مدينتك المختارة.")
+            if location.denied || location.needsPermission {
+                Text(location.denied
+                     ? "إذن الموقع مقفول — فعّله من إعدادات الجهاز عشان البوصلة تتحرك معاك. الدرجة اللي فوق محسوبة من مدينتك المختارة."
+                     : "البوصلة محتاجة إذن الموقع عشان تتحرك معاك. الدرجة اللي فوق محسوبة من مدينتك المختارة.")
                     .zFont(13, .semibold).foregroundColor(hexColor(0xFF8A3D))
                     .fixedSize(horizontal: false, vertical: true)
+                Button { location.requestPermission() } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "location.fill")
+                            .font(.system(size: 15, weight: .bold))
+                        Text(location.denied ? "فتح الإعدادات" : "تفعيل البوصلة")
+                            .zFont(15, .heavy)
+                    }
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 20).padding(.vertical, 12)
+                    .background(Capsule().fill(store.accent))
+                }
+                .buttonStyle(Pressable())
             }
         }
         .padding(18)

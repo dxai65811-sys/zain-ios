@@ -38,8 +38,8 @@ app = pathlib.Path(sys.argv[1])
 info = plistlib.load(open(app/'Info.plist','rb'))
 assert info['CFBundleIdentifier'] == 'com.dx.zain', info
 assert info['CFBundleDisplayName'] == 'زين', info
-assert str(info['CFBundleShortVersionString']) == '4.2'
-assert str(info['CFBundleVersion']) == '4'
+assert str(info['CFBundleShortVersionString']) == '4.3'
+assert str(info['CFBundleVersion']) == '5'
 assert (app/'AppIcon60x60@2x.png').exists(), 'icon missing'
 appex = app/'PlugIns/ZainWidgets.appex'
 assert appex.is_dir(), 'widget missing'
@@ -52,10 +52,10 @@ car = (app/'Assets.car').read_bytes() if (app/'Assets.car').exists() else b''
 assert len(car) > 100000, 'Assets.car missing/small'
 if b'IntroIcon' not in car and b'IntroIcon' not in binary:
     print('warning: IntroIcon name not found verbatim in Assets.car/binary')
-print('verified Zain 4.2 icon intro widget credit')
+print('verified Zain 4.3 icon intro widget credit')
 PY
 codesign --force --sign - --entitlements zain-expressive-ios/ZainWidgets/ZainWidgets.entitlements "$APP/PlugIns/ZainWidgets.appex" || true
 codesign --force --sign - --entitlements zain-expressive-ios/Zain/Zain.entitlements "$APP" || true
 mkdir -p Payload && cp -R "$APP" Payload/ && zip -qr Zain-unsigned.ipa Payload && rm -rf Payload
 ls -lh Zain-unsigned.ipa
-gh release create "zain-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa --title "Zain 4.2 ExpressiveUI IPA" --notes "Unsigned Zain 4.2 (new lime icon light/dark + intro like the icon + calendar header button + mimo system + features + motion). Sign with AltStore, SideStore, or Xcode."
+gh release create "zain-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa --title "Zain 4.3 ExpressiveUI IPA" --notes "Unsigned Zain 4.3 (location permission asked only once; in-app qibla enable button instead of repeat prompts). Sign with AltStore, SideStore, or Xcode."

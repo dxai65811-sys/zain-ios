@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import UserNotifications
 import CoreLocation
 
@@ -86,21 +87,106 @@ final class LocationHelper: NSObject, ObservableObject, CLLocationManagerDelegat
     @Published var heading: Double = 0
     @Published var coordinate: CLLocationCoordinate2D? = nil
     @Published var denied = false
+    /// Permission was already asked for once (or granted "Allow Once", which
+    /// iOS resets to notDetermined on the next launch) — show an in-app
+    /// button instead of auto-prompting on every entry.
+    @Published var needsPermission = false
     private let manager = CLLocationManager()
+    private var wantsHeading = false
+    private static let askedKey = "zain.location.askedOnce"
+
     override init() {
         super.init()
         manager.delegate = self
         manager.headingFilter = 1
+        refreshStatus()
     }
+
+    private var status: CLAuthorizationStatus { manager.authorizationStatus }
+
+    private func refreshStatus() {
+        switch status {
+        case .authorizedWhenInUse, .authorizedAlways:
+            denied = false
+            needsPermission = false
+        case .denied, .restricted:
+            denied = true
+            needsPermission = false
+        case .notDetermined:
+            denied = false
+            needsPermission = UserDefaults.standard.bool(forKey: Self.askedKey)
+        @unknown default:
+            denied = false
+            needsPermission = false
+        }
+    }
+
+    /// Called when the qibla screen appears. iOS is asked only the very
+    /// first time; an already-authorized app never prompts again, and
+    /// after "Allow Once" / a refusal we wait for the user's own tap.
     func startHeading() {
-        manager.requestWhenInUseAuthorization()
+        wantsHeading = true
+        refreshStatus()
+        switch status {
+        case .authorizedWhenInUse, .authorizedAlways:
+            beginHeading()
+        case .notDetermined:
+            if !UserDefaults.standard.bool(forKey: Self.askedKey) {
+                UserDefaults.standard.set(true, forKey: Self.askedKey)
+                manager.requestWhenInUseAuthorization()
+            }
+        case .denied, .restricted:
+            break
+        @unknown default:
+            break
+        }
+    }
+
+    /// Explicit tap on the in-app "تفعيل البوصلة" / "فتح الإعدادات" button.
+    func requestPermission() {
+        wantsHeading = true
+        switch status {
+        case .notDetermined:
+            UserDefaults.standard.set(true, forKey: Self.askedKey)
+            manager.requestWhenInUseAuthorization()
+        case .denied, .restricted:
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url)
+            }
+        case .authorizedWhenInUse, .authorizedAlways:
+            beginHeading()
+        @unknown default:
+            break
+        }
+    }
+
+    private func beginHeading() {
         if CLLocationManager.headingAvailable() { manager.startUpdatingHeading() }
     }
-    func stopHeading() { manager.stopUpdatingHeading() }
-    func requestLocation() {
-        manager.requestWhenInUseAuthorization()
-        manager.requestLocation()
+
+    func stopHeading() {
+        wantsHeading = false
+        manager.stopUpdatingHeading()
     }
+
+    func requestLocation() {
+        switch status {
+        case .authorizedWhenInUse, .authorizedAlways:
+            manager.requestLocation()
+        case .notDetermined, .denied, .restricted:
+            requestPermission()
+        @unknown default:
+            break
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        refreshStatus()
+        if status == .authorizedWhenInUse || status == .authorizedAlways, wantsHeading {
+            beginHeading()
+        }
+    }
+
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
         heading = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
     }
@@ -108,6 +194,10 @@ final class LocationHelper: NSObject, ObservableObject, CLLocationManagerDelegat
         coordinate = locations.last?.coordinate
     }
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        denied = true
+        // Only a real refusal counts; transient errors (locationUnknown)
+        // must not mark the permission as denied.
+        if (error as? CLError)?.code == .denied {
+            denied = true
+        }
     }
 }
