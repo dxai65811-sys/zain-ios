@@ -7,6 +7,7 @@ import UIKit
 struct AdhkarView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) var scheme
+    @State private var showResetConfirm = false
 
     private let cats: [(String, String)] = [
         ("الصباح", "sun.max.fill"), ("المساء", "moon.fill"),
@@ -33,7 +34,9 @@ struct AdhkarView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("حصنك اليومي").zFont(13, .heavy).foregroundColor(pal.muted)
                 Text("الأذكار").zFont(32, .heavy).foregroundColor(pal.ink)
-                Text("مختارات موثقة من حصن المسلم. اضغط على الذكر مع كل مرة تقوله، والعدد هيقل لحد ما يخلص.")
+                Text(store.adhkarCat == 2
+                     ? "أذكار بعد كل صلاة — خلّصها واضغط «إعادة من جديد» بعد الصلاة اللي بعدها. مختارات موثقة من حصن المسلم."
+                     : "مختارات موثقة من حصن المسلم. اضغط على الذكر مع كل مرة تقوله، والعدد هيقل لحد ما يخلص.")
                     .zFont(14, .semibold).foregroundColor(pal.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -43,6 +46,18 @@ struct AdhkarView: View {
             ForEach(Array(items.enumerated()), id: \.offset) { idx, item in
                 dhikrCard(pal, idx: idx, item: item).blurFade(idx + 3)
             }
+        }
+        .confirmationDialog("إعادة أذكار \(cats[min(max(store.adhkarCat, 0), 3)].0) من جديد؟",
+                            isPresented: $showResetConfirm,
+                            titleVisibility: .visible) {
+            Button("إعادة من جديد", role: .destructive) {
+                withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
+                    store.resetAdhkar(cat: store.adhkarCat)
+                }
+            }
+            Button("إلغاء", role: .cancel) {}
+        } message: {
+            Text("عدّات القسم ده هترجع صفر.")
         }
     }
 
@@ -97,7 +112,7 @@ struct AdhkarView: View {
                         .zFont(13, .semibold).foregroundColor(.white.opacity(0.65))
                 }
                 Spacer()
-                Text("\(Int(progress * 100))٪").zFont(24, .heavy).foregroundColor(store.accent)
+                Text("\(arNum(Int(progress * 100)))٪").zFont(24, .heavy).foregroundColor(store.accent)
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -109,9 +124,7 @@ struct AdhkarView: View {
             HStack(spacing: 10) {
                 Button {
                     store.haptic()
-                    withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
-                        store.resetAdhkar(cat: store.adhkarCat)
-                    }
+                    showResetConfirm = true
                 } label: {
                     Label("إعادة من جديد", systemImage: "arrow.counterclockwise")
                         .zFont(14, .heavy).foregroundColor(.black)
@@ -168,7 +181,7 @@ struct AdhkarView: View {
                                 .font(.system(size: 21, weight: .heavy)).foregroundColor(.black)
                         } else {
                             VStack(spacing: 0) {
-                                Text("\(remaining)").zFont(19, .heavy).foregroundColor(pal.ink)
+                                Text(arNum(remaining)).zFont(19, .heavy).foregroundColor(pal.ink)
                                 Text("متبقّي").zFont(9, .bold).foregroundColor(pal.muted)
                             }
                         }
@@ -234,6 +247,7 @@ struct TasbeehView: View {
     @State private var showCustomTarget = false
     @State private var customTarget = 33
     var count: Int { store.tasbeehCount }
+    var safeTarget: Int { min(max(store.tasbeehTarget, 1), 10000) }
     @State private var burstProgress = 0.0
 
     var phrase: String {
@@ -283,7 +297,7 @@ struct TasbeehView: View {
     }
 
     func bigCircle(_ pal: Palette) -> some View {
-        let fraction = Double(count) / Double(max(store.tasbeehTarget, 1))
+        let fraction = Double(count) / Double(safeTarget)
         return GeometryReader { geo in
             let diameter = min(geo.size.width, 300)
             let scale = diameter / 300
@@ -317,17 +331,17 @@ struct TasbeehView: View {
                             .font(.system(size: 24 * store.fontScale, weight: .bold, design: .serif))
                             .foregroundColor(.white).multilineTextAlignment(.center)
                             .padding(.horizontal, 20)
-                        Text("\(count)")
+                        Text(arNum(count))
                             .font(.system(size: 60, weight: .heavy, design: .rounded))
                             .foregroundColor(.white)
-                        Text("من \(store.tasbeehTarget)").zFont(15, .semibold)
+                        Text("من \(arNum(safeTarget))").zFont(15, .semibold)
                             .foregroundColor(.white.opacity(0.6))
                     }
                     .frame(width: 262 * scale, height: 262 * scale)
                     .background(Circle().fill(pal.card))
                 }
                 .buttonStyle(Pressable())
-                .accessibilityLabel("عدّ التسبيح، \(count) من \(store.tasbeehTarget)")
+                .accessibilityLabel("عدّ التسبيح، \(count) من \(safeTarget)")
             }
             Spacer()
             }
@@ -342,7 +356,7 @@ struct TasbeehView: View {
             store.tasbeehCount += 1
         }
         store.tasbeehTotal += 1
-        if count >= store.tasbeehTarget {
+        if count >= safeTarget {
             store.tasbeehRounds += 1
             store.haptic(.heavy)
             store.showToast("أتممت جولة كاملة من \(phrase)")
@@ -388,7 +402,7 @@ struct TasbeehView: View {
                     customTarget = store.tasbeehTarget
                     showCustomTarget = true
                 } label: {
-                    Label("هدف مخصص: \(store.tasbeehTarget)", systemImage: "slider.horizontal.3")
+                    Label("هدف مخصص: \(arNum(safeTarget))", systemImage: "slider.horizontal.3")
                         .zFont(15, .heavy).foregroundColor(pal.ink)
                         .frame(maxWidth: .infinity).padding(.vertical, 14)
                         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(pal.tile))
@@ -416,6 +430,18 @@ struct TasbeehView: View {
                     .multilineTextAlignment(.center)
                     .font(.system(size: 54, weight: .heavy, design: .rounded))
                     .accessibilityLabel("الهدف المخصص")
+                    .toolbar {
+                        ToolbarItemGroup(placement: .keyboard) {
+                            Spacer()
+                            Button("تم") {
+                                UIApplication.shared.sendAction(
+                                    #selector(UIResponder.resignFirstResponder),
+                                    to: nil, from: nil, for: nil)
+                            }
+                        }
+                    }
+                Text("من ١ إلى ١٠٠٠٠")
+                    .zFont(13, .semibold).foregroundColor(pal.muted)
                 Stepper("الهدف", value: $customTarget, in: 1...10000, step: 10)
                     .labelsHidden()
                 HStack(spacing: 10) {
@@ -427,10 +453,12 @@ struct TasbeehView: View {
                     }
                 }
                 Button("حفظ الهدف") {
-                    store.tasbeehTarget = customTarget
-                    if count >= customTarget {
-                        store.tasbeehRounds += count / customTarget
-                        store.tasbeehCount = count % customTarget
+                    // Clamp before any division: 0 used to crash here.
+                    let target = min(max(customTarget, 1), 10000)
+                    store.tasbeehTarget = target
+                    if count >= target {
+                        store.tasbeehRounds += count / target
+                        store.tasbeehCount = count % target
                     }
                     showCustomTarget = false
                     store.haptic()
@@ -449,13 +477,13 @@ struct TasbeehView: View {
     func statsRow(_ pal: Palette) -> some View {
         HStack(spacing: 12) {
             VStack(spacing: 4) {
-                Text("\(store.tasbeehTotal)").zFont(26, .heavy).foregroundColor(pal.ink)
+                Text(arNum(store.tasbeehTotal)).zFont(26, .heavy).foregroundColor(pal.ink)
                 Text("مجموع اليوم").zFont(12, .bold).foregroundColor(pal.muted)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 18)
             .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(pal.tile))
             VStack(spacing: 4) {
-                Text("\(store.tasbeehRounds)").zFont(26, .heavy).foregroundColor(pal.ink)
+                Text(arNum(store.tasbeehRounds)).zFont(26, .heavy).foregroundColor(pal.ink)
                 Text("جولات كاملة").zFont(12, .bold).foregroundColor(pal.muted)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 18)
@@ -491,7 +519,7 @@ struct TimesView: View {
         if d > 180 { d = 360 - d }
         return d
     }
-    var aligned: Bool { diff < 5 }
+    var aligned: Bool { location.hasHeading && location.authorized && diff < 5 }
 
     var body: some View {
         let pal = Palette.of(scheme)
@@ -523,19 +551,19 @@ struct TimesView: View {
 
     func syncCurrentLocation() {
         guard store.useCurrentLocation, let coordinate = location.coordinate else { return }
-        let moved = abs(store.latitude - coordinate.latitude) > 0.01
-            || abs(store.longitude - coordinate.longitude) > 0.01
+        let moved = abs(store.latitude - coordinate.latitude) > 0.005
+            || abs(store.longitude - coordinate.longitude) > 0.005
         store.latitude = coordinate.latitude
         store.longitude = coordinate.longitude
         store.cityName = "موقعي الحالي"
+        store.timeZoneID = TimeZone.current.identifier
         if moved { store.applySettingsChange() } else { store.syncShared() }
     }
 
     func timesCard(_ pal: Palette) -> some View {
         // Rebuild exactly at the next prayer boundary so "next" flips
         // on time even while standing on this screen.
-        let boundary = store.calculator.nextAndPrevious(at: Date()).next.1
-        return TimelineView(.explicit([Date(), boundary.addingTimeInterval(1)])) { context in
+        return TimelineView(.periodic(from: .now, by: 30)) { context in
         let today = store.prayerTimes(on: context.date)
         let next = store.calculator.nextAndPrevious(at: context.date).next.0
         VStack(spacing: 0) {
@@ -568,10 +596,13 @@ struct TimesView: View {
                                   ? "bell.fill" : "bell.slash.fill")
                                 .font(.system(size: 17, weight: .bold))
                                 .foregroundColor(store.bellOn(item.prayer) && store.notifPrayer
-                                                 ? (isNext ? .black : store.accent) : pal.muted)
+                                                 ? (isNext ? .black : store.accentText(scheme)) : pal.muted)
                                 .frame(width: 42, height: 42)
                         }
                         .buttonStyle(Pressable())
+                        .accessibilityLabel(store.bellOn(item.prayer) && store.notifPrayer
+                            ? "تنبيه \(item.prayer.name) شغال — اضغط للإقفال"
+                            : "تنبيه \(item.prayer.name) مقفول — اضغط للتشغيل")
                     } else {
                         Color.clear.frame(width: 42, height: 42)
                     }
@@ -669,7 +700,10 @@ struct TimesView: View {
         }
         .frame(height: 320)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(aligned ? "باتجاه القبلة" : "القبلة على درجة \(Int(bearing.rounded()))")
+        .accessibilityLabel(!location.hasHeading
+            ? "البوصلة لسه ما قرأتش اتجاهك — القبلة على درجة \(Int(bearing.rounded()))"
+            : aligned ? "باتجاه القبلة"
+            : "القبلة على درجة \(Int(bearing.rounded()))، وجهازك على درجة \(Int(heading.rounded()))، الفرق \(Int(diff.rounded())) درجة")
     }
 
     func qiblaInfo(_ pal: Palette) -> some View {
@@ -697,7 +731,7 @@ struct TimesView: View {
             }
             if !store.useCurrentLocation {
                 Button {
-                    store.useCurrentLocation = true
+                    store.beginCurrentLocation()
                     location.requestPermission()
                     syncCurrentLocation()
                     store.showToast(location.denied

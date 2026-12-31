@@ -6,8 +6,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "4.7"
-    CURRENT_PROJECT_VERSION: "9"
+    MARKETING_VERSION: "4.8"
+    CURRENT_PROJECT_VERSION: "10"
 targets:
   Zain:
     type: application
@@ -29,6 +29,17 @@ targets:
         CFBundleDisplayName: زين
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: ar
+        CFBundleLocalizations:
+          - ar
+        CFBundleURLTypes:
+          - CFBundleURLName: com.dx.zain
+            CFBundleURLSchemes:
+              - zain
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.dx.zain.refresh
         NSLocationWhenInUseUsageDescription: يستخدم زين موقعك لحساب مواقيت الصلاة واتجاه القبلة بدقة.
         UILaunchScreen:
           UIColorName: LaunchBackground

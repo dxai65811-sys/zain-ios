@@ -170,7 +170,9 @@ struct HomeView: View {
         f.locale = Locale(identifier: "ar_EG")
         f.timeZone = store.city.timeZone
         f.dateFormat = "EEEE d MMMM yyyy"
-        return f.string(from: Date()) + " هـ"
+        let adjusted = cal.date(byAdding: .day, value: store.hijriAdjustment,
+                                to: Date()) ?? Date()
+        return f.string(from: adjusted) + " هـ"
     }
 
     var gregorianText: String {
@@ -185,10 +187,7 @@ struct HomeView: View {
     func nextPrayerCard(_ pal: Palette) -> some View {
         // Minute ticks plus the exact prayer boundary, so the card
         // flips to the following prayer the moment it passes.
-        let boundary = store.calculator.nextAndPrevious(at: Date()).next.1
-        let ticks = (0...60).map { Date().addingTimeInterval(Double($0) * 60) }
-            + [boundary.addingTimeInterval(1)]
-        return TimelineView(.explicit(ticks.sorted())) { context in
+        return TimelineView(.periodic(from: .now, by: 30)) { context in
             let now = context.date
             let pair = store.calculator.nextAndPrevious(at: now)
             let next = pair.next
@@ -263,7 +262,7 @@ struct HomeView: View {
                                 .frame(maxWidth: .infinity)
                         }
                     }
-                    Text("عدّى \(Int(passed * 100))٪ من الوقت بين الصلاتين")
+                    Text("عدّى \(arNum(Int(passed * 100)))٪ من الوقت بين الصلاتين")
                         .zFont(12, .semibold).foregroundColor(.white.opacity(0.55))
                 }
             }
@@ -367,7 +366,9 @@ struct HomeView: View {
 
     // MARK: - Verse of the day
     func verseCard(_ pal: Palette) -> some View {
-        let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
+        var cityCal = Calendar(identifier: .gregorian)
+        cityCal.timeZone = store.city.timeZone
+        let day = cityCal.ordinality(of: .day, in: .year, for: Date()) ?? 1
         let verse = verses[(day - 1) % verses.count]
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -384,6 +385,7 @@ struct HomeView: View {
                         .background(Circle().fill(pal.bg))
                 }
                 .buttonStyle(Pressable())
+                .accessibilityLabel("نسخ آية اليوم")
             }
             Text("﴿ \(verse.0) ﴾")
                 .font(.system(size: 21 * store.fontScale, weight: .semibold, design: .serif))
@@ -398,9 +400,7 @@ struct HomeView: View {
 
     // MARK: - Widget card
     func widgetCard(_ pal: Palette) -> some View {
-        let boundary = store.calculator.nextAndPrevious(at: Date()).next.1
-        return TimelineView(.explicit([Date(), boundary.addingTimeInterval(1),
-                                       Date().addingTimeInterval(3600)])) { context in
+        return TimelineView(.periodic(from: .now, by: 60)) { context in
             let next = store.calculator.nextAndPrevious(at: context.date).next
             Button { store.go(4) } label: {
             HStack(spacing: 16) {
@@ -440,11 +440,11 @@ struct HomeView: View {
         return VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 statTile(pal, icon: "flame.fill", color: hexColor(0xFF8A3D),
-                         value: "\(streakShown)", label: "أيام مكتملة")
+                         value: arNum(streakShown), label: "أيام مكتملة")
                 statTile(pal, icon: "checkmark.circle.fill", color: hexColor(0x2FD08C),
-                         value: "\(doneCount)/٥", label: "صلوات مكتملة")
+                         value: "\(arNum(doneCount))/٥", label: "صلوات مكتملة")
                 statTile(pal, icon: "book.fill", color: hexColor(0x93C5FD),
-                         value: "\(Int(store.dailyAdhkarProgress * 100))٪", label: "أذكار اليوم")
+                         value: "\(arNum(Int(store.dailyAdhkarProgress * 100)))٪", label: "أذكار اليوم")
             }
             VStack(spacing: 0) {
                 ForEach(Array(five.enumerated()), id: \.element.prayer) { idx, item in
@@ -595,7 +595,11 @@ struct CalendarSheet: View {
         return result
     }
     private static var formatters: [String: DateFormatter] = [:]
-    private func text(_ date: Date, _ format: String, hijri: Bool = false) -> String {
+    private func text(_ rawDate: Date, _ format: String, hijri: Bool = false) -> String {
+        let date = hijri
+            ? (hijriCal.date(byAdding: .day, value: store.hijriAdjustment,
+                             to: rawDate) ?? rawDate)
+            : rawDate
         let key = "\(hijri)|\(format)|\(store.city.timeZone.identifier)"
         if let f = Self.formatters[key] { return f.string(from: date) }
         let f = DateFormatter()
@@ -618,6 +622,7 @@ struct CalendarSheet: View {
         let pal = Palette.of(scheme)
         ZStack {
             pal.bg.ignoresSafeArea()
+            ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -696,7 +701,8 @@ struct CalendarSheet: View {
                 selectedTimes(pal)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 20).padding(.top, 22)
+            .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 24)
+            }
         }
         .environment(\.layoutDirection, .rightToLeft)
         .presentationDetents([.large])
@@ -745,7 +751,7 @@ struct CalendarSheet: View {
             store.haptic(); selected = date
         } label: {
             VStack(spacing: 1) {
-                Text(text(date, "d"))
+                Text(arNum(cal.component(.day, from: date)))
                     .zFont(16, .heavy)
                     .foregroundColor(isSelected ? .black : pal.ink)
                 Text(text(date, "d", hijri: true))
@@ -759,5 +765,8 @@ struct CalendarSheet: View {
                 .stroke(isToday && !isSelected ? store.accent : Color.clear, lineWidth: 2))
         }
         .buttonStyle(Pressable())
+        .accessibilityLabel(text(date, "EEEE d MMMM yyyy")
+                            + "، هجري " + text(date, "d MMMM", hijri: true))
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }

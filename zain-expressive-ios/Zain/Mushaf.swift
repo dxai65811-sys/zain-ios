@@ -72,9 +72,10 @@ enum MushafData {
                 out.append(String(Int(v) - 0x06F0)); continue
             }
             switch scalar {
-            case "إ", "أ", "آ", "ٱ": out.append("ا")
+            case "إ", "أ", "آ", "ٱ", "ء": out.append("ا")
             case "ة": out.append("ه")
-            case "ى": out.append("ي")
+            case "ى", "ئ": out.append("ي")
+            case "ؤ": out.append("و")
             default: out.unicodeScalars.append(scalar)
             }
         }
@@ -88,6 +89,7 @@ final class QuranStore: ObservableObject {
     /// Normalized full text per surah, built once on load so ayah
     /// search does not rescan/normalize 6236 ayahs per keystroke.
     private(set) var normalizedText: [Int: String] = [:]
+    var matchCache: [String: (number: Int, text: String)] = [:]
     private var started = false
 
     func load() {
@@ -114,6 +116,12 @@ final class QuranStore: ObservableObject {
     }
 
     func surah(_ n: Int) -> Surah? { surahs.first { $0.n == n } }
+    func retry() {
+        guard surahs.isEmpty else { return }
+        started = false
+        loadFailed = false
+        load()
+    }
 }
 
 struct MushafView: View {
@@ -121,16 +129,37 @@ struct MushafView: View {
     @Environment(\.colorScheme) var scheme
     @StateObject private var quran = QuranStore()
     @State private var search = ""
+    @State private var debouncedSearch = ""
     @State private var tab = 0 // 0 surahs, 1 ajza, 2 favourites
+    @State private var tabBeforeSearch = 0
     @State private var reading: Surah? = nil
     @State private var readingAyah = 1
 
+    /// First ayah matching the search word, for snippet + open-at.
+    func ayahMatch(_ surah: Surah) -> (number: Int, text: String)? {
+        let needle = MushafData.normalized(
+            debouncedSearch.trimmingCharacters(in: .whitespaces))
+        guard needle.count >= 3,
+              quran.normalizedText[surah.n]?.contains(needle) == true
+        else { return nil }
+        let key = needle + "|" + String(surah.n)
+        if let cached = quran.matchCache[key] { return cached }
+        for (index, ayah) in surah.ayahs.enumerated()
+        where MushafData.normalized(ayah).contains(needle) {
+            let match = (number: index + 1, text: ayah)
+            quran.matchCache[key] = match
+            return match
+        }
+        return nil
+    }
+
     private var filtered: [Surah] {
         var list = quran.surahs
-        if tab == 2 {
+        // Searching looks everywhere, even from the favourites tab.
+        if tab == 2 && debouncedSearch.isEmpty {
             list = list.filter { store.favoriteSurahs.contains($0.n) }
         }
-        let query = search.trimmingCharacters(in: .whitespaces)
+        let query = debouncedSearch.trimmingCharacters(in: .whitespaces)
         if !query.isEmpty {
             let needle = MushafData.normalized(query)
             list = list.filter { surah in
@@ -160,38 +189,66 @@ struct MushafView: View {
             searchField(pal).blurFade(2)
             tabRow(pal).blurFade(3)
             if quran.loadFailed {
-                Text("تعذّر تحميل نص المصحف في النسخة دي — حدّث التطبيق وحاول تاني.")
-                    .zFont(14, .semibold).foregroundColor(hexColor(0xFF8A3D))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .blurFade(4)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("تعذّر تحميل نص المصحف في النسخة دي.")
+                        .zFont(14, .semibold).foregroundColor(hexColor(0xFF8A3D))
+                    Button("إعادة المحاولة") { store.haptic(); quran.retry() }
+                        .zFont(14, .heavy).foregroundColor(.black)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(Capsule().fill(store.accent))
+                        .buttonStyle(Pressable())
+                }
+                .blurFade(4)
             } else if quran.surahs.isEmpty {
                 HStack(spacing: 10) {
                     ProgressView().tint(store.accent)
                     Text("بيحمّل المصحف…").zFont(14, .semibold).foregroundColor(pal.muted)
                 }
                 .blurFade(4)
-            } else if tab == 1 && search.isEmpty {
+            } else if tab == 1 && debouncedSearch.isEmpty {
                 ForEach(1...30, id: \.self) { juz in
                     juzRow(pal, juz: juz).blurFade(min(juz + 3, 12))
                 }
             } else if filtered.isEmpty {
-                Text(tab == 2 && search.isEmpty
+                Text(tab == 2 && debouncedSearch.isEmpty
                      ? "لسه مفيش سور مفضلة — اضغط القلب جنب أي سورة."
                      : "مفيش نتيجة بالاسم أو الرقم أو الكلمة دي.")
                     .zFont(14, .semibold).foregroundColor(pal.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .blurFade(4)
             } else {
-                ForEach(filtered) { surah in
-                    surahRow(pal, surah: surah).blurFade(4)
+                ForEach(Array(filtered.enumerated()), id: \.element.id) { offset, surah in
+                    surahRow(pal, surah: surah).blurFade(min(offset + 4, 12))
                 }
             }
         }
         .onAppear { quran.load() }
-        .onChange(of: search) { _, value in
-            // Searching from the ajza tab shows surah results, so move
-            // the selected tab to match what is on screen.
-            if !value.isEmpty && tab == 1 { tab = 0 }
+        .onChange(of: store.mushafTabRequest) { _, request in
+            if let request { tab = request; store.mushafTabRequest = nil }
+        }
+        .onChange(of: store.openBookmarkRequest) { _, requested in
+            guard requested else { return }
+            store.openBookmarkRequest = false
+            if let surah = quran.surah(store.bookmarkSurah) {
+                open(surah, ayah: store.bookmarkAyah)
+            } else {
+                quran.retry()
+                store.showToast("المصحف بيحمّل — ثانية واحدة")
+            }
+        }
+        .task(id: search) {
+            // Debounce: full-text filtering waits for a typing pause.
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            debouncedSearch = search
+        }
+        .onChange(of: search) { old, value in
+            if old.isEmpty && !value.isEmpty {
+                tabBeforeSearch = tab
+                if tab == 1 { tab = 0 }
+            } else if value.isEmpty {
+                tab = tabBeforeSearch
+            }
         }
         .sheet(item: $reading) { surah in
             SurahReader(surah: surah, initialAyah: readingAyah)
@@ -211,7 +268,7 @@ struct MushafView: View {
                 Mascot(color: store.accent, eyeColor: .black, size: 56)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("أكمل القراءة").zFont(13, .heavy).foregroundColor(store.accent)
-                    Text("سورة \(MushafData.name(store.bookmarkSurah)) · الآية \(store.bookmarkAyah)")
+                    Text("سورة \(MushafData.name(store.bookmarkSurah)) · الآية \(arNum(store.bookmarkAyah))")
                         .zFont(20, .heavy).foregroundColor(.white)
                     Text("علامة قراءتك محفوظة على جهازك")
                         .zFont(12.5, .semibold).foregroundColor(.white.opacity(0.6))
@@ -223,7 +280,7 @@ struct MushafView: View {
                     open(surah, ayah: store.bookmarkAyah)
                 } else {
                     store.showToast("المصحف بيحمّل — ثانية واحدة")
-                    quran.load()
+                    quran.retry()
                 }
             } label: {
                 Label("تابع من حيث وقفت", systemImage: "book.fill")
@@ -291,19 +348,27 @@ struct MushafView: View {
 
     func surahRow(_ pal: Palette, surah: Surah) -> some View {
         let favourite = store.favoriteSurahs.contains(surah.n)
+        let match = ayahMatch(surah)
         return HStack(spacing: 12) {
-            Button { open(surah) } label: {
+            Button { open(surah, ayah: match?.number ?? 1) } label: {
                 HStack(spacing: 12) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .fill(store.accent).frame(width: 50, height: 50)
-                        Text("\(surah.n)").zFont(16, .heavy).foregroundColor(.black)
+                        Text(arNum(surah.n)).zFont(16, .heavy).foregroundColor(.black)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text("سورة \(MushafData.name(surah.n))")
                             .zFont(18, .heavy).foregroundColor(pal.ink)
-                        Text("\(surah.type == "Meccan" ? "مكية" : "مدنية") · \(surah.ayahs.count) آية · الجزء \(MushafData.juz(ofSurah: surah.n))")
+                        Text("\(surah.type == "Meccan" ? "مكية" : "مدنية") · \(arNum(surah.ayahs.count)) آية · الجزء \(arNum(MushafData.juz(ofSurah: surah.n)))")
                             .zFont(12.5, .semibold).foregroundColor(pal.muted)
+                        if let match {
+                            Text("الآية \(arNum(match.number)): \(match.text)")
+                                .zFont(12.5, .semibold)
+                                .foregroundColor(store.accentText(scheme))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
                     }
                     Spacer(minLength: 0)
                 }
@@ -339,11 +404,11 @@ struct MushafView: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(pal.card).frame(width: 50, height: 50)
-                    Text("\(juz)").zFont(16, .heavy).foregroundColor(store.accent)
+                    Text(arNum(juz)).zFont(16, .heavy).foregroundColor(store.accent)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("الجزء \(juz)").zFont(18, .heavy).foregroundColor(pal.ink)
-                    Text("يبدأ من سورة \(MushafData.name(start.surah)) · الآية \(start.ayah)")
+                    Text("الجزء \(arNum(juz))").zFont(18, .heavy).foregroundColor(pal.ink)
+                    Text("يبدأ من سورة \(MushafData.name(start.surah)) · الآية \(arNum(start.ayah))")
                         .zFont(12.5, .semibold).foregroundColor(pal.muted)
                 }
                 Spacer(minLength: 0)
@@ -370,6 +435,7 @@ struct SurahReader: View {
     let initialAyah: Int
     @State private var furthestSeen = 0
     @State private var explicitBookmark = false
+    @State private var userScrolled = false
 
     private var displayAyahs: [String] {
         surah.ayahs.enumerated().map { index, text in
@@ -409,7 +475,11 @@ struct SurahReader: View {
                                 ayahCard(pal, number: idx + 1, text: text)
                                     .id(idx + 1)
                                     .onAppear {
-                                        if idx + 1 > furthestSeen { furthestSeen = idx + 1 }
+                                        // Only ayahs reached by the
+                                        // user's own scrolling count.
+                                        if userScrolled && idx + 1 > furthestSeen {
+                                            furthestSeen = idx + 1
+                                        }
                                     }
                             }
                             Text("صدق الله العظيم")
@@ -419,13 +489,18 @@ struct SurahReader: View {
                         }
                         .padding(.horizontal, 20).padding(.vertical, 16)
                     }
+                    .simultaneousGesture(DragGesture(minimumDistance: 12)
+                        .onChanged { _ in userScrolled = true })
                     .onAppear {
                         guard initialAyah > 1 else { return }
                         // Lazy lists need repeated unanimated jumps to
-                        // land on a far ayah reliably.
+                        // land on a far ayah; stop the moment the user
+                        // starts scrolling themselves.
                         for delay in [0.05, 0.3, 0.7] {
                             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                                proxy.scrollTo(initialAyah, anchor: .top)
+                                if !userScrolled {
+                                    proxy.scrollTo(initialAyah, anchor: .top)
+                                }
                             }
                         }
                     }
@@ -436,11 +511,12 @@ struct SurahReader: View {
         .environment(\.layoutDirection, .rightToLeft)
         .presentationDetents([.large])
         .onDisappear {
-            // Resume where reading actually stopped, unless the user
-            // explicitly placed the bookmark during this session.
-            if !explicitBookmark && furthestSeen > 0
-                && (store.bookmarkSurah != surah.n || furthestSeen > store.bookmarkAyah) {
-                store.bookmarkSurah = surah.n
+            // Auto-resume only inside the bookmarked surah and only
+            // where the user actually scrolled: browsing another
+            // surah never replaces the bookmark.
+            if !explicitBookmark && userScrolled && furthestSeen > 0
+                && store.bookmarkSurah == surah.n
+                && furthestSeen > store.bookmarkAyah {
                 store.bookmarkAyah = furthestSeen
             }
         }
@@ -459,7 +535,9 @@ struct SurahReader: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("سورة \(MushafData.name(surah.n))")
                     .zFont(20, .heavy).foregroundColor(pal.ink)
-                Text("\(surah.type == "Meccan" ? "مكية" : "مدنية") · \(surah.ayahs.count) آية · الجزء \(MushafData.juz(ofSurah: surah.n))")
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Text("\(surah.type == "Meccan" ? "مكية" : "مدنية") · \(arNum(surah.ayahs.count)) آية · الجزء \(arNum(MushafData.juz(ofSurah: surah.n)))")
+                    .lineLimit(1).minimumScaleFactor(0.8)
                     .zFont(12, .semibold).foregroundColor(pal.muted)
             }
             Spacer(minLength: 0)
@@ -512,7 +590,7 @@ struct SurahReader: View {
                 ZStack {
                     Circle().fill(bookmarked ? store.accent : pal.bg)
                         .frame(width: 36, height: 36)
-                    Text("\(number)").zFont(13, .heavy)
+                    Text(arNum(number)).zFont(13, .heavy)
                         .foregroundColor(bookmarked ? .black : pal.ink)
                 }
                 if bookmarked {

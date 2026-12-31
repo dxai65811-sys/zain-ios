@@ -199,9 +199,9 @@ struct CityPreset: Identifiable, Hashable, Codable {
     /// is by definition the device zone.
     static func timeZoneID(forCityName name: String) -> String {
         switch name {
-        case "مكة المكرمة", "المدينة المنورة", "الرياض", "جدة":
+        case "مكة المكرمة", "المدينة المنورة", "الرياض", "جدة", "الطائف", "الدمام":
             return "Asia/Riyadh"
-        case "دبي", "أبوظبي":
+        case "دبي", "أبوظبي", "الشارقة":
             return "Asia/Dubai"
         case "الكويت":
             return "Asia/Kuwait"
@@ -325,6 +325,11 @@ enum SharedStore {
         static let accentRed = "zain.accentRed"
         static let accentGreen = "zain.accentGreen"
         static let accentBlue = "zain.accentBlue"
+        static let appearance = "zain.appearance"
+    }
+
+    static var savedAppearance: String {
+        defaults.string(forKey: Key.appearance) ?? "system"
     }
 
     static func saveLocation(latitude: Double, longitude: Double, cityName: String,

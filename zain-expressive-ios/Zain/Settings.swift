@@ -11,6 +11,8 @@ struct SettingsView: View {
     @State private var citySearch = ""
     @State private var showCalendar = false
     @State private var showResetConfirm = false
+    @State private var showImportConfirm = false
+    @State private var pendingImport = ""
 
     var body: some View {
         let pal = Palette.of(scheme)
@@ -75,6 +77,21 @@ struct SettingsView: View {
             Button("إلغاء", role: .cancel) {}
         } message: {
             Text("هيتصفّر عدّ الأذكار والسبحة ومهام الصلوات والسلسلة وعلامة القراءة والمفضلة. إعداداتك والمدينة والثيم هيفضلوا زي ما هم.")
+        }
+        .confirmationDialog("استيراد النسخة الاحتياطية؟",
+                            isPresented: $showImportConfirm,
+                            titleVisibility: .visible) {
+            Button("استيراد واستبدال الحالي") {
+                if store.importBackup(pendingImport) {
+                    store.showToast("اتستوردت النسخة الاحتياطية")
+                } else {
+                    store.showToast("النسخة دي مش صالحة")
+                }
+                pendingImport = ""
+            }
+            Button("إلغاء", role: .cancel) { pendingImport = "" }
+        } message: {
+            Text("تقدمك وإعداداتك الحالية هيتستبدلوا بالنسخة المنسوخة.")
         }
         .onAppear {
             location.refreshAuthorization()
@@ -170,6 +187,16 @@ struct SettingsView: View {
                     TextField("الاسم", text: $store.profileName)
                         .zFont(18, .heavy).foregroundColor(pal.ink)
                         .submitLabel(.done)
+                        .toolbar {
+                            ToolbarItemGroup(placement: .keyboard) {
+                                Spacer()
+                                Button("تم") {
+                                    UIApplication.shared.sendAction(
+                                        #selector(UIResponder.resignFirstResponder),
+                                        to: nil, from: nil, for: nil)
+                                }
+                            }
+                        }
                 }
             }
         }
@@ -184,7 +211,10 @@ struct SettingsView: View {
             }
             segmented(pal,
                       options: [("system", "النظام"), ("light", "فاتح"), ("dark", "غامق")],
-                      selection: store.appearance) { store.appearance = $0 }
+                      selection: store.appearance) {
+                          store.appearance = $0
+                          store.syncShared()
+                      }
         }
     }
 
@@ -294,7 +324,28 @@ struct SettingsView: View {
                 } label: {
                     menuLabel(pal, store.adhanSound == "none" ? "بدون صوت" : "صوت النظام")
                 }
+                .accessibilityLabel("صوت تنبيه الأذان")
             }
+            Divider().overlay(pal.line)
+            row(pal, icon: "speaker.wave.1.fill", color: hexColor(0x2FD08C),
+                title: "صوت تذكير الأذكار", sub: "مستقل عن صوت الأذان") {
+                Menu {
+                    Button("صوت النظام") {
+                        store.adhkarSound = "system"
+                        Notifications.refreshAndSchedule(store: store)
+                    }
+                    Button("بدون صوت") {
+                        store.adhkarSound = "none"
+                        Notifications.refreshAndSchedule(store: store)
+                    }
+                } label: {
+                    menuLabel(pal, store.adhkarSound == "none" ? "بدون صوت" : "صوت النظام")
+                }
+                .accessibilityLabel("صوت تذكير الأذكار")
+            }
+            Text("التنبيهات بتتجدد مع كل فتح للتطبيق وبتغطي حوالي ٩ أيام أذان قدام.")
+                .zFont(12.5, .semibold).foregroundColor(pal.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .onAppear { Notifications.refreshAndSchedule(store: store) }
     }
@@ -394,6 +445,7 @@ struct SettingsView: View {
         store.latitude = coordinate.latitude
         store.longitude = coordinate.longitude
         store.cityName = "موقعي الحالي"
+        store.timeZoneID = TimeZone.current.identifier
         store.applySettingsChange()
     }
 
@@ -401,7 +453,7 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 Button {
-                    store.useCurrentLocation = true
+                    store.beginCurrentLocation()
                     location.requestPermission()
                     applyCurrentLocation()
                     showCities = false
@@ -415,13 +467,16 @@ struct SettingsView: View {
                         .zFont(16, .heavy)
                 }
                 ForEach(CityPreset.all.filter {
-                    citySearch.isEmpty || $0.name.localizedStandardContains(citySearch)
+                    citySearch.isEmpty
+                        || MushafData.normalized($0.name)
+                            .contains(MushafData.normalized(citySearch))
                 }) { city in
                     Button {
                         store.useCurrentLocation = false
                         store.cityName = city.name
                         store.latitude = city.latitude
                         store.longitude = city.longitude
+                        store.timeZoneID = city.timeZoneID
                         store.applySettingsChange()
                         showCities = false
                         store.showToast("المدينة: \(city.name)")
@@ -519,9 +574,7 @@ struct SettingsView: View {
 
     // MARK: - Widget
     func widgetCard(_ pal: Palette) -> some View {
-        let boundary = store.calculator.nextAndPrevious(at: Date()).next.1
-        return TimelineView(.explicit([Date(), boundary.addingTimeInterval(1),
-                                       Date().addingTimeInterval(3600)])) { context in
+        return TimelineView(.periodic(from: .now, by: 60)) { context in
         let next = store.calculator.nextAndPrevious(at: context.date).next
         card(pal) {
             HStack(spacing: 14) {
@@ -605,18 +658,20 @@ struct SettingsView: View {
             Divider().overlay(pal.line)
             row(pal, icon: "bookmark.fill", color: hexColor(0xE9C46A),
                 title: "علامة القراءة",
-                sub: "سورة \(MushafData.name(store.bookmarkSurah)) · الآية \(store.bookmarkAyah)") {
+                sub: "سورة \(MushafData.name(store.bookmarkSurah)) · الآية \(arNum(store.bookmarkAyah))") {
                 Button {
+                    store.openBookmarkRequest = true
                     store.go(2)
                 } label: {
-                    menuLabel(pal, "افتح المصحف")
+                    menuLabel(pal, "افتح العلامة")
                 }
                 .buttonStyle(Pressable())
             }
             Divider().overlay(pal.line)
             row(pal, icon: "heart.fill", color: hexColor(0xFF7BAC),
-                title: "السور المفضلة", sub: "\(store.favoriteSurahs.count) سورة محفوظة") {
+                title: "السور المفضلة", sub: "\(arNum(store.favoriteSurahs.count)) سورة محفوظة") {
                 Button {
+                    store.mushafTabRequest = 2
                     store.go(2)
                 } label: {
                     menuLabel(pal, "عرض")
@@ -639,6 +694,23 @@ struct SettingsView: View {
                     menuLabel(pal, "افتح")
                 }
                 .buttonStyle(Pressable())
+            }
+            Divider().overlay(pal.line)
+            row(pal, icon: "moon.stars.fill", color: hexColor(0x7C6CF0),
+                title: "تعديل التاريخ الهجري",
+                sub: "أم القرى، وقد يفرق يوم عن الرؤية المحلية") {
+                Menu {
+                    ForEach(Array(-2...2), id: \.self) { days in
+                        Button(days == 0 ? "بدون تعديل"
+                               : days > 0 ? "زود \(days) يوم" : "نقص \(-days) يوم") {
+                            store.hijriAdjustment = days
+                        }
+                    }
+                } label: {
+                    menuLabel(pal, store.hijriAdjustment == 0 ? "بدون"
+                              : "\(store.hijriAdjustment) يوم")
+                }
+                .accessibilityLabel("تعديل التاريخ الهجري")
             }
             Divider().overlay(pal.line)
             row(pal, icon: "calendar", color: hexColor(0xFF8A3D),
@@ -703,7 +775,7 @@ struct SettingsView: View {
         card(pal) {
             row(pal, icon: "square.and.arrow.up.fill", color: hexColor(0x6EC3F5),
                 title: "نسخة احتياطية",
-                sub: "صدّر تقدمك وإعداداتك، أو استورد نسخة نسختها قبل كده") {
+                sub: "كل تقدمك وإعداداتك في نص يتنسخ — موقعك الحالي بيتصدّر مقربًا مش بدقة كاملة") {
                 EmptyView()
             }
             HStack(spacing: 10) {
@@ -715,9 +787,9 @@ struct SettingsView: View {
                 }
                 .buttonStyle(Pressable())
                 Button {
-                    if let text = UIPasteboard.general.string,
-                       store.importBackup(text) {
-                        store.showToast("اتستوردت النسخة الاحتياطية")
+                    if let text = UIPasteboard.general.string, !text.isEmpty {
+                        pendingImport = text
+                        showImportConfirm = true
                     } else {
                         store.showToast("انسخ النسخة الاحتياطية الأول وبعدين اضغط استيراد")
                     }

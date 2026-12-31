@@ -6,7 +6,7 @@ publish_log() {
   local rc=$?
   if [ "$rc" -ne 0 ]; then
     sleep 2
-    gh release create "log-zain-$(date +%Y%m%d%H%M%S)-$RANDOM" zain-build.log --title "Zain build log" --notes "Unsigned Zain 4.7 build 9 (audit fixes: basmala no longer duplicated in the mushaf, honest current-location state with silent refresh on launch/foreground, notification triggers carry the city time zone and seconds, toasts visible inside sheets, tab state/scroll/search preserved, correct juz per surah, reliable bookmark jump + auto resume, next-prayer flips at the exact boundary, denied-notification bell opens settings, location permission only on explicit tap with compass accuracy note, notification schedule deduped with no badge and no double adhkar alert, streak counts complete days and adhkar progress covers all four categories, expanded sourced adhkar, tasbeeh keeps count across phrases and completes rounds on target change with direct numeric target, intro respects light/reduce-motion and cards do not replay on scroll, responsive compass/tasbeeh for small screens, accent text contrast, DST-safe prayer offset, mushaf search by Arabic-Indic digits and ayah words, 14 daily adhkar, distinct daily verses, empty profile name fallback, backup export/import, designed launch screen, privacy manifest). Intro every launch kept as requested, bar to 62% like the icon. Sign with AltStore, SideStore, or Xcode." || true
+    gh release create "log-zain-$(date +%Y%m%d%H%M%S)-$RANDOM" zain-build.log --title "Zain build log" --notes "Unsigned Zain 4.8 build 10 (4.7 audit fixes: tasbeeh custom target can no longer crash on zero, Taif/Dammam/Sharjah time zones fixed and zone persisted with the city, notification schedule prioritised (~9 days adhan) with background top-up, foreground banners and tap routing, complete validated backup with confirmation, compass never claims alignment before a real heading, denied location restores the chosen city, next-prayer cards never freeze, bookmark only moves with real scrolling inside its surah, mushaf search shows and opens the matching ayah, pages mount on first visit, cards do not replay on scroll, RTL widgets with deep links and all sizes, separate adhkar sound, equal-category adhkar progress, small-screen and contrast fixes, settings buttons land correctly, adhan rounds up, Hijri adjustment, cached parsing, Arabic localisation and numerals, accessibility labels, widget privacy manifest). Intro every launch kept, bar to 62% like the icon. Sign with AltStore, SideStore, or Xcode." || true
   fi
   exit "$rc"
 }
@@ -47,14 +47,18 @@ app = pathlib.Path(sys.argv[1])
 info = plistlib.load(open(app/'Info.plist','rb'))
 assert info['CFBundleIdentifier'] == 'com.dx.zain', info
 assert info['CFBundleDisplayName'] == 'زين', info
-assert str(info['CFBundleShortVersionString']) == '4.7'
-assert str(info['CFBundleVersion']) == '9'
+assert str(info['CFBundleShortVersionString']) == '4.8'
+assert str(info['CFBundleVersion']) == '10'
 assert (app/'AppIcon60x60@2x.png').exists(), 'icon missing'
 appex = app/'PlugIns/ZainWidgets.appex'
 assert appex.is_dir(), 'widget missing'
 w = plistlib.load(open(appex/'Info.plist','rb'))
 assert w['CFBundleIdentifier'] == 'com.dx.zain.widgets'
 assert w['NSExtension']['NSExtensionPointIdentifier'] == 'com.apple.widgetkit-extension'
+assert (appex/'PrivacyInfo.xcprivacy').exists(), 'widget privacy missing'
+assert (app/'PrivacyInfo.xcprivacy').exists(), 'app privacy missing'
+schemes = [s for t in info.get('CFBundleURLTypes', []) for s in t.get('CFBundleURLSchemes', [])]
+assert 'zain' in schemes, 'url scheme missing'
 binary = (app/info.get('CFBundleExecutable','Zain')).read_bytes()
 assert 'علاء عبد السلام'.encode() in binary, 'credit missing'
 quran = json.loads((app/'quran.json').read_text())
@@ -63,10 +67,10 @@ car = (app/'Assets.car').read_bytes() if (app/'Assets.car').exists() else b''
 assert len(car) > 100000, 'Assets.car missing/small'
 if b'IntroIcon' not in car and b'IntroIcon' not in binary:
     print('warning: IntroIcon name not found verbatim in Assets.car/binary')
-print('verified Zain 4.7 build 9 icon intro mushaf 114/6236 widget credit')
+print('verified Zain 4.8 build 10 icon intro mushaf 114/6236 widget credit')
 PY
 codesign --force --sign - --entitlements zain-expressive-ios/ZainWidgets/ZainWidgets.entitlements "$APP/PlugIns/ZainWidgets.appex" || true
 codesign --force --sign - --entitlements zain-expressive-ios/Zain/Zain.entitlements "$APP" || true
 mkdir -p Payload && cp -R "$APP" Payload/ && zip -qr Zain-unsigned.ipa Payload && rm -rf Payload
 ls -lh Zain-unsigned.ipa
-gh release create "zain-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa --title "Zain 4.7 ExpressiveUI IPA" --notes "Unsigned Zain 4.7 build 9 (audit fixes: basmala no longer duplicated in the mushaf, honest current-location state with silent refresh on launch/foreground, notification triggers carry the city time zone and seconds, toasts visible inside sheets, tab state/scroll/search preserved, correct juz per surah, reliable bookmark jump + auto resume, next-prayer flips at the exact boundary, denied-notification bell opens settings, location permission only on explicit tap with compass accuracy note, notification schedule deduped with no badge and no double adhkar alert, streak counts complete days and adhkar progress covers all four categories, expanded sourced adhkar, tasbeeh keeps count across phrases and completes rounds on target change with direct numeric target, intro respects light/reduce-motion and cards do not replay on scroll, responsive compass/tasbeeh for small screens, accent text contrast, DST-safe prayer offset, mushaf search by Arabic-Indic digits and ayah words, 14 daily adhkar, distinct daily verses, empty profile name fallback, backup export/import, designed launch screen, privacy manifest). Intro every launch kept as requested, bar to 62% like the icon. Sign with AltStore, SideStore, or Xcode."
+gh release create "zain-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa --title "Zain 4.8 ExpressiveUI IPA" --notes "Unsigned Zain 4.8 build 10 (4.7 audit fixes: tasbeeh custom target can no longer crash on zero, Taif/Dammam/Sharjah time zones fixed and zone persisted with the city, notification schedule prioritised (~9 days adhan) with background top-up, foreground banners and tap routing, complete validated backup with confirmation, compass never claims alignment before a real heading, denied location restores the chosen city, next-prayer cards never freeze, bookmark only moves with real scrolling inside its surah, mushaf search shows and opens the matching ayah, pages mount on first visit, cards do not replay on scroll, RTL widgets with deep links and all sizes, separate adhkar sound, equal-category adhkar progress, small-screen and contrast fixes, settings buttons land correctly, adhan rounds up, Hijri adjustment, cached parsing, Arabic localisation and numerals, accessibility labels, widget privacy manifest). Intro every launch kept, bar to 62% like the icon. Sign with AltStore, SideStore, or Xcode."

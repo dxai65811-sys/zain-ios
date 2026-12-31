@@ -82,7 +82,37 @@ enum AdhkarData {
                           "أستغفر الله", "سبحان الله وبحمده", "اللهم صلِّ على محمد ﷺ"]
 }
 
+/// Foreground presentation + tap routing: a prayer notification
+/// arriving while the app is open still shows a banner and sound,
+/// and tapping one lands on the right section (after the intro,
+/// which the user wants on every open).
+final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    weak var store: Store?
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler:
+                                    @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .list, .sound])
+    }
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let info = response.notification.request.content.userInfo
+        DispatchQueue.main.async { [weak self] in
+            guard let store = self?.store else { return }
+            if let cat = info["adhkarCat"] as? Int {
+                store.adhkarCat = min(max(cat, 0), 3)
+                store.tab = 1
+            } else {
+                store.tab = 3
+            }
+        }
+        completionHandler()
+    }
+}
+
 enum Notifications {
+    static let delegate = NotificationDelegate()
     /// Ask once (never over the intro), then schedule. A refusal is
     /// reported back so toggles never pretend to be working.
     static func requestAndReschedule(store: Store, completion: ((Bool) -> Void)? = nil) {
@@ -126,6 +156,9 @@ enum Notifications {
                     reschedule(store: store)
                 case .denied:
                     store.notifAuthorized = false
+                    // Forget the dedupe signature so re-granting the
+                    // permission within the hour reschedules at once.
+                    lastSignature = ""
                 case .notDetermined:
                     store.notifAuthorized = nil
                     if requestIfNeeded && !store.notifAsked
@@ -150,7 +183,7 @@ enum Notifications {
                          "\(store.minuteAdjustment)", "\(store.notifPrayer)",
                          "\(store.notifAdhkar)", "\(store.remindBefore)",
                          "\(store.adhkarReminderDelay)", store.adhanSound,
-                         store.bellOffRaw].joined(separator: "|")
+                         store.adhkarSound, store.bellOffRaw].joined(separator: "|")
         if signature == lastSignature,
            Date().timeIntervalSince(lastScheduledAt) < 3600 { return }
         lastSignature = signature
@@ -160,27 +193,38 @@ enum Notifications {
         guard store.notifPrayer || store.notifAdhkar else { return }
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = store.city.timeZone
-        struct Event { let date: Date; let id: String; let title: String; let body: String }
+        struct Event {
+            let date: Date; let id: String; let title: String
+            let body: String; let tier: Int; let adhkar: Bool
+            let tab: Int; let cat: Int
+        }
         var events: [Event] = []
-        // Build a fortnight of candidates, then keep the nearest 62
-        // (system pending limit is 64) in chronological order so no
-        // later day starves an earlier one.
+        // Priority tiers inside the 62-slot system budget (limit 64):
+        // adhan for 9 days first, adhkar reminders for 7, pre-prayer
+        // reminders nearest-first with whatever slots remain. The old
+        // nearest-first fill covered only ~5 days at defaults.
         for dayOffset in 0..<14 {
             guard let day = cal.date(byAdding: .day, value: dayOffset, to: Date()) else { continue }
             let times = store.prayerTimes(on: day)
             if store.notifPrayer {
                 for item in times.ordered where item.prayer.isPrayer && store.bellOn(item.prayer) {
+                    let adhkarSuffix = store.notifAdhkar
+                        && store.adhkarReminderDelay == 0
+                        && (item.prayer == .fajr || item.prayer == .maghrib)
+                        ? " — وبعدها \(item.prayer == .fajr ? "أذكار الصباح" : "أذكار المساء")" : ""
                     events.append(Event(
                         date: item.time,
                         id: "zain-\(store.dayKeyInCity(day))-\(item.prayer.rawValue)-adhan",
                         title: "حان وقت صلاة \(item.prayer.name)",
-                        body: "حي على الصلاة — \(store.cityName)"))
+                        body: "حي على الصلاة — \(store.cityName)\(adhkarSuffix)",
+                        tier: dayOffset < 9 ? 0 : 3, adhkar: false, tab: 3, cat: -1))
                     if store.remindBefore > 0 {
                         events.append(Event(
                             date: item.time.addingTimeInterval(-Double(store.remindBefore) * 60),
                             id: "zain-\(store.dayKeyInCity(day))-\(item.prayer.rawValue)-remind",
                             title: "صلاة \(item.prayer.name) بعد \(store.remindBefore) دقيقة",
-                            body: store.cityName))
+                            body: store.cityName,
+                            tier: 2, adhkar: false, tab: 3, cat: -1))
                     }
                 }
             }
@@ -196,32 +240,50 @@ enum Notifications {
                     events.append(Event(
                         date: times.time(for: .fajr).addingTimeInterval(Double(store.adhkarReminderDelay) * 60),
                         id: "zain-\(store.dayKeyInCity(day))-adhkar-morning",
-                        title: "أذكار الصباح", body: "حصنك اليومي في زين"))
+                        title: "أذكار الصباح", body: "حصنك اليومي في زين",
+                        tier: dayOffset < 7 ? 1 : 3, adhkar: true, tab: 1, cat: 0))
                 }
                 if !eveningCovered {
                     events.append(Event(
                         date: times.time(for: .maghrib).addingTimeInterval(Double(store.adhkarReminderDelay) * 60),
                         id: "zain-\(store.dayKeyInCity(day))-adhkar-evening",
-                        title: "أذكار المساء", body: "حصنك اليومي في زين"))
+                        title: "أذكار المساء", body: "حصنك اليومي في زين",
+                        tier: dayOffset < 7 ? 1 : 3, adhkar: true, tab: 1, cat: 1))
                 }
             }
         }
-        let upcoming = events.filter { $0.date > Date().addingTimeInterval(20) }
-            .sorted { $0.date < $1.date }
+        let upcoming = events.filter { $0.date > Date().addingTimeInterval(2) }
+            .sorted { ($0.tier, $0.date) < ($1.tier, $1.date) }
             .prefix(62)
         for event in upcoming {
             let content = UNMutableNotificationContent()
             content.title = event.title
             content.body = event.body
-            content.sound = store.adhanSound == "none" ? nil : .default
-            var comps = cal.dateComponents([.year, .month, .day, .hour, .minute, .second],
-                                           from: event.date)
-            // Fire at the city's wall time even when the phone is in
-            // another time zone.
-            comps.timeZone = store.city.timeZone
+            // Adhan and adhkar sounds are separate choices.
+            let silent = event.adhkar ? store.adhkarSound == "none"
+                                      : store.adhanSound == "none"
+            content.sound = silent ? nil : .default
+            content.userInfo = event.cat >= 0
+                ? ["tab": event.tab, "adhkarCat": event.cat]
+                : ["tab": event.tab]
+            let trigger: UNNotificationTrigger
+            if event.date.timeIntervalSinceNow < 120 {
+                // Too near for a calendar trigger to land reliably.
+                trigger = UNTimeIntervalNotificationTrigger(
+                    timeInterval: max(event.date.timeIntervalSinceNow, 2),
+                    repeats: false)
+            } else {
+                var comps = cal.dateComponents(
+                    [.year, .month, .day, .hour, .minute, .second],
+                    from: event.date)
+                // Fire at the city's wall time even when the phone is
+                // in another time zone.
+                comps.timeZone = store.city.timeZone
+                trigger = UNCalendarNotificationTrigger(
+                    dateMatching: comps, repeats: false)
+            }
             center.add(UNNotificationRequest(
-                identifier: event.id, content: content,
-                trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
+                identifier: event.id, content: content, trigger: trigger))
         }
     }
 }
@@ -236,6 +298,9 @@ final class LocationHelper: NSObject, ObservableObject, CLLocationManagerDelegat
     @Published var needsPermission = false
     @Published var authorized = false
     @Published var headingAccuracy: Double = -1
+    /// True only after a real compass reading arrived; the initial
+    /// heading 0 must never read as "facing north / aligned".
+    @Published var hasHeading = false
     @Published var usingTrueHeading = false
     private let manager = CLLocationManager()
     private var wantsHeading = false
@@ -314,8 +379,13 @@ final class LocationHelper: NSObject, ObservableObject, CLLocationManagerDelegat
 
     func stopHeading() {
         wantsHeading = false
+        hasHeading = false
+        smoothedHeading = nil
         manager.stopUpdatingHeading()
     }
+
+    func locationManagerShouldDisplayHeadingCalibration(
+        _ manager: CLLocationManager) -> Bool { true }
 
     func requestLocation() {
         switch status {
@@ -340,7 +410,8 @@ final class LocationHelper: NSObject, ObservableObject, CLLocationManagerDelegat
         headingAccuracy = newHeading.headingAccuracy
         usingTrueHeading = newHeading.trueHeading >= 0
         let raw = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
-        guard raw >= 0 else { return }
+        guard raw >= 0, newHeading.headingAccuracy >= 0 else { return }
+        hasHeading = true
         // Circular smoothing so the dial settles instead of jittering,
         // and publish only real movement (>= 0.5 degree).
         if let current = smoothedHeading {
@@ -353,16 +424,21 @@ final class LocationHelper: NSObject, ObservableObject, CLLocationManagerDelegat
             smoothedHeading = next
             var change = abs(next - heading)
             if change > 180 { change = 360 - change }
-            if change >= 0.5 { heading = next }
+            if change >= 1 { heading = next }
         } else {
             smoothedHeading = raw
             heading = raw
         }
     }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        // Reject stale or very imprecise fixes: "current location"
+        // must not silently be yesterday's city.
         guard let location = locations.last,
               CLLocationCoordinate2DIsValid(location.coordinate),
-              location.horizontalAccuracy >= 0 else { return }
+              location.horizontalAccuracy >= 0,
+              location.horizontalAccuracy <= 1000,
+              abs(location.timestamp.timeIntervalSinceNow) <= 120
+        else { return }
         coordinate = location.coordinate
     }
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

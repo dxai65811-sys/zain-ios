@@ -1,13 +1,24 @@
 import SwiftUI
 import UIKit
+import Combine
 import WidgetKit
 import UserNotifications
+import BackgroundTasks
 
 // Zain 4.0 — "mimo" system from the approved preview
 // (zyn-m-yn-lnzm-ljdyd): light #f4f4f2 / black dark, lime accent,
 // black active-task card, boards, floating black bar, motion system
 // (BlurFade stagger, spring bar indicator, press physics) recreated
 // natively in SwiftUI with the preview's own values.
+
+/// Arabic-Indic digits for surah/juz/ayah/count numerals, matching
+/// the dates and references (western digits stay in the countdown).
+func arNum(_ n: Int) -> String {
+    let digits: [Character] = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"]
+    return String(String(n).map { ch in
+        ch.isNumber ? digits[Int(String(ch)) ?? 0] : ch
+    })
+}
 
 func hexColor(_ hex: UInt) -> Color {
     Color(red: Double((hex >> 16) & 0xFF) / 255,
@@ -78,6 +89,13 @@ final class Store: ObservableObject {
     @AppStorage("zain.bookmarkSurah") var bookmarkSurah = 1
     @AppStorage("zain.bookmarkAyah") var bookmarkAyah = 1
     @AppStorage("zain.favoriteSurahs") var favoriteSurahsRaw = ""
+    @AppStorage("zain.timeZoneID") var timeZoneID = "Africa/Cairo"
+    @AppStorage("zain.adhkarSound") var adhkarSound = "system"
+    @AppStorage("zain.hijriAdjustment") var hijriAdjustment = 0
+    @AppStorage("zain.prevCityName") var prevCityName = ""
+    @AppStorage("zain.prevLat") var prevLatitude = 0.0
+    @AppStorage("zain.prevLon") var prevLongitude = 0.0
+    @AppStorage("zain.prevTimeZoneID") var prevTimeZoneID = ""
     @Published var notifAuthorized: Bool? = nil
     private var timesCache: [String: DayPrayerTimes] = [:]
 
@@ -85,12 +103,41 @@ final class Store: ObservableObject {
     @Published var adhkarCat = 0 // 0 morning 1 evening 2 after 3 duas
     @Published var toast: String? = nil
     @Published var showTasbeeh = false
+    /// Settings -> Mushaf requests (favourites tab / open bookmark).
+    @Published var mushafTabRequest: Int? = nil
+    @Published var openBookmarkRequest = false
 
     var theme: ZainTheme { ZainTheme.all[min(max(themeID, 0), 5)] }
     var accent: Color { theme.accent }
     var method: CalculationMethod { CalculationMethod(rawValue: methodRaw) ?? .egyptian }
     var madhab: AsrMadhab { AsrMadhab(rawValue: madhabRaw) ?? .standard }
-    var city: CityPreset { CityPreset(name: cityName, latitude: latitude, longitude: longitude) }
+    var city: CityPreset {
+        // The zone is persisted with the city itself, never re-derived
+        // from the name alone (Taif/Dammam/Sharjah fell back to Cairo).
+        let zone = TimeZone(identifier: timeZoneID) != nil
+            ? timeZoneID : CityPreset.timeZoneID(forCityName: cityName)
+        return CityPreset(name: cityName, latitude: latitude,
+                          longitude: longitude, timeZoneID: zone)
+    }
+    /// Remember the chosen city before switching to current location,
+    /// so a denied permission restores it instead of mixing places.
+    func beginCurrentLocation() {
+        if !useCurrentLocation && cityName != "موقعي الحالي" {
+            prevCityName = cityName; prevLatitude = latitude
+            prevLongitude = longitude; prevTimeZoneID = timeZoneID
+        }
+        useCurrentLocation = true
+    }
+    func cancelCurrentLocation() {
+        useCurrentLocation = false
+        if !prevCityName.isEmpty {
+            cityName = prevCityName; latitude = prevLatitude
+            longitude = prevLongitude
+            timeZoneID = prevTimeZoneID.isEmpty
+                ? CityPreset.timeZoneID(forCityName: prevCityName) : prevTimeZoneID
+        }
+        applySettingsChange()
+    }
     var calculator: PrayerCalculator {
         PrayerCalculator(latitude: latitude, longitude: longitude,
                          method: method, madhab: madhab, timeZone: city.timeZone,
@@ -119,24 +166,31 @@ final class Store: ObservableObject {
     }
     func rolloverIfNeeded() {
         let today = dayKeyInCity()
+        var changed = false
         if doneDay != today {
-            doneDay = today; donePrayersRaw = ""
+            doneDay = today; donePrayersRaw = ""; changed = true
         }
         if adhkarDay != today {
             adhkarDay = today; adhkarCountsRaw = "{}"; adhkarProgress = 0
+            changed = true
         }
         if tasbeehDay != today {
-            tasbeehDay = today; tasbeehTotal = 0; tasbeehRounds = 0; tasbeehCount = 0
+            tasbeehDay = today; tasbeehTotal = 0; tasbeehRounds = 0
+            tasbeehCount = 0; changed = true
         }
         pruneHistory()
-        objectWillChange.send()
+        if changed { objectWillChange.send() }
     }
+    private var historyCache: (raw: String, set: Set<String>)? = nil
     var doneHistory: Set<String> {
-        Set(doneHistoryRaw.split(separator: ",").map(String.init))
+        if let cache = historyCache, cache.raw == doneHistoryRaw { return cache.set }
+        let set = Set(doneHistoryRaw.split(separator: ",").map(String.init))
+        historyCache = (doneHistoryRaw, set)
+        return set
     }
     func pruneHistory() {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = city.timeZone
-        let cutoff = cal.date(byAdding: .day, value: -90, to: Date()) ?? Date()
+        let cutoff = cal.date(byAdding: .day, value: -400, to: Date()) ?? Date()
         let keep = doneHistory.filter { $0 >= dayKeyInCity(cutoff) }
         if keep.count != doneHistory.count {
             doneHistoryRaw = keep.sorted().joined(separator: ",")
@@ -157,7 +211,13 @@ final class Store: ObservableObject {
         }
         return count
     }
-    var donePrayers: Set<String> { Set(donePrayersRaw.split(separator: ",").map(String.init)) }
+    private var doneCache: (raw: String, set: Set<String>)? = nil
+    var donePrayers: Set<String> {
+        if let cache = doneCache, cache.raw == donePrayersRaw { return cache.set }
+        let set = Set(donePrayersRaw.split(separator: ",").map(String.init))
+        doneCache = (donePrayersRaw, set)
+        return set
+    }
     func toggleDone(_ p: Prayer) {
         rolloverIfNeeded()
         var set = donePrayers
@@ -171,12 +231,18 @@ final class Store: ObservableObject {
     }
     // Adhkar counts survive leaving the section and relaunching; they
     // reset only when the city-local day changes.
+    private var countsCache: (raw: String, day: String, counts: [String: Int])? = nil
     var adhkarCounts: [String: Int] {
         get {
+            // Cached decode: progress math reads this dozens of times
+            // per render and used to re-decode JSON every read.
+            if let cache = countsCache, cache.raw == adhkarCountsRaw,
+               cache.day == adhkarDay { return cache.counts }
             guard adhkarDay == dayKeyInCity(),
                   let data = adhkarCountsRaw.data(using: .utf8),
                   let decoded = try? JSONDecoder().decode([String: Int].self, from: data)
             else { return [:] }
+            countsCache = (adhkarCountsRaw, adhkarDay, decoded)
             return decoded
         }
         set {
@@ -207,17 +273,24 @@ final class Store: ObservableObject {
     var dailyAdhkarProgress: Double {
         let lists = [AdhkarData.morning, AdhkarData.evening,
                      AdhkarData.afterPrayer, AdhkarData.duas]
-        var sum = 0.0; var total = 0
-        for (cat, list) in lists.enumerated() {
-            for (idx, item) in list.enumerated() {
-                total += 1
-                sum += min(Double(adhkarCount(cat: cat, index: idx)) / Double(max(item.count, 1)), 1)
-            }
+        // Equal weight per CATEGORY (morning/evening/after/duas),
+        // equal weight per dhikr inside it.
+        var categorySum = 0.0; var categories = 0
+        for (cat, list) in lists.enumerated() where !list.isEmpty {
+            let inner = list.indices.reduce(0.0) {
+                $0 + min(Double(adhkarCount(cat: cat, index: $1))
+                         / Double(max(list[$1].count, 1)), 1)
+            } / Double(list.count)
+            categorySum += inner; categories += 1
         }
-        return total == 0 ? 0 : sum / Double(total)
+        return categories == 0 ? 0 : categorySum / Double(categories)
     }
+    private var favoritesCache: (raw: String, set: Set<Int>)? = nil
     var favoriteSurahs: Set<Int> {
-        Set(favoriteSurahsRaw.split(separator: ",").compactMap { Int($0) })
+        if let cache = favoritesCache, cache.raw == favoriteSurahsRaw { return cache.set }
+        let set = Set(favoriteSurahsRaw.split(separator: ",").compactMap { Int($0) })
+        favoritesCache = (favoriteSurahsRaw, set)
+        return set
     }
     func toggleFavoriteSurah(_ n: Int) {
         var set = favoriteSurahs
@@ -250,54 +323,131 @@ final class Store: ObservableObject {
     func accentText(_ scheme: ColorScheme) -> Color {
         if scheme == .dark { return accent }
         let rgb = theme.rgb
-        let f = 0.52
+        let f = 0.42
         return Color(red: rgb.0 * f, green: rgb.1 * f, blue: rgb.2 * f)
     }
     var profileInitial: String {
         let trimmed = profileName.trimmingCharacters(in: .whitespaces)
         return trimmed.isEmpty ? "ز" : String(trimmed.prefix(1))
     }
+    /// Complete backup: progress AND every setting. Precise current
+    /// coordinates are rounded to ~1 km so sharing a backup does not
+    /// share an exact location.
     func exportBackup() -> String {
+        let lat = useCurrentLocation ? (latitude * 100).rounded() / 100 : latitude
+        let lon = useCurrentLocation ? (longitude * 100).rounded() / 100 : longitude
         let dict: [String: String] = [
             "profileName": profileName, "cityName": cityName,
-            "latitude": "\(latitude)", "longitude": "\(longitude)",
+            "latitude": "\(lat)", "longitude": "\(lon)",
+            "timeZoneID": timeZoneID,
             "methodRaw": methodRaw, "madhabRaw": madhabRaw,
             "themeID": "\(themeID)", "appearance": appearance,
             "bookmarkSurah": "\(bookmarkSurah)", "bookmarkAyah": "\(bookmarkAyah)",
             "favoriteSurahsRaw": favoriteSurahsRaw,
             "doneHistoryRaw": doneHistoryRaw,
+            "donePrayersRaw": donePrayersRaw, "doneDay": doneDay,
             "adhkarCountsRaw": adhkarCountsRaw, "adhkarDay": adhkarDay,
             "tasbeehTotal": "\(tasbeehTotal)", "tasbeehRounds": "\(tasbeehRounds)",
-            "mushafFontSize": "\(mushafFontSize)", "fontScale": "\(fontScale)"
+            "tasbeehCount": "\(tasbeehCount)", "tasbeehTarget": "\(tasbeehTarget)",
+            "tasbeehPhrase": "\(tasbeehPhrase)", "tasbeehDay": tasbeehDay,
+            "mushafFontSize": "\(mushafFontSize)", "fontScale": "\(fontScale)",
+            "notifPrayer": "\(notifPrayer)", "notifAdhkar": "\(notifAdhkar)",
+            "bellOffRaw": bellOffRaw, "remindBefore": "\(remindBefore)",
+            "adhkarReminderDelay": "\(adhkarReminderDelay)",
+            "adhanSound": adhanSound, "adhkarSound": adhkarSound,
+            "motionLevel": motionLevel, "mHaptics": "\(mHaptics)",
+            "minuteAdjustment": "\(minuteAdjustment)",
+            "hijriAdjustment": "\(hijriAdjustment)"
         ]
         if let data = try? JSONEncoder().encode(dict),
            let text = String(data: data, encoding: .utf8) { return text }
         return "{}"
     }
+    /// Validated import: every value is range-checked and finite, so
+    /// a tampered backup cannot poison coordinates, fonts or the
+    /// bookmark. Caller confirms with the user before calling.
     @discardableResult
     func importBackup(_ text: String) -> Bool {
         guard let data = text.data(using: .utf8),
               let dict = try? JSONDecoder().decode([String: String].self, from: data),
-              dict["cityName"] != nil else { return false }
-        profileName = dict["profileName"] ?? profileName
-        cityName = dict["cityName"] ?? cityName
-        latitude = Double(dict["latitude"] ?? "") ?? latitude
-        longitude = Double(dict["longitude"] ?? "") ?? longitude
-        methodRaw = dict["methodRaw"] ?? methodRaw
-        madhabRaw = dict["madhabRaw"] ?? madhabRaw
-        themeID = Int(dict["themeID"] ?? "") ?? themeID
-        appearance = dict["appearance"] ?? appearance
-        bookmarkSurah = Int(dict["bookmarkSurah"] ?? "") ?? bookmarkSurah
-        bookmarkAyah = Int(dict["bookmarkAyah"] ?? "") ?? bookmarkAyah
-        favoriteSurahsRaw = dict["favoriteSurahsRaw"] ?? favoriteSurahsRaw
-        doneHistoryRaw = dict["doneHistoryRaw"] ?? doneHistoryRaw
-        adhkarCountsRaw = dict["adhkarCountsRaw"] ?? adhkarCountsRaw
-        adhkarDay = dict["adhkarDay"] ?? adhkarDay
-        tasbeehTotal = Int(dict["tasbeehTotal"] ?? "") ?? tasbeehTotal
-        tasbeehRounds = Int(dict["tasbeehRounds"] ?? "") ?? tasbeehRounds
-        mushafFontSize = Double(dict["mushafFontSize"] ?? "") ?? mushafFontSize
-        fontScale = Double(dict["fontScale"] ?? "") ?? fontScale
+              let city = dict["cityName"], !city.isEmpty, city.count <= 60
+        else { return false }
+        func finite(_ key: String, _ range: ClosedRange<Double>) -> Double? {
+            guard let value = Double(dict[key] ?? ""), value.isFinite,
+                  range.contains(value) else { return nil }
+            return value
+        }
+        func intIn(_ key: String, _ range: ClosedRange<Int>) -> Int? {
+            guard let value = Int(dict[key] ?? ""), range.contains(value)
+            else { return nil }
+            return value
+        }
+        profileName = String((dict["profileName"] ?? profileName).prefix(40))
+        cityName = city
+        if let v = finite("latitude", -90...90) { latitude = v }
+        if let v = finite("longitude", -180...180) { longitude = v }
+        if let zone = dict["timeZoneID"], TimeZone(identifier: zone) != nil {
+            timeZoneID = zone
+        } else {
+            timeZoneID = CityPreset.timeZoneID(forCityName: city)
+        }
+        if let v = dict["methodRaw"], CalculationMethod(rawValue: v) != nil { methodRaw = v }
+        if let v = dict["madhabRaw"], AsrMadhab(rawValue: v) != nil { madhabRaw = v }
+        if let v = intIn("themeID", 0...5) { themeID = v }
+        if let v = dict["appearance"], ["system", "light", "dark"].contains(v) { appearance = v }
+        if let v = intIn("bookmarkSurah", 1...114) { bookmarkSurah = v }
+        if let v = intIn("bookmarkAyah", 1...286) { bookmarkAyah = v }
+        if let v = dict["favoriteSurahsRaw"] {
+            favoriteSurahsRaw = v.split(separator: ",")
+                .compactMap { Int($0) }.filter { (1...114).contains($0) }
+                .sorted().map(String.init).joined(separator: ",")
+        }
+        if let v = dict["doneHistoryRaw"] {
+            doneHistoryRaw = v.split(separator: ",").map(String.init)
+                .filter { $0.count == 10 && $0.allSatisfy { $0.isNumber || $0 == "-" } }
+                .sorted().joined(separator: ",")
+        }
+        if let v = dict["donePrayersRaw"] {
+            donePrayersRaw = v.split(separator: ",").map(String.init)
+                .filter { Prayer(rawValue: $0)?.isPrayer == true }
+                .sorted().joined(separator: ",")
+        }
+        if let v = dict["doneDay"], v.count == 10 { doneDay = v }
+        if let v = dict["adhkarCountsRaw"],
+           let raw = v.data(using: .utf8),
+           let counts = try? JSONDecoder().decode([String: Int].self, from: raw) {
+            let clean = counts.filter { $0.value >= 0 && $0.value <= 100000 }
+            if let encoded = try? JSONEncoder().encode(clean),
+               let text = String(data: encoded, encoding: .utf8) {
+                adhkarCountsRaw = text
+            }
+        }
+        if let v = dict["adhkarDay"], v.count == 10 { adhkarDay = v }
+        if let v = intIn("tasbeehTotal", 0...10000000) { tasbeehTotal = v }
+        if let v = intIn("tasbeehRounds", 0...1000000) { tasbeehRounds = v }
+        if let v = intIn("tasbeehCount", 0...10000) { tasbeehCount = v }
+        if let v = intIn("tasbeehTarget", 1...10000) { tasbeehTarget = v }
+        if let v = intIn("tasbeehPhrase", 0...20) { tasbeehPhrase = v }
+        if let v = dict["tasbeehDay"], v.count == 10 { tasbeehDay = v }
+        if let v = finite("mushafFontSize", 20...38) { mushafFontSize = v }
+        if let v = finite("fontScale", 0.85...1.3) { fontScale = v }
+        if let v = dict["notifPrayer"] { notifPrayer = v == "true" }
+        if let v = dict["notifAdhkar"] { notifAdhkar = v == "true" }
+        if let v = dict["bellOffRaw"] {
+            bellOffRaw = v.split(separator: ",").map(String.init)
+                .filter { Prayer(rawValue: $0)?.isPrayer == true }
+                .sorted().joined(separator: ",")
+        }
+        if let v = intIn("remindBefore", 0...60) { remindBefore = v }
+        if let v = intIn("adhkarReminderDelay", 0...120) { adhkarReminderDelay = v }
+        if let v = dict["adhanSound"], ["system", "none"].contains(v) { adhanSound = v }
+        if let v = dict["adhkarSound"], ["system", "none"].contains(v) { adhkarSound = v }
+        if let v = dict["motionLevel"], ["full", "light", "off"].contains(v) { motionLevel = v }
+        if let v = dict["mHaptics"] { mHaptics = v == "true" }
+        if let v = intIn("minuteAdjustment", -5...5) { minuteAdjustment = v }
+        if let v = intIn("hijriAdjustment", -2...2) { hijriAdjustment = v }
         useCurrentLocation = false
+        adhkarProgress = dailyAdhkarProgress
         applySettingsChange()
         objectWillChange.send()
         return true
@@ -324,7 +474,16 @@ final class Store: ObservableObject {
         haptic()
         withAnimation(motionOn ? .spring(response: 0.45, dampingFraction: 0.82) : nil) { self.tab = tab }
     }
+    private var lastSyncSignature = ""
     func syncShared() {
+        // Widget reloads are budgeted by WidgetKit: only reload when
+        // something the widget shows actually changed.
+        let signature = [cityName, "\(latitude)", "\(longitude)",
+                         city.timeZone.identifier, methodRaw, madhabRaw,
+                         "\(minuteAdjustment)", "\(themeID)", appearance]
+            .joined(separator: "|")
+        let changed = signature != lastSyncSignature
+        lastSyncSignature = signature
         SharedStore.saveLocation(latitude: latitude, longitude: longitude, cityName: cityName,
                                  timeZoneID: city.timeZone.identifier)
         SharedStore.defaults.set(methodRaw, forKey: SharedStore.Key.method)
@@ -334,7 +493,8 @@ final class Store: ObservableObject {
         SharedStore.defaults.set(rgb.0, forKey: SharedStore.Key.accentRed)
         SharedStore.defaults.set(rgb.1, forKey: SharedStore.Key.accentGreen)
         SharedStore.defaults.set(rgb.2, forKey: SharedStore.Key.accentBlue)
-        WidgetCenter.shared.reloadAllTimelines()
+        SharedStore.defaults.set(appearance, forKey: SharedStore.Key.appearance)
+        if changed { WidgetCenter.shared.reloadAllTimelines() }
     }
     func applySettingsChange() {
         timesCache.removeAll()
@@ -347,7 +507,19 @@ final class Store: ObservableObject {
 struct Palette {
     let bg: Color, ink: Color, muted: Color, card: Color, tile: Color, nav: Color, line: Color, row: Color
     static func of(_ scheme: ColorScheme) -> Palette {
-        scheme == .dark
+        let contrast = UIAccessibility.isDarkerSystemColorsEnabled
+        if contrast {
+            return scheme == .dark
+                ? Palette(bg: .black, ink: .white, muted: hexColor(0xD8D8DE),
+                          card: hexColor(0x1D1D1F), tile: hexColor(0x26262A),
+                          nav: hexColor(0x1D1D1F), line: hexColor(0x55555C),
+                          row: hexColor(0x26262A))
+                : Palette(bg: hexColor(0xF4F4F2), ink: .black,
+                          muted: hexColor(0x3F3F3A), card: hexColor(0x101010),
+                          tile: .white, nav: hexColor(0x0D0D0D),
+                          line: hexColor(0xB9B9B2), row: .white)
+        }
+        return scheme == .dark
             ? Palette(bg: .black, ink: .white, muted: hexColor(0xAEAEB2), card: hexColor(0x1D1D1F),
                       tile: hexColor(0x212124), nav: hexColor(0x1D1D1F), line: hexColor(0x3A3A3C), row: hexColor(0x212124))
             : Palette(bg: hexColor(0xF4F4F2), ink: hexColor(0x0D0D0D), muted: hexColor(0x6F6F6A),
@@ -370,7 +542,7 @@ struct ZFontModifier: ViewModifier {
         case .xLarge: return 1.13
         case .xxLarge: return 1.2
         case .xxxLarge: return 1.28
-        default: return 1.36
+        default: return 1.5
         }
     }
     func body(content: Content) -> some View {
@@ -401,6 +573,10 @@ struct BlurFade: ViewModifier {
     let index: Int
     @State private var shown = false
     @State private var playedForTab = -2
+    // Lazy lists destroy and recreate cards while scrolling; a
+    // session record keyed by page+index stops the replay flicker.
+    private static var sessionTab = -2
+    private static var playedKeys: Set<String> = []
     func body(content: Content) -> some View {
         let level = reduceMotion ? "off" : store.motionLevel
         let full = level == "full"
@@ -416,8 +592,15 @@ struct BlurFade: ViewModifier {
     func playIfNeeded(active: Bool, full: Bool) {
         // Cards on hidden pages stay ready; they play on entry.
         guard page == -1 || page == store.tab else { shown = false; playedForTab = -2; return }
+        if Self.sessionTab != store.tab {
+            Self.sessionTab = store.tab
+            Self.playedKeys.removeAll()
+        }
+        let key = "\(page)-\(index)-\(page == 1 ? store.adhkarCat : 0)"
+        if Self.playedKeys.contains(key) { shown = true; return }
         guard playedForTab != store.tab else { return }
         playedForTab = store.tab
+        Self.playedKeys.insert(key)
         guard active else { shown = true; return }
         shown = false
         let delay = min(Double(index) * (full ? 0.07 : 0.035), full ? 0.42 : 0.18)
@@ -443,6 +626,7 @@ struct Pressable: ButtonStyle {
 // Mascot blob (preview hero mark) with blinking eyes + float
 struct Mascot: View {
     @EnvironmentObject var store: Store
+    @Environment(\.zainPage) var page
     var color: Color = .white
     var eyeColor: Color = .black
     var size: CGFloat = 74
@@ -462,20 +646,30 @@ struct Mascot: View {
         }
         .frame(width: size, height: size)
         .offset(y: float && store.motionFull ? -5 : 0)
-        .onAppear {
-            alive = true
-            guard store.motionFull && !UIAccessibility.isReduceMotionEnabled else { return }
-            withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) { float = true }
-            blinkLoop()
-        }
+        .onAppear { startIfVisible() }
+        .onChange(of: store.tab) { _, _ in startIfVisible() }
+        .onChange(of: store.motionLevel) { _, _ in startIfVisible() }
         .onDisappear { alive = false; float = false; blink = false }
+    }
+    func startIfVisible() {
+        // Hidden pages keep their views alive; their mascots must not
+        // keep floating/blinking (and burning frames) off-screen.
+        let visible = page == -1 || page == store.tab
+        alive = visible
+        guard visible, store.motionFull,
+              !UIAccessibility.isReduceMotionEnabled else {
+            float = false; blink = false; return
+        }
+        withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) { float = true }
+        blinkLoop()
     }
     func blinkLoop() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
             withAnimation(.easeInOut(duration: 0.09)) { blink = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
                 withAnimation(.easeInOut(duration: 0.09)) { blink = false }
-                if store.motionFull && alive { blinkLoop() }
+                if store.motionFull && alive
+                    && (page == -1 || page == store.tab) { blinkLoop() }
             }
         }
     }
@@ -484,6 +678,10 @@ struct Mascot: View {
 @main
 struct ZainApp: App {
     @StateObject private var store = Store()
+    init() {
+        // Foreground banners + tap routing from the first moment.
+        UNUserNotificationCenter.current().delegate = Notifications.delegate
+    }
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -491,16 +689,48 @@ struct ZainApp: App {
                 .preferredColorScheme(store.appearance == "dark" ? .dark :
                                       store.appearance == "light" ? .light : nil)
                 .environment(\.layoutDirection, .rightToLeft)
-                .onAppear { store.rolloverIfNeeded(); store.syncShared() }
+                .onAppear {
+                    Notifications.delegate.store = store
+                    store.rolloverIfNeeded(); store.syncShared()
+                }
+                .onOpenURL { url in
+                    // Widget taps land on their section (intro still
+                    // plays first on a cold open, as requested).
+                    switch url.host {
+                    case "adhkar": store.tab = 1
+                    case "mushaf": store.tab = 2
+                    case "times": store.tab = 3
+                    case "settings": store.tab = 4
+                    default: store.tab = 0
+                    }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                     store.rolloverIfNeeded()
                     store.syncShared()
                     Notifications.refreshAndSchedule(store: store)
                 }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                    // Top the notification schedule up in the
+                    // background so coverage survives unopened days.
+                    let request = BGAppRefreshTaskRequest(
+                        identifier: "com.dx.zain.refresh")
+                    request.earliestBeginDate = Date(timeIntervalSinceNow: 6 * 3600)
+                    try? BGTaskScheduler.shared.submit(request)
+                }
                 .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
                     store.rolloverIfNeeded()
                     Notifications.refreshAndSchedule(store: store)
                 }
+        }
+        .backgroundTask(.appRefresh("com.dx.zain.refresh")) {
+            await MainActor.run {
+                store.rolloverIfNeeded()
+                Notifications.refreshAndSchedule(store: store)
+                let request = BGAppRefreshTaskRequest(
+                    identifier: "com.dx.zain.refresh")
+                request.earliestBeginDate = Date(timeIntervalSinceNow: 12 * 3600)
+                try? BGTaskScheduler.shared.submit(request)
+            }
         }
     }
 }
@@ -532,6 +762,7 @@ struct RootView: View {
     @Environment(\.colorScheme) var scheme
     @Namespace private var barNS
     @State private var showIntro = true
+    @State private var visited: Set<Int> = [0]
     @StateObject private var rootLocation = LocationHelper()
 
     var body: some View {
@@ -542,11 +773,14 @@ struct RootView: View {
                 // All pages stay alive: scroll position, mushaf search
                 // and the loaded mushaf survive tab switches.
                 ZStack {
-                    pageView(0) { HomeView() }
-                    pageView(1) { AdhkarView() }
-                    pageView(2) { MushafView() }
-                    pageView(3) { TimesView() }
-                    pageView(4) { SettingsView() }
+                    // Pages mount on first visit (the mushaf no longer
+                    // loads while you are still on Home), then stay
+                    // alive so scroll/search state survives switches.
+                    if visited.contains(0) { pageView(0) { HomeView() } }
+                    if visited.contains(1) { pageView(1) { AdhkarView() } }
+                    if visited.contains(2) { pageView(2) { MushafView() } }
+                    if visited.contains(3) { pageView(3) { TimesView() } }
+                    if visited.contains(4) { pageView(4) { SettingsView() } }
                 }
                 tabBar(pal)
             }
@@ -560,7 +794,15 @@ struct RootView: View {
                 .zIndex(10)
             }
         }
-        .animation(store.motionOn ? .spring(response: 0.45, dampingFraction: 0.85) : nil, value: store.tab)
+        .animation(store.motionOn && !UIAccessibility.isReduceMotionEnabled
+                   ? .spring(response: 0.45, dampingFraction: 0.85) : nil,
+                   value: store.tab)
+        .onChange(of: store.tab) { _, tab in visited.insert(tab) }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
+            // City-local midnight while standing in the app: tasks,
+            // dates and the daily verse roll over without a relaunch.
+            store.rolloverIfNeeded()
+        }
         .onAppear { refreshCurrentLocation() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             refreshCurrentLocation()
@@ -604,15 +846,22 @@ struct RootView: View {
     func refreshCurrentLocation() {
         guard store.useCurrentLocation else { return }
         rootLocation.refreshAuthorization()
+        if rootLocation.denied {
+            // Permission revoked: restore the chosen city instead of
+            // mixing old coordinates with the device zone.
+            store.cancelCurrentLocation()
+            return
+        }
         if rootLocation.authorized { rootLocation.requestLocation() }
     }
     func applyRootLocation() {
         guard store.useCurrentLocation, let coordinate = rootLocation.coordinate else { return }
-        let moved = abs(store.latitude - coordinate.latitude) > 0.01
-            || abs(store.longitude - coordinate.longitude) > 0.01
+        let moved = abs(store.latitude - coordinate.latitude) > 0.005
+            || abs(store.longitude - coordinate.longitude) > 0.005
         store.latitude = coordinate.latitude
         store.longitude = coordinate.longitude
         store.cityName = "موقعي الحالي"
+        store.timeZoneID = TimeZone.current.identifier
         if moved { store.applySettingsChange() } else { store.syncShared() }
     }
 
@@ -632,6 +881,7 @@ struct RootView: View {
                             Image(systemName: items[i].0)
                                 .font(.system(size: 19, weight: .bold))
                             Text(items[i].1).zFont(10, .heavy).lineLimit(1)
+                                .minimumScaleFactor(0.7)
                         }
                         .foregroundColor(store.tab == i ? .black : .white.opacity(0.72))
                         .scaleEffect(store.tab == i && store.motionFull ? 1.06 : 1)
@@ -718,6 +968,7 @@ struct IntroView: View {
     @State private var hintIn = false
     @State private var value: Double = 0
     @State private var finished = false
+    @State private var startedAt = Date()
 
     private var dark: Bool { scheme == .dark }
     private var lime: Color { hexColor(0xCDEA3A) }
@@ -767,7 +1018,13 @@ struct IntroView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { finish() }
-        .onAppear { play() }
+        .onAppear { startedAt = Date(); play() }
+        .onReceive(NotificationCenter.default.publisher(
+            for: UIApplication.didBecomeActiveNotification)) { _ in
+            // Timers pause in the background; if the intro's time is
+            // already spent, finish instead of replaying oddly.
+            if Date().timeIntervalSince(startedAt) > 2.4 { finish() }
+        }
     }
 
     func square(_ side: CGFloat) -> some View {

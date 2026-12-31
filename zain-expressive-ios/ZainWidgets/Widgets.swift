@@ -68,7 +68,7 @@ struct ZainProvider: TimelineProvider {
             guard let day = cal.date(byAdding: .day, value: offset, to: now) else { continue }
             dates.append(cal.startOfDay(for: day))
             for item in calc.times(on: day).ordered where item.prayer.isPrayer {
-                dates.append(item.time.addingTimeInterval(60))
+                dates.append(item.time.addingTimeInterval(5))
             }
         }
         let future = Array(Set(dates.filter { $0 > now })).sorted()
@@ -93,6 +93,14 @@ func widgetTimeText(_ date: Date) -> String {
 struct PrayerWidgetView: View {
     var entry: ZainEntry
     @Environment(\.widgetFamily) var family
+    @Environment(\.colorScheme) var systemScheme
+    var scheme: ColorScheme {
+        switch SharedStore.savedAppearance {
+        case "light": return .light
+        case "dark": return .dark
+        default: return systemScheme
+        }
+    }
     var body: some View {
         Group {
             if family == .accessoryRectangular {
@@ -119,10 +127,25 @@ struct PrayerWidgetView: View {
                         Text(entry.nextTime, style: .relative)
                             .font(.caption.bold()).foregroundColor(entry.accent)
                     }
+                    if family == .systemLarge {
+                        ForEach(entry.today.ordered.filter { $0.prayer.isPrayer },
+                                id: \.prayer) { item in
+                            HStack {
+                                Text(item.prayer.name).font(.subheadline.bold())
+                                    .foregroundColor(item.prayer == entry.next
+                                                     ? entry.accent : .white.opacity(0.75))
+                                Spacer()
+                                Text(widgetTimeText(item.time))
+                                    .font(.subheadline.bold()).foregroundColor(.white)
+                            }
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
         }
+        .environment(\.layoutDirection, .rightToLeft)
+        .widgetURL(URL(string: "zain://times"))
         .containerBackground(for: .widget) {
             LinearGradient(colors: [Color(red: 16/255, green: 16/255, blue: 16/255),
                                     Color(red: 29/255, green: 29/255, blue: 31/255)],
@@ -134,7 +157,14 @@ struct PrayerWidgetView: View {
 struct DhikrWidgetView: View {
     var entry: ZainEntry
     @Environment(\.widgetFamily) var family
-    @Environment(\.colorScheme) var scheme
+    @Environment(\.colorScheme) var systemScheme
+    var scheme: ColorScheme {
+        switch SharedStore.savedAppearance {
+        case "light": return .light
+        case "dark": return .dark
+        default: return systemScheme
+        }
+    }
     var titleColor: Color {
         scheme == .dark ? entry.accent
             : Color(red: SharedStore.savedAccent.0 * 0.52,
@@ -150,6 +180,11 @@ struct DhikrWidgetView: View {
                 }
             } else if family == .accessoryInline {
                 Text(entry.dhikr.0)
+            } else if family == .accessoryCircular {
+                VStack(spacing: 1) {
+                    Image(systemName: "book.fill")
+                    Text("ذكر اليوم").font(.caption2.bold())
+                }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("ذكر اليوم").font(.caption.bold()).foregroundColor(titleColor)
@@ -163,6 +198,10 @@ struct DhikrWidgetView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
         }
+        .environment(\.layoutDirection, .rightToLeft)
+        .widgetURL(URL(string: "zain://adhkar"))
+        .environment(\.layoutDirection, .rightToLeft)
+        .widgetURL(URL(string: "zain://times"))
         .containerBackground(for: .widget) {
             scheme == .dark ? Color(red: 29/255, green: 29/255, blue: 31/255)
                             : Color(red: 244/255, green: 244/255, blue: 242/255)
@@ -173,7 +212,14 @@ struct DhikrWidgetView: View {
 struct TimesWidgetView: View {
     var entry: ZainEntry
     @Environment(\.widgetFamily) var family
-    @Environment(\.colorScheme) var scheme
+    @Environment(\.colorScheme) var systemScheme
+    var scheme: ColorScheme {
+        switch SharedStore.savedAppearance {
+        case "light": return .light
+        case "dark": return .dark
+        default: return systemScheme
+        }
+    }
     var ink: Color {
         scheme == .dark ? .white : Color(red: 13/255, green: 13/255, blue: 13/255)
     }
@@ -195,8 +241,30 @@ struct TimesWidgetView: View {
                     Text(entry.today.ordered.filter { $0.prayer.isPrayer }
                         .map { "\($0.prayer.name) \(widgetTimeText($0.time))" }
                         .joined(separator: " · "))
-                        .font(.caption2).lineLimit(2)
+                        .font(.caption2).lineLimit(2).minimumScaleFactor(0.7)
                 }
+            } else if family == .accessoryInline {
+                Text("صلاة \(entry.next.name) \(widgetTimeText(entry.nextTime))")
+            } else if family == .accessoryCircular {
+                VStack(spacing: 1) {
+                    Image(systemName: entry.next.systemImage)
+                    Text(entry.next.name).font(.caption2.bold())
+                }
+            } else if family == .systemSmall {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("مواقيت اليوم").font(.caption.bold()).foregroundColor(titleColor)
+                    ForEach(entry.today.ordered.filter { $0.prayer.isPrayer },
+                            id: \.prayer) { item in
+                        HStack {
+                            Text(item.prayer.name).font(.caption.bold())
+                                .foregroundColor(item.prayer == entry.next ? titleColor : muted)
+                            Spacer()
+                            Text(widgetTimeText(item.time)).font(.caption.bold())
+                                .foregroundColor(ink)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("مواقيت اليوم — \(entry.city)")
@@ -230,7 +298,7 @@ struct ZainPrayerWidget: Widget {
         }
         .configurationDisplayName("الصلاة القادمة")
         .description("الصلاة القادمة ووقتها في زين")
-        .supportedFamilies([.systemSmall, .systemMedium,
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge,
                             .accessoryRectangular, .accessoryCircular, .accessoryInline])
     }
 }
@@ -241,8 +309,8 @@ struct ZainDhikrWidget: Widget {
         }
         .configurationDisplayName("ذكر اليوم")
         .description("ذكر اليوم من زين")
-        .supportedFamilies([.systemSmall, .systemMedium,
-                            .accessoryRectangular, .accessoryInline])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge,
+                            .accessoryRectangular, .accessoryCircular, .accessoryInline])
     }
 }
 struct ZainTimesWidget: Widget {
@@ -252,7 +320,8 @@ struct ZainTimesWidget: Widget {
         }
         .configurationDisplayName("مواقيت اليوم")
         .description("مواقيت الصلاة الخمس اليوم")
-        .supportedFamilies([.systemMedium, .systemLarge, .accessoryRectangular])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge,
+                            .accessoryRectangular, .accessoryCircular, .accessoryInline])
     }
 }
 

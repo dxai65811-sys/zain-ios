@@ -88,7 +88,11 @@ struct PrayerCalculator {
             let methodAdj = Double(method.minuteAdjustments[prayer] ?? 0) * 60
             let adj = prayer == .sunrise ? methodAdj
                 : Double(minuteAdjustment) * 60 + methodAdj
-            result[prayer] = roundedToMinute(startOfDay.addingTimeInterval(localHours * 3600 + adj))
+            let raw = startOfDay.addingTimeInterval(localHours * 3600 + adj)
+            // Adhan must never fire before its astronomical time:
+            // prayers ceil to the minute, sunrise (end of Fajr) floors.
+            result[prayer] = prayer == .sunrise ? flooredToMinute(raw)
+                                                : ceiledToMinute(raw)
         }
 
         return DayPrayerTimes(date: startOfDay, times: result)
@@ -201,9 +205,13 @@ struct PrayerCalculator {
         }
     }
 
-    private func roundedToMinute(_ date: Date) -> Date {
+    private func ceiledToMinute(_ date: Date) -> Date {
         let seconds = date.timeIntervalSince1970
-        return Date(timeIntervalSince1970: (seconds / 60).rounded() * 60)
+        return Date(timeIntervalSince1970: (seconds / 60).rounded(.up) * 60)
+    }
+    private func flooredToMinute(_ date: Date) -> Date {
+        let seconds = date.timeIntervalSince1970
+        return Date(timeIntervalSince1970: (seconds / 60).rounded(.down) * 60)
     }
 
     // MARK: - دوال رياضية بالدرجات
