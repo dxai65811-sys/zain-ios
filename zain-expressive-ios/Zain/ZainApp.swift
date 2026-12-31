@@ -1,5 +1,7 @@
 import SwiftUI
 import UIKit
+import WidgetKit
+import UserNotifications
 
 // Zain 4.0 — "mimo" system from the approved preview
 // (zyn-m-yn-lnzm-ljdyd): light #f4f4f2 / black dark, lime accent,
@@ -17,6 +19,16 @@ struct ZainTheme: Identifiable {
     let id: Int
     let name: String
     let accent: Color
+    var rgb: (Double, Double, Double) {
+        switch id {
+        case 1: return (47/255, 208/255, 140/255)
+        case 2: return (110/255, 195/255, 245/255)
+        case 3: return (255/255, 138/255, 61/255)
+        case 4: return (255/255, 123/255, 172/255)
+        case 5: return (233/255, 196/255, 106/255)
+        default: return (205/255, 234/255, 58/255)
+        }
+    }
     static let all: [ZainTheme] = [
         ZainTheme(id: 0, name: "ليموني", accent: hexColor(0xCDEA3A)),
         ZainTheme(id: 1, name: "زمردي", accent: hexColor(0x2FD08C)),
@@ -53,6 +65,16 @@ final class Store: ObservableObject {
     @AppStorage("zain.adhkarProgress") var adhkarProgress = 0.0
     @AppStorage("zain.streak") var streak = 0
     @AppStorage("zain.streakDay") var streakDay = ""
+    @AppStorage("zain.profileName") var profileName = "علاء"
+    @AppStorage("zain.useCurrentLocation") var useCurrentLocation = false
+    @AppStorage("zain.minuteAdjustment") var minuteAdjustment = 0
+    @AppStorage("zain.adhkarCounts") var adhkarCountsRaw = "{}"
+    @AppStorage("zain.adhkarDay") var adhkarDay = ""
+    @AppStorage("zain.tasbeehCount") var tasbeehCount = 0
+    @AppStorage("zain.doneHistory") var doneHistoryRaw = ""
+    @AppStorage("zain.notifAsked") var notifAsked = false
+    @Published var notifAuthorized: Bool? = nil
+    private var timesCache: [String: DayPrayerTimes] = [:]
 
     @Published var tab = 0
     @Published var adhkarCat = 0 // 0 morning 1 evening 2 after 3 duas
@@ -65,7 +87,22 @@ final class Store: ObservableObject {
     var city: CityPreset { CityPreset(name: cityName, latitude: latitude, longitude: longitude) }
     var calculator: PrayerCalculator {
         PrayerCalculator(latitude: latitude, longitude: longitude,
-                         method: method, madhab: madhab, timeZone: city.timeZone)
+                         method: method, madhab: madhab, timeZone: city.timeZone,
+                         minuteAdjustment: minuteAdjustment)
+    }
+    func prayerTimes(on date: Date) -> DayPrayerTimes {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = city.timeZone
+        let key = "\(dayKeyInCity(date))|\(latitude)|\(longitude)|\(methodRaw)|\(madhabRaw)|\(minuteAdjustment)|\(city.timeZone.identifier)"
+        if let cached = timesCache[key] { return cached }
+        let value = calculator.times(on: date)
+        if timesCache.count > 8 { timesCache.removeAll() }
+        timesCache[key] = value
+        return value
+    }
+    func dayKeyInCity(_ date: Date = Date()) -> String {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = city.timeZone
+        let c = cal.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
     var motionOn: Bool { motionLevel != "off" }
     var motionFull: Bool { motionLevel == "full" }
@@ -75,29 +112,107 @@ final class Store: ObservableObject {
         return f.string(from: date)
     }
     func rolloverIfNeeded() {
-        let today = Self.dayKey()
+        let today = dayKeyInCity()
         if doneDay != today {
-            // streak: yesterday completed at least one prayer keeps it
-            let yesterday = Self.dayKey(Date().addingTimeInterval(-86400))
-            if doneDay == yesterday && !donePrayersRaw.isEmpty { streak += 1 }
-            else if doneDay != yesterday && !doneDay.isEmpty { streak = 0 }
-            doneDay = today; donePrayersRaw = ""; adhkarProgress = 0
+            doneDay = today; donePrayersRaw = ""
         }
-        if tasbeehDay != today { tasbeehDay = today; tasbeehTotal = 0; tasbeehRounds = 0 }
+        if adhkarDay != today {
+            adhkarDay = today; adhkarCountsRaw = "{}"; adhkarProgress = 0
+        }
+        if tasbeehDay != today {
+            tasbeehDay = today; tasbeehTotal = 0; tasbeehRounds = 0; tasbeehCount = 0
+        }
+        pruneHistory()
+        objectWillChange.send()
+    }
+    var doneHistory: Set<String> {
+        Set(doneHistoryRaw.split(separator: ",").map(String.init))
+    }
+    func pruneHistory() {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = city.timeZone
+        let cutoff = cal.date(byAdding: .day, value: -90, to: Date()) ?? Date()
+        let keep = doneHistory.filter { $0 >= dayKeyInCity(cutoff) }
+        if keep.count != doneHistory.count {
+            doneHistoryRaw = keep.sorted().joined(separator: ",")
+        }
+    }
+    var currentStreak: Int {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = city.timeZone
+        var cursor = Date()
+        if !doneHistory.contains(dayKeyInCity(cursor)) {
+            cursor = cal.date(byAdding: .day, value: -1, to: cursor) ?? cursor
+            guard doneHistory.contains(dayKeyInCity(cursor)) else { return 0 }
+        }
+        var count = 0
+        while doneHistory.contains(dayKeyInCity(cursor)) {
+            count += 1
+            guard let previous = cal.date(byAdding: .day, value: -1, to: cursor) else { break }
+            cursor = previous
+        }
+        return count
     }
     var donePrayers: Set<String> { Set(donePrayersRaw.split(separator: ",").map(String.init)) }
     func toggleDone(_ p: Prayer) {
+        rolloverIfNeeded()
         var set = donePrayers
         if set.contains(p.rawValue) { set.remove(p.rawValue) } else { set.insert(p.rawValue) }
         donePrayersRaw = set.sorted().joined(separator: ",")
+        var history = doneHistory
+        if set.isEmpty { history.remove(dayKeyInCity()) } else { history.insert(dayKeyInCity()) }
+        doneHistoryRaw = history.sorted().joined(separator: ",")
         haptic(.medium)
+    }
+    // Adhkar counts survive leaving the section and relaunching; they
+    // reset only when the city-local day changes.
+    var adhkarCounts: [String: Int] {
+        get {
+            guard adhkarDay == dayKeyInCity(),
+                  let data = adhkarCountsRaw.data(using: .utf8),
+                  let decoded = try? JSONDecoder().decode([String: Int].self, from: data)
+            else { return [:] }
+            return decoded
+        }
+        set {
+            adhkarDay = dayKeyInCity()
+            if let data = try? JSONEncoder().encode(newValue),
+               let text = String(data: data, encoding: .utf8) {
+                adhkarCountsRaw = text
+            }
+            adhkarProgress = dailyAdhkarProgress
+        }
+    }
+    func adhkarCount(cat: Int, index: Int) -> Int {
+        adhkarCounts["v2-\(cat)-\(index)"] ?? 0
+    }
+    func setAdhkarCount(cat: Int, index: Int, value: Int) {
+        var counts = adhkarCounts
+        counts["v2-\(cat)-\(index)"] = max(0, value)
+        adhkarCounts = counts
+    }
+    func resetAdhkar(cat: Int) {
+        var counts = adhkarCounts
+        counts = counts.filter { !$0.key.hasPrefix("v2-\(cat)-") }
+        adhkarCounts = counts
+    }
+    /// Morning + evening, each dhikr weighted equally (a 100x dhikr no
+    /// longer swallows the whole percentage).
+    var dailyAdhkarProgress: Double {
+        let lists = [AdhkarData.morning, AdhkarData.evening]
+        var sum = 0.0; var total = 0
+        for (cat, list) in lists.enumerated() {
+            for (idx, item) in list.enumerated() {
+                total += 1
+                sum += min(Double(adhkarCount(cat: cat, index: idx)) / Double(max(item.count, 1)), 1)
+            }
+        }
+        return total == 0 ? 0 : sum / Double(total)
     }
     func bellOn(_ p: Prayer) -> Bool { !bellOffRaw.split(separator: ",").contains(Substring(p.rawValue)) }
     func toggleBell(_ p: Prayer) {
         var set = Set(bellOffRaw.split(separator: ",").map(String.init))
         if set.contains(p.rawValue) { set.remove(p.rawValue) } else { set.insert(p.rawValue) }
         bellOffRaw = set.sorted().joined(separator: ",")
-        if notifPrayer { Notifications.reschedule(store: self) }
+        Notifications.refreshAndSchedule(store: self)
         haptic()
     }
     func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
@@ -105,9 +220,9 @@ final class Store: ObservableObject {
         UIImpactFeedbackGenerator(style: style).impactOccurred()
     }
     func showToast(_ text: String) {
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { toast = text }
+        withAnimation(motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) { toast = text }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
-            withAnimation { if self.toast == text { self.toast = nil } }
+            withAnimation(self.motionOn ? .easeOut(duration: 0.25) : nil) { if self.toast == text { self.toast = nil } }
         }
     }
     func go(_ tab: Int) {
@@ -115,9 +230,21 @@ final class Store: ObservableObject {
         withAnimation(motionOn ? .spring(response: 0.45, dampingFraction: 0.82) : nil) { self.tab = tab }
     }
     func syncShared() {
-        SharedStore.saveLocation(latitude: latitude, longitude: longitude, cityName: cityName)
+        SharedStore.saveLocation(latitude: latitude, longitude: longitude, cityName: cityName,
+                                 timeZoneID: city.timeZone.identifier)
         SharedStore.defaults.set(methodRaw, forKey: SharedStore.Key.method)
         SharedStore.defaults.set(madhabRaw, forKey: SharedStore.Key.madhab)
+        SharedStore.defaults.set(minuteAdjustment, forKey: SharedStore.Key.minuteAdjustment)
+        let rgb = theme.rgb
+        SharedStore.defaults.set(rgb.0, forKey: SharedStore.Key.accentRed)
+        SharedStore.defaults.set(rgb.1, forKey: SharedStore.Key.accentGreen)
+        SharedStore.defaults.set(rgb.2, forKey: SharedStore.Key.accentBlue)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+    func applySettingsChange() {
+        timesCache.removeAll()
+        syncShared()
+        Notifications.refreshAndSchedule(store: self)
     }
 }
 
@@ -126,38 +253,64 @@ struct Palette {
     let bg: Color, ink: Color, muted: Color, card: Color, tile: Color, nav: Color, line: Color, row: Color
     static func of(_ scheme: ColorScheme) -> Palette {
         scheme == .dark
-            ? Palette(bg: .black, ink: .white, muted: hexColor(0x8E8E93), card: hexColor(0x1D1D1F),
-                      tile: hexColor(0x1D1D1F), nav: hexColor(0x1D1D1F), line: hexColor(0x2A2A2C), row: hexColor(0x1D1D1F))
-            : Palette(bg: hexColor(0xF4F4F2), ink: hexColor(0x0D0D0D), muted: hexColor(0x8A8A86),
+            ? Palette(bg: .black, ink: .white, muted: hexColor(0xAEAEB2), card: hexColor(0x1D1D1F),
+                      tile: hexColor(0x1D1D1F), nav: hexColor(0x1D1D1F), line: hexColor(0x3A3A3C), row: hexColor(0x1D1D1F))
+            : Palette(bg: hexColor(0xF4F4F2), ink: hexColor(0x0D0D0D), muted: hexColor(0x6F6F6A),
                       card: hexColor(0x101010), tile: .white, nav: hexColor(0x0D0D0D),
                       line: hexColor(0xE6E6E1), row: .white)
     }
 }
 
+struct ZFontModifier: ViewModifier {
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
+    let size: Double
+    let weight: Font.Weight
+    let scale: Double
+    var factor: Double {
+        switch dynamicTypeSize {
+        case .xSmall: return 0.88
+        case .small: return 0.94
+        case .medium: return 1
+        case .large: return 1.06
+        case .xLarge: return 1.13
+        case .xxLarge: return 1.2
+        case .xxxLarge: return 1.28
+        default: return 1.36
+        }
+    }
+    func body(content: Content) -> some View {
+        content.font(.system(size: size * scale * factor, weight: weight, design: .rounded))
+    }
+}
 extension View {
     func zFont(_ size: Double, _ weight: Font.Weight = .regular, scale: Double = 1) -> some View {
-        font(.system(size: size * scale, weight: weight, design: .rounded))
+        modifier(ZFontModifier(size: size, weight: weight, scale: scale))
     }
 }
 
 // MARK: - Motion: BlurFade stagger, re-armed on every section entry
 struct BlurFade: ViewModifier {
     @EnvironmentObject var store: Store
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
     let index: Int
     @State private var shown = false
     func body(content: Content) -> some View {
-        let active = store.motionOn
+        let level = reduceMotion ? "off" : store.motionLevel
+        let full = level == "full"
+        let active = level != "off"
         content
             .opacity(!active || shown ? 1 : 0)
-            .blur(radius: !active || shown ? 0 : 8)
-            .offset(y: !active || shown ? 0 : 26)
-            .scaleEffect(!active || shown ? 1 : 0.97)
+            .blur(radius: !full || shown ? 0 : 8)
+            .offset(y: !active || shown ? 0 : (full ? 26 : 10))
+            .scaleEffect(!full || shown ? 1 : 0.97)
             .onAppear {
                 guard active else { shown = true; return }
                 shown = false
-                withAnimation(.spring(response: 0.55, dampingFraction: 0.82)
-                    .delay(min(Double(index) * 0.07, 0.42))) { shown = true }
+                let delay = min(Double(index) * (full ? 0.07 : 0.035), full ? 0.42 : 0.18)
+                withAnimation(.spring(response: full ? 0.55 : 0.42, dampingFraction: 0.85)
+                    .delay(delay)) { shown = true }
             }
+            .onDisappear { shown = false }
     }
 }
 extension View {
@@ -166,9 +319,12 @@ extension View {
 
 struct Pressable: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
-            .animation(.spring(response: 0.3, dampingFraction: 0.65), value: configuration.isPressed)
+        let enabled = UserDefaults.standard.string(forKey: "zain.motionLevel") != "off"
+            && !UIAccessibility.isReduceMotionEnabled
+        return configuration.label
+            .scaleEffect(enabled && configuration.isPressed ? 0.94 : 1)
+            .animation(enabled ? .spring(response: 0.3, dampingFraction: 0.65) : nil,
+                       value: configuration.isPressed)
     }
 }
 
@@ -195,11 +351,12 @@ struct Mascot: View {
         .frame(width: size, height: size)
         .offset(y: float && store.motionFull ? -5 : 0)
         .onAppear {
-            guard store.motionFull else { return }
+            alive = true
+            guard store.motionFull && !UIAccessibility.isReduceMotionEnabled else { return }
             withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) { float = true }
             blinkLoop()
         }
-        .onDisappear { alive = false }
+        .onDisappear { alive = false; float = false; blink = false }
     }
     func blinkLoop() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
@@ -223,6 +380,15 @@ struct ZainApp: App {
                                       store.appearance == "light" ? .light : nil)
                 .environment(\.layoutDirection, .rightToLeft)
                 .onAppear { store.rolloverIfNeeded(); store.syncShared() }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                    store.rolloverIfNeeded()
+                    store.syncShared()
+                    Notifications.refreshAndSchedule(store: store)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+                    store.rolloverIfNeeded()
+                    Notifications.refreshAndSchedule(store: store)
+                }
         }
     }
 }
@@ -260,6 +426,7 @@ struct RootView: View {
             if showIntro {
                 IntroView(pal: pal) {
                     withAnimation(store.motionOn ? .easeInOut(duration: 0.45) : nil) { showIntro = false }
+                    Notifications.refreshAndSchedule(store: store, requestIfNeeded: true)
                 }
                 .transition(.opacity)
                 .zIndex(10)
@@ -279,7 +446,9 @@ struct RootView: View {
     }
 
     func tabBar(_ pal: Palette) -> some View {
-        let icons = ["house.fill", "book.fill", "circle.dotted", "clock.fill", "person.fill"]
+        let items = [("house.fill", "الرئيسية"), ("book.fill", "الأذكار"),
+                     ("circle.dotted", "السبحة"), ("clock.fill", "المواقيت"),
+                     ("gearshape.fill", "الإعدادات")]
         return HStack(spacing: 4) {
             ForEach(0..<5, id: \.self) { i in
                 Button { store.go(i) } label: {
@@ -288,19 +457,26 @@ struct RootView: View {
                             Capsule().fill(store.accent)
                                 .matchedGeometryEffect(id: "barInd", in: barNS)
                         }
-                        Image(systemName: icons[i])
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundColor(store.tab == i ? .black : .white.opacity(0.55))
-                            .scaleEffect(store.tab == i && store.motionFull ? 1.12 : 1)
+                        VStack(spacing: 2) {
+                            Image(systemName: items[i].0)
+                                .font(.system(size: 19, weight: .bold))
+                            Text(items[i].1).zFont(10, .heavy).lineLimit(1)
+                        }
+                        .foregroundColor(store.tab == i ? .black : .white.opacity(0.72))
+                        .scaleEffect(store.tab == i && store.motionFull ? 1.06 : 1)
                     }
-                    .frame(maxWidth: .infinity).frame(height: 48)
+                    .frame(maxWidth: .infinity).frame(height: 52)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(Pressable())
+                .accessibilityLabel(items[i].1)
+                .accessibilityAddTraits(store.tab == i ? [.isSelected] : [])
             }
         }
         .padding(7)
         .background(Capsule().fill(pal.nav).shadow(color: .black.opacity(0.28), radius: 22, y: 10))
-        .padding(.horizontal, 34).padding(.bottom, 12)
+        .overlay(Capsule().stroke(pal.line.opacity(0.9), lineWidth: 1))
+        .padding(.horizontal, 22).padding(.bottom, 12)
     }
 }
 
@@ -308,7 +484,7 @@ struct PageScroll<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
+            LazyVStack(alignment: .leading, spacing: 20) {
                 content
                 Color.clear.frame(height: 104)
             }
@@ -335,9 +511,12 @@ struct SectionTitle: View {
     }
 }
 
+private var timeFormatters: [String: DateFormatter] = [:]
 func timeText(_ date: Date, tz: TimeZone) -> String {
+    if let f = timeFormatters[tz.identifier] { return f.string(from: date) }
     let f = DateFormatter()
     f.locale = Locale(identifier: "ar_EG"); f.timeZone = tz; f.dateFormat = "h:mm a"
+    timeFormatters[tz.identifier] = f
     return f.string(from: date)
 }
 func countdownText(_ seconds: TimeInterval) -> String {

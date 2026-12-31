@@ -82,7 +82,9 @@ struct PrayerCalculator {
             let localHours = value + tzOffset - longitude / 15
             // Manual adjustment shifts the five prayers only — sunrise is
             // an astronomical marker, not a prayer, and stays put.
-            let adj = prayer == .sunrise ? 0 : Double(minuteAdjustment) * 60
+            let methodAdj = Double(method.minuteAdjustments[prayer] ?? 0) * 60
+            let adj = prayer == .sunrise ? methodAdj
+                : Double(minuteAdjustment) * 60 + methodAdj
             result[prayer] = roundedToMinute(startOfDay.addingTimeInterval(localHours * 3600 + adj))
         }
 
@@ -93,8 +95,15 @@ struct PrayerCalculator {
     func nextAndPrevious(at now: Date) -> (next: (Prayer, Date), previous: (Prayer, Date)?) {
         let today = times(on: now)
         for (prayer, time) in today.ordered where prayer.isPrayer && time > now {
-            let previous = today.ordered.last(where: { $0.prayer.isPrayer && $0.time <= now })
-            return ((prayer, time), previous)
+            if let previous = today.ordered.last(where: { $0.prayer.isPrayer && $0.time <= now }) {
+                return ((prayer, time), previous)
+            }
+            // Before Fajr: previous is yesterday's Isha (city zone),
+            // never an invented "an hour ago".
+            var cityCal = Calendar(identifier: .gregorian)
+            cityCal.timeZone = timeZone
+            let yesterday = cityCal.date(byAdding: .day, value: -1, to: now) ?? now
+            return ((prayer, time), (.isha, times(on: yesterday).time(for: .isha)))
         }
         // بعد العشاء: القادمة فجر الغد — "الغد" بتوقيت المدينة المختارة.
         var cityCal = Calendar(identifier: .gregorian)

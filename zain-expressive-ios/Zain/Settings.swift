@@ -1,10 +1,14 @@
 import SwiftUI
+import UIKit
 
 // Zain 4.0 — Settings (white pal.row boards, coloured icons, same system).
 
 struct SettingsView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) var scheme
+    @StateObject private var location = LocationHelper()
+    @State private var showCities = false
+    @State private var citySearch = ""
 
     var body: some View {
         let pal = Palette.of(scheme)
@@ -18,7 +22,9 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .blurFade(0)
 
-            SectionTitle(title: "المظهر").blurFade(1)
+            SectionTitle(title: "ملفك").blurFade(1)
+            profileCard(pal).blurFade(2)
+            SectionTitle(title: "المظهر").blurFade(3)
             appearanceCard(pal).blurFade(2)
 
             SectionTitle(title: "التنبيهات").blurFade(3)
@@ -110,10 +116,28 @@ struct SettingsView: View {
         .background(Capsule().fill(pal.bg))
     }
 
+    func profileCard(_ pal: Palette) -> some View {
+        card(pal) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle().fill(store.accent).frame(width: 52, height: 52)
+                    Text(String(store.profileName.prefix(1)))
+                        .zFont(24, .heavy).foregroundColor(.black)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("اسمك في زين").zFont(13, .bold).foregroundColor(pal.muted)
+                    TextField("الاسم", text: $store.profileName)
+                        .zFont(18, .heavy).foregroundColor(pal.ink)
+                        .submitLabel(.done)
+                }
+            }
+        }
+    }
+
     // MARK: - Appearance
     func appearanceCard(_ pal: Palette) -> some View {
         card(pal) {
-            row(pal, icon: "circle.lefthalf.filled", color: hexColor(0x0D0D0D),
+            row(pal, icon: "circle.lefthalf.filled", color: hexColor(0x7C6CF0),
                 title: "مظهر التطبيق", sub: "يتبع الجهاز أو يثبت على وضع واحد") {
                 EmptyView()
             }
@@ -129,43 +153,92 @@ struct SettingsView: View {
             row(pal, icon: "bell.fill", color: hexColor(0x93C5FD),
                 title: "تنبيه الأذان", sub: "إشعار عند كل صلاة وتذكير قبلها") {
                 Toggle("", isOn: Binding(
-                    get: { store.notifPrayer },
+                    get: { store.notifPrayer && store.notifAuthorized != false },
                     set: { on in
-                        store.notifPrayer = on
-                        if on { Notifications.requestAndReschedule(store: store) }
-                        else { Notifications.reschedule(store: store) }
+                        if on {
+                            Notifications.requestAndReschedule(store: store) { granted in
+                                store.notifPrayer = granted
+                                if granted {
+                                    Notifications.reschedule(store: store)
+                                } else {
+                                    store.showToast("إذن الإشعارات مقفول — فعّله من إعدادات الجهاز")
+                                }
+                            }
+                        } else {
+                            store.notifPrayer = false
+                            Notifications.reschedule(store: store)
+                        }
                     }))
                     .labelsHidden().tint(store.accent)
             }
             Divider().overlay(pal.line)
             row(pal, icon: "book.fill", color: hexColor(0x2FD08C),
-                title: "تذكير الأذكار", sub: "أذكار الصباح والمساء كل يوم") {
+                title: "تذكير الأذكار", sub: "بعد الفجر والمغرب بعشرين دقيقة") {
                 Toggle("", isOn: Binding(
-                    get: { store.notifAdhkar },
+                    get: { store.notifAdhkar && store.notifAuthorized != false },
                     set: { on in
-                        store.notifAdhkar = on
-                        if on { Notifications.requestAndReschedule(store: store) }
-                        else { Notifications.reschedule(store: store) }
+                        if on {
+                            Notifications.requestAndReschedule(store: store) { granted in
+                                store.notifAdhkar = granted
+                                if granted {
+                                    Notifications.reschedule(store: store)
+                                } else {
+                                    store.showToast("إذن الإشعارات مقفول — فعّله من إعدادات الجهاز")
+                                }
+                            }
+                        } else {
+                            store.notifAdhkar = false
+                            Notifications.reschedule(store: store)
+                        }
                     }))
                     .labelsHidden().tint(store.accent)
             }
+            if store.notifAuthorized == false {
+                Text("إذن الإشعارات مقفول من إعدادات الجهاز، فالتنبيهات مش هتوصل لحد ما تفعّله.")
+                    .zFont(13, .semibold).foregroundColor(hexColor(0xFF8A3D))
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("فتح إعدادات الجهاز") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                .zFont(14, .heavy).foregroundColor(.black)
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .background(Capsule().fill(store.accent))
+                .buttonStyle(Pressable())
+            }
+            Divider().overlay(pal.line)
+            row(pal, icon: "clock.badge.exclamationmark", color: hexColor(0x6EC3F5),
+                title: "التذكير قبل الصلاة", sub: "قبل الأذان بكام دقيقة") {
+                Menu {
+                    ForEach([0, 5, 10, 15, 30], id: \.self) { minutes in
+                        Button(minutes == 0 ? "بدون تذكير" : "\(minutes) دقيقة") {
+                            store.remindBefore = minutes
+                            Notifications.refreshAndSchedule(store: store)
+                        }
+                    }
+                } label: {
+                    menuLabel(pal, store.remindBefore == 0 ? "بدون" : "\(store.remindBefore) دقيقة")
+                }
+            }
             Divider().overlay(pal.line)
             row(pal, icon: "speaker.wave.2.fill", color: hexColor(0xFF8A3D),
-                title: "صوت الأذان", sub: "الصوت اللي ييجي مع إشعار الصلاة") {
+                title: "صوت التنبيه", sub: "صوت النظام أو بدون صوت — مش أذان مسجل") {
                 Menu {
                     Button("صوت النظام") {
                         store.adhanSound = "system"
-                        Notifications.reschedule(store: store)
+                        Notifications.refreshAndSchedule(store: store)
                     }
                     Button("بدون صوت") {
                         store.adhanSound = "none"
-                        Notifications.reschedule(store: store)
+                        Notifications.refreshAndSchedule(store: store)
                     }
                 } label: {
                     menuLabel(pal, store.adhanSound == "none" ? "بدون صوت" : "صوت النظام")
                 }
             }
         }
+        .onAppear { Notifications.refreshAndSchedule(store: store) }
     }
 
     // MARK: - Motion
@@ -184,9 +257,9 @@ struct SettingsView: View {
     var motionExplanation: String {
         switch store.motionLevel {
         case "light":
-            return "دخول البطاقات بنعومة بس — من غير حركات مستمرة، أخف على البطارية."
+            return "دخول خفيف للبطاقات من غير Blur أو حركات مستمرة."
         case "off":
-            return "كل حاجة ثابتة تمامًا — أهدى للعين وأخف أداء."
+            return "من غير حركة دخول أو ضغط — ثابت تمامًا."
         default:
             return "دخول البطاقات، حركة الماسكوت، وانفجار نقاط السبحة — التجربة الكاملة."
         }
@@ -196,21 +269,13 @@ struct SettingsView: View {
     func locationCard(_ pal: Palette) -> some View {
         card(pal) {
             row(pal, icon: "mappin.and.ellipse", color: hexColor(0xFF7BAC),
-                title: "المدينة", sub: "مواقيت الصلاة والقبلة بتتحسب منها") {
-                Menu {
-                    ForEach(CityPreset.all) { city in
-                        Button(city.name) {
-                            store.cityName = city.name
-                            store.latitude = city.latitude
-                            store.longitude = city.longitude
-                            store.syncShared()
-                            Notifications.reschedule(store: store)
-                            store.showToast("المدينة: \(city.name)")
-                        }
-                    }
-                } label: {
+                title: "المدينة", sub: store.useCurrentLocation
+                    ? "موقعك الحالي للمواقيت والقبلة"
+                    : "مواقيت الصلاة والقبلة بتتحسب منها") {
+                Button { showCities = true } label: {
                     menuLabel(pal, store.cityName)
                 }
+                .buttonStyle(Pressable())
             }
             Divider().overlay(pal.line)
             row(pal, icon: "function", color: hexColor(0x6EC3F5),
@@ -219,14 +284,16 @@ struct SettingsView: View {
                     ForEach(CalculationMethod.allCases) { method in
                         Button(method.name) {
                             store.methodRaw = method.rawValue
-                            store.syncShared()
-                            Notifications.reschedule(store: store)
+                            store.applySettingsChange()
                         }
                     }
                 } label: {
                     menuLabel(pal, "تغيير")
                 }
             }
+            Text("بعض الطرق فيها تعديل دقائق موثق (تركيا والمغرب ودبي). جدول مسجدك أو جهتك المحلية هو المرجع عند أي اختلاف.")
+                .zFont(12.5, .semibold).foregroundColor(pal.muted)
+                .fixedSize(horizontal: false, vertical: true)
             Divider().overlay(pal.line)
             row(pal, icon: "sun.min.fill", color: hexColor(0xE9C46A),
                 title: "حساب العصر", sub: store.madhab.name) {
@@ -234,15 +301,87 @@ struct SettingsView: View {
                     ForEach(AsrMadhab.allCases) { madhab in
                         Button(madhab.name) {
                             store.madhabRaw = madhab.rawValue
-                            store.syncShared()
-                            Notifications.reschedule(store: store)
+                            store.applySettingsChange()
                         }
                     }
                 } label: {
                     menuLabel(pal, "تغيير")
                 }
             }
+            Divider().overlay(pal.line)
+            row(pal, icon: "plusminus.circle.fill", color: hexColor(0x2FD08C),
+                title: "تعديل يدوي", sub: "زود أو نقص دقائق من كل الصلوات") {
+                Menu {
+                    ForEach(Array(-5...5), id: \.self) { minutes in
+                        Button(minutes == 0 ? "بدون تعديل" : "\(minutes) دقيقة") {
+                            store.minuteAdjustment = minutes
+                            store.applySettingsChange()
+                        }
+                    }
+                } label: {
+                    menuLabel(pal, store.minuteAdjustment == 0
+                              ? "بدون" : "\(store.minuteAdjustment) دقيقة")
+                }
+            }
         }
+        .sheet(isPresented: $showCities) { citySheet(pal) }
+        .onChange(of: location.coordinate?.latitude) { _, _ in applyCurrentLocation() }
+        .onChange(of: location.coordinate?.longitude) { _, _ in applyCurrentLocation() }
+    }
+
+    func applyCurrentLocation() {
+        guard store.useCurrentLocation, let coordinate = location.coordinate else { return }
+        store.latitude = coordinate.latitude
+        store.longitude = coordinate.longitude
+        store.cityName = "موقعي الحالي"
+        store.applySettingsChange()
+    }
+
+    func citySheet(_ pal: Palette) -> some View {
+        NavigationStack {
+            List {
+                Button {
+                    store.useCurrentLocation = true
+                    location.requestPermission()
+                    applyCurrentLocation()
+                    showCities = false
+                    store.showToast(location.denied
+                        ? "إذن الموقع مقفول — فعّله من إعدادات الجهاز"
+                        : "موقعك الحالي")
+                } label: {
+                    Label("موقعي الحالي", systemImage: "location.fill")
+                        .zFont(16, .heavy)
+                }
+                ForEach(CityPreset.all.filter {
+                    citySearch.isEmpty || $0.name.localizedStandardContains(citySearch)
+                }) { city in
+                    Button {
+                        store.useCurrentLocation = false
+                        store.cityName = city.name
+                        store.latitude = city.latitude
+                        store.longitude = city.longitude
+                        store.applySettingsChange()
+                        showCities = false
+                        store.showToast("المدينة: \(city.name)")
+                    } label: {
+                        HStack {
+                            Text(city.name).zFont(16, .bold)
+                            Spacer()
+                            if !store.useCurrentLocation && store.cityName == city.name {
+                                Image(systemName: "checkmark").foregroundColor(store.accent)
+                            }
+                        }
+                    }
+                    .foregroundColor(pal.ink)
+                }
+            }
+            .searchable(text: $citySearch, prompt: "ابحث عن مدينة")
+            .navigationTitle("اختر المدينة")
+            .toolbar {
+                Button("إغلاق") { showCities = false }
+            }
+        }
+        .environment(\.layoutDirection, .rightToLeft)
     }
 
     // MARK: - Themes
@@ -256,7 +395,8 @@ struct SettingsView: View {
                         withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.7) : nil) {
                             store.themeID = theme.id
                         }
-                        store.showToast("ثيم \(theme.name) اتطبّق على التطبيق كله")
+                        store.syncShared()
+                        store.showToast("ثيم \(theme.name) اتطبّق")
                     } label: {
                         VStack(spacing: 6) {
                             ZStack {
@@ -286,7 +426,7 @@ struct SettingsView: View {
     // MARK: - Font & haptics
     func fontCard(_ pal: Palette) -> some View {
         card(pal) {
-            row(pal, icon: "textformat.size", color: hexColor(0x0D0D0D),
+            row(pal, icon: "textformat.size", color: hexColor(0x7C6CF0),
                 title: "حجم خط الأذكار", sub: "بيكبّر نصوص الأذكار والسبحة") {
                 Text("\(Int(store.fontScale * 100))٪")
                     .zFont(16, .heavy).foregroundColor(pal.ink)
@@ -327,7 +467,23 @@ struct SettingsView: View {
             }
             .padding(16)
             .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(pal.card))
-            Text("اضغط مطولًا على الشاشة الرئيسية ← + ← اختر «زين» ← اختر الحجم ← إضافة. الويدجت بيوريك الصلاة القادمة ومواقيت اليوم من مدينتك المختارة.")
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("ذكر اليوم").zFont(11, .heavy).foregroundColor(store.accent)
+                    Text("سبحان الله وبحمده").zFont(14, .heavy).foregroundColor(pal.ink)
+                    Text("بيتبدل كل يوم").zFont(11, .semibold).foregroundColor(pal.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                .background(RoundedRectangle(cornerRadius: 20).fill(pal.bg))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("مواقيت اليوم").zFont(11, .heavy).foregroundColor(store.accent)
+                    Text(store.cityName).zFont(14, .heavy).foregroundColor(pal.ink)
+                    Text("الخمس صلوات").zFont(11, .semibold).foregroundColor(pal.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                .background(RoundedRectangle(cornerRadius: 20).fill(pal.bg))
+            }
+            Text("اضغط مطولًا على الشاشة الرئيسية ← + ← اختر «زين» ← اختر الحجم ← إضافة. فيه ويدجت صلاة قادمة وذكر يوم ومواقيت، وكمان لشاشة القفل. لو التوقيع شال مجموعة التطبيق، الويدجت هيرجع لمواقيت القاهرة الافتراضية.")
                 .zFont(13, .semibold).foregroundColor(pal.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -340,7 +496,7 @@ struct SettingsView: View {
                 Mascot(color: store.accent, eyeColor: .black, size: 56)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("زين").zFont(20, .heavy).foregroundColor(pal.ink)
-                    Text("الإصدار 4.4").zFont(13, .semibold).foregroundColor(pal.muted)
+                    Text("الإصدار " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")).zFont(13, .semibold).foregroundColor(pal.muted)
                 }
                 Spacer()
             }

@@ -1,27 +1,28 @@
 import SwiftUI
+import UIKit
 
 // Zain 4.0 — Adhkar / Tasbeeh / Times+Qibla (same preview system as Home).
 
 private enum ExtraAdhkar {
-    static let afterPrayer: [(String, Int)] = [
-        ("أَسْتَغْفِرُ اللَّهَ", 3),
-        ("اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ، تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ", 1),
-        ("لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، اللَّهُمَّ لَا مَانِعَ لِمَا أَعْطَيْتَ، وَلَا مُعْطِيَ لِمَا مَنَعْتَ، وَلَا يَنْفَعُ ذَا الْجَدِّ مِنْكَ الْجَدُّ", 1),
-        ("سُبْحَانَ اللَّهِ", 33),
-        ("الْحَمْدُ لِلَّهِ", 33),
-        ("اللَّهُ أَكْبَرُ", 33),
-        ("لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ", 1),
-        ("اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ", 1)
+    static let afterPrayer: [DhikrItem] = [
+        .init(text: "أَسْتَغْفِرُ اللَّهَ", count: 3, source: "حصن المسلم"),
+        .init(text: "اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ، تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ", count: 1, source: "حصن المسلم"),
+        .init(text: "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، اللَّهُمَّ لَا مَانِعَ لِمَا أَعْطَيْتَ، وَلَا مُعْطِيَ لِمَا مَنَعْتَ، وَلَا يَنْفَعُ ذَا الْجَدِّ مِنْكَ الْجَدُّ", count: 1, source: "حصن المسلم"),
+        .init(text: "سُبْحَانَ اللَّهِ", count: 33, source: "حصن المسلم"),
+        .init(text: "الْحَمْدُ لِلَّهِ", count: 33, source: "حصن المسلم"),
+        .init(text: "اللَّهُ أَكْبَرُ", count: 33, source: "حصن المسلم"),
+        .init(text: "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ", count: 1, source: "حصن المسلم"),
+        .init(text: "اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ", count: 1, source: "رواه أبو داود")
     ]
-    static let duas: [(String, Int)] = [
-        ("رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ", 1),
-        ("اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ", 3),
-        ("اللَّهُمَّ اغْفِرْ لِي ذَنْبِي كُلَّهُ، دِقَّهُ وَجِلَّهُ، وَأَوَّلَهُ وَآخِرَهُ، وَعَلَانِيَتَهُ وَسِرَّهُ", 1),
-        ("يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ", 3),
-        ("اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي", 3),
-        ("رَبِّ اشْرَحْ لِي صَدْرِي وَيَسِّرْ لِي أَمْرِي", 1),
-        ("اللَّهُمَّ لَا سَهْلَ إِلَّا مَا جَعَلْتَهُ سَهْلًا، وَأَنْتَ تَجْعَلُ الْحَزْنَ إِذَا شِئْتَ سَهْلًا", 1),
-        ("حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ", 7)
+    static let duas: [DhikrItem] = [
+        .init(text: "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ", count: 1, source: "حصن المسلم"),
+        .init(text: "اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ", count: 3, source: "حصن المسلم"),
+        .init(text: "اللَّهُمَّ اغْفِرْ لِي ذَنْبِي كُلَّهُ، دِقَّهُ وَجِلَّهُ، وَأَوَّلَهُ وَآخِرَهُ، وَعَلَانِيَتَهُ وَسِرَّهُ", count: 1, source: "حصن المسلم"),
+        .init(text: "يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ", count: 3, source: "حصن المسلم"),
+        .init(text: "اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي", count: 3, source: "حصن المسلم"),
+        .init(text: "رَبِّ اشْرَحْ لِي صَدْرِي وَيَسِّرْ لِي أَمْرِي", count: 1, source: "حصن المسلم"),
+        .init(text: "اللَّهُمَّ لَا سَهْلَ إِلَّا مَا جَعَلْتَهُ سَهْلًا، وَأَنْتَ تَجْعَلُ الْحَزْنَ إِذَا شِئْتَ سَهْلًا", count: 1, source: "حصن المسلم"),
+        .init(text: "حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ", count: 7, source: "آل عمران ١٧٣")
     ]
 }
 
@@ -29,14 +30,13 @@ private enum ExtraAdhkar {
 struct AdhkarView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) var scheme
-    @State private var counts: [Int: [Int]] = [:]
 
     private let cats: [(String, String)] = [
         ("الصباح", "sun.max.fill"), ("المساء", "moon.fill"),
         ("بعد الصلاة", "sparkles"), ("الأدعية", "heart.fill")
     ]
 
-    var items: [(String, Int)] {
+    var items: [DhikrItem] {
         switch store.adhkarCat {
         case 1: return AdhkarData.evening
         case 2: return ExtraAdhkar.afterPrayer
@@ -45,14 +45,10 @@ struct AdhkarView: View {
         }
     }
     var current: [Int] {
-        let saved = counts[store.adhkarCat] ?? []
-        return items.indices.map { $0 < saved.count ? saved[$0] : 0 }
+        items.indices.map { store.adhkarCount(cat: store.adhkarCat, index: $0) }
     }
-    var progress: Double {
-        let total = items.reduce(0) { $0 + $1.1 }
-        let done = zip(current, items).reduce(0) { $0 + min($1.0, $1.1.1) }
-        return total == 0 ? 0 : Double(done) / Double(total)
-    }
+    /// Equal weight per dhikr inside the category too.
+    var progress: Double { progressFor(cat: store.adhkarCat) }
 
     var body: some View {
         let pal = Palette.of(scheme)
@@ -82,7 +78,6 @@ struct AdhkarView: View {
                     withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
                         store.adhkarCat = idx
                     }
-                    store.adhkarProgress = progressFor(cat: idx)
                 } label: {
                     VStack(spacing: 5) {
                         Image(systemName: cat.1).font(.system(size: 18, weight: .bold))
@@ -99,17 +94,18 @@ struct AdhkarView: View {
     }
 
     func progressFor(cat: Int) -> Double {
-        let list: [(String, Int)]
+        let list: [DhikrItem]
         switch cat {
         case 1: list = AdhkarData.evening
         case 2: list = ExtraAdhkar.afterPrayer
         case 3: list = ExtraAdhkar.duas
         default: list = AdhkarData.morning
         }
-        let saved = counts[cat] ?? []
-        let total = list.reduce(0) { $0 + $1.1 }
-        let done = list.indices.reduce(0) { $0 + min($1 < saved.count ? saved[$1] : 0, list[$1].1) }
-        return total == 0 ? 0 : Double(done) / Double(total)
+        guard !list.isEmpty else { return 0 }
+        let sum = list.indices.reduce(0.0) {
+            $0 + min(Double(store.adhkarCount(cat: cat, index: $1)) / Double(max(list[$1].count, 1)), 1)
+        }
+        return sum / Double(list.count)
     }
 
     func progressCard(_ pal: Palette) -> some View {
@@ -136,9 +132,8 @@ struct AdhkarView: View {
             Button {
                 store.haptic()
                 withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
-                    counts[store.adhkarCat] = Array(repeating: 0, count: items.count)
+                    store.resetAdhkar(cat: store.adhkarCat)
                 }
-                store.adhkarProgress = 0
             } label: {
                 Label("إعادة من جديد", systemImage: "arrow.counterclockwise")
                     .zFont(14, .heavy).foregroundColor(.black)
@@ -152,27 +147,25 @@ struct AdhkarView: View {
         .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(pal.card))
     }
 
-    func dhikrCard(_ pal: Palette, idx: Int, item: (String, Int)) -> some View {
+    func dhikrCard(_ pal: Palette, idx: Int, item: DhikrItem) -> some View {
         let doneCount = current[idx]
-        let remaining = max(item.1 - doneCount, 0)
+        let remaining = max(item.count - doneCount, 0)
         let finished = remaining == 0
         return Button {
             guard !finished else { return }
             store.haptic()
-            var arr = current
-            arr[idx] += 1
+            let next = doneCount + 1
             withAnimation(store.motionOn ? .spring(response: 0.35, dampingFraction: 0.8) : nil) {
-                counts[store.adhkarCat] = arr
+                store.setAdhkarCount(cat: store.adhkarCat, index: idx, value: next)
             }
-            store.adhkarProgress = progressFor(cat: store.adhkarCat)
-            if arr[idx] >= item.1 { store.haptic(.medium) }
-            if store.adhkarProgress >= 1 {
+            if next >= item.count { store.haptic(.medium) }
+            if progress >= 1 {
                 store.showToast("أتممت أذكار \(cats[min(max(store.adhkarCat, 0), 3)].0) كلها — تقبل الله")
             }
         } label: {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 12) {
-                    Text(item.0)
+                    Text(item.text)
                         .font(.system(size: 19 * store.fontScale, weight: .semibold, design: .serif))
                         .foregroundColor(finished ? pal.muted : pal.ink)
                         .multilineTextAlignment(.leading).lineSpacing(6)
@@ -192,11 +185,40 @@ struct AdhkarView: View {
                         }
                     }
                 }
+                HStack(spacing: 8) {
+                    Text(item.source).zFont(11.5, .bold).foregroundColor(pal.muted)
+                    Spacer()
+                    if doneCount > 0 {
+                        Button {
+                            store.haptic()
+                            store.setAdhkarCount(cat: store.adhkarCat, index: idx,
+                                                 value: doneCount - 1)
+                        } label: {
+                            Label("تراجع", systemImage: "arrow.uturn.backward")
+                                .zFont(12, .heavy).foregroundColor(pal.ink)
+                                .padding(.horizontal, 12).padding(.vertical, 7)
+                                .background(Capsule().fill(pal.bg))
+                        }
+                        .buttonStyle(Pressable())
+                    }
+                    Button {
+                        UIPasteboard.general.string = item.text
+                        store.haptic()
+                        store.showToast("اتنسخ الذكر")
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                            .font(.system(size: 13, weight: .bold)).foregroundColor(pal.ink)
+                            .frame(width: 34, height: 34)
+                            .background(Circle().fill(pal.bg))
+                    }
+                    .buttonStyle(Pressable())
+                    .accessibilityLabel("نسخ الذكر")
+                }
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(pal.bg)
                         Capsule().fill(store.accent)
-                            .frame(width: geo.size.width * min(Double(doneCount) / Double(max(item.1, 1)), 1))
+                            .frame(width: geo.size.width * min(Double(doneCount) / Double(max(item.count, 1)), 1))
                     }
                 }
                 .frame(height: 7)
@@ -216,8 +238,10 @@ struct AdhkarView: View {
 struct TasbeehView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) var scheme
-    @State private var count = 0
     @State private var bursting = false
+    @State private var showCustomTarget = false
+    @State private var customTarget = 33
+    var count: Int { store.tasbeehCount }
     @State private var burstProgress = 0.0
 
     var phrase: String {
@@ -251,7 +275,7 @@ struct TasbeehView: View {
                         store.haptic()
                         withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
                             store.tasbeehPhrase = idx
-                            count = 0
+                            store.tasbeehCount = 0
                         }
                     } label: {
                         Text(p).zFont(15, .bold)
@@ -273,7 +297,7 @@ struct TasbeehView: View {
             ZStack {
                 if bursting && store.motionFull {
                     ForEach(0..<18, id: \.self) { i in
-                        let radius = 130 + 58 * burstProgress
+                        let radius = 118 + 34 * burstProgress
                         Circle()
                             .fill(i % 3 == 0 ? store.accent
                                   : (i % 3 == 1 ? hexColor(0xFF8A3D) : hexColor(0x93C5FD)))
@@ -315,21 +339,16 @@ struct TasbeehView: View {
 
     func tap() {
         store.haptic()
-        let today = Store.dayKey()
-        if store.tasbeehDay != today {
-            store.tasbeehDay = today
-            store.tasbeehTotal = 0
-            store.tasbeehRounds = 0
-        }
+        store.rolloverIfNeeded()
         withAnimation(store.motionOn ? .spring(response: 0.3, dampingFraction: 0.65) : nil) {
-            count += 1
+            store.tasbeehCount += 1
         }
         store.tasbeehTotal += 1
         if count >= store.tasbeehTarget {
             store.tasbeehRounds += 1
             store.haptic(.heavy)
             store.showToast("أتممت جولة كاملة من \(phrase)")
-            count = 0
+            store.tasbeehCount = 0
             if store.motionFull {
                 burstProgress = 0
                 bursting = true
@@ -342,36 +361,80 @@ struct TasbeehView: View {
     }
 
     func targetsRow(_ pal: Palette) -> some View {
-        HStack(spacing: 10) {
-            ForEach([33, 100, 500], id: \.self) { target in
-                let selected = store.tasbeehTarget == target
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                ForEach([33, 99, 100, 500], id: \.self) { target in
+                    let selected = store.tasbeehTarget == target
+                    Button {
+                        store.haptic()
+                        withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
+                            store.tasbeehTarget = target
+                            if count > target { store.tasbeehCount = 0 }
+                        }
+                    } label: {
+                        Text("\(target)").zFont(17, .heavy)
+                            .foregroundColor(selected ? .black : pal.ink)
+                            .frame(maxWidth: .infinity).padding(.vertical, 14)
+                            .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .fill(selected ? store.accent : pal.tile))
+                    }
+                    .buttonStyle(Pressable())
+                }
+            }
+            HStack(spacing: 10) {
+                Button {
+                    store.haptic()
+                    customTarget = store.tasbeehTarget
+                    showCustomTarget = true
+                } label: {
+                    Label("هدف مخصص: \(store.tasbeehTarget)", systemImage: "slider.horizontal.3")
+                        .zFont(15, .heavy).foregroundColor(pal.ink)
+                        .frame(maxWidth: .infinity).padding(.vertical, 14)
+                        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(pal.tile))
+                }
+                .buttonStyle(Pressable())
                 Button {
                     store.haptic()
                     withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
-                        store.tasbeehTarget = target
-                        if count > target { count = 0 }
+                        store.tasbeehCount = 0
                     }
                 } label: {
-                    Text("\(target)").zFont(17, .heavy)
-                        .foregroundColor(selected ? .black : pal.ink)
+                    Label("تصفير", systemImage: "arrow.counterclockwise")
+                        .zFont(15, .heavy).foregroundColor(pal.ink)
                         .frame(maxWidth: .infinity).padding(.vertical, 14)
-                        .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .fill(selected ? store.accent : pal.tile))
+                        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(pal.tile))
                 }
                 .buttonStyle(Pressable())
             }
-            Button {
-                store.haptic()
-                withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
-                    count = 0
+        }
+        .sheet(isPresented: $showCustomTarget) {
+            VStack(spacing: 20) {
+                Text("هدف مخصص").zFont(24, .heavy)
+                Text("\(customTarget)").font(.system(size: 54, weight: .heavy, design: .rounded))
+                Stepper("الهدف", value: $customTarget, in: 1...10000, step: 1)
+                    .labelsHidden()
+                HStack(spacing: 10) {
+                    ForEach([10, 50, 200, 1000], id: \.self) { value in
+                        Button("\(value)") { customTarget = value }
+                            .zFont(15, .heavy)
+                            .frame(maxWidth: .infinity).padding(.vertical, 12)
+                            .background(Capsule().fill(pal.tile))
+                    }
                 }
-            } label: {
-                Label("تصفير", systemImage: "arrow.counterclockwise")
-                    .zFont(15, .heavy).foregroundColor(pal.ink)
-                    .frame(maxWidth: .infinity).padding(.vertical, 14)
-                    .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(pal.tile))
+                Button("حفظ الهدف") {
+                    store.tasbeehTarget = customTarget
+                    if count > customTarget { store.tasbeehCount = 0 }
+                    showCustomTarget = false
+                    store.haptic()
+                }
+                .zFont(17, .heavy).foregroundColor(.black)
+                .frame(maxWidth: .infinity).padding(.vertical, 15)
+                .background(Capsule().fill(store.accent))
+                .buttonStyle(Pressable())
             }
-            .buttonStyle(Pressable())
+            .padding(24)
+            .environment(\.layoutDirection, .rightToLeft)
+            .presentationDetents([.medium])
         }
     }
 
@@ -398,9 +461,22 @@ struct TimesView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) var scheme
     @StateObject private var location = LocationHelper()
-    @State private var sway = false
+    @State private var wasAligned = false
 
-    var bearing: Double { store.calculator.qiblaBearing }
+    var effectiveCalculator: PrayerCalculator {
+        if store.useCurrentLocation, let coordinate = location.coordinate {
+            return PrayerCalculator(latitude: coordinate.latitude,
+                                    longitude: coordinate.longitude,
+                                    method: store.method, madhab: store.madhab,
+                                    timeZone: .current,
+                                    minuteAdjustment: store.minuteAdjustment)
+        }
+        return store.calculator
+    }
+    var bearing: Double { effectiveCalculator.qiblaBearing }
+    var sourceName: String {
+        store.useCurrentLocation && location.coordinate != nil ? "موقعك الحالي" : store.cityName
+    }
     var heading: Double { location.heading }
     var diff: Double {
         var d = abs(bearing - heading).truncatingRemainder(dividingBy: 360)
@@ -425,22 +501,28 @@ struct TimesView: View {
             compass(pal).blurFade(3)
             qiblaInfo(pal).blurFade(4)
         }
-        .onAppear {
-            location.startHeading()
-            if store.motionFull {
-                withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) {
-                    sway = true
-                }
-            }
+        .onAppear { location.startHeading() }
+        .onDisappear { location.stopHeading() }
+        .onChange(of: aligned) { _, nowAligned in
+            if nowAligned && !wasAligned { store.haptic(.medium) }
+            wasAligned = nowAligned
         }
-        .onDisappear {
-            location.stopHeading()
-            sway = false
-        }
+        .onChange(of: location.coordinate?.latitude) { _, _ in syncCurrentLocation() }
+        .onChange(of: location.coordinate?.longitude) { _, _ in syncCurrentLocation() }
+    }
+
+    func syncCurrentLocation() {
+        guard store.useCurrentLocation, let coordinate = location.coordinate else { return }
+        let moved = abs(store.latitude - coordinate.latitude) > 0.01
+            || abs(store.longitude - coordinate.longitude) > 0.01
+        store.latitude = coordinate.latitude
+        store.longitude = coordinate.longitude
+        store.cityName = "موقعي الحالي"
+        if moved { store.applySettingsChange() } else { store.syncShared() }
     }
 
     func timesCard(_ pal: Palette) -> some View {
-        let today = store.calculator.times(on: Date())
+        let today = store.prayerTimes(on: Date())
         let next = store.calculator.nextAndPrevious(at: Date()).next.0
         return VStack(spacing: 0) {
             ForEach(Array(today.ordered.enumerated()), id: \.element.prayer) { idx, item in
@@ -494,16 +576,20 @@ struct TimesView: View {
 
     func bellTap(_ prayer: Prayer) {
         let turningOn = !store.bellOn(prayer) || !store.notifPrayer
-        if turningOn && !store.notifPrayer {
-            store.notifPrayer = true
-            if !store.bellOn(prayer) { store.toggleBell(prayer) }
-            Notifications.requestAndReschedule(store: store)
-            store.showToast("تنبيه صلاة \(prayer.name) شغال")
+        if turningOn {
+            Notifications.requestAndReschedule(store: store) { granted in
+                guard granted else {
+                    store.showToast("إذن الإشعارات مقفول — فعّله من إعدادات الجهاز")
+                    return
+                }
+                store.notifPrayer = true
+                if !store.bellOn(prayer) { store.toggleBell(prayer) }
+                Notifications.reschedule(store: store)
+                store.showToast("تنبيه صلاة \(prayer.name) شغال")
+            }
         } else {
             store.toggleBell(prayer)
-            store.showToast(store.bellOn(prayer)
-                            ? "تنبيه صلاة \(prayer.name) شغال"
-                            : "تنبيه صلاة \(prayer.name) مقفول")
+            store.showToast("تنبيه صلاة \(prayer.name) مقفول")
         }
     }
 
@@ -512,18 +598,35 @@ struct TimesView: View {
             Spacer()
             ZStack {
                 Circle().fill(pal.card).frame(width: 320, height: 320)
-                ForEach(0..<72, id: \.self) { i in
-                    Capsule()
-                        .fill(i % 18 == 0 ? store.accent : Color.white.opacity(0.35))
-                        .frame(width: i % 18 == 0 ? 3 : 2, height: i % 6 == 0 ? 16 : 9)
-                        .offset(y: -142)
-                        .rotationEffect(.degrees(Double(i) * 5 - heading))
+                    .overlay(Circle().stroke(pal.line, lineWidth: 1))
+                // One Canvas layer for all 72 ticks, rotated as a whole.
+                Canvas { context, size in
+                    let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                    for i in 0..<72 {
+                        let angle = Double(i) * 5 * .pi / 180
+                        let outer = 150.0
+                        let length = i % 6 == 0 ? 16.0 : 9.0
+                        let inner = outer - length
+                        var path = Path()
+                        path.move(to: CGPoint(x: center.x + sin(angle) * inner,
+                                              y: center.y - cos(angle) * inner))
+                        path.addLine(to: CGPoint(x: center.x + sin(angle) * outer,
+                                                 y: center.y - cos(angle) * outer))
+                        context.stroke(path,
+                                       with: .color(i % 18 == 0 ? store.accent
+                                                    : Color.white.opacity(0.35)),
+                                       lineWidth: i % 18 == 0 ? 3 : 2)
+                    }
                 }
+                .frame(width: 320, height: 320)
+                .rotationEffect(.degrees(-heading))
                 ForEach(Array(["ش", "ق", "ج", "غ"].enumerated()), id: \.offset) { idx, label in
+                    let angle = Double(idx) * 90 - heading
                     Text(label).zFont(17, .heavy)
                         .foregroundColor(idx == 0 ? store.accent : .white.opacity(0.55))
+                        .rotationEffect(.degrees(-angle))
                         .offset(y: -112)
-                        .rotationEffect(.degrees(Double(idx) * 90 - heading))
+                        .rotationEffect(.degrees(angle))
                 }
                 VStack(spacing: 2) {
                     Image(systemName: "cube.fill").font(.system(size: 26))
@@ -531,6 +634,7 @@ struct TimesView: View {
                     Text("الكعبة").zFont(11, .heavy)
                         .foregroundColor(aligned ? hexColor(0x2FD08C) : store.accent)
                 }
+                .rotationEffect(.degrees(-(bearing - heading)))
                 .offset(y: -84)
                 .rotationEffect(.degrees(bearing - heading))
                 Image(systemName: "location.north.fill")
@@ -542,9 +646,10 @@ struct TimesView: View {
                 Circle().fill(.white).frame(width: 14, height: 14)
                     .overlay(Circle().stroke(store.accent, lineWidth: 3))
             }
-            .offset(x: sway && store.motionFull ? 4 : -4)
             Spacer()
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(aligned ? "باتجاه القبلة" : "القبلة على درجة \(Int(bearing.rounded()))")
     }
 
     func qiblaInfo(_ pal: Palette) -> some View {
@@ -563,8 +668,22 @@ struct TimesView: View {
                     value: "\(Int(bearing.rounded()))° · \(compassDirectionName(bearing))")
             infoRow(pal, label: "اتجاه جهازك دلوقتي",
                     value: "\(Int(heading.rounded()))° · \(compassDirectionName(heading))")
-            infoRow(pal, label: "المسافة للكعبة من \(store.cityName)",
-                    value: "\(Int(store.calculator.distanceToKaabaKm.rounded())) كم")
+            infoRow(pal, label: "المسافة للكعبة من \(sourceName)",
+                    value: "\(Int(effectiveCalculator.distanceToKaabaKm.rounded())) كم")
+            if !store.useCurrentLocation {
+                Button {
+                    store.useCurrentLocation = true
+                    location.requestPermission()
+                    syncCurrentLocation()
+                    store.showToast("القبلة والمواقيت من موقعك الحالي")
+                } label: {
+                    Label("استخدم موقعي الحالي", systemImage: "location.fill")
+                        .zFont(15, .heavy).foregroundColor(.black)
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                        .background(Capsule().fill(store.accent))
+                }
+                .buttonStyle(Pressable())
+            }
             if location.denied || location.needsPermission {
                 Text(location.denied
                      ? "إذن الموقع مقفول — فعّله من إعدادات الجهاز عشان البوصلة تتحرك معاك. الدرجة اللي فوق محسوبة من مدينتك المختارة."

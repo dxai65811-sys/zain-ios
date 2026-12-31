@@ -108,6 +108,22 @@ enum CalculationMethod: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// Official per-prayer minute adjustments some authorities publish
+    /// on top of the angles (filled from documented values only).
+    var minuteAdjustments: [Prayer: Int] {
+        // Documented library presets (Adhan/Batoul), not a claim of a
+        // minute-perfect official table: Diyanet temkin for Turkey and
+        // the fitted Habous preset for Morocco. Local mosque tables win.
+        switch self {
+        case .turkey: return [.sunrise: -7, .dhuhr: 5, .asr: 4, .maghrib: 7]
+        case .morocco: return [.sunrise: -3, .dhuhr: 5, .maghrib: 5]
+        case .dubai: return [.sunrise: -3, .dhuhr: 3, .asr: 3, .maghrib: 3]
+        case .muslimWorldLeague, .karachi, .isna, .malaysia, .indonesia:
+            return [.dhuhr: 1]
+        default: return [:]
+        }
+    }
+
     /// دقائق بعد المغرب للعشاء في الطرق التي تستخدم مدة ثابتة.
     var ishaMinutesAfterMaghrib: Double {
         switch self {
@@ -199,6 +215,27 @@ struct CityPreset: Identifiable, Hashable, Codable {
             return "Europe/Istanbul"
         case "لندن":
             return "Europe/London"
+        case "الخرطوم": return "Africa/Khartoum"
+        case "طرابلس": return "Africa/Tripoli"
+        case "تونس": return "Africa/Tunis"
+        case "الجزائر": return "Africa/Algiers"
+        case "الرباط", "الدار البيضاء": return "Africa/Casablanca"
+        case "بيروت": return "Asia/Beirut"
+        case "دمشق": return "Asia/Damascus"
+        case "بغداد": return "Asia/Baghdad"
+        case "صنعاء": return "Asia/Aden"
+        case "مسقط": return "Asia/Muscat"
+        case "المنامة": return "Asia/Bahrain"
+        case "أنقرة": return "Europe/Istanbul"
+        case "برلين": return "Europe/Berlin"
+        case "باريس": return "Europe/Paris"
+        case "روما": return "Europe/Rome"
+        case "مدريد": return "Europe/Madrid"
+        case "نيويورك": return "America/New_York"
+        case "تورونتو": return "America/Toronto"
+        case "كوالالمبور": return "Asia/Kuala_Lumpur"
+        case "جاكرتا": return "Asia/Jakarta"
+        case "كراتشي": return "Asia/Karachi"
         case "موقعي الحالي":
             return TimeZone.current.identifier
         default: // Egyptian presets and any unknown name
@@ -230,7 +267,42 @@ struct CityPreset: Identifiable, Hashable, Codable {
         CityPreset(name: "الكويت", latitude: 29.3759, longitude: 47.9774, timeZoneID: "Asia/Kuwait"),
         CityPreset(name: "الدوحة", latitude: 25.2854, longitude: 51.5310, timeZoneID: "Asia/Qatar"),
         CityPreset(name: "عمّان", latitude: 31.9454, longitude: 35.9284, timeZoneID: "Asia/Amman"),
-        CityPreset(name: "القدس", latitude: 31.7683, longitude: 35.2137, timeZoneID: "Asia/Jerusalem")
+        CityPreset(name: "القدس", latitude: 31.7683, longitude: 35.2137, timeZoneID: "Asia/Jerusalem"),
+        CityPreset(name: "بورسعيد", latitude: 31.2653, longitude: 32.3019, timeZoneID: "Africa/Cairo"),
+        CityPreset(name: "السويس", latitude: 29.9668, longitude: 32.5498, timeZoneID: "Africa/Cairo"),
+        CityPreset(name: "المنيا", latitude: 28.1099, longitude: 30.7503, timeZoneID: "Africa/Cairo"),
+        CityPreset(name: "سوهاج", latitude: 26.5570, longitude: 31.6948, timeZoneID: "Africa/Cairo"),
+        CityPreset(name: "قنا", latitude: 26.1642, longitude: 32.7267, timeZoneID: "Africa/Cairo"),
+        CityPreset(name: "الفيوم", latitude: 29.3084, longitude: 30.8428, timeZoneID: "Africa/Cairo"),
+        CityPreset(name: "بني سويف", latitude: 29.0661, longitude: 31.0994, timeZoneID: "Africa/Cairo"),
+        CityPreset(name: "الزقازيق", latitude: 30.5877, longitude: 31.5020, timeZoneID: "Africa/Cairo"),
+        CityPreset(name: "الطائف", latitude: 21.2703, longitude: 40.4158, timeZoneID: "Asia/Riyadh"),
+        CityPreset(name: "الدمام", latitude: 26.4207, longitude: 50.0888, timeZoneID: "Asia/Riyadh"),
+        CityPreset(name: "الشارقة", latitude: 25.3463, longitude: 55.4209, timeZoneID: "Asia/Dubai"),
+        CityPreset(name: "الخرطوم", latitude: 15.5007, longitude: 32.5599, timeZoneID: "Africa/Khartoum"),
+        CityPreset(name: "طرابلس", latitude: 32.8966, longitude: 13.1930, timeZoneID: "Africa/Tripoli"),
+        CityPreset(name: "تونس", latitude: 36.8065, longitude: 10.1815, timeZoneID: "Africa/Tunis"),
+        CityPreset(name: "الجزائر", latitude: 36.7538, longitude: 3.0588, timeZoneID: "Africa/Algiers"),
+        CityPreset(name: "الرباط", latitude: 34.0209, longitude: -6.8416, timeZoneID: "Africa/Casablanca"),
+        CityPreset(name: "الدار البيضاء", latitude: 33.5731, longitude: -7.5898, timeZoneID: "Africa/Casablanca"),
+        CityPreset(name: "بيروت", latitude: 33.8938, longitude: 35.5016, timeZoneID: "Asia/Beirut"),
+        CityPreset(name: "دمشق", latitude: 33.5138, longitude: 36.2765, timeZoneID: "Asia/Damascus"),
+        CityPreset(name: "بغداد", latitude: 33.3152, longitude: 44.3661, timeZoneID: "Asia/Baghdad"),
+        CityPreset(name: "صنعاء", latitude: 15.3694, longitude: 44.1910, timeZoneID: "Asia/Aden"),
+        CityPreset(name: "مسقط", latitude: 23.5880, longitude: 58.3829, timeZoneID: "Asia/Muscat"),
+        CityPreset(name: "المنامة", latitude: 26.2285, longitude: 50.5860, timeZoneID: "Asia/Bahrain"),
+        CityPreset(name: "إسطنبول", latitude: 41.0082, longitude: 28.9784, timeZoneID: "Europe/Istanbul"),
+        CityPreset(name: "أنقرة", latitude: 39.9334, longitude: 32.8597, timeZoneID: "Europe/Istanbul"),
+        CityPreset(name: "لندن", latitude: 51.5074, longitude: -0.1278, timeZoneID: "Europe/London"),
+        CityPreset(name: "برلين", latitude: 52.5200, longitude: 13.4050, timeZoneID: "Europe/Berlin"),
+        CityPreset(name: "باريس", latitude: 48.8566, longitude: 2.3522, timeZoneID: "Europe/Paris"),
+        CityPreset(name: "روما", latitude: 41.9028, longitude: 12.4964, timeZoneID: "Europe/Rome"),
+        CityPreset(name: "مدريد", latitude: 40.4168, longitude: -3.7038, timeZoneID: "Europe/Madrid"),
+        CityPreset(name: "نيويورك", latitude: 40.7128, longitude: -74.0060, timeZoneID: "America/New_York"),
+        CityPreset(name: "تورونتو", latitude: 43.6532, longitude: -79.3832, timeZoneID: "America/Toronto"),
+        CityPreset(name: "كوالالمبور", latitude: 3.1390, longitude: 101.6869, timeZoneID: "Asia/Kuala_Lumpur"),
+        CityPreset(name: "جاكرتا", latitude: -6.2088, longitude: 106.8456, timeZoneID: "Asia/Jakarta"),
+        CityPreset(name: "كراتشي", latitude: 24.8608, longitude: 67.0011, timeZoneID: "Asia/Karachi")
     ]
 }
 
@@ -249,6 +321,10 @@ enum SharedStore {
         static let method = "zain.method"
         static let madhab = "zain.madhab"
         static let timeZoneID = "zain.timeZoneID"
+        static let minuteAdjustment = "zain.minuteAdjustment"
+        static let accentRed = "zain.accentRed"
+        static let accentGreen = "zain.accentGreen"
+        static let accentBlue = "zain.accentBlue"
     }
 
     static func saveLocation(latitude: Double, longitude: Double, cityName: String,
@@ -277,6 +353,15 @@ enum SharedStore {
         CalculationMethod(rawValue: defaults.string(forKey: Key.method) ?? "") ?? .egyptian
     }
 
+    static var savedMinuteAdjustment: Int {
+        defaults.integer(forKey: Key.minuteAdjustment)
+    }
+    static var savedAccent: (Double, Double, Double) {
+        let r = defaults.object(forKey: Key.accentRed) as? Double ?? 205/255
+        let g = defaults.object(forKey: Key.accentGreen) as? Double ?? 234/255
+        let b = defaults.object(forKey: Key.accentBlue) as? Double ?? 58/255
+        return (r, g, b)
+    }
     static var savedMadhab: AsrMadhab {
         AsrMadhab(rawValue: defaults.string(forKey: Key.madhab) ?? "") ?? .standard
     }

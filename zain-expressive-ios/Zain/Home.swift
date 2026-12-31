@@ -25,7 +25,28 @@ struct HomeView: View {
         ("وَقُل رَّبِّ زِدْنِي عِلْمًا", "سورة طه · ١١٤"),
         ("إِنَّ اللَّهَ مَعَ الصَّابِرِينَ", "سورة البقرة · ١٥٣"),
         ("وَمَن يَتَّقِ اللَّهَ يَجْعَل لَّهُ مَخْرَجًا", "سورة الطلاق · ٢"),
-        ("فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ", "سورة البقرة · ١٥٢")
+        ("فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ", "سورة البقرة · ١٥٢"),
+        ("وَقُل رَّبِّ اشْرَحْ لِي صَدْرِي ۝ وَيَسِّرْ لِي أَمْرِي", "سورة طه · ٢٥-٢٦"),
+        ("إِنَّ اللَّهَ وَمَلَائِكَتَهُ يُصَلُّونَ عَلَى النَّبِيِّ", "سورة الأحزاب · ٥٦"),
+        ("وَمَن يَتَّقِ اللَّهَ يَجْعَل لَّهُ مَخْرَجًا ۝ وَيَرْزُقْهُ مِنْ حَيْثُ لَا يَحْتَسِبُ", "سورة الطلاق · ٢-٣"),
+        ("رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ", "سورة البقرة · ٢٠١"),
+        ("لَا يُكَلِّفُ اللَّهُ نَفْسًا إِلَّا وُسْعَهَا", "سورة البقرة · ٢٨٦"),
+        ("إِنَّمَا الْمُؤْمِنُونَ إِخْوَةٌ فَأَصْلِحُوا بَيْنَ أَخَوَيْكُمْ", "سورة الحجرات · ١٠"),
+        ("وَقُلِ اعْمَلُوا فَسَيَرَى اللَّهُ عَمَلَكُمْ وَرَسُولُهُ وَالْمُؤْمِنُونَ", "سورة التوبة · ١٠٥"),
+        ("أَلَمْ يَأْنِ لِلَّذِينَ آمَنُوا أَن تَخْشَعَ قُلُوبُهُمْ لِذِكْرِ اللَّهِ", "سورة الحديد · ١٦"),
+        ("يَا أَيُّهَا الَّذِينَ آمَنُوا اسْتَعِينُوا بِالصَّبْرِ وَالصَّلَاةِ ۚ إِنَّ اللَّهَ مَعَ الصَّابِرِينَ", "سورة البقرة · ١٥٣"),
+        ("وَالضُّحَىٰ ۝ وَاللَّيْلِ إِذَا سَجَىٰ ۝ مَا وَدَّعَكَ رَبُّكَ وَمَا قَلَىٰ", "سورة الضحى · ١-٣"),
+        ("إِنَّ رَبَّكَ لَبِالْمِرْصَادِ", "سورة الفجر · ١٤"),
+        ("فَإِنَّ مَعَ الْعُسْرِ يُسْرًا", "سورة الشرح · ٥"),
+        ("وَلَسَوْفَ يُعْطِيكَ رَبُّكَ فَتَرْضَىٰ", "سورة الضحى · ٥"),
+        ("قُلْ يَا عِبَادِيَ الَّذِينَ أَسْرَفُوا عَلَىٰ أَنفُسِهِمْ لَا تَقْنَطُوا مِن رَّحْمَةِ اللَّهِ", "سورة الزمر · ٥٣"),
+        ("إِنَّ اللَّهَ يُحِبُّ الْمُحْسِنِينَ", "سورة البقرة · ١٩٥"),
+        ("وَمَا تَوْفِيقِي إِلَّا بِاللَّهِ ۚ عَلَيْهِ تَوَكَّلْتُ وَإِلَيْهِ أُنِيبُ", "سورة هود · ٨٨"),
+        ("رَبِّ زِدْنِي عِلْمًا", "سورة طه · ١١٤"),
+        ("إِنَّ اللَّهَ مَعَ الَّذِينَ اتَّقَوا وَّالَّذِينَ هُم مُّحْسِنُونَ", "سورة النحل · ١٢٨"),
+        ("وَقُل رَّبِّ ارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا", "سورة الإسراء · ٢٤"),
+        ("أَلَا إِنَّ أَوْلِيَاءَ اللَّهِ لَا خَوْفٌ عَلَيْهِمْ وَلَا هُمْ يَحْزَنُونَ", "سورة يونس · ٦٢"),
+        ("وَنَحْنُ أَقْرَبُ إِلَيْهِ مِنْ حَبْلِ الْوَرِيدِ", "سورة ق · ١٦")
     ]
 
     var body: some View {
@@ -56,10 +77,15 @@ struct HomeView: View {
         ZStack {
             Text("زين").zFont(24, .heavy).foregroundColor(pal.ink)
             HStack(spacing: 10) {
-                ZStack {
-                    Circle().fill(hexColor(0xFF8A3D)).frame(width: 46, height: 46)
-                    Text("ع").zFont(21, .heavy).foregroundColor(.white)
+                Button { store.go(4) } label: {
+                    ZStack {
+                        Circle().fill(store.accent).frame(width: 46, height: 46)
+                        Text(String(store.profileName.prefix(1)))
+                            .zFont(21, .heavy).foregroundColor(.black)
+                    }
                 }
+                .buttonStyle(Pressable())
+                .accessibilityLabel("الملف والإعدادات")
                 Spacer()
                 Button { store.haptic(); showCalendar = true } label: {
                     ZStack {
@@ -76,29 +102,45 @@ struct HomeView: View {
                             }
                         }
                     }
-                    .accessibilityLabel("التقويم")
                 }
                 .buttonStyle(Pressable())
+                .accessibilityLabel("التقويم")
                 .sheet(isPresented: $showCalendar) {
                     CalendarSheet().environmentObject(store)
                 }
-                Button {
-                    store.haptic()
-                    store.notifPrayer.toggle()
-                    if store.notifPrayer {
-                        Notifications.requestAndReschedule(store: store)
-                        store.showToast("تنبيه الأذان شغال")
-                    } else {
-                        Notifications.reschedule(store: store)
-                        store.showToast("تنبيه الأذان مقفول")
-                    }
-                } label: {
-                    Image(systemName: store.notifPrayer ? "bell.fill" : "bell.slash.fill")
+                Button { togglePrayerNotifications() } label: {
+                    Image(systemName: bellIcon)
                         .font(.system(size: 19, weight: .bold)).foregroundColor(.black)
                         .frame(width: 46, height: 46)
-                        .background(Circle().fill(hexColor(0x93C5FD)))
+                        .background(Circle().fill(store.accent))
+                        .opacity(store.notifPrayer && store.notifAuthorized != false ? 1 : 0.55)
                 }
                 .buttonStyle(Pressable())
+                .accessibilityLabel(store.notifPrayer ? "تنبيه الأذان شغال" : "تنبيه الأذان مقفول")
+            }
+        }
+    }
+
+    var bellIcon: String {
+        store.notifPrayer && store.notifAuthorized != false ? "bell.fill" : "bell.slash.fill"
+    }
+
+    func togglePrayerNotifications() {
+        store.haptic()
+        if store.notifPrayer {
+            store.notifPrayer = false
+            Notifications.reschedule(store: store)
+            store.showToast("تنبيه الأذان مقفول")
+        } else {
+            Notifications.requestAndReschedule(store: store) { granted in
+                if granted {
+                    store.notifPrayer = true
+                    Notifications.reschedule(store: store)
+                    store.showToast("تنبيه الأذان شغال")
+                } else {
+                    store.notifPrayer = false
+                    store.showToast("إذن الإشعارات مقفول — فعّله من إعدادات الجهاز")
+                }
             }
         }
     }
@@ -132,11 +174,11 @@ struct HomeView: View {
 
     // MARK: - Next prayer black card
     func nextPrayerCard(_ pal: Palette) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(.periodic(from: .now, by: 60)) { context in
             let now = context.date
             let pair = store.calculator.nextAndPrevious(at: now)
             let next = pair.next
-            let prevTime = pair.previous?.1 ?? now.addingTimeInterval(-3600)
+            let prevTime = pair.previous?.1 ?? now
             let total = max(next.1.timeIntervalSince(prevTime), 1)
             let passed = min(max(now.timeIntervalSince(prevTime) / total, 0), 1)
             VStack(alignment: .leading, spacing: 16) {
@@ -151,19 +193,33 @@ struct HomeView: View {
                 }
                 HStack(spacing: 8) {
                     ForEach(Prayer.allCases.filter { $0.isPrayer }) { prayer in
-                        VStack(spacing: 5) {
-                            ZStack {
-                                Circle()
-                                    .fill(prayer == next.0 ? store.accent : Color.white.opacity(0.12))
-                                    .frame(width: 46, height: 46)
-                                Image(systemName: prayer.systemImage)
-                                    .font(.system(size: 19, weight: .bold))
-                                    .foregroundColor(prayer == next.0 ? .black : .white)
+                        let done = store.donePrayers.contains(prayer.rawValue)
+                        Button {
+                            let time = store.prayerTimes(on: now).time(for: prayer)
+                            if time > now && !done {
+                                store.showToast("لسه وقت \(prayer.name) مجاش")
+                            } else {
+                                store.toggleDone(prayer)
                             }
-                            Text(prayer.name).zFont(11, .bold)
-                                .foregroundColor(prayer == next.0 ? store.accent : .white.opacity(0.6))
+                        } label: {
+                            VStack(spacing: 5) {
+                                ZStack {
+                                    Circle()
+                                        .fill(prayer == next.0 ? store.accent
+                                              : done ? Color.white.opacity(0.28)
+                                              : Color.white.opacity(0.12))
+                                        .frame(width: 46, height: 46)
+                                    Image(systemName: done ? "checkmark" : prayer.systemImage)
+                                        .font(.system(size: 19, weight: .bold))
+                                        .foregroundColor(prayer == next.0 ? .black : .white)
+                                }
+                                Text(prayer.name).zFont(11, .bold)
+                                    .foregroundColor(prayer == next.0 ? store.accent : .white.opacity(0.6))
+                            }
+                            .frame(maxWidth: .infinity)
                         }
-                        .frame(maxWidth: .infinity)
+                        .buttonStyle(Pressable())
+                        .accessibilityLabel(done ? "\(prayer.name) مكتملة" : "تعليم \(prayer.name) مكتملة")
                     }
                 }
                 GeometryReader { geo in
@@ -175,10 +231,12 @@ struct HomeView: View {
                 }
                 .frame(height: 9)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(countdownText(next.1.timeIntervalSince(now)))
-                        .font(.system(size: 44, weight: .heavy, design: .rounded))
-                        .foregroundColor(.white)
-                        .environment(\.layoutDirection, .leftToRight)
+                    TimelineView(.periodic(from: .now, by: 1)) { tick in
+                        Text(countdownText(next.1.timeIntervalSince(tick.date)))
+                            .font(.system(size: 44, weight: .heavy, design: .rounded))
+                            .foregroundColor(.white)
+                            .environment(\.layoutDirection, .leftToRight)
+                    }
                     Text("متبقّي على الأذان").zFont(13, .semibold)
                         .foregroundColor(.white.opacity(0.6))
                 }
@@ -327,8 +385,9 @@ struct HomeView: View {
 
     // MARK: - Widget card
     func widgetCard(_ pal: Palette) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(.periodic(from: .now, by: 60)) { context in
             let next = store.calculator.nextAndPrevious(at: context.date).next
+            Button { store.go(4) } label: {
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("ويدجت زين").zFont(12, .heavy).foregroundColor(store.accent)
@@ -338,7 +397,7 @@ struct HomeView: View {
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(countdownText(next.1.timeIntervalSince(context.date)))
+                    Text(next.1, style: .relative)
                         .font(.system(size: 26, weight: .heavy, design: .rounded))
                         .foregroundColor(store.accent)
                         .environment(\.layoutDirection, .leftToRight)
@@ -349,15 +408,20 @@ struct HomeView: View {
             .padding(20)
             .frame(maxWidth: .infinity)
             .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(pal.card))
+            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .stroke(pal.line, lineWidth: 1))
+            }
+            .buttonStyle(Pressable())
+            .accessibilityLabel("ويدجت زين — طريقة الإضافة في الإعدادات")
         }
     }
 
     // MARK: - Today's tasks
     func tasksCard(_ pal: Palette) -> some View {
-        let today = store.calculator.times(on: Date())
+        let today = store.prayerTimes(on: Date())
         let five = today.ordered.filter { $0.prayer.isPrayer }
         let doneCount = five.filter { store.donePrayers.contains($0.prayer.rawValue) }.count
-        let streakShown = max(store.streak, doneCount > 0 ? 1 : 0)
+        let streakShown = store.currentStreak
         return VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 statTile(pal, icon: "flame.fill", color: hexColor(0xFF8A3D),
@@ -365,7 +429,7 @@ struct HomeView: View {
                 statTile(pal, icon: "checkmark.circle.fill", color: hexColor(0x2FD08C),
                          value: "\(doneCount)/٥", label: "صلوات مكتملة")
                 statTile(pal, icon: "book.fill", color: hexColor(0x93C5FD),
-                         value: "\(Int(store.adhkarProgress * 100))٪", label: "أذكار اليوم")
+                         value: "\(Int(store.dailyAdhkarProgress * 100))٪", label: "أذكار اليوم")
             }
             VStack(spacing: 0) {
                 ForEach(Array(five.enumerated()), id: \.element.prayer) { idx, item in
@@ -438,7 +502,7 @@ struct HomeView: View {
             ("circle.dotted", "السبحة", hexColor(0xE9C46A)),
             ("clock.fill", "المواقيت", hexColor(0x6EC3F5)),
             ("location.north.fill", "القبلة", hexColor(0x93C5FD)),
-            ("bell.fill", "التنبيه", hexColor(0xFFB03A))
+            (bellIcon, store.notifPrayer && store.notifAuthorized != false ? "التنبيه شغال" : "التنبيه مقفول", hexColor(0xFFB03A))
         ]
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4),
                          spacing: 12) {
@@ -470,15 +534,7 @@ struct HomeView: View {
         case 5, 6:
             store.go(3)
         default:
-            store.haptic()
-            store.notifPrayer.toggle()
-            if store.notifPrayer {
-                Notifications.requestAndReschedule(store: store)
-                store.showToast("تنبيه الأذان شغال")
-            } else {
-                Notifications.reschedule(store: store)
-                store.showToast("تنبيه الأذان مقفول")
-            }
+            togglePrayerNotifications()
         }
     }
 }
@@ -520,13 +576,24 @@ struct CalendarSheet: View {
         while result.count % 7 != 0 { result.append(nil) }
         return result
     }
+    private static var formatters: [String: DateFormatter] = [:]
     private func text(_ date: Date, _ format: String, hijri: Bool = false) -> String {
+        let key = "\(hijri)|\(format)|\(store.city.timeZone.identifier)"
+        if let f = Self.formatters[key] { return f.string(from: date) }
         let f = DateFormatter()
         f.calendar = hijri ? hijriCal : cal
         f.locale = Locale(identifier: "ar_EG")
         f.timeZone = store.city.timeZone
         f.dateFormat = format
+        Self.formatters[key] = f
         return f.string(from: date)
+    }
+    private var hijriRangeText: String {
+        let end = cal.date(byAdding: .month, value: 1, to: monthStart)
+            .flatMap { cal.date(byAdding: .day, value: -1, to: $0) } ?? monthStart
+        let first = text(monthStart, "MMMM yyyy", hijri: true)
+        let last = text(end, "MMMM yyyy", hijri: true)
+        return (first == last ? first : "\(first) – \(last)") + " هـ"
     }
 
     var body: some View {
@@ -558,7 +625,7 @@ struct CalendarSheet: View {
                     Spacer()
                     VStack(spacing: 1) {
                         Text(text(monthStart, "MMMM yyyy")).zFont(20, .heavy).foregroundColor(pal.ink)
-                        Text(text(monthStart, "MMMM yyyy", hijri: true) + " هـ")
+                        Text(hijriRangeText)
                             .zFont(13, .semibold).foregroundColor(pal.muted)
                     }
                     Spacer()
@@ -570,7 +637,7 @@ struct CalendarSheet: View {
                     }.buttonStyle(Pressable())
                 }
                 HStack(spacing: 6) {
-                    ForEach(["السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"], id: \.self) { day in
+                    ForEach(["سبت", "أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة"], id: \.self) { day in
                         Text(day).zFont(11, .heavy).foregroundColor(pal.muted)
                             .frame(maxWidth: .infinity)
                     }
@@ -608,6 +675,7 @@ struct CalendarSheet: View {
                 }
                 .padding(14)
                 .background(RoundedRectangle(cornerRadius: 22).fill(pal.tile))
+                selectedTimes(pal)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 20).padding(.top, 22)
@@ -616,10 +684,38 @@ struct CalendarSheet: View {
         .presentationDetents([.large])
     }
 
+    func selectedTimes(_ pal: Palette) -> some View {
+        let times = store.prayerTimes(on: selected)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("مواقيت اليوم المختار — \(store.cityName)")
+                .zFont(14, .heavy).foregroundColor(pal.ink)
+            HStack(spacing: 6) {
+                ForEach(times.ordered.filter { $0.prayer.isPrayer }, id: \.prayer) { item in
+                    VStack(spacing: 3) {
+                        Image(systemName: item.prayer.systemImage)
+                            .font(.system(size: 15, weight: .bold)).foregroundColor(store.accent)
+                        Text(item.prayer.name).zFont(11, .heavy).foregroundColor(pal.ink)
+                        Text(timeText(item.time, tz: store.city.timeZone))
+                            .zFont(10.5, .semibold).foregroundColor(pal.muted)
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 16).fill(pal.tile))
+                }
+            }
+        }
+    }
+
     func moveMonth(_ value: Int) {
         store.haptic()
         if let next = cal.date(byAdding: .month, value: value, to: displayedMonth) {
             displayedMonth = next
+            // Keep the selection inside the month on screen (same day
+            // number, clamped to the month's length).
+            let start = cal.date(from: cal.dateComponents([.year, .month], from: next)) ?? next
+            let daysInMonth = cal.range(of: .day, in: .month, for: start)?.count ?? 30
+            let wanted = min(cal.component(.day, from: selected), daysInMonth)
+            selected = cal.date(byAdding: .day, value: wanted - 1, to: start) ?? start
         }
     }
 
@@ -632,16 +728,16 @@ struct CalendarSheet: View {
             VStack(spacing: 1) {
                 Text(text(date, "d"))
                     .zFont(16, .heavy)
-                    .foregroundColor(isSelected ? .white : pal.ink)
+                    .foregroundColor(isSelected ? .black : pal.ink)
                 Text(text(date, "d", hijri: true))
                     .zFont(10, .semibold)
-                    .foregroundColor(isSelected ? .white.opacity(0.8) : pal.muted)
+                    .foregroundColor(isSelected ? .black.opacity(0.65) : pal.muted)
             }
             .frame(maxWidth: .infinity).frame(height: 52)
             .background(RoundedRectangle(cornerRadius: 14)
-                .fill(isSelected ? hexColor(0xFF8A3D) : pal.tile))
+                .fill(isSelected ? store.accent : pal.tile))
             .overlay(RoundedRectangle(cornerRadius: 14)
-                .stroke(isToday && !isSelected ? hexColor(0xFF8A3D) : Color.clear, lineWidth: 2))
+                .stroke(isToday && !isSelected ? store.accent : Color.clear, lineWidth: 2))
         }
         .buttonStyle(Pressable())
     }

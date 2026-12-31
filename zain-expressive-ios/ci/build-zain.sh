@@ -40,8 +40,8 @@ app = pathlib.Path(sys.argv[1])
 info = plistlib.load(open(app/'Info.plist','rb'))
 assert info['CFBundleIdentifier'] == 'com.dx.zain', info
 assert info['CFBundleDisplayName'] == 'زين', info
-assert str(info['CFBundleShortVersionString']) == '4.4'
-assert str(info['CFBundleVersion']) == '6'
+assert str(info['CFBundleShortVersionString']) == '4.5'
+assert str(info['CFBundleVersion']) == '7'
 assert (app/'AppIcon60x60@2x.png').exists(), 'icon missing'
 appex = app/'PlugIns/ZainWidgets.appex'
 assert appex.is_dir(), 'widget missing'
@@ -54,10 +54,10 @@ car = (app/'Assets.car').read_bytes() if (app/'Assets.car').exists() else b''
 assert len(car) > 100000, 'Assets.car missing/small'
 if b'IntroIcon' not in car and b'IntroIcon' not in binary:
     print('warning: IntroIcon name not found verbatim in Assets.car/binary')
-print('verified Zain 4.4 icon intro widget credit')
+print('verified Zain 4.5 icon intro widget credit')
 PY
 codesign --force --sign - --entitlements zain-expressive-ios/ZainWidgets/ZainWidgets.entitlements "$APP/PlugIns/ZainWidgets.appex" || true
 codesign --force --sign - --entitlements zain-expressive-ios/Zain/Zain.entitlements "$APP" || true
 mkdir -p Payload && cp -R "$APP" Payload/ && zip -qr Zain-unsigned.ipa Payload && rm -rf Payload
 ls -lh Zain-unsigned.ipa
-gh release create "zain-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa --title "Zain 4.4 ExpressiveUI IPA" --notes "Unsigned Zain 4.4 (intro transferred from the approved preview: dots pop one by one, bar+ruler+percent to 62%; plus 4.3 location permission asked only once). Sign with AltStore, SideStore, or Xcode."
+gh release create "zain-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa --title "Zain 4.5 ExpressiveUI IPA" --notes "Unsigned Zain 4.5 (audit fix batch: notifications scheduled on launch/foreground with honest permission state, persistent adhkar/tasbeeh counts, widget refresh at prayer boundaries + lock-screen families + daily dhikr, current-location qibla, yesterday-Isha progress, lazy visible-only card motion, expanded sourced adhkar, calendar prayer times, city search + more cities, remind-before and minute adjustment settings, labelled tab bar, Dynamic Type). Intro every launch kept as requested. Sign with AltStore, SideStore, or Xcode."
