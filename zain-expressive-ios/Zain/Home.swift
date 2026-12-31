@@ -1,291 +1,469 @@
 import SwiftUI
+import UIKit
+
+// Zain 4.0 — Home (approved preview system: light #f4f4f2 / black dark,
+// lime accent, black next-prayer card, boards, floating black bar in ZainApp).
+
+/// اسم الاتجاه بالعربية من درجة البوصلة (0 = الشمال).
+func compassDirectionName(_ degrees: Double) -> String {
+    let names = ["الشمال", "الشمال الشرقي", "الشرق", "الجنوب الشرقي",
+                 "الجنوب", "الجنوب الغربي", "الغرب", "الشمال الغربي"]
+    var d = degrees.truncatingRemainder(dividingBy: 360)
+    if d < 0 { d += 360 }
+    return names[Int((d + 22.5) / 45) % 8]
+}
 
 struct HomeView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) var scheme
-    @State private var tilt = CGSize.zero
-    @State private var showNotifSheet = false
+
+    private let verses: [(String, String)] = [
+        ("إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا", "سورة النساء · ١٠٣"),
+        ("أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ", "سورة الرعد · ٢٨"),
+        ("فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ۝ إِنَّ مَعَ الْعُسْرِ يُسْرًا", "سورة الشرح · ٥-٦"),
+        ("وَقُل رَّبِّ زِدْنِي عِلْمًا", "سورة طه · ١١٤"),
+        ("إِنَّ اللَّهَ مَعَ الصَّابِرِينَ", "سورة البقرة · ١٥٣"),
+        ("وَمَن يَتَّقِ اللَّهَ يَجْعَل لَّهُ مَخْرَجًا", "سورة الطلاق · ٢"),
+        ("فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ", "سورة البقرة · ١٥٢")
+    ]
 
     var body: some View {
         let pal = Palette.of(scheme)
-        PageScroll(tab: 0) {
-            header(pal).reveal(0)
-            greeting(pal).reveal(1)
-            prayerCard(pal).reveal(2)
-            shortcuts(pal).reveal(3)
-            timesCard(pal).reveal(4)
-            verseCard(pal).reveal(5)
-            if store.salawatSection { salawatCard(pal).reveal(6) }
+        PageScroll {
+            header(pal).blurFade(0)
+            dateLine(pal).blurFade(1)
+            SectionTitle(title: "الصلاة القادمة").blurFade(2)
+            nextPrayerCard(pal).blurFade(3)
+            adhkarTiles(pal).blurFade(4)
+            SectionTitle(title: "أقسام زين").blurFade(5)
+            boardsRow(pal).blurFade(6)
+            verseCard(pal).blurFade(7)
+            widgetCard(pal).blurFade(8)
+            SectionTitle(title: "مهام اليوم").blurFade(9)
+            tasksCard(pal).blurFade(10)
+            SectionTitle(title: "مميزات زين").blurFade(11)
+            featuresGrid(pal).blurFade(12)
+            Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
+                .zFont(13, .semibold).foregroundColor(pal.muted)
+                .frame(maxWidth: .infinity).padding(.top, 6)
+                .blurFade(13)
         }
-        .sheet(isPresented: $showNotifSheet) { NotificationSheet() }
     }
 
+    // MARK: - Header
     func header(_ pal: Palette) -> some View {
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(LinearGradient(colors: [store.theme.primary, store.theme.accent],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 52, height: 52)
-                Text("ز").font(.system(size: 30, weight: .heavy, design: .rounded))
-                    .foregroundColor(.white)
+        ZStack {
+            Text("زين").zFont(24, .heavy).foregroundColor(pal.ink)
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle().fill(hexColor(0xFF8A3D)).frame(width: 46, height: 46)
+                    Text("ع").zFont(21, .heavy).foregroundColor(.white)
+                }
+                Spacer()
+                Button { store.go(3) } label: {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 19, weight: .bold)).foregroundColor(.white)
+                        .frame(width: 46, height: 46)
+                        .background(Circle().fill(hexColor(0xFF8A3D)))
+                }
+                .buttonStyle(Pressable())
+                Button {
+                    store.haptic()
+                    store.notifPrayer.toggle()
+                    if store.notifPrayer {
+                        Notifications.requestAndReschedule(store: store)
+                        store.showToast("تنبيه الأذان شغال")
+                    } else {
+                        Notifications.reschedule(store: store)
+                        store.showToast("تنبيه الأذان مقفول")
+                    }
+                } label: {
+                    Image(systemName: store.notifPrayer ? "bell.fill" : "bell.slash.fill")
+                        .font(.system(size: 19, weight: .bold)).foregroundColor(.black)
+                        .frame(width: 46, height: 46)
+                        .background(Circle().fill(hexColor(0x93C5FD)))
+                }
+                .buttonStyle(Pressable())
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("زين").zainFont(22, .heavy, scale: store.fontScale).foregroundColor(pal.ink)
-                Text(dateLine).zainFont(13, scale: store.fontScale).foregroundColor(pal.muted)
-            }
-            Spacer()
-            Button {
-                store.haptic()
-                withAnimation { store.appearance = scheme == .dark ? "light" : "dark" }
-            } label: {
-                Image(systemName: scheme == .dark ? "sun.max.fill" : "moon.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(store.theme.primary)
-                    .frame(width: 46, height: 46)
-                    .background(Circle().fill(pal.card))
-                    .overlay(Circle().stroke(pal.line, lineWidth: 1))
-            }
-            .buttonStyle(Pressable())
         }
     }
 
-    var dateLine: String {
+    func dateLine(_ pal: Palette) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(hijriText).zFont(17, .heavy).foregroundColor(pal.ink)
+            Text(gregorianText).zFont(13, .semibold).foregroundColor(pal.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    var hijriText: String {
+        var cal = Calendar(identifier: .islamicUmmAlQura)
+        cal.timeZone = store.city.timeZone
         let f = DateFormatter()
-        f.locale = Locale(identifier: store.lang == "ar" ? "ar_EG" : store.lang)
-        f.dateFormat = "EEEE d MMMM"
-        var hijri = Calendar(identifier: .islamicUmmAlQura)
-        hijri.timeZone = store.city.timeZone
-        let hf = DateFormatter()
-        hf.calendar = hijri
-        hf.locale = Locale(identifier: store.lang == "ar" ? "ar_EG" : store.lang)
-        hf.dateFormat = "d MMMM yyyy"
-        return "\(f.string(from: Date())) · \(hf.string(from: Date()))"
+        f.calendar = cal
+        f.locale = Locale(identifier: "ar_EG")
+        f.timeZone = store.city.timeZone
+        f.dateFormat = "EEEE d MMMM yyyy"
+        return f.string(from: Date()) + " هـ"
     }
 
-    func greeting(_ pal: Palette) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(store.t("newDay")).zainFont(13, .bold, scale: store.fontScale)
-                .foregroundColor(store.theme.accent)
-            Text(store.t("salam")).zainFont(34, .heavy, scale: store.fontScale).foregroundColor(pal.ink)
-            Text(store.t("salamSub")).zainFont(15, scale: store.fontScale).foregroundColor(pal.muted)
-        }
+    var gregorianText: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ar_EG")
+        f.timeZone = store.city.timeZone
+        f.dateFormat = "d MMMM yyyy"
+        return f.string(from: Date()) + " م · " + store.cityName
     }
 
-    func prayerCard(_ pal: Palette) -> some View {
+    // MARK: - Next prayer black card
+    func nextPrayerCard(_ pal: Palette) -> some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let now = context.date
-            let calc = store.calculator
-            let pair = calc.nextAndPrevious(at: now)
+            let pair = store.calculator.nextAndPrevious(at: now)
             let next = pair.next
             let prevTime = pair.previous?.1 ?? now.addingTimeInterval(-3600)
             let total = max(next.1.timeIntervalSince(prevTime), 1)
             let passed = min(max(now.timeIntervalSince(prevTime) / total, 0), 1)
-            let remain = max(next.1.timeIntervalSince(now), 0)
-            let h = Int(remain) / 3600, m = (Int(remain) % 3600) / 60, s = Int(remain) % 60
-            let countdown = arabicDigits(String(format: "%02d:%02d:%02d", h, m, s), lang: store.lang)
-            HStack(spacing: 18) {
-                ZStack {
-                    RingView(progress: passed, size: 132, lineWidth: 12)
-                    VStack(spacing: 1) {
-                        Text(arabicDigits("\(Int(passed * 100))٪", lang: store.lang))
-                            .zainFont(22, .heavy, scale: store.fontScale).foregroundColor(pal.ink)
-                        Text(store.t("passed")).zainFont(10, scale: store.fontScale)
-                            .foregroundColor(pal.muted).multilineTextAlignment(.center)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(store.t("nextPrayer")).zainFont(13, .bold, scale: store.fontScale)
-                        .foregroundColor(store.theme.accent)
-                    Text(store.prayerName(next.0)).zainFont(30, .heavy, scale: store.fontScale)
-                        .foregroundColor(pal.ink)
-                    Text(timeString(next.1)).zainFont(16, .semibold, scale: store.fontScale)
-                        .foregroundColor(pal.muted)
-                    Text(countdown)
-                        .font(.system(size: 30 * store.fontScale, weight: .heavy, design: .rounded))
-                        .foregroundColor(store.theme.primary)
-                        .contentTransition(store.mCounters && store.motionOn ? .numericText() : .identity)
-                    Text(store.t("remaining")).zainFont(12, scale: store.fontScale).foregroundColor(pal.muted)
-                    Label(store.cityName, systemImage: "mappin.and.ellipse")
-                        .zainFont(13, .semibold, scale: store.fontScale).foregroundColor(pal.muted)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(pal.card))
-            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).stroke(pal.line, lineWidth: 1))
-            .shadow(color: store.theme.primary.opacity(0.16), radius: 24, y: 12)
-            .rotation3DEffect(.degrees(store.mTilt && store.motionOn ? Double(tilt.height) / 14 : 0),
-                              axis: (x: 1, y: 0, z: 0), perspective: 0.6)
-            .rotation3DEffect(.degrees(store.mTilt && store.motionOn ? -Double(tilt.width) / 14 : 0),
-                              axis: (x: 0, y: 1, z: 0), perspective: 0.6)
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { tilt = $0.translation }
-                .onEnded { _ in withAnimation(.spring(response: 0.45, dampingFraction: 0.6)) { tilt = .zero } })
-        }
-    }
-
-    func timeString(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: store.lang == "ar" ? "ar_EG" : store.lang)
-        f.timeZone = store.city.timeZone
-        f.dateFormat = "h:mm a"
-        return f.string(from: date)
-    }
-
-    func shortcuts(_ pal: Palette) -> some View {
-        let tiles: [(String, String, String, Int)] = [
-            ("sun.max.fill", store.t("adhkar"),
-             store.lang == "ar" ? "ابدأ يومك بحصن وطمأنينة" : "Morning & evening", 1),
-            ("circle.dotted", store.t("tasbeeh"),
-             store.lang == "ar" ? "عدّ واهدف وكمل دورات" : "Count & rounds", 2),
-            ("location.north.fill", store.t("qibla"),
-             store.lang == "ar" ? "اتجاه الكعبة من مكانك" : "Kaaba direction", 3),
-            ("bell.fill", store.lang == "ar" ? "تنبيهات الصلاة" : "Prayer alerts",
-             store.lang == "ar" ? "صوت الأذان والتذكير قبلها" : "Adhan & reminder", -1)
-        ]
-        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)],
-                         spacing: 14) {
-            ForEach(Array(tiles.enumerated()), id: \.offset) { idx, tile in
-                Button {
-                    store.haptic()
-                    if tile.3 >= 0 {
-                        withAnimation(.timingCurve(0.32, 0.7, 0.2, 1, duration: 0.52)) { store.tab = tile.3 }
-                    } else { showNotifSheet = true }
-                } label: {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Image(systemName: tile.0).font(.system(size: 22, weight: .bold))
-                            .foregroundColor(.white)
-                            .frame(width: 48, height: 48)
-                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(idx % 2 == 0 ? store.theme.primary : store.theme.accent))
-                        Text(tile.1).zainFont(17, .bold, scale: store.fontScale).foregroundColor(pal.ink)
-                        Text(tile.2).zainFont(12.5, scale: store.fontScale).foregroundColor(pal.muted)
-                            .multilineTextAlignment(.leading)
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
-                    .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(pal.card))
-                    .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(pal.line, lineWidth: 1))
-                }
-                .buttonStyle(Pressable())
-                .reveal(idx)
-            }
-        }
-    }
-
-    func timesCard(_ pal: Palette) -> some View {
-        let today = store.calculator.times(on: Date())
-        let next = store.calculator.nextAndPrevious(at: Date()).next.0
-        return Card {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(store.t("todayTimes")).zainFont(19, .heavy, scale: store.fontScale)
-                        .foregroundColor(pal.ink)
-                    Spacer()
-                    Text(store.lang == "ar" ? "الجرس = تنبيه" : "Bell = alert")
-                        .zainFont(12, scale: store.fontScale).foregroundColor(pal.muted)
-                }
-                ForEach(Array(today.ordered.enumerated()), id: \.element.prayer) { idx, item in
-                    HStack(spacing: 12) {
-                        ZStack {
-                            Circle().fill(item.prayer == next ? store.theme.primary
-                                          : store.theme.primary.opacity(0.12))
-                                .frame(width: 34, height: 34)
-                            Image(systemName: item.prayer.systemImage)
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundColor(item.prayer == next ? .white : store.theme.primary)
-                        }
-                        Text(store.prayerName(item.prayer))
-                            .zainFont(16, item.prayer == next ? .heavy : .semibold, scale: store.fontScale)
-                            .foregroundColor(pal.ink)
-                        Spacer()
-                        Text(timeString(item.time))
-                            .zainFont(15, .semibold, scale: store.fontScale).foregroundColor(pal.muted)
-                        if item.prayer.isPrayer {
-                            Button {
-                                store.haptic(); store.toggleBell(item.prayer)
-                            } label: {
-                                Image(systemName: store.bellOn(item.prayer) ? "bell.fill" : "bell.slash")
-                                    .font(.system(size: 16))
-                                    .foregroundColor(store.bellOn(item.prayer) ? store.theme.accent : pal.muted)
-                                    .frame(width: 38, height: 38)
-                            }
-                            .buttonStyle(Pressable())
-                        } else {
-                            Color.clear.frame(width: 38, height: 38)
-                        }
-                    }
-                    .padding(.vertical, 5)
-                    .padding(.horizontal, 8)
-                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(item.prayer == next ? store.theme.primary.opacity(0.10) : .clear))
-                    if idx < 5 { Divider().overlay(pal.line).padding(.leading, 46) }
-                }
-            }
-        }
-    }
-
-    func verseCard(_ pal: Palette) -> some View {
-        VStack(spacing: 8) {
-            Text("﴿ إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا ﴾")
-                .font(.system(size: 20 * store.fontScale, weight: .semibold, design: .serif))
-                .foregroundColor(.white).multilineTextAlignment(.center)
-            Text(store.lang == "ar" ? "سورة النساء · ١٠٣" : "An-Nisa · 103")
-                .zainFont(13, .semibold, scale: store.fontScale).foregroundColor(.white.opacity(0.85))
-        }
-        .padding(22)
-        .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 28, style: .continuous)
-            .fill(LinearGradient(colors: [store.theme.primary, store.theme.accent],
-                                 startPoint: .topLeading, endPoint: .bottomTrailing)))
-        .shadow(color: store.theme.primary.opacity(0.35), radius: 20, y: 10)
-    }
-
-    func salawatCard(_ pal: Palette) -> some View {
-        let todayKey = Self.dayKey()
-        let count = store.salawatDay == todayKey ? store.salawatCount : 0
-        return Card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .top, spacing: 14) {
+                    Mascot(color: store.accent, eyeColor: .black, size: 72)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("الصلاة على النبي ﷺ").zainFont(19, .heavy, scale: store.fontScale)
-                            .foregroundColor(pal.ink)
-                        Text(store.lang == "ar" ? "اضغط للعدّ — الهدف ١٠٠ اليوم" : "Tap to count — goal 100 today")
-                            .zainFont(13, scale: store.fontScale).foregroundColor(pal.muted)
+                        Text("صلاة \(next.0.name)").zFont(27, .heavy).foregroundColor(.white)
+                        Text("\(store.cityName) · \(timeText(next.1, tz: store.city.timeZone))")
+                            .zFont(14, .semibold).foregroundColor(.white.opacity(0.65))
                     }
-                    Spacer()
-                    VStack(spacing: 0) {
-                        Text(arabicDigits("\(count)", lang: store.lang))
-                            .font(.system(size: 34 * store.fontScale, weight: .heavy, design: .rounded))
-                            .foregroundColor(store.theme.primary)
-                            .contentTransition(store.mCounters && store.motionOn ? .numericText() : .identity)
-                        Text(arabicDigits(store.lang == "ar" ? "من ١٠٠" : "of 100", lang: store.lang))
-                            .zainFont(12, scale: store.fontScale).foregroundColor(pal.muted)
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 8) {
+                    ForEach(Prayer.allCases.filter { $0.isPrayer }) { prayer in
+                        VStack(spacing: 5) {
+                            ZStack {
+                                Circle()
+                                    .fill(prayer == next.0 ? store.accent : Color.white.opacity(0.12))
+                                    .frame(width: 46, height: 46)
+                                Image(systemName: prayer.systemImage)
+                                    .font(.system(size: 19, weight: .bold))
+                                    .foregroundColor(prayer == next.0 ? .black : .white)
+                            }
+                            Text(prayer.name).zFont(11, .bold)
+                                .foregroundColor(prayer == next.0 ? store.accent : .white.opacity(0.6))
+                        }
+                        .frame(maxWidth: .infinity)
                     }
                 }
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(store.theme.primary.opacity(0.14))
-                        Capsule().fill(LinearGradient(colors: [store.theme.primary, store.theme.accent],
-                                                      startPoint: .leading, endPoint: .trailing))
-                            .frame(width: geo.size.width * min(Double(count) / 100, 1))
+                        Capsule().fill(Color.white.opacity(0.16))
+                        Capsule().fill(store.accent)
+                            .frame(width: geo.size.width * passed)
                     }
                 }
-                .frame(height: 10)
-                .animation(.spring(response: 0.4, dampingFraction: 0.85), value: count)
+                .frame(height: 9)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(countdownText(next.1.timeIntervalSince(now)))
+                        .font(.system(size: 44, weight: .heavy, design: .rounded))
+                        .foregroundColor(.white)
+                        .environment(\.layoutDirection, .leftToRight)
+                    Text("متبقّي على الأذان").zFont(13, .semibold)
+                        .foregroundColor(.white.opacity(0.6))
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 3) {
+                        ForEach(0..<28, id: \.self) { i in
+                            Capsule()
+                                .fill(Double(i) / 28 <= passed ? store.accent : Color.white.opacity(0.18))
+                                .frame(height: i % 7 == 0 ? 16 : 10)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                    Text("عدّى \(Int(passed * 100))٪ من الوقت بين الصلاتين")
+                        .zFont(12, .semibold).foregroundColor(.white.opacity(0.55))
+                }
             }
-        }
-        .onTapGesture {
-            store.haptic()
-            if store.salawatDay != todayKey { store.salawatDay = todayKey; store.salawatCount = 0 }
-            withAnimation { store.salawatCount += 1 }
-            if store.salawatCount == 100 { store.showToast("أتممت ١٠٠ صلاة على النبي ﷺ اليوم") }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(pal.card))
         }
     }
 
-    static func dayKey() -> String {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date())
+    // MARK: - Adhkar tiles
+    func adhkarTiles(_ pal: Palette) -> some View {
+        let tiles: [(Int, String, String)] = [
+            (0, "sun.max.fill", "أذكار الصباح"),
+            (1, "moon.fill", "أذكار المساء"),
+            (2, "sparkles", "بعد الصلاة")
+        ]
+        return HStack(spacing: 12) {
+            ForEach(tiles, id: \.0) { tile in
+                let selected = store.adhkarCat == tile.0
+                Button {
+                    store.adhkarCat = tile.0
+                    store.go(1)
+                } label: {
+                    VStack(alignment: .leading, spacing: 26) {
+                        Image(systemName: tile.1)
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundColor(selected ? .black : pal.ink)
+                        Text(tile.2).zFont(15, .heavy)
+                            .foregroundColor(selected ? .black : pal.ink)
+                            .multilineTextAlignment(.leading)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, minHeight: 118, alignment: .topLeading)
+                    .background(RoundedRectangle(cornerRadius: 26, style: .continuous)
+                        .fill(selected ? store.accent : pal.tile))
+                }
+                .buttonStyle(Pressable())
+            }
+        }
+    }
+
+    // MARK: - Boards (horizontal cards)
+    func boardsRow(_ pal: Palette) -> some View {
+        let bearing = store.calculator.qiblaBearing
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 14) {
+                // وردك اليومي
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("وردك اليومي").zFont(13, .heavy).foregroundColor(store.accent)
+                    Text("اجعل لقلبك نصيبًا من النور")
+                        .zFont(23, .heavy).foregroundColor(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button {
+                        store.adhkarCat = 0
+                        store.go(1)
+                    } label: {
+                        Text("ابدأ أذكار الصباح").zFont(15, .heavy).foregroundColor(store.accent)
+                            .padding(.horizontal, 18).padding(.vertical, 12)
+                            .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .stroke(store.accent, style: StrokeStyle(lineWidth: 1.6, dash: [6, 5])))
+                    }
+                    .buttonStyle(Pressable())
+                }
+                .padding(20)
+                .frame(width: 296, height: 196, alignment: .topLeading)
+                .background(RoundedRectangle(cornerRadius: 30, style: .continuous)
+                    .fill(LinearGradient(colors: [hexColor(0x0B3D2E), .black],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing)))
+
+                // قبلة منقّطة
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) {
+                        Mascot(color: pal.ink, eyeColor: pal.bg, size: 56)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("اتجاه القبلة").zFont(13, .heavy).foregroundColor(pal.muted)
+                            Text("\(Int(bearing.rounded()))° \(compassDirectionName(bearing))")
+                                .zFont(20, .heavy).foregroundColor(pal.ink)
+                        }
+                    }
+                    Text("من \(store.cityName) — افتح البوصلة ولفّ لحد ما السهم يثبت على الكعبة.")
+                        .zFont(13, .semibold).foregroundColor(pal.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button { store.go(3) } label: {
+                        Text("افتح القبلة").zFont(15, .heavy).foregroundColor(pal.bg)
+                            .padding(.horizontal, 20).padding(.vertical, 12)
+                            .background(Capsule().fill(pal.ink))
+                    }
+                    .buttonStyle(Pressable())
+                }
+                .padding(20)
+                .frame(width: 296, height: 196, alignment: .topLeading)
+                .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(pal.tile))
+                .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous)
+                    .stroke(pal.muted.opacity(0.55),
+                            style: StrokeStyle(lineWidth: 1.6, dash: [2, 6])))
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    // MARK: - Verse of the day
+    func verseCard(_ pal: Palette) -> some View {
+        let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
+        let verse = verses[(day - 1) % verses.count]
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("آية اليوم").zFont(13, .heavy).foregroundColor(pal.muted)
+                Spacer()
+                Button {
+                    UIPasteboard.general.string = "﴿ \(verse.0) ﴾ — \(verse.1)"
+                    store.haptic()
+                    store.showToast("اتنسخت الآية")
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 15, weight: .bold)).foregroundColor(pal.ink)
+                        .frame(width: 38, height: 38)
+                        .background(Circle().fill(pal.bg))
+                }
+                .buttonStyle(Pressable())
+            }
+            Text("﴿ \(verse.0) ﴾")
+                .font(.system(size: 21 * store.fontScale, weight: .semibold, design: .serif))
+                .foregroundColor(pal.ink).lineSpacing(7)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(verse.1).zFont(13, .bold).foregroundColor(pal.muted)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(pal.tile))
+    }
+
+    // MARK: - Widget card
+    func widgetCard(_ pal: Palette) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let next = store.calculator.nextAndPrevious(at: context.date).next
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("ويدجت زين").zFont(12, .heavy).foregroundColor(store.accent)
+                    Text("صلاة \(next.0.name)").zFont(21, .heavy).foregroundColor(.white)
+                    Text("\(store.cityName) · \(timeText(next.1, tz: store.city.timeZone))")
+                        .zFont(13, .semibold).foregroundColor(.white.opacity(0.6))
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(countdownText(next.1.timeIntervalSince(context.date)))
+                        .font(.system(size: 26, weight: .heavy, design: .rounded))
+                        .foregroundColor(store.accent)
+                        .environment(\.layoutDirection, .leftToRight)
+                    Text("متبقّي على الأذان").zFont(11, .semibold)
+                        .foregroundColor(.white.opacity(0.55))
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(pal.card))
+        }
+    }
+
+    // MARK: - Today's tasks
+    func tasksCard(_ pal: Palette) -> some View {
+        let today = store.calculator.times(on: Date())
+        let five = today.ordered.filter { $0.prayer.isPrayer }
+        let doneCount = five.filter { store.donePrayers.contains($0.prayer.rawValue) }.count
+        let streakShown = max(store.streak, doneCount > 0 ? 1 : 0)
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                statTile(pal, icon: "flame.fill", color: hexColor(0xFF8A3D),
+                         value: "\(streakShown)", label: "أيام متتالية")
+                statTile(pal, icon: "checkmark.circle.fill", color: hexColor(0x2FD08C),
+                         value: "\(doneCount)/٥", label: "صلوات مكتملة")
+                statTile(pal, icon: "book.fill", color: hexColor(0x93C5FD),
+                         value: "\(Int(store.adhkarProgress * 100))٪", label: "أذكار اليوم")
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(five.enumerated()), id: \.element.prayer) { idx, item in
+                    let done = store.donePrayers.contains(item.prayer.rawValue)
+                    HStack(spacing: 12) {
+                        Button {
+                            if item.time > Date() && !done {
+                                store.haptic()
+                                store.showToast("لسه وقتها مجاش")
+                            } else {
+                                store.toggleDone(item.prayer)
+                            }
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(done ? store.accent : Color.clear)
+                                    .frame(width: 34, height: 34)
+                                    .overlay(Circle().stroke(done ? store.accent : pal.line,
+                                                             lineWidth: 2))
+                                if done {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 15, weight: .heavy))
+                                        .foregroundColor(.black)
+                                }
+                            }
+                        }
+                        .buttonStyle(Pressable())
+                        Image(systemName: item.prayer.systemImage)
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundColor(done ? pal.muted : pal.ink)
+                            .frame(width: 26)
+                        Text(item.prayer.name)
+                            .zFont(16, done ? .semibold : .bold)
+                            .foregroundColor(done ? pal.muted : pal.ink)
+                            .strikethrough(done)
+                        Spacer()
+                        Text(timeText(item.time, tz: store.city.timeZone))
+                            .zFont(14, .semibold).foregroundColor(pal.muted)
+                    }
+                    .padding(.vertical, 9)
+                    if idx < five.count - 1 {
+                        Divider().overlay(pal.line).padding(.leading, 46)
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(pal.tile))
+    }
+
+    func statTile(_ pal: Palette, icon: String, color: Color,
+                  value: String, label: String) -> some View {
+        VStack(spacing: 5) {
+            Image(systemName: icon).font(.system(size: 19, weight: .bold)).foregroundColor(color)
+            Text(value).zFont(20, .heavy).foregroundColor(pal.ink)
+            Text(label).zFont(11, .bold).foregroundColor(pal.muted)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 14)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(pal.bg))
+    }
+
+    // MARK: - Features grid
+    func featuresGrid(_ pal: Palette) -> some View {
+        let items: [(String, String, Color)] = [
+            ("sun.max.fill", "الصباح", hexColor(0xFF8A3D)),
+            ("moon.fill", "المساء", hexColor(0x7C6CF0)),
+            ("sparkles", "بعد الصلاة", hexColor(0x2FD08C)),
+            ("heart.fill", "الأدعية", hexColor(0xFF7BAC)),
+            ("circle.dotted", "السبحة", hexColor(0xE9C46A)),
+            ("clock.fill", "المواقيت", hexColor(0x6EC3F5)),
+            ("location.north.fill", "القبلة", hexColor(0x93C5FD)),
+            ("bell.fill", "التنبيه", hexColor(0xFFB03A))
+        ]
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4),
+                         spacing: 12) {
+            ForEach(Array(items.enumerated()), id: \.offset) { idx, item in
+                Button { featureTap(idx) } label: {
+                    VStack(spacing: 8) {
+                        ZStack {
+                            Circle().fill(item.2.opacity(0.18)).frame(width: 52, height: 52)
+                            Image(systemName: item.0)
+                                .font(.system(size: 21, weight: .bold)).foregroundColor(item.2)
+                        }
+                        Text(item.1).zFont(13, .bold).foregroundColor(pal.ink)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 14)
+                    .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(pal.tile))
+                }
+                .buttonStyle(Pressable())
+            }
+        }
+    }
+
+    func featureTap(_ idx: Int) {
+        switch idx {
+        case 0, 1, 2, 3:
+            store.adhkarCat = idx
+            store.go(1)
+        case 4:
+            store.go(2)
+        case 5, 6:
+            store.go(3)
+        default:
+            store.haptic()
+            store.notifPrayer.toggle()
+            if store.notifPrayer {
+                Notifications.requestAndReschedule(store: store)
+                store.showToast("تنبيه الأذان شغال")
+            } else {
+                Notifications.reschedule(store: store)
+                store.showToast("تنبيه الأذان مقفول")
+            }
+        }
     }
 }

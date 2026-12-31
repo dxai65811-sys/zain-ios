@@ -1,8 +1,8 @@
 import SwiftUI
 import WidgetKit
 
-let violet = Color(red: 0x5B / 255, green: 0x3D / 255, blue: 0xF0 / 255)
-let coral = Color(red: 0xFF / 255, green: 0x6B / 255, blue: 0x4A / 255)
+let violet = Color(red: 205/255, green: 234/255, blue: 58/255)
+let coral = Color(red: 16/255, green: 16/255, blue: 16/255)
 
 struct ZainEntry: TimelineEntry {
     let date: Date
@@ -60,7 +60,7 @@ struct PrayerWidgetView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .containerBackground(for: .widget) {
-            LinearGradient(colors: [violet, coral], startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: [coral, Color(red: 29/255, green: 29/255, blue: 31/255)], startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
 }
@@ -74,7 +74,7 @@ struct DhikrWidgetView: View {
             Text("١٠٠ مرة").font(.caption).foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .containerBackground(for: .widget) { Color(red: 0xF4 / 255, green: 0xF2 / 255, blue: 1) }
+        .containerBackground(for: .widget) { Color(red: 244/255, green: 244/255, blue: 242/255) }
     }
 }
 
@@ -95,7 +95,7 @@ struct TimesWidgetView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .containerBackground(for: .widget) { Color(red: 0xF4 / 255, green: 0xF2 / 255, blue: 1) }
+        .containerBackground(for: .widget) { Color(red: 244/255, green: 244/255, blue: 242/255) }
     }
 }
 

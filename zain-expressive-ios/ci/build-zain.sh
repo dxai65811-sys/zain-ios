@@ -33,7 +33,7 @@ app = pathlib.Path(sys.argv[1])
 info = plistlib.load(open(app/'Info.plist','rb'))
 assert info['CFBundleIdentifier'] == 'com.dx.zain', info
 assert info['CFBundleDisplayName'] == 'زين', info
-assert str(info['CFBundleShortVersionString']) == '3.0'
+assert str(info['CFBundleShortVersionString']) == '4.0'
 assert (app/'AppIcon60x60@2x.png').exists(), 'icon missing'
 appex = app/'PlugIns/ZainWidgets.appex'
 assert appex.is_dir(), 'widget missing'
@@ -42,10 +42,10 @@ assert w['CFBundleIdentifier'] == 'com.dx.zain.widgets'
 assert w['NSExtension']['NSExtensionPointIdentifier'] == 'com.apple.widgetkit-extension'
 binary = (app/info.get('CFBundleExecutable','Zain')).read_bytes()
 assert 'علاء عبد السلام'.encode() in binary, 'credit missing'
-print('verified Zain 3.0 icon widget credit')
+print('verified Zain 4.0 icon widget credit')
 PY
 codesign --force --sign - --entitlements zain-expressive-ios/ZainWidgets/ZainWidgets.entitlements "$APP/PlugIns/ZainWidgets.appex" || true
 codesign --force --sign - --entitlements zain-expressive-ios/Zain/Zain.entitlements "$APP" || true
 mkdir -p Payload && cp -R "$APP" Payload/ && zip -qr Zain-unsigned.ipa Payload && rm -rf Payload
 ls -lh Zain-unsigned.ipa
-gh release create "zain-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa --title "Zain 3.0 ExpressiveUI IPA" --notes "Unsigned Zain 3.0 (ExpressiveUI design + Sakina motion). Sign with AltStore, SideStore, or Xcode."
+gh release create "zain-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa --title "Zain 4.0 ExpressiveUI IPA" --notes "Unsigned Zain 4.0 (mimo system + features + motion). Sign with AltStore, SideStore, or Xcode."
