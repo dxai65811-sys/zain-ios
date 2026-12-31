@@ -73,12 +73,18 @@ final class Store: ObservableObject {
     @AppStorage("zain.tasbeehCount") var tasbeehCount = 0
     @AppStorage("zain.doneHistory") var doneHistoryRaw = ""
     @AppStorage("zain.notifAsked") var notifAsked = false
+    @AppStorage("zain.adhkarReminderDelay") var adhkarReminderDelay = 20
+    @AppStorage("zain.mushafFontSize") var mushafFontSize = 26.0
+    @AppStorage("zain.bookmarkSurah") var bookmarkSurah = 1
+    @AppStorage("zain.bookmarkAyah") var bookmarkAyah = 1
+    @AppStorage("zain.favoriteSurahs") var favoriteSurahsRaw = ""
     @Published var notifAuthorized: Bool? = nil
     private var timesCache: [String: DayPrayerTimes] = [:]
 
     @Published var tab = 0
     @Published var adhkarCat = 0 // 0 morning 1 evening 2 after 3 duas
     @Published var toast: String? = nil
+    @Published var showTasbeeh = false
 
     var theme: ZainTheme { ZainTheme.all[min(max(themeID, 0), 5)] }
     var accent: Color { theme.accent }
@@ -207,6 +213,35 @@ final class Store: ObservableObject {
         }
         return total == 0 ? 0 : sum / Double(total)
     }
+    var favoriteSurahs: Set<Int> {
+        Set(favoriteSurahsRaw.split(separator: ",").compactMap { Int($0) })
+    }
+    func toggleFavoriteSurah(_ n: Int) {
+        var set = favoriteSurahs
+        if set.contains(n) { set.remove(n) } else { set.insert(n) }
+        favoriteSurahsRaw = set.sorted().map(String.init).joined(separator: ",")
+        haptic()
+    }
+    func setBookmark(surah: Int, ayah: Int) {
+        bookmarkSurah = surah
+        bookmarkAyah = ayah
+        haptic(.medium)
+    }
+    /// Clears today's counters, tasks, streak, bookmark and favourites.
+    /// Settings (city, theme, motion) are kept.
+    func resetProgress() {
+        donePrayersRaw = ""
+        doneHistoryRaw = ""
+        adhkarCountsRaw = "{}"
+        adhkarProgress = 0
+        tasbeehCount = 0
+        tasbeehTotal = 0
+        tasbeehRounds = 0
+        bookmarkSurah = 1
+        bookmarkAyah = 1
+        favoriteSurahsRaw = ""
+        objectWillChange.send()
+    }
     func bellOn(_ p: Prayer) -> Bool { !bellOffRaw.split(separator: ",").contains(Substring(p.rawValue)) }
     func toggleBell(_ p: Prayer) {
         var set = Set(bellOffRaw.split(separator: ",").map(String.init))
@@ -254,7 +289,7 @@ struct Palette {
     static func of(_ scheme: ColorScheme) -> Palette {
         scheme == .dark
             ? Palette(bg: .black, ink: .white, muted: hexColor(0xAEAEB2), card: hexColor(0x1D1D1F),
-                      tile: hexColor(0x1D1D1F), nav: hexColor(0x1D1D1F), line: hexColor(0x3A3A3C), row: hexColor(0x1D1D1F))
+                      tile: hexColor(0x212124), nav: hexColor(0x1D1D1F), line: hexColor(0x3A3A3C), row: hexColor(0x212124))
             : Palette(bg: hexColor(0xF4F4F2), ink: hexColor(0x0D0D0D), muted: hexColor(0x6F6F6A),
                       card: hexColor(0x101010), tile: .white, nav: hexColor(0x0D0D0D),
                       line: hexColor(0xE6E6E1), row: .white)
@@ -433,12 +468,30 @@ struct RootView: View {
             }
         }
         .animation(store.motionOn ? .spring(response: 0.45, dampingFraction: 0.85) : nil, value: store.tab)
+        .sheet(isPresented: $store.showTasbeeh) {
+            ZStack(alignment: .topLeading) {
+                Palette.of(scheme).bg.ignoresSafeArea()
+                TasbeehView().environmentObject(store).padding(.top, 54)
+                Button { store.showTasbeeh = false } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .heavy))
+                        .foregroundColor(Palette.of(scheme).ink)
+                        .frame(width: 42, height: 42)
+                        .background(Circle().fill(Palette.of(scheme).tile))
+                }
+                .buttonStyle(Pressable())
+                .accessibilityLabel("إغلاق السبحة")
+                .padding(.leading, 20).padding(.top, 18)
+            }
+            .environment(\.layoutDirection, .rightToLeft)
+            .presentationDetents([.large])
+        }
     }
 
     @ViewBuilder var page: some View {
         switch store.tab {
         case 1: AdhkarView()
-        case 2: TasbeehView()
+        case 2: MushafView()
         case 3: TimesView()
         case 4: SettingsView()
         default: HomeView()
@@ -447,7 +500,7 @@ struct RootView: View {
 
     func tabBar(_ pal: Palette) -> some View {
         let items = [("house.fill", "الرئيسية"), ("book.fill", "الأذكار"),
-                     ("circle.dotted", "السبحة"), ("clock.fill", "المواقيت"),
+                     ("book.pages.fill", "المصحف"), ("clock.fill", "المواقيت"),
                      ("gearshape.fill", "الإعدادات")]
         return HStack(spacing: 4) {
             ForEach(0..<5, id: \.self) { i in
@@ -636,7 +689,7 @@ struct IntroView: View {
     func play() {
         guard store.motionOn else {
             squareIn = true; dotsIn = [true, true, true, true]
-            counterIn = true; sloganIn = true; value = 62
+            counterIn = true; sloganIn = true; hintIn = true; value = 62
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { finish() }
             return
         }

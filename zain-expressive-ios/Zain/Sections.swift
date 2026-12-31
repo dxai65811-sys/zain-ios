@@ -129,18 +129,30 @@ struct AdhkarView: View {
                 }
             }
             .frame(height: 9)
-            Button {
-                store.haptic()
-                withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
-                    store.resetAdhkar(cat: store.adhkarCat)
+            HStack(spacing: 10) {
+                Button {
+                    store.haptic()
+                    withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
+                        store.resetAdhkar(cat: store.adhkarCat)
+                    }
+                } label: {
+                    Label("إعادة من جديد", systemImage: "arrow.counterclockwise")
+                        .zFont(14, .heavy).foregroundColor(.black)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(Capsule().fill(store.accent))
                 }
-            } label: {
-                Label("إعادة من جديد", systemImage: "arrow.counterclockwise")
-                    .zFont(14, .heavy).foregroundColor(.black)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(Capsule().fill(store.accent))
+                .buttonStyle(Pressable())
+                Button {
+                    store.haptic()
+                    store.showTasbeeh = true
+                } label: {
+                    Label("السبحة", systemImage: "circle.dotted")
+                        .zFont(14, .heavy).foregroundColor(.white)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(Capsule().fill(Color.white.opacity(0.16)))
+                }
+                .buttonStyle(Pressable())
             }
-            .buttonStyle(Pressable())
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -151,19 +163,19 @@ struct AdhkarView: View {
         let doneCount = current[idx]
         let remaining = max(item.count - doneCount, 0)
         let finished = remaining == 0
-        return Button {
-            guard !finished else { return }
-            store.haptic()
-            let next = doneCount + 1
-            withAnimation(store.motionOn ? .spring(response: 0.35, dampingFraction: 0.8) : nil) {
-                store.setAdhkarCount(cat: store.adhkarCat, index: idx, value: next)
-            }
-            if next >= item.count { store.haptic(.medium) }
-            if progress >= 1 {
-                store.showToast("أتممت أذكار \(cats[min(max(store.adhkarCat, 0), 3)].0) كلها — تقبل الله")
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 12) {
+            Button {
+                guard !finished else { return }
+                store.haptic()
+                let next = doneCount + 1
+                withAnimation(store.motionOn ? .spring(response: 0.35, dampingFraction: 0.8) : nil) {
+                    store.setAdhkarCount(cat: store.adhkarCat, index: idx, value: next)
+                }
+                if next >= item.count { store.haptic(.medium) }
+                if progress >= 1 {
+                    store.showToast("أتممت أذكار \(cats[min(max(store.adhkarCat, 0), 3)].0) كلها — تقبل الله")
+                }
+            } label: {
                 HStack(alignment: .top, spacing: 12) {
                     Text(item.text)
                         .font(.system(size: 19 * store.fontScale, weight: .semibold, design: .serif))
@@ -185,52 +197,55 @@ struct AdhkarView: View {
                         }
                     }
                 }
-                HStack(spacing: 8) {
-                    Text(item.source).zFont(11.5, .bold).foregroundColor(pal.muted)
-                    Spacer()
-                    if doneCount > 0 {
-                        Button {
-                            store.haptic()
-                            store.setAdhkarCount(cat: store.adhkarCat, index: idx,
-                                                 value: doneCount - 1)
-                        } label: {
-                            Label("تراجع", systemImage: "arrow.uturn.backward")
-                                .zFont(12, .heavy).foregroundColor(pal.ink)
-                                .padding(.horizontal, 12).padding(.vertical, 7)
-                                .background(Capsule().fill(pal.bg))
-                        }
-                        .buttonStyle(Pressable())
-                    }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(Pressable())
+            .accessibilityLabel(finished ? "ذكر مكتمل" : "عدّ الذكر، متبقّي \(remaining)")
+            HStack(spacing: 8) {
+                Text(item.source).zFont(11.5, .bold).foregroundColor(pal.muted)
+                Spacer()
+                if doneCount > 0 {
                     Button {
-                        UIPasteboard.general.string = item.text
                         store.haptic()
-                        store.showToast("اتنسخ الذكر")
+                        store.setAdhkarCount(cat: store.adhkarCat, index: idx,
+                                             value: doneCount - 1)
                     } label: {
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 13, weight: .bold)).foregroundColor(pal.ink)
-                            .frame(width: 34, height: 34)
-                            .background(Circle().fill(pal.bg))
+                        Label("تراجع", systemImage: "arrow.uturn.backward")
+                            .zFont(12, .heavy).foregroundColor(pal.ink)
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(Capsule().fill(pal.bg))
                     }
                     .buttonStyle(Pressable())
-                    .accessibilityLabel("نسخ الذكر")
                 }
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(pal.bg)
-                        Capsule().fill(store.accent)
-                            .frame(width: geo.size.width * min(Double(doneCount) / Double(max(item.count, 1)), 1))
-                    }
+                Button {
+                    UIPasteboard.general.string = item.text
+                    store.haptic()
+                    store.showToast("اتنسخ الذكر")
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 13, weight: .bold)).foregroundColor(pal.ink)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(pal.bg))
                 }
-                .frame(height: 7)
+                .buttonStyle(Pressable())
+                .accessibilityLabel("نسخ الذكر")
             }
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(pal.tile))
-            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .stroke(finished ? store.accent : Color.clear, lineWidth: 2))
-            .opacity(finished ? 0.8 : 1)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(pal.bg)
+                    Capsule().fill(store.accent)
+                        .frame(width: geo.size.width * min(Double(doneCount) / Double(max(item.count, 1)), 1))
+                }
+            }
+            .frame(height: 7)
         }
-        .buttonStyle(Pressable())
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(pal.tile))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
+            .stroke(finished ? store.accent : pal.line, lineWidth: finished ? 2 : 1))
+        .opacity(finished ? 0.85 : 1)
     }
 }
 
@@ -297,7 +312,7 @@ struct TasbeehView: View {
             ZStack {
                 if bursting && store.motionFull {
                     ForEach(0..<18, id: \.self) { i in
-                        let radius = 118 + 34 * burstProgress
+                        let radius = 112 + 28 * burstProgress
                         Circle()
                             .fill(i % 3 == 0 ? store.accent
                                   : (i % 3 == 1 ? hexColor(0xFF8A3D) : hexColor(0x93C5FD)))
@@ -675,7 +690,9 @@ struct TimesView: View {
                     store.useCurrentLocation = true
                     location.requestPermission()
                     syncCurrentLocation()
-                    store.showToast("القبلة والمواقيت من موقعك الحالي")
+                    store.showToast(location.denied
+                        ? "إذن الموقع مقفول — فعّله من إعدادات الجهاز"
+                        : "القبلة والمواقيت من موقعك الحالي")
                 } label: {
                     Label("استخدم موقعي الحالي", systemImage: "location.fill")
                         .zFont(15, .heavy).foregroundColor(.black)

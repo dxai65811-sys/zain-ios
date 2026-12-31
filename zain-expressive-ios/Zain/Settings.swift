@@ -9,6 +9,8 @@ struct SettingsView: View {
     @StateObject private var location = LocationHelper()
     @State private var showCities = false
     @State private var citySearch = ""
+    @State private var showCalendar = false
+    @State private var showResetConfirm = false
 
     var body: some View {
         let pal = Palette.of(scheme)
@@ -42,11 +44,41 @@ struct SettingsView: View {
             SectionTitle(title: "الخط والاهتزاز").blurFade(11)
             fontCard(pal).blurFade(12)
 
-            SectionTitle(title: "الويدجت").blurFade(13)
-            widgetCard(pal).blurFade(14)
+            SectionTitle(title: "المصحف").blurFade(13)
+            mushafCard(pal).blurFade(14)
 
-            SectionTitle(title: "عن زين").blurFade(15)
-            aboutCard(pal).blurFade(16)
+            SectionTitle(title: "السبحة والتقويم").blurFade(15)
+            toolsCard(pal).blurFade(16)
+
+            SectionTitle(title: "الصلاحيات").blurFade(17)
+            permissionsCard(pal).blurFade(18)
+
+            SectionTitle(title: "الويدجت").blurFade(19)
+            widgetCard(pal).blurFade(20)
+
+            SectionTitle(title: "عن زين").blurFade(21)
+            aboutCard(pal).blurFade(22)
+
+            SectionTitle(title: "البيانات").blurFade(23)
+            resetCard(pal).blurFade(24)
+        }
+        .sheet(isPresented: $showCalendar) {
+            CalendarSheet().environmentObject(store)
+        }
+        .confirmationDialog("تصفير التقدم؟", isPresented: $showResetConfirm,
+                            titleVisibility: .visible) {
+            Button("تصفير كل التقدم", role: .destructive) {
+                store.resetProgress()
+                store.haptic(.medium)
+                store.showToast("اتصفّر التقدم")
+            }
+            Button("إلغاء", role: .cancel) {}
+        } message: {
+            Text("هيتصفّر عدّ الأذكار والسبحة ومهام الصلوات والسلسلة وعلامة القراءة والمفضلة. إعداداتك والمدينة والثيم هيفضلوا زي ما هم.")
+        }
+        .onAppear {
+            location.refreshAuthorization()
+            Notifications.refreshAndSchedule(store: store)
         }
     }
 
@@ -173,7 +205,7 @@ struct SettingsView: View {
             }
             Divider().overlay(pal.line)
             row(pal, icon: "book.fill", color: hexColor(0x2FD08C),
-                title: "تذكير الأذكار", sub: "بعد الفجر والمغرب بعشرين دقيقة") {
+                title: "تذكير الأذكار", sub: "بعد الفجر والمغرب بـ\(store.adhkarReminderDelay) دقيقة") {
                 Toggle("", isOn: Binding(
                     get: { store.notifAdhkar && store.notifAuthorized != false },
                     set: { on in
@@ -192,6 +224,21 @@ struct SettingsView: View {
                         }
                     }))
                     .labelsHidden().tint(store.accent)
+            }
+            Divider().overlay(pal.line)
+            row(pal, icon: "timer", color: hexColor(0xE9C46A),
+                title: "تأخير تذكير الأذكار", sub: "بعد الفجر والمغرب بكام دقيقة") {
+                Menu {
+                    ForEach([0, 10, 20, 30, 45], id: \.self) { minutes in
+                        Button(minutes == 0 ? "مع الأذان" : "بعد \(minutes) دقيقة") {
+                            store.adhkarReminderDelay = minutes
+                            Notifications.refreshAndSchedule(store: store)
+                        }
+                    }
+                } label: {
+                    menuLabel(pal, store.adhkarReminderDelay == 0
+                              ? "مع الأذان" : "\(store.adhkarReminderDelay) دقيقة")
+                }
             }
             if store.notifAuthorized == false {
                 Text("إذن الإشعارات مقفول من إعدادات الجهاز، فالتنبيهات مش هتوصل لحد ما تفعّله.")
@@ -427,7 +474,7 @@ struct SettingsView: View {
     func fontCard(_ pal: Palette) -> some View {
         card(pal) {
             row(pal, icon: "textformat.size", color: hexColor(0x7C6CF0),
-                title: "حجم خط الأذكار", sub: "بيكبّر نصوص الأذكار والسبحة") {
+                title: "حجم خط الأذكار", sub: "بيكبّر نصوص الأذكار والسبحة وآية اليوم") {
                 Text("\(Int(store.fontScale * 100))٪")
                     .zFont(16, .heavy).foregroundColor(pal.ink)
             }
@@ -470,8 +517,8 @@ struct SettingsView: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("ذكر اليوم").zFont(11, .heavy).foregroundColor(store.accent)
-                    Text("سبحان الله وبحمده").zFont(14, .heavy).foregroundColor(pal.ink)
-                    Text("بيتبدل كل يوم").zFont(11, .semibold).foregroundColor(pal.muted)
+                    Text(dhikrOfDay.0).zFont(14, .heavy).foregroundColor(pal.ink)
+                    Text("\(dhikrOfDay.1) · بيتبدل كل يوم").zFont(11, .semibold).foregroundColor(pal.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(14)
                 .background(RoundedRectangle(cornerRadius: 20).fill(pal.bg))
@@ -489,6 +536,154 @@ struct SettingsView: View {
         }
     }
 
+    var dhikrOfDay: (String, String) {
+        let list = [
+            ("سبحان الله وبحمده", "١٠٠ مرة"),
+            ("أستغفر الله وأتوب إليه", "١٠٠ مرة"),
+            ("لا إله إلا الله وحده لا شريك له", "١٠ مرات"),
+            ("اللهم صلِّ وسلم على نبينا محمد", "١٠ مرات"),
+            ("حسبنا الله ونعم الوكيل", "٧ مرات"),
+            ("رضيت بالله ربًا وبالإسلام دينًا", "٣ مرات"),
+            ("بسم الله الذي لا يضر مع اسمه شيء", "٣ مرات")
+        ]
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = store.city.timeZone
+        let day = cal.ordinality(of: .day, in: .year, for: Date()) ?? 1
+        return list[(day - 1) % list.count]
+    }
+
+    // MARK: - Mushaf
+    func mushafCard(_ pal: Palette) -> some View {
+        card(pal) {
+            row(pal, icon: "book.pages.fill", color: hexColor(0x2FD08C),
+                title: "حجم خط المصحف", sub: "بيطبّق على آيات المصحف فورًا") {
+                Text("\(Int(store.mushafFontSize))")
+                    .zFont(16, .heavy).foregroundColor(pal.ink)
+            }
+            Slider(value: Binding(get: { store.mushafFontSize },
+                                  set: { store.mushafFontSize = $0 }),
+                   in: 20...38, step: 1)
+                .tint(store.accent)
+            Text("﴿ أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ ﴾")
+                .font(.system(size: store.mushafFontSize, weight: .semibold, design: .serif))
+                .foregroundColor(pal.ink)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(pal.bg))
+            Divider().overlay(pal.line)
+            row(pal, icon: "bookmark.fill", color: hexColor(0xE9C46A),
+                title: "علامة القراءة",
+                sub: "سورة \(MushafData.name(store.bookmarkSurah)) · الآية \(store.bookmarkAyah)") {
+                Button {
+                    store.go(2)
+                } label: {
+                    menuLabel(pal, "افتح المصحف")
+                }
+                .buttonStyle(Pressable())
+            }
+            Divider().overlay(pal.line)
+            row(pal, icon: "heart.fill", color: hexColor(0xFF7BAC),
+                title: "السور المفضلة", sub: "\(store.favoriteSurahs.count) سورة محفوظة") {
+                Button {
+                    store.go(2)
+                } label: {
+                    menuLabel(pal, "عرض")
+                }
+                .buttonStyle(Pressable())
+            }
+        }
+    }
+
+    // MARK: - Tasbeeh & calendar
+    func toolsCard(_ pal: Palette) -> some View {
+        card(pal) {
+            row(pal, icon: "circle.dotted", color: hexColor(0xE9C46A),
+                title: "السبحة",
+                sub: "الهدف الحالي \(store.tasbeehTarget) · مجموع اليوم \(store.tasbeehTotal)") {
+                Button {
+                    store.haptic()
+                    store.showTasbeeh = true
+                } label: {
+                    menuLabel(pal, "افتح")
+                }
+                .buttonStyle(Pressable())
+            }
+            Divider().overlay(pal.line)
+            row(pal, icon: "calendar", color: hexColor(0xFF8A3D),
+                title: "التقويم الهجري", sub: "شهر ميلادي بأيام هجرية ومواقيت اليوم المختار") {
+                Button {
+                    store.haptic()
+                    showCalendar = true
+                } label: {
+                    menuLabel(pal, "افتح")
+                }
+                .buttonStyle(Pressable())
+            }
+        }
+    }
+
+    // MARK: - Permissions
+    func permissionsCard(_ pal: Palette) -> some View {
+        card(pal) {
+            row(pal, icon: "bell.badge.fill", color: hexColor(0x93C5FD),
+                title: "إذن الإشعارات",
+                sub: store.notifAuthorized == true ? "مفعّل — التنبيهات هتوصل"
+                    : store.notifAuthorized == false ? "مقفول من إعدادات الجهاز"
+                    : "لسه ما اتطلبش") {
+                Button {
+                    if store.notifAuthorized == false {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    } else {
+                        Notifications.requestAndReschedule(store: store) { granted in
+                            store.showToast(granted ? "إذن الإشعارات مفعّل"
+                                            : "إذن الإشعارات مقفول")
+                        }
+                    }
+                } label: {
+                    menuLabel(pal, store.notifAuthorized == true ? "مفعّل" : "تفعيل")
+                }
+                .buttonStyle(Pressable())
+            }
+            Divider().overlay(pal.line)
+            row(pal, icon: "location.fill", color: hexColor(0x2FD08C),
+                title: "إذن الموقع",
+                sub: location.authorized ? "مفعّل — البوصلة والمواقيت من مكانك"
+                    : location.denied ? "مقفول من إعدادات الجهاز"
+                    : "بيتطلب مرة واحدة بس عند تفعيل البوصلة") {
+                Button {
+                    location.requestPermission()
+                } label: {
+                    menuLabel(pal, location.authorized ? "مفعّل"
+                              : location.denied ? "الإعدادات" : "تفعيل")
+                }
+                .buttonStyle(Pressable())
+            }
+            Text("زين بيطلب كل إذن مرة واحدة بس، ومش بيكرر الطلب مع كل دخلة.")
+                .zFont(12.5, .semibold).foregroundColor(pal.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: - Reset
+    func resetCard(_ pal: Palette) -> some View {
+        card(pal) {
+            row(pal, icon: "trash.fill", color: hexColor(0xFF6B6B),
+                title: "تصفير التقدم",
+                sub: "الأذكار والسبحة والمهام والسلسلة وعلامة القراءة والمفضلة") {
+                Button {
+                    store.haptic()
+                    showResetConfirm = true
+                } label: {
+                    menuLabel(pal, "تصفير")
+                }
+                .buttonStyle(Pressable())
+            }
+        }
+    }
+
     // MARK: - About
     func aboutCard(_ pal: Palette) -> some View {
         card(pal) {
@@ -496,12 +691,12 @@ struct SettingsView: View {
                 Mascot(color: store.accent, eyeColor: .black, size: 56)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("زين").zFont(20, .heavy).foregroundColor(pal.ink)
-                    Text("الإصدار " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")).zFont(13, .semibold).foregroundColor(pal.muted)
+                    Text("الإصدار " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—") + " · بناء " + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—")).zFont(13, .semibold).foregroundColor(pal.muted)
                 }
                 Spacer()
             }
             Divider().overlay(pal.line)
-            Text("مواقيت صلاة وأذكار وسبحة وقبلة وتنبيهات — بتتحسب على جهازك من غير إنترنت.")
+            Text("مصحف كامل ومواقيت صلاة وأذكار وسبحة وقبلة وتنبيهات وتقويم هجري — كلها على جهازك من غير إنترنت. صوت التنبيه هو صوت النظام، مش أذان مسجل.")
                 .zFont(13, .semibold).foregroundColor(pal.muted)
                 .fixedSize(horizontal: false, vertical: true)
             Text("الحقوق محفوظة للمبرمج علاء عبد السلام")

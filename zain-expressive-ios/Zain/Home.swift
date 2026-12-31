@@ -304,10 +304,9 @@ struct HomeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     Button {
-                        store.adhkarCat = 0
-                        store.go(1)
+                        store.go(2)
                     } label: {
-                        Text("ابدأ أذكار الصباح").zFont(15, .heavy).foregroundColor(store.accent)
+                        Text("أكمل من المصحف").zFont(15, .heavy).foregroundColor(store.accent)
                             .padding(.horizontal, 18).padding(.vertical, 12)
                             .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
                                 .stroke(store.accent, style: StrokeStyle(lineWidth: 1.6, dash: [6, 5])))
@@ -499,9 +498,9 @@ struct HomeView: View {
             ("moon.fill", "المساء", hexColor(0x7C6CF0)),
             ("sparkles", "بعد الصلاة", hexColor(0x2FD08C)),
             ("heart.fill", "الأدعية", hexColor(0xFF7BAC)),
+            ("book.pages.fill", "المصحف", hexColor(0x2FD08C)),
             ("circle.dotted", "السبحة", hexColor(0xE9C46A)),
             ("clock.fill", "المواقيت", hexColor(0x6EC3F5)),
-            ("location.north.fill", "القبلة", hexColor(0x93C5FD)),
             (bellIcon, store.notifPrayer && store.notifAuthorized != false ? "التنبيه شغال" : "التنبيه مقفول", hexColor(0xFFB03A))
         ]
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4),
@@ -531,7 +530,10 @@ struct HomeView: View {
             store.go(1)
         case 4:
             store.go(2)
-        case 5, 6:
+        case 5:
+            store.haptic()
+            store.showTasbeeh = true
+        case 6:
             store.go(3)
         default:
             togglePrayerNotifications()
@@ -618,9 +620,9 @@ struct CalendarSheet: View {
                 HStack {
                     Button { moveMonth(-1) } label: {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 16, weight: .heavy)).foregroundColor(.white)
+                            .font(.system(size: 16, weight: .heavy)).foregroundColor(.black)
                             .frame(width: 42, height: 42)
-                            .background(Circle().fill(hexColor(0xFF8A3D)))
+                            .background(Circle().fill(store.accent))
                     }.buttonStyle(Pressable())
                     Spacer()
                     VStack(spacing: 1) {
@@ -631,9 +633,9 @@ struct CalendarSheet: View {
                     Spacer()
                     Button { moveMonth(1) } label: {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 16, weight: .heavy)).foregroundColor(.white)
+                            .font(.system(size: 16, weight: .heavy)).foregroundColor(.black)
                             .frame(width: 42, height: 42)
-                            .background(Circle().fill(hexColor(0xFF8A3D)))
+                            .background(Circle().fill(store.accent))
                     }.buttonStyle(Pressable())
                 }
                 HStack(spacing: 6) {
@@ -653,9 +655,9 @@ struct CalendarSheet: View {
                 }
                 HStack(spacing: 12) {
                     ZStack {
-                        Circle().fill(hexColor(0xFF8A3D)).frame(width: 52, height: 52)
+                        Circle().fill(store.accent).frame(width: 52, height: 52)
                         Image(systemName: "calendar")
-                            .font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                            .font(.system(size: 22, weight: .bold)).foregroundColor(.black)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(text(selected, "EEEE d MMMM yyyy"))
