@@ -21,9 +21,11 @@ dark = base64.b64decode(pathlib.Path('zain-expressive-ios/ci/AppIcon-Dark-1024.p
 assets = pathlib.Path('zain-expressive-ios/Zain/Assets.xcassets')
 (assets/'AppIcon.appiconset/AppIcon-1024.png').write_bytes(light)
 (assets/'AppIcon.appiconset/AppIcon-Dark-1024.png').write_bytes(dark)
-(assets/'IntroIcon.imageset/IntroIcon.png').write_bytes(light)
-(assets/'IntroIcon.imageset/IntroIcon-Dark.png').write_bytes(dark)
-print('icon+intro decoded', len(light), len(dark))
+intro_light = base64.b64decode(pathlib.Path('zain-expressive-ios/ci/IntroBase-1024.png.b64').read_text())
+intro_dark = base64.b64decode(pathlib.Path('zain-expressive-ios/ci/IntroBase-Dark-1024.png.b64').read_text())
+(assets/'IntroIcon.imageset/IntroIcon.png').write_bytes(intro_light)
+(assets/'IntroIcon.imageset/IntroIcon-Dark.png').write_bytes(intro_dark)
+print('icon+intro decoded', len(light), len(dark), len(intro_light), len(intro_dark))
 PY
 STATUS=0
 (cd zain-expressive-ios && xcodegen generate && xcodebuild -project Zain.xcodeproj -scheme Zain -configuration Release SWIFT_OPTIMIZATION_LEVEL=-Osize SWIFT_COMPILATION_MODE=incremental -destination 'generic/platform=iOS' -archivePath build/Zain.xcarchive archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO) > zain-xcode.log 2>&1 || STATUS=$?
@@ -38,8 +40,8 @@ app = pathlib.Path(sys.argv[1])
 info = plistlib.load(open(app/'Info.plist','rb'))
 assert info['CFBundleIdentifier'] == 'com.dx.zain', info
 assert info['CFBundleDisplayName'] == 'زين', info
-assert str(info['CFBundleShortVersionString']) == '4.3'
-assert str(info['CFBundleVersion']) == '5'
+assert str(info['CFBundleShortVersionString']) == '4.4'
+assert str(info['CFBundleVersion']) == '6'
 assert (app/'AppIcon60x60@2x.png').exists(), 'icon missing'
 appex = app/'PlugIns/ZainWidgets.appex'
 assert appex.is_dir(), 'widget missing'
@@ -52,10 +54,10 @@ car = (app/'Assets.car').read_bytes() if (app/'Assets.car').exists() else b''
 assert len(car) > 100000, 'Assets.car missing/small'
 if b'IntroIcon' not in car and b'IntroIcon' not in binary:
     print('warning: IntroIcon name not found verbatim in Assets.car/binary')
-print('verified Zain 4.3 icon intro widget credit')
+print('verified Zain 4.4 icon intro widget credit')
 PY
 codesign --force --sign - --entitlements zain-expressive-ios/ZainWidgets/ZainWidgets.entitlements "$APP/PlugIns/ZainWidgets.appex" || true
 codesign --force --sign - --entitlements zain-expressive-ios/Zain/Zain.entitlements "$APP" || true
 mkdir -p Payload && cp -R "$APP" Payload/ && zip -qr Zain-unsigned.ipa Payload && rm -rf Payload
 ls -lh Zain-unsigned.ipa
-gh release create "zain-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa --title "Zain 4.3 ExpressiveUI IPA" --notes "Unsigned Zain 4.3 (location permission asked only once; in-app qibla enable button instead of repeat prompts). Sign with AltStore, SideStore, or Xcode."
+gh release create "zain-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa --title "Zain 4.4 ExpressiveUI IPA" --notes "Unsigned Zain 4.4 (intro transferred from the approved preview: dots pop one by one, bar+ruler+percent to 62%; plus 4.3 location permission asked only once). Sign with AltStore, SideStore, or Xcode."

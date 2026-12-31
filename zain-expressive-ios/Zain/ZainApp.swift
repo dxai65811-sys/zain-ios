@@ -345,79 +345,141 @@ func countdownText(_ seconds: TimeInterval) -> String {
     return String(format: "%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
 }
 
-// MARK: - Intro = the app icon itself: exact icon art (light/dark
-// asset variants) pops in with BlurFade spring, slogan rises under it,
-// and the icon's own progress bar fills below — ~2.0s, tap to skip,
-// hard cap 2.6s so entry can never hang.
+// MARK: - Intro, transferred from the approved preview
+// (zyn-m-yn-lntrw) value by value: the icon square (base art with the
+// letter dots and bar fill removed) enters 680ms BlurFade spring,
+// the four letter dots pop one by one (zay, ya, ya, noon) at
+// 380/540/660/800ms, the bar inside the square, the 28-tick ruler and
+// the Arabic percent rise together 0 -> 62 only (the icon's own fill)
+// from the right between 450 and 1700ms, the slogan BlurFades in at
+// 1720ms, hard end 2200ms, tap to skip, static final frame when
+// motion is off. Light: #f4f4f2 screen, lime square, black word,
+// off-white dots/fill. Dark: #060706 screen, black square, white
+// word, lime dots/fill.
 struct IntroView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) var scheme
     let pal: Palette
     var onDone: () -> Void
-    @State private var iconIn = false
+    @State private var squareIn = false
+    @State private var dotsIn = [false, false, false, false]
+    @State private var counterIn = false
     @State private var sloganIn = false
-    @State private var progress: CGFloat = 0
+    @State private var hintIn = false
+    @State private var value: Double = 0
     @State private var finished = false
 
-    // Icon lime, sampled from the icon art itself.
+    private var dark: Bool { scheme == .dark }
     private var lime: Color { hexColor(0xCDEA3A) }
+    private var dotColor: Color { dark ? lime : hexColor(0xFAFAF7) }
+    private var ink: Color { dark ? hexColor(0xFAFAF7) : hexColor(0x0A0A0B) }
+    private var screenBg: Color { dark ? hexColor(0x060706) : hexColor(0xF4F4F2) }
+    private var rulerLit: Color { dark ? lime : hexColor(0x0A0A0B) }
+    private var rulerOff: Color { ink.opacity(0.16) }
+
+    // Letter dots on the icon's 1024 grid, in pop order:
+    // zay, ya (right), ya (left), noon.
+    private let dots: [(x: Double, y: Double, r: Double)] = [
+        (723.6, 306.9, 30), (609.4, 579.6, 26.5),
+        (545.0, 579.6, 26.5), (347.8, 319.5, 29.5)
+    ]
 
     var body: some View {
-        ZStack {
-            pal.bg.ignoresSafeArea()
-            VStack(spacing: 30) {
-                Spacer()
-                Image("IntroIcon")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 196, height: 196)
-                    .clipShape(RoundedRectangle(cornerRadius: 44, style: .continuous))
-                    .shadow(color: .black.opacity(scheme == .dark ? 0.55 : 0.20),
-                            radius: 34, y: 20)
-                    .scaleEffect(iconIn ? 1 : 0.74)
-                    .blur(radius: iconIn ? 0 : 12)
-                    .opacity(iconIn ? 1 : 0)
-                VStack(spacing: 18) {
+        GeometryReader { geo in
+            let side = min(238, max(0, geo.size.width - 48) * 0.68)
+            ZStack {
+                screenBg.ignoresSafeArea()
+                VStack(spacing: 0) {
+                    square(side)
+                    IntroCounter(value: value, lit: rulerLit, off: rulerOff, ink: ink)
+                        .frame(width: side)
+                        .padding(.top, 26)
+                        .opacity(counterIn ? 1 : 0)
+                        .offset(y: counterIn ? 0 : 14)
                     Text("أذكارك ومواقيتك، رفيقك كل يوم")
-                        .zFont(16, .bold)
-                        .foregroundColor(pal.ink)
+                        .zFont(19, .semibold)
+                        .foregroundColor(ink)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 22)
                         .opacity(sloganIn ? 1 : 0)
-                        .blur(radius: sloganIn ? 0 : 6)
-                        .offset(y: sloganIn ? 0 : 14)
-                    // The icon's progress bar, filling.
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(pal.line)
-                            .frame(width: 168, height: 9)
-                        Capsule().fill(scheme == .dark ? lime : hexColor(0x0D0D0D))
-                            .frame(width: max(9, 168 * progress), height: 9)
-                    }
-                    .environment(\.layoutDirection, .leftToRight)
-                    .opacity(sloganIn ? 1 : 0)
+                        .blur(radius: sloganIn ? 0 : 10)
+                        .offset(y: sloganIn ? 0 : 16)
+                    Text("اضغط على الشاشة للتخطي")
+                        .zFont(12.5, .medium)
+                        .foregroundColor(ink.opacity(0.5))
+                        .padding(.top, 10)
+                        .opacity(hintIn ? 1 : 0)
+                        .offset(y: hintIn ? 0 : 14)
                 }
-                Spacer()
-                Spacer()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, 24)
             }
-            .padding(.horizontal, 24)
         }
         .contentShape(Rectangle())
         .onTapGesture { finish() }
         .onAppear { play() }
     }
 
+    func square(_ side: CGFloat) -> some View {
+        let k = side / 1024
+        return ZStack(alignment: .topLeading) {
+            Image("IntroIcon")
+                .resizable()
+                .scaledToFit()
+                .frame(width: side, height: side)
+            // Bar fill inside the square, anchored right, 0 -> 62%.
+            IntroFill(value: value, color: dotColor, k: k)
+            ForEach(0..<4, id: \.self) { i in
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: dots[i].r * 2 * k, height: dots[i].r * 2 * k)
+                    .scaleEffect(dotsIn[i] ? 1 : 0)
+                    .opacity(dotsIn[i] ? 1 : 0)
+                    .position(x: dots[i].x * k, y: dots[i].y * k)
+            }
+        }
+        .frame(width: side, height: side)
+        .clipShape(RoundedRectangle(cornerRadius: side * 0.23, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: side * 0.23, style: .continuous)
+                .stroke(dark ? Color.white.opacity(0.09) : Color.black.opacity(0.06),
+                        lineWidth: 1)
+        )
+        .shadow(color: dark ? .black.opacity(0.7)
+                             : Color(red: 120 / 255, green: 150 / 255, blue: 10 / 255).opacity(0.55),
+                radius: 34, y: 20)
+        .scaleEffect(squareIn ? 1 : 0.9)
+        .blur(radius: squareIn ? 0 : 16)
+        .opacity(squareIn ? 1 : 0)
+        .offset(y: squareIn ? 0 : 30)
+    }
+
     func play() {
         guard store.motionOn else {
-            iconIn = true; sloganIn = true; progress = 1
+            squareIn = true; dotsIn = [true, true, true, true]
+            counterIn = true; sloganIn = true; value = 62
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { finish() }
             return
         }
-        withAnimation(.spring(response: 0.62, dampingFraction: 0.72)) { iconIn = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) { sloganIn = true }
-            withAnimation(.easeInOut(duration: 1.25)) { progress = 1 }
+        withAnimation(.spring(response: 0.68, dampingFraction: 0.72)) { squareIn = true }
+        let delays = [0.38, 0.54, 0.66, 0.80]
+        for i in 0..<4 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delays[i]) {
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.55)) { dotsIn[i] = true }
+            }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { finish() }
-        // Hard cap: intro can never gate entry.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { finish() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
+            withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.55)) { counterIn = true }
+        }
+        withAnimation(.timingCurve(0.65, 0, 0.35, 1, duration: 1.25).delay(0.45)) { value = 62 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.72) {
+            withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.6)) { sloganIn = true }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.95) {
+            withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.5)) { hintIn = true }
+        }
+        // Hard end at 2.2s, as in the preview: entry can never hang.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { finish() }
     }
 
     func finish() {
@@ -426,4 +488,67 @@ struct IntroView: View {
         store.haptic()
         onDone()
     }
+}
+
+// The icon bar's fill: track x262 y760 w500 h52 on the 1024 grid,
+// anchored at the right edge (x762) and growing leftwards.
+struct IntroFill: View, Animatable {
+    var value: Double
+    let color: Color
+    let k: CGFloat
+    var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+    var body: some View {
+        let w = max(0, 500 * value / 100) * k
+        Capsule()
+            .fill(color)
+            .frame(width: w, height: 52 * k)
+            .position(x: (762 - 500 * value / 200) * k, y: 786 * k)
+            .opacity(value > 0.5 ? 1 : 0)
+    }
+}
+
+// Percent (Arabic-Indic digits) on the right, 28-tick ruler filling
+// right to left, head tick taller — one value drives all three.
+struct IntroCounter: View, Animatable {
+    var value: Double
+    let lit: Color
+    let off: Color
+    let ink: Color
+    var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+    var body: some View {
+        let litCount = Int((28 * value / 100).rounded())
+        HStack(spacing: 12) {
+            Text(arabicPercent(Int(value.rounded())))
+                .zFont(15, .bold)
+                .foregroundColor(ink)
+                .frame(minWidth: 44, alignment: .trailing)
+            HStack(spacing: 3) {
+                ForEach(0..<28, id: \.self) { i in
+                    // RTL row: i = 0 is the rightmost tick; lit ticks
+                    // fill right to left, head is the leftmost lit one.
+                    let isLit = i < litCount
+                    let isHead = litCount > 0 && i == litCount - 1
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(isLit ? lit : off)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: isHead ? 22 : 14)
+                }
+            }
+            .frame(height: 22, alignment: .center)
+        }
+        .environment(\.layoutDirection, .rightToLeft)
+    }
+}
+
+func arabicPercent(_ n: Int) -> String {
+    let digits: [Character] = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"]
+    return String(String(n).map { ch in
+        ch.isNumber ? digits[Int(String(ch)) ?? 0] : ch
+    }) + "٪"
 }
