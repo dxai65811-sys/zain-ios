@@ -340,7 +340,7 @@ struct SettingsView: View {
                 Mascot(color: store.accent, eyeColor: .black, size: 56)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("زين").zFont(20, .heavy).foregroundColor(pal.ink)
-                    Text("الإصدار 4.0").zFont(13, .semibold).foregroundColor(pal.muted)
+                    Text("الإصدار 4.1").zFont(13, .semibold).foregroundColor(pal.muted)
                 }
                 Spacer()
             }

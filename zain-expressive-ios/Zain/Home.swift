@@ -16,6 +16,7 @@ func compassDirectionName(_ degrees: Double) -> String {
 struct HomeView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) var scheme
+    @State private var showCalendar = false
 
     private let verses: [(String, String)] = [
         ("إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا", "سورة النساء · ١٠٣"),
@@ -60,13 +61,27 @@ struct HomeView: View {
                     Text("ع").zFont(21, .heavy).foregroundColor(.white)
                 }
                 Spacer()
-                Button { store.go(3) } label: {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 19, weight: .bold)).foregroundColor(.white)
-                        .frame(width: 46, height: 46)
-                        .background(Circle().fill(hexColor(0xFF8A3D)))
+                Button { store.haptic(); showCalendar = true } label: {
+                    ZStack {
+                        Circle().fill(hexColor(0xFF8A3D)).frame(width: 46, height: 46)
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(.white).frame(width: 25, height: 21)
+                        VStack(spacing: 2.5) {
+                            ForEach(0..<2, id: \.self) { _ in
+                                HStack(spacing: 2.5) {
+                                    ForEach(0..<4, id: \.self) { _ in
+                                        Circle().fill(hexColor(0xFF8A3D)).frame(width: 3, height: 3)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .accessibilityLabel("التقويم")
                 }
                 .buttonStyle(Pressable())
+                .sheet(isPresented: $showCalendar) {
+                    CalendarSheet().environmentObject(store)
+                }
                 Button {
                     store.haptic()
                     store.notifPrayer.toggle()
@@ -465,5 +480,169 @@ struct HomeView: View {
                 store.showToast("تنبيه الأذان مقفول")
             }
         }
+    }
+}
+
+
+// MARK: - Calendar (orange header button): Gregorian month with Hijri day
+struct CalendarSheet: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.colorScheme) var scheme
+    @Environment(\.dismiss) var dismiss
+    @State private var displayedMonth = Date()
+    @State private var selected = Date()
+
+    private var cal: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.locale = Locale(identifier: "ar_EG")
+        c.timeZone = store.city.timeZone
+        c.firstWeekday = 7 // Saturday
+        return c
+    }
+    private var hijriCal: Calendar {
+        var c = Calendar(identifier: .islamicUmmAlQura)
+        c.locale = Locale(identifier: "ar_EG")
+        c.timeZone = store.city.timeZone
+        return c
+    }
+    private var monthStart: Date {
+        cal.date(from: cal.dateComponents([.year, .month], from: displayedMonth)) ?? displayedMonth
+    }
+    private var days: [Date?] {
+        let start = monthStart
+        let count = cal.range(of: .day, in: .month, for: start)?.count ?? 30
+        let weekday = cal.component(.weekday, from: start)
+        let leading = (weekday - cal.firstWeekday + 7) % 7
+        var result: [Date?] = Array(repeating: nil, count: leading)
+        for d in 0..<count {
+            result.append(cal.date(byAdding: .day, value: d, to: start))
+        }
+        while result.count % 7 != 0 { result.append(nil) }
+        return result
+    }
+    private func text(_ date: Date, _ format: String, hijri: Bool = false) -> String {
+        let f = DateFormatter()
+        f.calendar = hijri ? hijriCal : cal
+        f.locale = Locale(identifier: "ar_EG")
+        f.timeZone = store.city.timeZone
+        f.dateFormat = format
+        return f.string(from: date)
+    }
+
+    var body: some View {
+        let pal = Palette.of(scheme)
+        ZStack {
+            pal.bg.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("التقويم").zFont(28, .heavy).foregroundColor(pal.ink)
+                        Text(text(selected, "EEEE d MMMM yyyy", hijri: true) + " هـ")
+                            .zFont(14, .semibold).foregroundColor(pal.muted)
+                    }
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 15, weight: .heavy)).foregroundColor(pal.ink)
+                            .frame(width: 40, height: 40)
+                            .background(Circle().fill(pal.tile))
+                    }.buttonStyle(Pressable())
+                }
+                HStack {
+                    Button { moveMonth(-1) } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 16, weight: .heavy)).foregroundColor(.white)
+                            .frame(width: 42, height: 42)
+                            .background(Circle().fill(hexColor(0xFF8A3D)))
+                    }.buttonStyle(Pressable())
+                    Spacer()
+                    VStack(spacing: 1) {
+                        Text(text(monthStart, "MMMM yyyy")).zFont(20, .heavy).foregroundColor(pal.ink)
+                        Text(text(monthStart, "MMMM yyyy", hijri: true) + " هـ")
+                            .zFont(13, .semibold).foregroundColor(pal.muted)
+                    }
+                    Spacer()
+                    Button { moveMonth(1) } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 16, weight: .heavy)).foregroundColor(.white)
+                            .frame(width: 42, height: 42)
+                            .background(Circle().fill(hexColor(0xFF8A3D)))
+                    }.buttonStyle(Pressable())
+                }
+                HStack(spacing: 6) {
+                    ForEach(["السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"], id: \.self) { day in
+                        Text(day).zFont(11, .heavy).foregroundColor(pal.muted)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
+                    ForEach(Array(days.enumerated()), id: \.offset) { _, date in
+                        if let date {
+                            dayCell(date, pal)
+                        } else {
+                            Color.clear.frame(height: 52)
+                        }
+                    }
+                }
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle().fill(hexColor(0xFF8A3D)).frame(width: 52, height: 52)
+                        Image(systemName: "calendar")
+                            .font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(text(selected, "EEEE d MMMM yyyy"))
+                            .zFont(16, .heavy).foregroundColor(pal.ink)
+                        Text(text(selected, "d MMMM yyyy", hijri: true) + " هـ")
+                            .zFont(13, .semibold).foregroundColor(pal.muted)
+                    }
+                    Spacer()
+                    Button("اليوم") {
+                        store.haptic()
+                        displayedMonth = Date(); selected = Date()
+                    }
+                    .zFont(14, .heavy).foregroundColor(.black)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(Capsule().fill(store.accent))
+                    .buttonStyle(Pressable())
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 22).fill(pal.tile))
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 20).padding(.top, 22)
+        }
+        .environment(\.layoutDirection, .rightToLeft)
+        .presentationDetents([.large])
+    }
+
+    func moveMonth(_ value: Int) {
+        store.haptic()
+        if let next = cal.date(byAdding: .month, value: value, to: displayedMonth) {
+            displayedMonth = next
+        }
+    }
+
+    func dayCell(_ date: Date, _ pal: Palette) -> some View {
+        let isToday = cal.isDateInToday(date)
+        let isSelected = cal.isDate(date, inSameDayAs: selected)
+        return Button {
+            store.haptic(); selected = date
+        } label: {
+            VStack(spacing: 1) {
+                Text(text(date, "d"))
+                    .zFont(16, .heavy)
+                    .foregroundColor(isSelected ? .white : pal.ink)
+                Text(text(date, "d", hijri: true))
+                    .zFont(10, .semibold)
+                    .foregroundColor(isSelected ? .white.opacity(0.8) : pal.muted)
+            }
+            .frame(maxWidth: .infinity).frame(height: 52)
+            .background(RoundedRectangle(cornerRadius: 14)
+                .fill(isSelected ? hexColor(0xFF8A3D) : pal.tile))
+            .overlay(RoundedRectangle(cornerRadius: 14)
+                .stroke(isToday && !isSelected ? hexColor(0xFF8A3D) : Color.clear, lineWidth: 2))
+        }
+        .buttonStyle(Pressable())
     }
 }
