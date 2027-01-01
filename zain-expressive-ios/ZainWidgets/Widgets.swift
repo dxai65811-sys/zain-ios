@@ -120,10 +120,13 @@ struct PrayerWidgetView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("الصلاة القادمة").font(.caption.bold())
                         .foregroundColor(entry.accent)
-                    Text(entry.next.name).font(.title.bold()).foregroundColor(.white)
-                    Text(widgetTimeText(entry.nextTime)).font(.headline).foregroundColor(.white)
+                    Text(entry.next.name).font(.title.bold())
+                        .foregroundColor(scheme == .dark ? .white : Color(red: 13/255, green: 13/255, blue: 13/255))
+                    Text(widgetTimeText(entry.nextTime)).font(.headline)
+                        .foregroundColor(scheme == .dark ? .white : Color(red: 13/255, green: 13/255, blue: 13/255))
                     if family != .systemSmall {
-                        Text(entry.city).font(.caption).foregroundColor(.white.opacity(0.8))
+                        Text(entry.city).font(.caption)
+                            .foregroundColor(scheme == .dark ? .white.opacity(0.8) : Color(red: 111/255, green: 111/255, blue: 106/255))
                         Text(entry.nextTime, style: .relative)
                             .font(.caption.bold()).foregroundColor(entry.accent)
                     }
@@ -133,10 +136,13 @@ struct PrayerWidgetView: View {
                             HStack {
                                 Text(item.prayer.name).font(.subheadline.bold())
                                     .foregroundColor(item.prayer == entry.next
-                                                     ? entry.accent : .white.opacity(0.75))
+                                                     ? entry.accent
+                                                     : scheme == .dark ? .white.opacity(0.75)
+                                                     : Color(red: 111/255, green: 111/255, blue: 106/255))
                                 Spacer()
                                 Text(widgetTimeText(item.time))
-                                    .font(.subheadline.bold()).foregroundColor(.white)
+                                    .font(.subheadline.bold())
+                                    .foregroundColor(scheme == .dark ? .white : Color(red: 13/255, green: 13/255, blue: 13/255))
                             }
                         }
                     }
@@ -147,8 +153,11 @@ struct PrayerWidgetView: View {
         .environment(\.layoutDirection, .rightToLeft)
         .widgetURL(URL(string: "zain://times"))
         .containerBackground(for: .widget) {
-            LinearGradient(colors: [Color(red: 16/255, green: 16/255, blue: 16/255),
-                                    Color(red: 29/255, green: 29/255, blue: 31/255)],
+            LinearGradient(colors: scheme == .dark
+                ? [Color(red: 16/255, green: 16/255, blue: 16/255),
+                   Color(red: 29/255, green: 29/255, blue: 31/255)]
+                : [Color(red: 244/255, green: 244/255, blue: 242/255),
+                   Color.white],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
@@ -200,8 +209,6 @@ struct DhikrWidgetView: View {
         }
         .environment(\.layoutDirection, .rightToLeft)
         .widgetURL(URL(string: "zain://adhkar"))
-        .environment(\.layoutDirection, .rightToLeft)
-        .widgetURL(URL(string: "zain://times"))
         .containerBackground(for: .widget) {
             scheme == .dark ? Color(red: 29/255, green: 29/255, blue: 31/255)
                             : Color(red: 244/255, green: 244/255, blue: 242/255)
@@ -284,6 +291,8 @@ struct TimesWidgetView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
         }
+        .environment(\.layoutDirection, .rightToLeft)
+        .widgetURL(URL(string: "zain://times"))
         .containerBackground(for: .widget) {
             scheme == .dark ? Color(red: 29/255, green: 29/255, blue: 31/255)
                             : Color(red: 244/255, green: 244/255, blue: 242/255)

@@ -29,40 +29,43 @@ struct SettingsView: View {
             SectionTitle(title: "ملفك").blurFade(1)
             profileCard(pal).blurFade(2)
             SectionTitle(title: "المظهر").blurFade(3)
-            appearanceCard(pal).blurFade(2)
+            appearanceCard(pal).blurFade(4)
 
-            SectionTitle(title: "التنبيهات").blurFade(3)
-            notificationsCard(pal).blurFade(4)
+            SectionTitle(title: "التحديثات").blurFade(5)
+            UpdateSettingsCard(pal: pal).blurFade(6)
 
-            SectionTitle(title: "نظام الحركة").blurFade(5)
-            motionCard(pal).blurFade(6)
+            SectionTitle(title: "التنبيهات").blurFade(7)
+            notificationsCard(pal).blurFade(8)
 
-            SectionTitle(title: "المدينة والحساب").blurFade(7)
-            locationCard(pal).blurFade(8)
+            SectionTitle(title: "نظام الحركة").blurFade(9)
+            motionCard(pal).blurFade(10)
 
-            SectionTitle(title: "ثيمات زين").blurFade(9)
-            themesCard(pal).blurFade(10)
+            SectionTitle(title: "المدينة والحساب").blurFade(11)
+            locationCard(pal).blurFade(12)
 
-            SectionTitle(title: "الخط والاهتزاز").blurFade(11)
-            fontCard(pal).blurFade(12)
+            SectionTitle(title: "ثيمات زين").blurFade(13)
+            themesCard(pal).blurFade(14)
 
-            SectionTitle(title: "المصحف").blurFade(13)
-            mushafCard(pal).blurFade(14)
+            SectionTitle(title: "الخط والاهتزاز").blurFade(15)
+            fontCard(pal).blurFade(16)
 
-            SectionTitle(title: "السبحة والتقويم").blurFade(15)
-            toolsCard(pal).blurFade(16)
+            SectionTitle(title: "المصحف").blurFade(17)
+            mushafCard(pal).blurFade(18)
 
-            SectionTitle(title: "الصلاحيات").blurFade(17)
-            permissionsCard(pal).blurFade(18)
+            SectionTitle(title: "السبحة والتقويم").blurFade(19)
+            toolsCard(pal).blurFade(20)
 
-            SectionTitle(title: "الويدجت").blurFade(19)
-            widgetCard(pal).blurFade(20)
+            SectionTitle(title: "الصلاحيات").blurFade(21)
+            permissionsCard(pal).blurFade(22)
 
-            SectionTitle(title: "عن زين").blurFade(21)
-            aboutCard(pal).blurFade(22)
+            SectionTitle(title: "الويدجت").blurFade(23)
+            widgetCard(pal).blurFade(24)
 
-            SectionTitle(title: "البيانات").blurFade(23)
-            resetCard(pal).blurFade(24)
+            SectionTitle(title: "عن زين").blurFade(25)
+            aboutCard(pal).blurFade(26)
+
+            SectionTitle(title: "البيانات").blurFade(27)
+            resetCard(pal).blurFade(28)
         }
         .sheet(isPresented: $showCalendar) {
             CalendarSheet().environmentObject(store)
@@ -343,7 +346,7 @@ struct SettingsView: View {
                 }
                 .accessibilityLabel("صوت تذكير الأذكار")
             }
-            Text("التنبيهات بتتجدد مع كل فتح للتطبيق وبتغطي حوالي ٩ أيام أذان قدام.")
+            Text("التنبيهات بتتجدد مع كل فتح للتطبيق وبتغطي حوالي ٧ أيام أذان وأذكار قدام، والتذكير قبل الصلاة لأقرب أيام.")
                 .zFont(12.5, .semibold).foregroundColor(pal.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -504,7 +507,7 @@ struct SettingsView: View {
     // MARK: - Themes
     func themesCard(_ pal: Palette) -> some View {
         card(pal) {
-            HStack(spacing: 10) {
+            HStack(spacing: 6) {
                 ForEach(ZainTheme.all) { theme in
                     let selected = store.themeID == theme.id
                     Button {
@@ -517,7 +520,7 @@ struct SettingsView: View {
                     } label: {
                         VStack(spacing: 6) {
                             ZStack {
-                                Circle().fill(theme.accent).frame(width: 46, height: 46)
+                                Circle().fill(theme.accent).frame(width: 40, height: 40)
                                 if selected {
                                     Image(systemName: "checkmark")
                                         .font(.system(size: 18, weight: .heavy))
@@ -529,6 +532,7 @@ struct SettingsView: View {
                                         lineWidth: selected ? 2.5 : 1)
                                 .padding(-3))
                             Text(theme.name).zFont(11, .bold)
+                                .lineLimit(1).minimumScaleFactor(0.8)
                                 .foregroundColor(selected ? pal.ink : pal.muted)
                         }
                         .frame(maxWidth: .infinity)
@@ -574,7 +578,7 @@ struct SettingsView: View {
 
     // MARK: - Widget
     func widgetCard(_ pal: Palette) -> some View {
-        return TimelineView(.periodic(from: .now, by: 60)) { context in
+        return TimelineView(.periodic(from: .now, by: store.tab == 4 ? 60 : 3600)) { context in
         let next = store.calculator.nextAndPrevious(at: context.date).next
         card(pal) {
             HStack(spacing: 14) {
@@ -823,12 +827,13 @@ struct SettingsView: View {
                 Mascot(color: store.accent, eyeColor: .black, size: 56)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("زين").zFont(20, .heavy).foregroundColor(pal.ink)
-                    Text("الإصدار " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—") + " · بناء " + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—")).zFont(13, .semibold).foregroundColor(pal.muted)
+                    Text("الإصدار \(arabicVersion(UpdateManager.currentVersion)) · بناء \(arNum(UpdateManager.currentBuild))")
+                        .zFont(13, .semibold).foregroundColor(pal.muted)
                 }
                 Spacer()
             }
             Divider().overlay(pal.line)
-            Text("مصحف كامل ومواقيت صلاة وأذكار وسبحة وقبلة وتنبيهات وتقويم هجري — كلها على جهازك من غير إنترنت. صوت التنبيه هو صوت النظام، مش أذان مسجل.")
+            Text("مصحف كامل ومواقيت صلاة وأذكار وسبحة وقبلة وتنبيهات وتقويم هجري — كلها على جهازك وبتشتغل من غير إنترنت. الإنترنت بيُستخدم بس لفحص التحديثات من GitHub لو الفحص التلقائي شغال أو ضغطت فحص بنفسك. صوت التنبيه هو صوت النظام، مش أذان مسجل.")
                 .zFont(13, .semibold).foregroundColor(pal.muted)
                 .fixedSize(horizontal: false, vertical: true)
             Text("الحقوق محفوظة للمبرمج علاء عبد السلام")

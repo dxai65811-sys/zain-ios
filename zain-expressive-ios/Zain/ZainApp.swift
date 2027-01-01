@@ -164,8 +164,20 @@ final class Store: ObservableObject {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")
         return f.string(from: date)
     }
+    @AppStorage("zain.lastRolloverAt") var lastRolloverAt = 0.0
     func rolloverIfNeeded() {
         let today = dayKeyInCity()
+        // Travelling / switching city across a date line changes the
+        // day key within hours; that must not wipe today's progress.
+        // Only a real new day (~20h+ since the last rollover) clears.
+        let now = Date().timeIntervalSince1970
+        let travelOnly = lastRolloverAt > 0 && now - lastRolloverAt < 20 * 3600
+            && (doneDay != today || adhkarDay != today || tasbeehDay != today)
+        if travelOnly {
+            doneDay = today; adhkarDay = today; tasbeehDay = today
+            objectWillChange.send()
+            return
+        }
         var changed = false
         if doneDay != today {
             doneDay = today; donePrayersRaw = ""; changed = true
@@ -179,7 +191,10 @@ final class Store: ObservableObject {
             tasbeehCount = 0; changed = true
         }
         pruneHistory()
-        if changed { objectWillChange.send() }
+        if changed {
+            lastRolloverAt = now
+            objectWillChange.send()
+        }
     }
     private var historyCache: (raw: String, set: Set<String>)? = nil
     var doneHistory: Set<String> {
@@ -258,8 +273,16 @@ final class Store: ObservableObject {
         adhkarCounts["v2-\(cat)-\(index)"] ?? 0
     }
     func setAdhkarCount(cat: Int, index: Int, value: Int) {
+        let list: [DhikrItem]
+        switch cat {
+        case 1: list = AdhkarData.evening
+        case 2: list = AdhkarData.afterPrayer
+        case 3: list = AdhkarData.duas
+        default: list = AdhkarData.morning
+        }
+        let cap = index >= 0 && index < list.count ? list[index].count : 0
         var counts = adhkarCounts
-        counts["v2-\(cat)-\(index)"] = max(0, value)
+        counts["v2-\(cat)-\(index)"] = min(max(0, value), cap)
         adhkarCounts = counts
     }
     func resetAdhkar(cat: Int) {
@@ -357,7 +380,8 @@ final class Store: ObservableObject {
             "adhanSound": adhanSound, "adhkarSound": adhkarSound,
             "motionLevel": motionLevel, "mHaptics": "\(mHaptics)",
             "minuteAdjustment": "\(minuteAdjustment)",
-            "hijriAdjustment": "\(hijriAdjustment)"
+            "hijriAdjustment": "\(hijriAdjustment)",
+            "updateAutoCheck": "\(UserDefaults.standard.object(forKey: "zain.update.autoCheck") as? Bool ?? true)"
         ]
         if let data = try? JSONEncoder().encode(dict),
            let text = String(data: data, encoding: .utf8) { return text }
@@ -396,7 +420,9 @@ final class Store: ObservableObject {
         if let v = intIn("themeID", 0...5) { themeID = v }
         if let v = dict["appearance"], ["system", "light", "dark"].contains(v) { appearance = v }
         if let v = intIn("bookmarkSurah", 1...114) { bookmarkSurah = v }
-        if let v = intIn("bookmarkAyah", 1...286) { bookmarkAyah = v }
+        if let v = intIn("bookmarkAyah", 1...286) {
+            bookmarkAyah = min(v, MushafData.ayahCount(bookmarkSurah))
+        }
         if let v = dict["favoriteSurahsRaw"] {
             favoriteSurahsRaw = v.split(separator: ",")
                 .compactMap { Int($0) }.filter { (1...114).contains($0) }
@@ -446,6 +472,9 @@ final class Store: ObservableObject {
         if let v = dict["mHaptics"] { mHaptics = v == "true" }
         if let v = intIn("minuteAdjustment", -5...5) { minuteAdjustment = v }
         if let v = intIn("hijriAdjustment", -2...2) { hijriAdjustment = v }
+        if let v = dict["updateAutoCheck"] {
+            UserDefaults.standard.set(v == "true", forKey: "zain.update.autoCheck")
+        }
         useCurrentLocation = false
         adhkarProgress = dailyAdhkarProgress
         applySettingsChange()
@@ -464,10 +493,16 @@ final class Store: ObservableObject {
         guard mHaptics else { return }
         UIImpactFeedbackGenerator(style: style).impactOccurred()
     }
+    private var toastGeneration = 0
     func showToast(_ text: String) {
+        toastGeneration += 1
+        let generation = toastGeneration
         withAnimation(motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) { toast = text }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
-            withAnimation(self.motionOn ? .easeOut(duration: 0.25) : nil) { if self.toast == text { self.toast = nil } }
+            // A repeated identical toast restarts its own timer
+            // instead of being cleared early by the first one.
+            guard generation == self.toastGeneration else { return }
+            withAnimation(self.motionOn ? .easeOut(duration: 0.25) : nil) { self.toast = nil }
         }
     }
     func go(_ tab: Int) {
@@ -588,6 +623,11 @@ struct BlurFade: ViewModifier {
             .scaleEffect(!full || shown ? 1 : 0.97)
             .onAppear { playIfNeeded(active: active, full: full) }
             .onChange(of: store.tab) { _, _ in playIfNeeded(active: active, full: full) }
+            .onChange(of: store.adhkarCat) { _, _ in
+                // The adhkar cards are the same views with new
+                // content; replay their entry for the new category.
+                if page == 1 { playedForTab = -2; playIfNeeded(active: active, full: full) }
+            }
     }
     func playIfNeeded(active: Bool, full: Bool) {
         // Cards on hidden pages stay ready; they play on entry.
@@ -603,7 +643,10 @@ struct BlurFade: ViewModifier {
         Self.playedKeys.insert(key)
         guard active else { shown = true; return }
         shown = false
-        let delay = min(Double(index) * (full ? 0.07 : 0.035), full ? 0.42 : 0.18)
+        // Only the first screenful staggers; cards first seen while
+        // scrolling appear at once instead of leaving blank gaps.
+        let delay = index < 8
+            ? min(Double(index) * (full ? 0.07 : 0.035), full ? 0.42 : 0.18) : 0
         withAnimation(.spring(response: full ? 0.55 : 0.42, dampingFraction: 0.85)
             .delay(delay)) { shown = true }
     }
@@ -633,6 +676,7 @@ struct Mascot: View {
     @State private var blink = false
     @State private var float = false
     @State private var alive = true
+    @State private var blinkGeneration = 0
     var body: some View {
         ZStack {
             Circle().fill(color).frame(width: size * 0.72, height: size * 0.72).offset(x: -size * 0.16, y: size * 0.1)
@@ -649,7 +693,9 @@ struct Mascot: View {
         .onAppear { startIfVisible() }
         .onChange(of: store.tab) { _, _ in startIfVisible() }
         .onChange(of: store.motionLevel) { _, _ in startIfVisible() }
-        .onDisappear { alive = false; float = false; blink = false }
+        .onDisappear {
+            alive = false; blinkGeneration += 1; float = false; blink = false
+        }
     }
     func startIfVisible() {
         // Hidden pages keep their views alive; their mascots must not
@@ -661,15 +707,22 @@ struct Mascot: View {
             float = false; blink = false; return
         }
         withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) { float = true }
-        blinkLoop()
+        blinkGeneration += 1
+        blinkLoop(generation: blinkGeneration)
     }
-    func blinkLoop() {
+    func blinkLoop(generation: Int) {
+        // One loop only: every restart bumps the generation, so
+        // loops from earlier appearances die instead of stacking.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+            guard generation == blinkGeneration, alive else { return }
             withAnimation(.easeInOut(duration: 0.09)) { blink = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                guard generation == blinkGeneration else { return }
                 withAnimation(.easeInOut(duration: 0.09)) { blink = false }
                 if store.motionFull && alive
-                    && (page == -1 || page == store.tab) { blinkLoop() }
+                    && (page == -1 || page == store.tab) {
+                    blinkLoop(generation: generation)
+                }
             }
         }
     }
@@ -678,6 +731,7 @@ struct Mascot: View {
 @main
 struct ZainApp: App {
     @StateObject private var store = Store()
+    @StateObject private var updates = UpdateManager()
     init() {
         // Foreground banners + tap routing from the first moment.
         UNUserNotificationCenter.current().delegate = Notifications.delegate
@@ -686,6 +740,7 @@ struct ZainApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(store)
+                .environmentObject(updates)
                 .preferredColorScheme(store.appearance == "dark" ? .dark :
                                       store.appearance == "light" ? .light : nil)
                 .environment(\.layoutDirection, .rightToLeft)
@@ -725,7 +780,7 @@ struct ZainApp: App {
         .backgroundTask(.appRefresh("com.dx.zain.refresh")) {
             await MainActor.run {
                 store.rolloverIfNeeded()
-                Notifications.refreshAndSchedule(store: store)
+                await Notifications.refreshAndScheduleAndWait(store: store)
                 let request = BGAppRefreshTaskRequest(
                     identifier: "com.dx.zain.refresh")
                 request.earliestBeginDate = Date(timeIntervalSinceNow: 12 * 3600)
@@ -759,9 +814,12 @@ struct ToastOverlay: View {
 
 struct RootView: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var updates: UpdateManager
+    @Environment(\.scenePhase) var scenePhase
     @Environment(\.colorScheme) var scheme
     @Namespace private var barNS
     @State private var showIntro = true
+    @State private var introRevealed = false
     @State private var visited: Set<Int> = [0]
     @StateObject private var rootLocation = LocationHelper()
 
@@ -769,9 +827,12 @@ struct RootView: View {
         let pal = Palette.of(scheme)
         ZStack(alignment: .bottom) {
             pal.bg.ignoresSafeArea()
-            if !showIntro {
-                // All pages stay alive: scroll position, mushaf search
-                // and the loaded mushaf survive tab switches.
+            if introRevealed {
+                // Pages mount only once the intro has fully faded,
+                // so the home card motion is seen, not spent under
+                // the fading intro. They then stay alive: scroll
+                // position, mushaf search and the loaded mushaf
+                // survive tab switches.
                 ZStack {
                     // Pages mount on first visit (the mushaf no longer
                     // loads while you are still on Home), then stay
@@ -786,17 +847,31 @@ struct RootView: View {
             }
             ToastOverlay()
             if showIntro {
-                IntroView(pal: pal) {
-                    withAnimation(store.motionOn ? .easeInOut(duration: 0.45) : nil) { showIntro = false }
-                    Notifications.refreshAndSchedule(store: store, requestIfNeeded: true)
+                IntroView {
+                    let fade = store.motionOn
+                        && !UIAccessibility.isReduceMotionEnabled
+                    withAnimation(fade ? .easeInOut(duration: 0.4) : nil) {
+                        showIntro = false
+                    }
+                    // Mount home after the fade so its card motion
+                    // plays in front of the user, then (and only
+                    // then) ask for notifications and check updates:
+                    // no prompt ever sits on the intro or on the
+                    // home entry motion.
+                    DispatchQueue.main.asyncAfter(
+                        deadline: .now() + (fade ? 0.42 : 0.05)) {
+                        introRevealed = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+                            Notifications.refreshAndSchedule(
+                                store: store, requestIfNeeded: true)
+                            updates.autoCheckIfNeeded()
+                        }
+                    }
                 }
                 .transition(.opacity)
                 .zIndex(10)
             }
         }
-        .animation(store.motionOn && !UIAccessibility.isReduceMotionEnabled
-                   ? .spring(response: 0.45, dampingFraction: 0.85) : nil,
-                   value: store.tab)
         .onChange(of: store.tab) { _, tab in visited.insert(tab) }
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
             // City-local midnight while standing in the app: tasks,
@@ -804,6 +879,9 @@ struct RootView: View {
             store.rolloverIfNeeded()
         }
         .onAppear { refreshCurrentLocation() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, introRevealed { updates.autoCheckIfNeeded() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             refreshCurrentLocation()
         }
@@ -873,39 +951,51 @@ struct RootView: View {
         let items = [("house.fill", "الرئيسية"), ("book.fill", "الأذكار"),
                      ("book.pages.fill", "المصحف"), ("clock.fill", "المواقيت"),
                      ("gearshape.fill", "الإعدادات")]
-        return HStack(spacing: 4) {
-            ForEach(0..<5, id: \.self) { i in
-                let selected = store.tab == i
-                Button { store.go(i) } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: items[i].0)
-                            .font(.system(size: 20, weight: .bold))
-                        if selected {
-                            Text(items[i].1).zFont(14, .heavy).lineLimit(1)
-                                .fixedSize()
-                                .transition(.opacity.combined(with: .scale(scale: 0.8)))
+        // Fixed capsule width with a real budget: the bar no longer
+        // resizes/recenters per label, and it fits 320pt screens and
+        // large Dynamic Type. Selected pill takes the remainder.
+        return GeometryReader { geo in
+            let capsuleWidth = min(geo.size.width - 28, 400)
+            let inactive: CGFloat = capsuleWidth < 340 ? 42 : 48
+            let selectedWidth = capsuleWidth - 14 - inactive * 4 - 16
+            HStack(spacing: 4) {
+                ForEach(0..<5, id: \.self) { i in
+                    let selected = store.tab == i
+                    Button { store.go(i) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: items[i].0)
+                                .font(.system(size: 19, weight: .bold))
+                            if selected {
+                                Text(items[i].1).zFont(14, .heavy).lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                    .transition(.opacity)
+                            }
                         }
-                    }
-                    .foregroundColor(selected ? .black : .white.opacity(0.72))
-                    .padding(.horizontal, selected ? 18 : 14)
-                    .frame(height: 52)
-                    .background {
-                        if selected {
-                            Capsule().fill(store.accent)
-                                .matchedGeometryEffect(id: "barInd", in: barNS)
+                        .foregroundColor(selected ? .black : .white.opacity(0.72))
+                        .frame(width: selected ? selectedWidth : inactive,
+                               height: 52)
+                        .background {
+                            if selected {
+                                Capsule().fill(store.accent)
+                                    .matchedGeometryEffect(id: "barInd", in: barNS)
+                            }
                         }
+                        .contentShape(Capsule())
                     }
-                    .contentShape(Capsule())
+                    .buttonStyle(Pressable())
+                    .accessibilityLabel(items[i].1)
+                    .accessibilityAddTraits(selected ? [.isSelected] : [])
                 }
-                .buttonStyle(Pressable())
-                .accessibilityLabel(items[i].1)
-                .accessibilityAddTraits(selected ? [.isSelected] : [])
             }
+            .padding(7)
+            .frame(width: capsuleWidth)
+            .background(Capsule().fill(pal.nav)
+                .shadow(color: .black.opacity(0.28), radius: 22, y: 10))
+            .overlay(Capsule().stroke(pal.line.opacity(0.9), lineWidth: 1))
+            .frame(maxWidth: .infinity)
         }
-        .padding(7)
-        .background(Capsule().fill(pal.nav).shadow(color: .black.opacity(0.28), radius: 22, y: 10))
-        .overlay(Capsule().stroke(pal.line.opacity(0.9), lineWidth: 1))
-        .padding(.horizontal, 18).padding(.bottom, 12)
+        .frame(height: 66)
+        .padding(.bottom, 12)
     }
 }
 
@@ -919,6 +1009,7 @@ struct PageScroll<Content: View>: View {
             }
             .padding(.horizontal, 20).padding(.top, 12)
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 }
 
@@ -960,14 +1051,15 @@ func countdownText(_ seconds: TimeInterval) -> String {
 // 380/540/660/800ms, the bar inside the square, the 28-tick ruler and
 // the Arabic percent rise together 0 -> 62 only (the icon's own fill)
 // from the right between 450 and 1700ms, the slogan BlurFades in at
-// 1720ms, hard end 2200ms, tap to skip, static final frame when
+// 1450ms and the skip hint at 1650ms so both finish on screen, hard
+// end 2500ms, tap to skip, static final frame when
 // motion is off. Light: #f4f4f2 screen, lime square, black word,
 // off-white dots/fill. Dark: #060706 screen, black square, white
 // word, lime dots/fill.
 struct IntroView: View {
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) var scheme
-    let pal: Palette
+    @Environment(\.scenePhase) var scenePhase
     var onDone: () -> Void
     @State private var squareIn = false
     @State private var dotsIn = [false, false, false, false]
@@ -976,7 +1068,9 @@ struct IntroView: View {
     @State private var hintIn = false
     @State private var value: Double = 0
     @State private var finished = false
+    @State private var started = false
     @State private var startedAt = Date()
+    @State private var playTask: Task<Void, Never>? = nil
 
     private var dark: Bool { scheme == .dark }
     private var lime: Color { hexColor(0xCDEA3A) }
@@ -1024,9 +1118,20 @@ struct IntroView: View {
                 .padding(.horizontal, 24)
             }
         }
+        .ignoresSafeArea()
         .contentShape(Rectangle())
-        .onTapGesture { finish() }
-        .onAppear { startedAt = Date(); play() }
+        .onTapGesture { finish(tapped: true) }
+        .onAppear {
+            guard !started else { return }
+            started = true
+            startedAt = Date()
+            play()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Leaving mid-intro ends it cleanly instead of timers
+            // bursting on return and compressing the sequence.
+            if phase != .active { finish() }
+        }
         .onReceive(NotificationCenter.default.publisher(
             for: UIApplication.didBecomeActiveNotification)) { _ in
             // Timers pause in the background; if the intro's time is
@@ -1077,43 +1182,74 @@ struct IntroView: View {
             dotsIn = [true, true, true, true]
             withAnimation(.easeOut(duration: 0.45).delay(0.15)) { counterIn = true }
             withAnimation(.easeInOut(duration: 0.8).delay(0.25)) { value = 62 }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) {
-                withAnimation(.easeOut(duration: 0.4)) { sloganIn = true; hintIn = true }
+            playTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 850_000_000)
+                guard !Task.isCancelled, !finished else { return }
+                withAnimation(.easeOut(duration: 0.4)) {
+                    sloganIn = true; hintIn = true
+                }
+                try? await Task.sleep(nanoseconds: 650_000_000)
+                guard !Task.isCancelled else { return }
+                finish()
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { finish() }
             return
         }
         guard store.motionOn && !reduce else {
             squareIn = true; dotsIn = [true, true, true, true]
             counterIn = true; sloganIn = true; hintIn = true; value = 62
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { finish() }
+            playTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                guard !Task.isCancelled else { return }
+                finish()
+            }
             return
         }
         withAnimation(.spring(response: 0.68, dampingFraction: 0.72)) { squareIn = true }
-        let delays = [0.38, 0.54, 0.66, 0.80]
-        for i in 0..<4 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delays[i]) {
-                withAnimation(.spring(response: 0.42, dampingFraction: 0.55)) { dotsIn[i] = true }
+        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.55).delay(0.42)) {
+            counterIn = true
+        }
+        withAnimation(.timingCurve(0.65, 0, 0.35, 1, duration: 1.25).delay(0.45)) {
+            value = 62
+        }
+        // One cancellable timeline (not a pile of timers): dots at
+        // 380/540/660/800ms, slogan 1450ms, hint 1650ms, hard end
+        // 2500ms so slogan and hint actually complete on screen.
+        playTask = Task { @MainActor in
+            let steps: [(UInt64, Int)] = [
+                (380_000_000, 0), (160_000_000, 1),
+                (120_000_000, 2), (140_000_000, 3)
+            ]
+            for (delay, dot) in steps {
+                try? await Task.sleep(nanoseconds: delay)
+                guard !Task.isCancelled, !finished else { return }
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.55)) {
+                    dotsIn[dot] = true
+                }
             }
+            try? await Task.sleep(nanoseconds: 650_000_000)
+            guard !Task.isCancelled, !finished else { return }
+            withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.6)) {
+                sloganIn = true
+            }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            guard !Task.isCancelled, !finished else { return }
+            withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.5)) {
+                hintIn = true
+            }
+            try? await Task.sleep(nanoseconds: 850_000_000)
+            guard !Task.isCancelled else { return }
+            finish()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
-            withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.55)) { counterIn = true }
-        }
-        withAnimation(.timingCurve(0.65, 0, 0.35, 1, duration: 1.25).delay(0.45)) { value = 62 }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.72) {
-            withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.6)) { sloganIn = true }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.95) {
-            withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.5)) { hintIn = true }
-        }
-        // Hard end at 2.2s, as in the preview: entry can never hang.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { finish() }
     }
 
-    func finish() {
+    func finish(tapped: Bool = false) {
         guard !finished else { return }
         finished = true
-        store.haptic()
+        playTask?.cancel()
+        playTask = nil
+        // Haptic only for the user's own tap-skip, never an
+        // unexplained buzz when the intro ends by itself.
+        if tapped { store.haptic() }
         onDone()
     }
 }

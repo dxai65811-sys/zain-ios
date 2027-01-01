@@ -63,7 +63,7 @@ struct PrayerCalculator {
         if method.ishaAngle == nil, let maghrib = hours[.maghrib] {
             var minutes = method.ishaMinutesAfterMaghrib
             // أم القرى: العشاء بعد المغرب بساعتين في رمضان بدل 90 دقيقة.
-            if method == .ummAlQura {
+            if method == .ummAlQura || method == .qatar {
                 var hijri = Calendar(identifier: .islamicUmmAlQura)
                 hijri.timeZone = timeZone
                 if hijri.component(.month, from: date) == 9 { minutes = 120 }
@@ -88,7 +88,20 @@ struct PrayerCalculator {
             let methodAdj = Double(method.minuteAdjustments[prayer] ?? 0) * 60
             let adj = prayer == .sunrise ? methodAdj
                 : Double(minuteAdjustment) * 60 + methodAdj
-            let raw = startOfDay.addingTimeInterval(localHours * 3600 + adj)
+            // localHours is a WALL time: build it from calendar
+            // components, not by adding an absolute interval to
+            // midnight (that shifted every prayer an hour on DST
+            // transition days in London/Berlin/New York).
+            let totalSeconds = localHours * 3600 + adj
+            let dayOffset = Int(floor(totalSeconds / 86400))
+            let secondOfDay = totalSeconds - Double(dayOffset) * 86400
+            let dayStart = cal.date(byAdding: .day, value: dayOffset,
+                                    to: startOfDay) ?? startOfDay
+            let raw = cal.date(bySettingHour: Int(secondOfDay) / 3600,
+                               minute: (Int(secondOfDay) % 3600) / 60,
+                               second: Int(secondOfDay) % 60,
+                               of: dayStart)
+                ?? dayStart.addingTimeInterval(secondOfDay)
             // Adhan must never fire before its astronomical time:
             // prayers ceil to the minute, sunrise (end of Fajr) floors.
             result[prayer] = prayer == .sunrise ? flooredToMinute(raw)

@@ -6,7 +6,7 @@ publish_log() {
   local rc=$?
   if [ "$rc" -ne 0 ]; then
     sleep 2
-    gh release create "log-zain-$(date +%Y%m%d%H%M%S)-$RANDOM" zain-build.log --title "Zain build log" --notes "Unsigned Zain 4.9 build 11 (new sections update from the approved preview: adhkar redesigned with black current-dhikr card and lime circular counter, expanding category tabs, bento today achievement, inline tasbeeh 33/100/500 and progress rows; prayer times hero with live countdown and ruler, city/method row, timeline with passed prayers, qibla and Hijri calendar entry; Google Nav Bar like the preview, selected section expands into a lime pill with label beside icon, others icon-only; intro like the icon every launch, bar to 62%). Sign with AltStore, SideStore, or Xcode." || true
+    gh release create "log-zain-$(date +%Y%m%d%H%M%S)-$RANDOM" zain-build.log --title "Zain build log" --notes "Zain 5.0 build 12 build failed; see zain-build.log. Sign with AltStore, SideStore, or Xcode." || true
   fi
   exit "$rc"
 }
@@ -15,7 +15,7 @@ if ! command -v xcodegen >/dev/null 2>&1; then
   curl -sL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip && unzip -q -o /tmp/xcodegen.zip -d /tmp/xcodegen-bin && export PATH="/tmp/xcodegen-bin/xcodegen/bin:$PATH" || brew install xcodegen || true
 fi
 python3 - <<'PY'
-import base64, gzip, json, pathlib
+import base64, gzip, json, pathlib, struct
 light = base64.b64decode(pathlib.Path('zain-expressive-ios/ci/AppIcon-1024.png.b64').read_text())
 dark = base64.b64decode(pathlib.Path('zain-expressive-ios/ci/AppIcon-Dark-1024.png.b64').read_text())
 assets = pathlib.Path('zain-expressive-ios/Zain/Assets.xcassets')
@@ -31,6 +31,11 @@ quran = json.loads(raw)
 assert len(quran) == 114, len(quran)
 assert sum(len(surah['ayahs']) for surah in quran) == 6236
 pathlib.Path('zain-expressive-ios/Zain/quran.json').write_bytes(raw)
+for label, blob in [('icon light', light), ('icon dark', dark),
+                    ('intro light', intro_light), ('intro dark', intro_dark)]:
+    assert blob[:8] == b'\x89PNG\r\n\x1a\n', label + ' not PNG'
+    width, height = struct.unpack('>II', blob[16:24])
+    assert (width, height) == (1024, 1024), (label, width, height)
 print('icon+intro decoded', len(light), len(dark), len(intro_light), len(intro_dark),
       '| quran.json 114 surahs 6236 ayahs')
 PY
@@ -47,8 +52,8 @@ app = pathlib.Path(sys.argv[1])
 info = plistlib.load(open(app/'Info.plist','rb'))
 assert info['CFBundleIdentifier'] == 'com.dx.zain', info
 assert info['CFBundleDisplayName'] == 'زين', info
-assert str(info['CFBundleShortVersionString']) == '4.9'
-assert str(info['CFBundleVersion']) == '11'
+assert str(info['CFBundleShortVersionString']) == '5.0'
+assert str(info['CFBundleVersion']) == '12'
 assert (app/'AppIcon60x60@2x.png').exists(), 'icon missing'
 appex = app/'PlugIns/ZainWidgets.appex'
 assert appex.is_dir(), 'widget missing'
@@ -61,16 +66,46 @@ schemes = [s for t in info.get('CFBundleURLTypes', []) for s in t.get('CFBundleU
 assert 'zain' in schemes, 'url scheme missing'
 binary = (app/info.get('CFBundleExecutable','Zain')).read_bytes()
 assert 'علاء عبد السلام'.encode() in binary, 'credit missing'
+assert b'api.github.com/repos/dxai65811-sys/zain-ios/releases' in binary, 'update endpoint missing'
+assert b'zain-update.json' in binary, 'update manifest name missing'
+assert 'تحديثات زين'.encode() in binary, 'updates UI missing'
 quran = json.loads((app/'quran.json').read_text())
 assert len(quran) == 114 and sum(len(surah['ayahs']) for surah in quran) == 6236, 'mushaf missing/incomplete'
 car = (app/'Assets.car').read_bytes() if (app/'Assets.car').exists() else b''
 assert len(car) > 100000, 'Assets.car missing/small'
-if b'IntroIcon' not in car and b'IntroIcon' not in binary:
-    print('warning: IntroIcon name not found verbatim in Assets.car/binary')
-print('verified Zain 4.9 build 11 icon intro mushaf 114/6236 widget credit')
+assert b'IntroIcon' in car or b'IntroIcon' in binary, 'IntroIcon missing from Assets.car/binary'
+print('verified Zain 5.0 build 12 icon intro mushaf 114/6236 widget credit updates')
 PY
 codesign --force --sign - --entitlements zain-expressive-ios/ZainWidgets/ZainWidgets.entitlements "$APP/PlugIns/ZainWidgets.appex" || true
 codesign --force --sign - --entitlements zain-expressive-ios/Zain/Zain.entitlements "$APP" || true
 mkdir -p Payload && cp -R "$APP" Payload/ && zip -qr Zain-unsigned.ipa Payload && rm -rf Payload
 ls -lh Zain-unsigned.ipa
-gh release create "zain-$(date +%Y%m%d%H%M%S)" Zain-unsigned.ipa --title "Zain 4.9 ExpressiveUI IPA" --notes "Unsigned Zain 4.9 build 11 (new sections update from the approved preview: adhkar redesigned with black current-dhikr card and lime circular counter, expanding category tabs, bento today achievement, inline tasbeeh 33/100/500 and progress rows; prayer times hero with live countdown and ruler, city/method row, timeline with passed prayers, qibla and Hijri calendar entry; Google Nav Bar like the preview, selected section expands into a lime pill with label beside icon, others icon-only; intro like the icon every launch, bar to 62%). Sign with AltStore, SideStore, or Xcode."
+TAG="zain-$(date +%Y%m%d%H%M%S)"
+python3 - "$TAG" <<'PY'
+import datetime, hashlib, json, pathlib, sys
+ipa = pathlib.Path('Zain-unsigned.ipa')
+manifest = {
+    'version': '5.0',
+    'build': 12,
+    'tag': sys.argv[1],
+    'title': 'Zain 5.0 build 12 IPA',
+    'notes': 'Zain 5.0 build 12 — إصلاح الانترو وأخطاء عامة ونظام تحديثات\n• الانترو: إزالة صورة الإطلاق العملاقة بدون نقاط اللي كانت بتقفز للانترو المتحرك، توقيت الشعار والتلميح بقى بيكمل على الشاشة، مفيش اهتزاز عند النهاية التلقائية، والضغط في أي حتة بيخطي.\n• البار وتبويبات الأذكار بعرض ثابت محسوب يناسب الشاشات الصغيرة والخط الكبير من غير قص أو قفز.\n• الأذكار بتبدأ من أول ذكر غير مكتمل، والإعادة والتنقل ما بيبوظوش التقدم التلقائي، ونص الذكر كامل في القائمة.\n• المصحف: طلب العلامة والمفضلة من الإعدادات ما بيضيعش أول مرة، وبحث أخف.\n• الويدجت: ذكر اليوم بيفتح الأذكار، ومواقيت اليوم بتفتح المواقيت باتجاه عربي صحيح.\n• نظام تحديثات: فحص تلقائي أو يدوي من الإعدادات، تنبيه في الرئيسية، ملاحظات الإصدار وحجمه وتاريخه، تنزيل أو نسخ الرابط أو فتح صفحة الإصدار. الملف غير موقّع ويحتاج AltStore أو SideStore أو Xcode.\nUnsigned Zain 5.0 build 12. Sign with AltStore, SideStore, or Xcode.',
+    'publishedAt': datetime.datetime.now(datetime.timezone.utc)
+        .replace(microsecond=0).isoformat().replace('+00:00', 'Z'),
+    'minimumIOS': '17.0',
+    'asset': 'Zain-unsigned.ipa',
+    'size': ipa.stat().st_size,
+    'sha256': hashlib.sha256(ipa.read_bytes()).hexdigest(),
+}
+pathlib.Path('zain-update.json').write_text(
+    json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
+print('update manifest', manifest['tag'], manifest['size'], manifest['sha256'][:12])
+PY
+gh release create "$TAG" Zain-unsigned.ipa zain-update.json --title "Zain 5.0 build 12 IPA" --notes "Zain 5.0 build 12 — إصلاح الانترو وأخطاء عامة ونظام تحديثات
+• الانترو: إزالة صورة الإطلاق العملاقة بدون نقاط اللي كانت بتقفز للانترو المتحرك، توقيت الشعار والتلميح بقى بيكمل على الشاشة، مفيش اهتزاز عند النهاية التلقائية، والضغط في أي حتة بيخطي.
+• البار وتبويبات الأذكار بعرض ثابت محسوب يناسب الشاشات الصغيرة والخط الكبير من غير قص أو قفز.
+• الأذكار بتبدأ من أول ذكر غير مكتمل، والإعادة والتنقل ما بيبوظوش التقدم التلقائي، ونص الذكر كامل في القائمة.
+• المصحف: طلب العلامة والمفضلة من الإعدادات ما بيضيعش أول مرة، وبحث أخف.
+• الويدجت: ذكر اليوم بيفتح الأذكار، ومواقيت اليوم بتفتح المواقيت باتجاه عربي صحيح.
+• نظام تحديثات: فحص تلقائي أو يدوي من الإعدادات، تنبيه في الرئيسية، ملاحظات الإصدار وحجمه وتاريخه، تنزيل أو نسخ الرابط أو فتح صفحة الإصدار. الملف غير موقّع ويحتاج AltStore أو SideStore أو Xcode.
+Unsigned Zain 5.0 build 12. Sign with AltStore, SideStore, or Xcode."

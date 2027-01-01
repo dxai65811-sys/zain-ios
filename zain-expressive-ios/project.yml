@@ -6,8 +6,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "4.9"
-    CURRENT_PROJECT_VERSION: "11"
+    MARKETING_VERSION: "5.0"
+    CURRENT_PROJECT_VERSION: "12"
 targets:
   Zain:
     type: application
@@ -41,9 +41,11 @@ targets:
         BGTaskSchedulerPermittedIdentifiers:
           - com.dx.zain.refresh
         NSLocationWhenInUseUsageDescription: يستخدم زين موقعك لحساب مواقيت الصلاة واتجاه القبلة بدقة.
+        # Background only: a launch image rendered 341pt centered
+        # (dotless base art) then jumped to the 238pt animated intro.
+        # The animated intro is now the only launch visual.
         UILaunchScreen:
           UIColorName: LaunchBackground
-          UIImageName: IntroIcon
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:

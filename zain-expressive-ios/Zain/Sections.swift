@@ -9,6 +9,7 @@ struct AdhkarView: View {
     @Environment(\.colorScheme) var scheme
     @State private var showResetConfirm = false
     @State private var currentIdx = 0
+    @State private var advanceGeneration = 0
 
     private let cats: [(String, String)] = [
         ("الصباح", "sun.max.fill"), ("المساء", "moon.fill"),
@@ -53,12 +54,21 @@ struct AdhkarView: View {
                 dhikrRow(pal, idx: idx, item: item).blurFade(idx + 6)
             }
         }
+        .onAppear { currentIdx = firstUnfinished(cat: store.adhkarCat) }
+        .onChange(of: store.adhkarCat) { _, cat in
+            // Category can change from Home, a feature tile or a
+            // notification: always land on its first unfinished dhikr.
+            advanceGeneration += 1
+            currentIdx = firstUnfinished(cat: cat)
+        }
         .confirmationDialog("إعادة أذكار \(cats[min(max(store.adhkarCat, 0), 3)].0) من جديد؟",
                             isPresented: $showResetConfirm,
                             titleVisibility: .visible) {
             Button("إعادة من جديد", role: .destructive) {
+                advanceGeneration += 1
                 withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
                     store.resetAdhkar(cat: store.adhkarCat)
+                    currentIdx = 0
                 }
             }
             Button("إلغاء", role: .cancel) {}
@@ -68,34 +78,46 @@ struct AdhkarView: View {
     }
 
     func catTabs(_ pal: Palette) -> some View {
-        HStack(spacing: 8) {
-            ForEach(Array(cats.enumerated()), id: \.offset) { idx, cat in
-                let selected = store.adhkarCat == idx
-                Button {
-                    store.haptic()
-                    withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
-                        store.adhkarCat = idx
-                        currentIdx = firstUnfinished(cat: idx)
-                    }
-                } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: cat.1).font(.system(size: 18, weight: .bold))
-                        if selected {
-                            Text(cat.0).zFont(14, .heavy).lineLimit(1).fixedSize()
+        // Fixed budget like the nav bar: selected tab expands with
+        // its label, the rest stay icon-only, total never overflows
+        // a 320pt screen or large Dynamic Type.
+        GeometryReader { geo in
+            let inactive: CGFloat = 48
+            let selectedWidth = max(geo.size.width - inactive * 3 - 24, 96)
+            HStack(spacing: 8) {
+                ForEach(Array(cats.enumerated()), id: \.offset) { idx, cat in
+                    let selected = store.adhkarCat == idx
+                    Button {
+                        store.haptic()
+                        advanceGeneration += 1
+                        withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
+                            store.adhkarCat = idx
+                            currentIdx = firstUnfinished(cat: idx)
                         }
+                    } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: cat.1)
+                                .font(.system(size: 18, weight: .bold))
+                            if selected {
+                                Text(cat.0).zFont(14, .heavy).lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                        }
+                        .foregroundColor(selected ? .black : pal.ink)
+                        .frame(width: selected ? selectedWidth : inactive,
+                               height: 50)
+                        .background(Capsule().fill(selected ? store.accent : pal.tile))
+                        .overlay(Capsule().stroke(selected ? Color.clear : pal.line,
+                                                  lineWidth: 1))
+                        .contentShape(Capsule())
                     }
-                    .foregroundColor(selected ? .black : pal.ink)
-                    .padding(.horizontal, selected ? 18 : 15)
-                    .frame(height: 50)
-                    .background(Capsule().fill(selected ? store.accent : pal.tile))
-                    .overlay(Capsule().stroke(selected ? Color.clear : pal.line, lineWidth: 1))
+                    .buttonStyle(Pressable())
+                    .accessibilityLabel(cat.0)
+                    .accessibilityAddTraits(selected ? [.isSelected] : [])
                 }
-                .buttonStyle(Pressable())
-                .accessibilityLabel(cat.0)
-                .accessibilityAddTraits(selected ? [.isSelected] : [])
             }
-            Spacer(minLength: 0)
         }
+        .frame(height: 50)
     }
 
     func firstUnfinished(cat: Int) -> Int {
@@ -133,7 +155,7 @@ struct AdhkarView: View {
                 .font(.system(size: 21 * store.fontScale, weight: .semibold, design: .serif))
                 .foregroundColor(.white).lineSpacing(7)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 18) {
+            HStack(spacing: 14) {
                 Button { tapCurrent() } label: {
                     ZStack {
                         Circle().stroke(Color.white.opacity(0.16), lineWidth: 10)
@@ -149,7 +171,7 @@ struct AdhkarView: View {
                                 .zFont(11, .bold).foregroundColor(.white.opacity(0.6))
                         }
                     }
-                    .frame(width: 118, height: 118)
+                    .frame(width: 106, height: 106)
                     .contentShape(Circle())
                 }
                 .buttonStyle(Pressable())
@@ -167,7 +189,7 @@ struct AdhkarView: View {
                             } label: {
                                 Label("تراجع", systemImage: "arrow.uturn.backward")
                                     .zFont(12.5, .heavy).foregroundColor(.white)
-                                    .padding(.horizontal, 13).padding(.vertical, 8)
+                                    .padding(.horizontal, 11).padding(.vertical, 8)
                                     .background(Capsule().fill(Color.white.opacity(0.14)))
                             }
                             .buttonStyle(Pressable())
@@ -179,20 +201,21 @@ struct AdhkarView: View {
                         } label: {
                             Label("نسخ", systemImage: "doc.on.doc")
                                 .zFont(12.5, .heavy).foregroundColor(.white)
-                                .padding(.horizontal, 13).padding(.vertical, 8)
+                                .padding(.horizontal, 11).padding(.vertical, 8)
                                 .background(Capsule().fill(Color.white.opacity(0.14)))
                         }
                         .buttonStyle(Pressable())
                     }
                     Button {
                         store.haptic()
+                        advanceGeneration += 1
                         withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
                             currentIdx = (idx + 1) % max(items.count, 1)
                         }
                     } label: {
                         Label("الذكر اللي بعده", systemImage: "chevron.left")
                             .zFont(12.5, .heavy).foregroundColor(.black)
-                            .padding(.horizontal, 13).padding(.vertical, 8)
+                            .padding(.horizontal, 11).padding(.vertical, 8)
                             .background(Capsule().fill(store.accent))
                     }
                     .buttonStyle(Pressable())
@@ -208,6 +231,7 @@ struct AdhkarView: View {
     }
 
     func tapCurrent() {
+        let cat = store.adhkarCat
         let idx = safeIdx
         let item = items[idx]
         let done = current[idx]
@@ -220,15 +244,20 @@ struct AdhkarView: View {
         store.haptic()
         let next = done + 1
         withAnimation(store.motionOn ? .spring(response: 0.35, dampingFraction: 0.8) : nil) {
-            store.setAdhkarCount(cat: store.adhkarCat, index: idx, value: next)
+            store.setAdhkarCount(cat: cat, index: idx, value: next)
         }
         if next >= item.count {
             store.haptic(.medium)
             let after = items.indices.first {
-                $0 != idx && store.adhkarCount(cat: store.adhkarCat, index: $0) < items[$0].count
+                $0 != idx && store.adhkarCount(cat: cat, index: $0) < items[$0].count
             }
             if let after {
+                let generation = advanceGeneration
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                    // Only advance if nothing else moved meanwhile:
+                    // no category switch, reset or manual row tap.
+                    guard generation == advanceGeneration,
+                          store.adhkarCat == cat, currentIdx == idx else { return }
                     withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
                         currentIdx = after
                     }
@@ -247,7 +276,7 @@ struct AdhkarView: View {
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("إنجاز اليوم").zFont(13, .heavy).foregroundColor(pal.muted)
-                Text("\(arNum(Int(today * 100)))٪")
+                Text("\(arNum(Int((today * 100).rounded())))٪")
                     .font(.system(size: 38, weight: .heavy, design: .rounded))
                     .foregroundColor(pal.ink)
                     .contentTransition(.numericText())
@@ -299,7 +328,7 @@ struct AdhkarView: View {
                 }
                 .buttonStyle(Pressable())
             }
-            HStack(spacing: 18) {
+            HStack(spacing: 14) {
                 Button { tapTasbeehMini(target: target, phrase: phrase) } label: {
                     ZStack {
                         Circle().stroke(pal.bg, lineWidth: 9)
@@ -315,7 +344,7 @@ struct AdhkarView: View {
                                 .foregroundColor(pal.muted)
                         }
                     }
-                    .frame(width: 104, height: 104)
+                    .frame(width: 96, height: 96)
                     .contentShape(Circle())
                 }
                 .buttonStyle(Pressable())
@@ -331,7 +360,7 @@ struct AdhkarView: View {
                         HStack(spacing: 6) {
                             Text(phrase)
                                 .font(.system(size: 17, weight: .bold, design: .serif))
-                                .foregroundColor(pal.ink).lineLimit(1)
+                                .foregroundColor(pal.ink).lineLimit(1).minimumScaleFactor(0.8)
                             Image(systemName: "arrow.triangle.2.circlepath")
                                 .font(.system(size: 12, weight: .bold))
                                 .foregroundColor(pal.muted)
@@ -356,7 +385,7 @@ struct AdhkarView: View {
                             } label: {
                                 Text(arNum(t)).zFont(14, .heavy)
                                     .foregroundColor(selected ? .black : pal.ink)
-                                    .padding(.horizontal, 15).padding(.vertical, 9)
+                                    .padding(.horizontal, 13).padding(.vertical, 9)
                                     .background(Capsule().fill(selected ? store.accent : pal.bg))
                             }
                             .buttonStyle(Pressable())
@@ -410,6 +439,7 @@ struct AdhkarView: View {
         let isCurrent = idx == safeIdx
         return Button {
             store.haptic()
+            advanceGeneration += 1
             withAnimation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.85) : nil) {
                 currentIdx = idx
             }
@@ -421,7 +451,6 @@ struct AdhkarView: View {
                             .font(.system(size: 16.5 * store.fontScale, weight: .semibold, design: .serif))
                             .foregroundColor(finished ? pal.muted : pal.ink)
                             .multilineTextAlignment(.leading).lineSpacing(5)
-                            .lineLimit(3)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(item.source).zFont(11, .bold).foregroundColor(pal.muted)
                     }
@@ -747,7 +776,8 @@ struct TimesView: View {
         if d > 180 { d = 360 - d }
         return d
     }
-    var aligned: Bool { location.hasHeading && location.authorized && diff < 5 }
+    var aligned: Bool { location.hasHeading && location.authorized && diff < 5
+        && location.headingAccuracy >= 0 && location.headingAccuracy <= 15 }
 
     var body: some View {
         let pal = Palette.of(scheme)
@@ -777,6 +807,15 @@ struct TimesView: View {
             if nowAligned && !wasAligned { store.haptic(.medium) }
             wasAligned = nowAligned
         }
+        .onChange(of: location.denied) { _, denied in
+            // Denied after tapping "use my location": revert to the
+            // chosen city instead of sticking in current-location
+            // mode with old coordinates and no way back here.
+            if denied && store.useCurrentLocation {
+                store.cancelCurrentLocation()
+                store.showToast("إذن الموقع مقفول — رجعنا لمدينتك المختارة")
+            }
+        }
         .onChange(of: location.coordinate?.latitude) { _, _ in syncCurrentLocation() }
         .onChange(of: location.coordinate?.longitude) { _, _ in syncCurrentLocation() }
         .sheet(isPresented: $showCalendar) {
@@ -787,7 +826,7 @@ struct TimesView: View {
     /// Black next-prayer hero with live countdown and progress
     /// ruler, as approved in the preview.
     func heroCard(_ pal: Palette) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(.periodic(from: .now, by: store.tab == 3 ? 1 : 3600)) { context in
             let pair = store.calculator.nextAndPrevious(at: context.date)
             let next = pair.next
             let prevTime = pair.previous?.1 ?? next.1.addingTimeInterval(-3600)
@@ -814,7 +853,7 @@ struct TimesView: View {
                 }
                 HStack(spacing: 3) {
                     ForEach(0..<28, id: \.self) { i in
-                        let lit = Double(i) / 28 <= elapsed
+                        let lit = Double(i + 1) / 28 <= elapsed
                         RoundedRectangle(cornerRadius: 2)
                             .fill(lit ? store.accent : Color.white.opacity(0.18))
                             .frame(maxWidth: .infinity)
@@ -908,7 +947,7 @@ struct TimesView: View {
     func timesCard(_ pal: Palette) -> some View {
         // Rebuild exactly at the next prayer boundary so "next" flips
         // on time even while standing on this screen.
-        return TimelineView(.periodic(from: .now, by: 30)) { context in
+        return TimelineView(.periodic(from: .now, by: store.tab == 3 ? 5 : 3600)) { context in
         let today = store.prayerTimes(on: context.date)
         let next = store.calculator.nextAndPrevious(at: context.date).next.0
         VStack(spacing: 0) {
@@ -941,6 +980,7 @@ struct TimesView: View {
                     if item.prayer.isPrayer {
                         Button { bellTap(item.prayer) } label: {
                             Image(systemName: store.bellOn(item.prayer) && store.notifPrayer
+                                  && store.notifAuthorized != false
                                   ? "bell.fill" : "bell.slash.fill")
                                 .font(.system(size: 17, weight: .bold))
                                 .foregroundColor(store.bellOn(item.prayer) && store.notifPrayer
@@ -969,6 +1009,13 @@ struct TimesView: View {
     }
 
     func bellTap(_ prayer: Prayer) {
+        if store.notifAuthorized == false {
+            store.showToast("إذن الإشعارات مقفول — فعّله من إعدادات الجهاز")
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url)
+            }
+            return
+        }
         let turningOn = !store.bellOn(prayer) || !store.notifPrayer
         if turningOn {
             Notifications.requestAndReschedule(store: store) { granted in
@@ -1038,8 +1085,6 @@ struct TimesView: View {
                     .font(.system(size: 46))
                     .foregroundColor(aligned ? hexColor(0x2FD08C) : store.accent)
                     .rotationEffect(.degrees(bearing - heading))
-                    .animation(store.motionOn ? .spring(response: 0.4, dampingFraction: 0.8) : nil,
-                               value: heading)
                 Circle().fill(.white).frame(width: 14, height: 14)
                     .overlay(Circle().stroke(store.accent, lineWidth: 3))
             }
@@ -1067,12 +1112,15 @@ struct TimesView: View {
             }
             Divider().overlay(pal.line)
             infoRow(pal, label: "درجة القبلة من الشمال",
-                    value: "\(Int(bearing.rounded()))° · \(compassDirectionName(bearing))")
+                    value: "\(Int(bearing.rounded()) % 360)° · \(compassDirectionName(bearing))")
             infoRow(pal, label: "اتجاه جهازك دلوقتي",
-                    value: "\(Int(heading.rounded()))° · \(compassDirectionName(heading))")
+                    value: location.hasHeading
+                        ? "\(Int(heading.rounded()) % 360)° · \(compassDirectionName(heading))"
+                        : location.denied ? "غير متاح — إذن الموقع مقفول"
+                        : "لسه بيقرأ الاتجاه…")
             infoRow(pal, label: "المسافة للكعبة من \(sourceName)",
                     value: "\(Int(effectiveCalculator.distanceToKaabaKm.rounded())) كم")
-            if location.authorized && (!location.usingTrueHeading || location.headingAccuracy > 25) {
+            if location.hasHeading && (!location.usingTrueHeading || location.headingAccuracy > 25) {
                 Text("دقة البوصلة ضعيفة دلوقتي — حرّك الجهاز على شكل رقم ٨ بعيد عن المعادن لمعايرتها، والدرجة ممكن تنحرف لحد ما تثبت.")
                     .zFont(13, .semibold).foregroundColor(hexColor(0xFF8A3D))
                     .fixedSize(horizontal: false, vertical: true)

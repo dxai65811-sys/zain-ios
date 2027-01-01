@@ -172,6 +172,30 @@ enum Notifications {
         }
     }
 
+    /// Awaitable variant for the background refresh task, so the
+    /// system does not suspend the app before rescheduling happens.
+    static func refreshAndScheduleAndWait(store: Store) async {
+        await withCheckedContinuation { continuation in
+            UNUserNotificationCenter.current().getNotificationSettings { settings in
+                DispatchQueue.main.async {
+                    switch settings.authorizationStatus {
+                    case .authorized, .provisional, .ephemeral:
+                        store.notifAuthorized = true
+                        reschedule(store: store)
+                    case .denied:
+                        store.notifAuthorized = false
+                        lastSignature = ""
+                    case .notDetermined:
+                        store.notifAuthorized = nil
+                    @unknown default:
+                        break
+                    }
+                    continuation.resume()
+                }
+            }
+        }
+    }
+
     private static var lastSignature = ""
     private static var lastScheduledAt = Date.distantPast
     static func reschedule(store: Store) {
@@ -183,7 +207,8 @@ enum Notifications {
                          "\(store.minuteAdjustment)", "\(store.notifPrayer)",
                          "\(store.notifAdhkar)", "\(store.remindBefore)",
                          "\(store.adhkarReminderDelay)", store.adhanSound,
-                         store.adhkarSound, store.bellOffRaw].joined(separator: "|")
+                         store.adhkarSound, store.bellOffRaw,
+                         store.city.timeZone.identifier].joined(separator: "|")
         if signature == lastSignature,
            Date().timeIntervalSince(lastScheduledAt) < 3600 { return }
         lastSignature = signature
@@ -199,10 +224,11 @@ enum Notifications {
             let tab: Int; let cat: Int
         }
         var events: [Event] = []
-        // Priority tiers inside the 62-slot system budget (limit 64):
-        // adhan for 9 days first, adhkar reminders for 7, pre-prayer
-        // reminders nearest-first with whatever slots remain. The old
-        // nearest-first fill covered only ~5 days at defaults.
+        // Priority tiers inside the 62-slot system budget (limit 64),
+        // balanced so every kind actually exists at defaults:
+        // adhan 7 days (35) + adhkar 7 days (14) leaves 13 slots for
+        // pre-prayer reminders nearest-first (~2-3 days). The old
+        // 9-day adhan tier left only 3 reminder slots total.
         for dayOffset in 0..<14 {
             guard let day = cal.date(byAdding: .day, value: dayOffset, to: Date()) else { continue }
             let times = store.prayerTimes(on: day)
@@ -217,7 +243,7 @@ enum Notifications {
                         id: "zain-\(store.dayKeyInCity(day))-\(item.prayer.rawValue)-adhan",
                         title: "حان وقت صلاة \(item.prayer.name)",
                         body: "حي على الصلاة — \(store.cityName)\(adhkarSuffix)",
-                        tier: dayOffset < 9 ? 0 : 3, adhkar: false, tab: 3, cat: -1))
+                        tier: dayOffset < 7 ? 0 : 3, adhkar: false, tab: 3, cat: -1))
                     if store.remindBefore > 0 {
                         events.append(Event(
                             date: item.time.addingTimeInterval(-Double(store.remindBefore) * 60),
@@ -424,7 +450,7 @@ final class LocationHelper: NSObject, ObservableObject, CLLocationManagerDelegat
             smoothedHeading = next
             var change = abs(next - heading)
             if change > 180 { change = 360 - change }
-            if change >= 1 { heading = next }
+            if change >= 0.5 { heading = next }
         } else {
             smoothedHeading = raw
             heading = raw

@@ -54,21 +54,22 @@ struct HomeView: View {
         PageScroll {
             header(pal).blurFade(0)
             dateLine(pal).blurFade(1)
-            SectionTitle(title: "الصلاة القادمة").blurFade(2)
-            nextPrayerCard(pal).blurFade(3)
-            adhkarTiles(pal).blurFade(4)
-            SectionTitle(title: "أقسام زين").blurFade(5)
-            boardsRow(pal).blurFade(6)
-            verseCard(pal).blurFade(7)
-            widgetCard(pal).blurFade(8)
-            SectionTitle(title: "مهام اليوم").blurFade(9)
-            tasksCard(pal).blurFade(10)
-            SectionTitle(title: "مميزات زين").blurFade(11)
-            featuresGrid(pal).blurFade(12)
+            UpdateHomeBanner(pal: pal).blurFade(2)
+            SectionTitle(title: "الصلاة القادمة").blurFade(3)
+            nextPrayerCard(pal).blurFade(4)
+            adhkarTiles(pal).blurFade(5)
+            SectionTitle(title: "أقسام زين").blurFade(6)
+            boardsRow(pal).blurFade(7)
+            verseCard(pal).blurFade(8)
+            widgetCard(pal).blurFade(9)
+            SectionTitle(title: "مهام اليوم").blurFade(10)
+            tasksCard(pal).blurFade(11)
+            SectionTitle(title: "مميزات زين").blurFade(12)
+            featuresGrid(pal).blurFade(13)
             Text("الحقوق محفوظة للمبرمج علاء عبد السلام")
                 .zFont(13, .semibold).foregroundColor(pal.muted)
                 .frame(maxWidth: .infinity).padding(.top, 6)
-                .blurFade(13)
+                .blurFade(14)
         }
     }
 
@@ -187,7 +188,7 @@ struct HomeView: View {
     func nextPrayerCard(_ pal: Palette) -> some View {
         // Minute ticks plus the exact prayer boundary, so the card
         // flips to the following prayer the moment it passes.
-        return TimelineView(.periodic(from: .now, by: 30)) { context in
+        return TimelineView(.periodic(from: .now, by: store.tab == 0 ? 5 : 3600)) { context in
             let now = context.date
             let pair = store.calculator.nextAndPrevious(at: now)
             let next = pair.next
@@ -206,7 +207,12 @@ struct HomeView: View {
                 }
                 HStack(spacing: 8) {
                     ForEach(Prayer.allCases.filter { $0.isPrayer }) { prayer in
-                        let done = store.donePrayers.contains(prayer.rawValue)
+                        // After Isha the next Fajr is tomorrow's: it
+                        // must not inherit today's checkmark.
+                        let tomorrowFajr = prayer == .fajr && next.0 == .fajr
+                            && store.dayKeyInCity(next.1) != store.dayKeyInCity(now)
+                        let done = !tomorrowFajr
+                            && store.donePrayers.contains(prayer.rawValue)
                         Button {
                             let time = store.prayerTimes(on: now).time(for: prayer)
                             if time > now && !done {
@@ -257,12 +263,12 @@ struct HomeView: View {
                     HStack(spacing: 3) {
                         ForEach(0..<28, id: \.self) { i in
                             Capsule()
-                                .fill(Double(i) / 28 <= passed ? store.accent : Color.white.opacity(0.18))
+                                .fill(Double(i + 1) / 28 <= passed ? store.accent : Color.white.opacity(0.18))
                                 .frame(height: i % 7 == 0 ? 16 : 10)
                                 .frame(maxWidth: .infinity)
                         }
                     }
-                    Text("عدّى \(arNum(Int(passed * 100)))٪ من الوقت بين الصلاتين")
+                    Text("عدّى \(arNum(Int((passed * 100).rounded())))٪ من الوقت بين الصلاتين")
                         .zFont(12, .semibold).foregroundColor(.white.opacity(0.55))
                 }
             }
@@ -327,7 +333,8 @@ struct HomeView: View {
                     .buttonStyle(Pressable())
                 }
                 .padding(20)
-                .frame(width: 296, height: 196, alignment: .topLeading)
+                .frame(width: 296, alignment: .topLeading)
+                .frame(minHeight: 196, alignment: .topLeading)
                 .background(RoundedRectangle(cornerRadius: 30, style: .continuous)
                     .fill(LinearGradient(colors: [hexColor(0x0B3D2E), .black],
                                          startPoint: .topLeading, endPoint: .bottomTrailing)))
@@ -338,7 +345,7 @@ struct HomeView: View {
                         Mascot(color: pal.ink, eyeColor: pal.bg, size: 56)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("اتجاه القبلة").zFont(13, .heavy).foregroundColor(pal.muted)
-                            Text("\(Int(bearing.rounded()))° \(compassDirectionName(bearing))")
+                            Text("\(Int(bearing.rounded()) % 360)° \(compassDirectionName(bearing))")
                                 .zFont(20, .heavy).foregroundColor(pal.ink)
                         }
                     }
@@ -354,7 +361,8 @@ struct HomeView: View {
                     .buttonStyle(Pressable())
                 }
                 .padding(20)
-                .frame(width: 296, height: 196, alignment: .topLeading)
+                .frame(width: 296, alignment: .topLeading)
+                .frame(minHeight: 196, alignment: .topLeading)
                 .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(pal.tile))
                 .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous)
                     .stroke(pal.muted.opacity(0.55),
@@ -400,7 +408,7 @@ struct HomeView: View {
 
     // MARK: - Widget card
     func widgetCard(_ pal: Palette) -> some View {
-        return TimelineView(.periodic(from: .now, by: 60)) { context in
+        return TimelineView(.periodic(from: .now, by: store.tab == 0 ? 60 : 3600)) { context in
             let next = store.calculator.nextAndPrevious(at: context.date).next
             Button { store.go(4) } label: {
             HStack(spacing: 16) {
@@ -412,8 +420,9 @@ struct HomeView: View {
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(next.1, style: .relative)
-                        .font(.system(size: 26, weight: .heavy, design: .rounded))
+                    Text(countdownText(next.1.timeIntervalSince(context.date)))
+                        .font(.system(size: 24, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
                         .foregroundColor(store.accent)
                         .environment(\.layoutDirection, .leftToRight)
                     Text("متبقّي على الأذان").zFont(11, .semibold)
@@ -444,7 +453,7 @@ struct HomeView: View {
                 statTile(pal, icon: "checkmark.circle.fill", color: hexColor(0x2FD08C),
                          value: "\(arNum(doneCount))/٥", label: "صلوات مكتملة")
                 statTile(pal, icon: "book.fill", color: hexColor(0x93C5FD),
-                         value: "\(arNum(Int(store.dailyAdhkarProgress * 100)))٪", label: "أذكار اليوم")
+                         value: "\(arNum(Int((store.dailyAdhkarProgress * 100).rounded())))٪", label: "أذكار اليوم")
             }
             VStack(spacing: 0) {
                 ForEach(Array(five.enumerated()), id: \.element.prayer) { idx, item in
@@ -529,7 +538,7 @@ struct HomeView: View {
                             Image(systemName: item.0)
                                 .font(.system(size: 21, weight: .bold)).foregroundColor(item.2)
                         }
-                        Text(item.1).zFont(13, .bold).foregroundColor(pal.ink)
+                        Text(item.1).zFont(13, .bold).foregroundColor(pal.ink).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 14)
                     .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(pal.tile))
