@@ -778,14 +778,12 @@ struct ZainApp: App {
                 }
         }
         .backgroundTask(.appRefresh("com.dx.zain.refresh")) {
-            await MainActor.run {
-                store.rolloverIfNeeded()
-                await Notifications.refreshAndScheduleAndWait(store: store)
-                let request = BGAppRefreshTaskRequest(
-                    identifier: "com.dx.zain.refresh")
-                request.earliestBeginDate = Date(timeIntervalSinceNow: 12 * 3600)
-                try? BGTaskScheduler.shared.submit(request)
-            }
+            await MainActor.run { store.rolloverIfNeeded() }
+            await Notifications.refreshAndScheduleAndWait(store: store)
+            let request = BGAppRefreshTaskRequest(
+                identifier: "com.dx.zain.refresh")
+            request.earliestBeginDate = Date(timeIntervalSinceNow: 12 * 3600)
+            try? BGTaskScheduler.shared.submit(request)
         }
     }
 }
